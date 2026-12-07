@@ -10,6 +10,7 @@ import {
 	buildLibraryItems,
 	filterAndSortLibrary,
 	isSortBy,
+	itemId,
 	SORT_OPTIONS,
 	type SortBy,
 	tagsInUse,
@@ -41,14 +42,19 @@ function makeSeries(overrides: Partial<Series> = {}): Series {
 
 function visibleIds(books: Book[], filterBy: FilterBy, sortBy: SortBy = "recent"): string[] {
 	return filterAndSortLibrary(books, [], new Map(), { filter: statusFilter(filterBy), sortBy }).map(
-		(item) => (item.kind === "book" ? item.book.id : item.series.id),
+		(item) => itemId(item),
 	);
 }
 
 describe("filtering by derived status", () => {
 	const unstarted = makeBook({ id: "aaaaaaaa", wordPosition: wordPos(0) });
 	const partway = makeBook({ id: "bbbbbbbb", wordPosition: wordPos(500), firstSittingAt: 1 });
-	const atTheEnd = makeBook({ id: "cccccccc", wordPosition: wordPos(990) });
+	const atTheEnd = makeBook({ id: "cccccccc", wordPosition: wordPos(990), finishedAt: 5 });
+	const nearTheEnd = makeBook({
+		id: "eeeeeeee",
+		wordPosition: wordPos(990),
+		firstSittingAt: 1,
+	});
 	const glanced = makeBook({ id: "dddddddd", wordPosition: wordPos(500), firstSittingAt: null });
 	const all = [unstarted, partway, atTheEnd];
 
@@ -60,13 +66,18 @@ describe("filtering by derived status", () => {
 		expect(visibleIds(all, "reading")).toEqual(["bbbbbbbb"]);
 	});
 
-	it("keeps a book only glanced at, a position but no real sitting, on the want shelf", () => {
-		expect(visibleIds([glanced, partway], "want")).toEqual(["dddddddd"]);
-		expect(visibleIds([glanced, partway], "reading")).toEqual(["bbbbbbbb"]);
+	it("puts a book with a saved place but no real sitting on the reading shelf (LESE-335)", () => {
+		expect(visibleIds([glanced, partway], "want")).toEqual([]);
+		expect(visibleIds([glanced, partway], "reading").sort()).toEqual(["bbbbbbbb", "dddddddd"]);
 	});
 
-	it("puts a book past the threshold on the finished shelf", () => {
+	it("puts a finished book on the finished shelf", () => {
 		expect(visibleIds(all, "finished")).toEqual(["cccccccc"]);
+	});
+
+	it("keeps a book at 99 % without its end read on the reading shelf (LESE-327)", () => {
+		expect(visibleIds([nearTheEnd], "finished")).toEqual([]);
+		expect(visibleIds([nearTheEnd], "reading")).toEqual(["eeeeeeee"]);
 	});
 
 	it("shows everything under all", () => {
@@ -79,10 +90,13 @@ describe("filtering by derived status", () => {
 });
 
 describe("an explicit status outranks the reading position", () => {
-	// The whole point of the column: reading on past the threshold does not
-	// un-drop a book the reader gave up on.
 	it("keeps a dropped book dropped after it is read to the end", () => {
-		const dropped = makeBook({ id: "aaaaaaaa", wordPosition: wordPos(1000), status: "dropped" });
+		const dropped = makeBook({
+			id: "aaaaaaaa",
+			wordPosition: wordPos(1000),
+			finishedAt: 5,
+			status: "dropped",
+		});
 		expect(visibleIds([dropped], "dropped")).toEqual(["aaaaaaaa"]);
 		expect(visibleIds([dropped], "finished")).toEqual([]);
 	});
@@ -164,7 +178,7 @@ describe("the series facet with series collections", () => {
 		const shown = applyLibraryView(items(), {
 			filter: { series: { in: [dune], out: [] } },
 			sortBy: "title",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 		expect(shown.sort()).toEqual(["aaaaaaaa", "bbbbbbbb"]);
 	});
 });
@@ -248,7 +262,7 @@ describe("sorting by recent and title", () => {
 describe("natural order and then-by", () => {
 	const ids = (books: Book[], sortBy: SortBy, thenBy: SortBy | null = null) =>
 		filterAndSortLibrary(books, [], new Map(), { filter: {}, sortBy, thenBy }).map((item) =>
-			item.kind === "book" ? item.book.id : item.series.id,
+			itemId(item),
 		);
 
 	it("puts Book 2 before Book 10, and ignores case", () => {
@@ -316,7 +330,7 @@ describe("search", () => {
 			sortBy: "recent",
 			search,
 			...extra,
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 	}
 
 	it("matches on title, case-insensitively", () => {
@@ -350,7 +364,7 @@ describe("search", () => {
 			filter: statusFilter("dropped"),
 			sortBy: "recent",
 			search: "red",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 		expect(ids).toEqual(["cccccccc"]);
 	});
 });
@@ -365,7 +379,7 @@ describe("tag filtering", () => {
 		return filterAndSortLibrary(all, [], new Map(), {
 			filter: tag ? { tags: { in: [tag], out: [] } } : {},
 			sortBy: "recent",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 	}
 
 	it("keeps only books carrying the tag", () => {
@@ -411,7 +425,7 @@ describe("time left", () => {
 	];
 	const ids = (view: Parameters<typeof applyLibraryView>[1]) =>
 		applyLibraryView(buildLibraryItems(books, [makeSeries()], new Map()), view).map((item) =>
-			item.kind === "book" ? item.book.id : item.series.id,
+			itemId(item),
 		);
 
 	it("sorts shortest left first, with unknown lengths, finished books and series last", () => {
@@ -447,7 +461,7 @@ describe("isSortBy", () => {
 describe("sort direction and table sorts", () => {
 	const ids = (books: Book[], sortBy: SortBy, reversed = false) =>
 		applyLibraryView(buildLibraryItems(books, [], new Map()), { filter: {}, sortBy, reversed }).map(
-			(item) => (item.kind === "book" ? item.book.id : item.series.id),
+			(item) => itemId(item),
 		);
 	const a = makeBook({ id: "a", title: "Alpha", wordCount: 300, addedAt: 1, rating: 8 });
 	const b = makeBook({ id: "b", title: "Beta", wordCount: 100, addedAt: 3, rating: null });
@@ -532,7 +546,7 @@ describe("series, tags and collections sorts", () => {
 		applyLibraryView(
 			buildLibraryItems(books, [], new Map(), 0, collectionsOf, undefined, shelves),
 			{ filter: {}, sortBy, reversed },
-		).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		).map((item) => itemId(item));
 
 	it("sorts by series name, then by number within the series, books outside last", () => {
 		expect(ids("series")).toEqual(["d1", "d2", "e1", "none"]);

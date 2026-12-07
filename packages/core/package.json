@@ -9,14 +9,17 @@
 			"default": "./src/index.ts"
 		},
 		"./auth-handoff": "./src/auth-handoff.ts",
-		"./engine-support": "./src/engine-support.ts"
+		"./connectors": "./src/connectors/index.ts",
+		"./engine-support": "./src/engine-support.ts",
+		"./pairing": "./src/pairing/index.ts",
+		"./serial-fetch": "./src/serial-fetch.ts"
 	},
 	"scripts": {
 		"check-types": "tsc --noEmit",
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"zod": "^4.3.6"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"acorn": "^8.16.0",

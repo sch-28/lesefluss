@@ -51,15 +51,15 @@ async function reopen(page: Page): Promise<void> {
  * nothing until it is committed, and the way back to the anchor.
  */
 
-test("a chapter picked from Contents is the new position: no browsing, saved on its first word, and a reopen lands there", async ({
+test("a chapter picked from Contents and read from is the new position: saved on its first word, and a reopen lands there", async ({
 	page,
 }) => {
 	await openSeeded(page);
 
 	const committed = await reader.moveToChapter(page, "2: Second");
 	await expect(opening(page, 2)).toBeInViewport({ timeout: 5000 });
-	const heading = page.locator(".reader-heading", { hasText: "TITLE 2" });
-	expect(committed).toBe(Number(await heading.getAttribute("data-heading-word")));
+	const heading = reader.heading(page, "TITLE 2");
+	expect(committed).toBe(await reader.firstWordPositionIn(heading));
 	await reader.waitPastJumpGuard(page);
 	await expect(reader.browseBar(page)).toBeHidden();
 	expect(await reader.lastSavedWord(page), "no settle moved it").toBe(committed);
@@ -69,16 +69,20 @@ test("a chapter picked from Contents is the new position: no browsing, saved on 
 	await expect(reader.browseBar(page)).toBeHidden();
 });
 
-test("a chapter picked from Contents in RSVP stays in RSVP and is saved", async ({ page }) => {
+test("a chapter picked from Contents in RSVP previews in the layout, Read from here saves it, and RSVP reads on from there", async ({
+	page,
+}) => {
 	await openSeeded(page);
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display")).toBeVisible({ timeout: 5000 });
 
 	const committed = await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator(".rsvp-display")).toBeVisible();
-	await expect(reader.browseBar(page)).toBeHidden();
-	await expect.poll(() => reader.rsvpCurrentWord(page)).toBe("TITLE");
+	await expect(page.locator(".rsvp-display")).toHaveCount(0);
 	expect(committed).toBeGreaterThan(PARAGRAPHS_PER_CHAPTER);
+	expect(committed).toBe(await reader.firstWordPositionIn(reader.heading(page, "TITLE 2")));
+	await expect(page.getByRole("button", { name: "Switch to RSVP reader" })).toBeVisible();
+	await reader.toggleRsvp(page);
+	await expect.poll(() => reader.rsvpCurrentWord(page)).toBe("TITLE");
 });
 
 test("a chapter jump from the palette browses without saving, Back returns to the anchor, and scrolling saves again", async ({
@@ -135,12 +139,13 @@ test("Read from here commits a word tapped while browsing, and a reopen lands th
 	await reader.browseToChapter(page, "2: Second");
 	await expect(opening(page, 2)).toBeInViewport({ timeout: 5000 });
 	await reader.waitPastJumpGuard(page);
-	const tapped = page
-		.locator("p", { hasText: "Chapter 2 paragraph 1 carries" })
-		.locator("span[data-word]")
-		.nth(4);
-	const tappedWord = await reader.wordPositionIn(tapped);
-	await tapped.click();
+	const tappedWord =
+		(await reader.firstWordPositionIn(
+			page.locator("p", { hasText: "Chapter 2 paragraph 1 carries" }),
+		)) + 4;
+	const tapped = await reader.boxOfWord(page, tappedWord);
+	if (!tapped) throw new Error("the tapped word is not drawn");
+	await page.mouse.click(tapped.x + tapped.width / 2, tapped.y + tapped.height / 2);
 	const savePending = reader.waitForNextSave(page);
 	await reader.readFromHere(page);
 	await savePending;
@@ -148,7 +153,7 @@ test("Read from here commits a word tapped while browsing, and a reopen lands th
 	await expect(reader.browseBar(page)).toBeHidden();
 
 	await reopen(page);
-	await expect(tapped).toBeInViewport({ timeout: 10_000 });
+	await expect.poll(() => reader.isWordInView(page, tappedWord), { timeout: 10_000 }).toBe(true);
 });
 
 test("a palette chapter jump from RSVP keeps the saved RSVP word, and Read from here commits the jump", async ({

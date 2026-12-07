@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
+import { reader } from "./page-objects/reader";
 
 /**
  * Two-finger tap toggles the reading-session pause: overlay appears, the
@@ -11,10 +12,10 @@ import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
  */
 
 async function twoFingerTap(page: Page) {
-	await page.getByTestId("reader-view").waitFor();
+	await reader.expectLoaded(page);
 	await page.evaluate(() => {
-		const el = document.querySelector('[data-testid="reader-view"]');
-		if (!el) throw new Error("reader-view container not found");
+		const el = document.querySelector("[data-testid=reader-text]");
+		if (!el) throw new Error("reader text not found");
 		const rect = el.getBoundingClientRect();
 		const mkTouch = (identifier: number, dx: number) =>
 			new Touch({
@@ -56,7 +57,8 @@ test("two-finger tap pauses the session, tap resumes, flush still works", async 
 	// checkpoint has a row to write. Steps stay under the tracker's 15s poll
 	// throttle guard, which would take a longer gap for a suspended page.
 	// The wheel scrolls only over the text column, not wherever the library click left the mouse.
-	const column = await page.locator(".reader-scroll-content").boundingBox();
+	await reader.expectLoaded(page);
+	const column = await reader.text(page).locator(".lf-scroll").boundingBox();
 	if (!column) throw new Error("no reader column");
 	await page.mouse.move(column.x + column.width / 2, column.y + column.height / 2);
 	for (let i = 0; i < 8; i++) {

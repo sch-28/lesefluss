@@ -1,6 +1,5 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page } from "@playwright/test";
-import { isOnTopEdge } from "../src/pages/reader/top-edge";
 import { test } from "./helpers/framed-page";
 import {
 	DEEP_CHAPTER_LABEL,
@@ -9,6 +8,7 @@ import {
 	UNIFORM_NOVEL_TITLE,
 } from "./helpers/novel-book";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { isOnTopEdge } from "./helpers/top-edge";
 import { reader } from "./page-objects/reader";
 
 /**
@@ -32,8 +32,8 @@ const IDLE_AFTER_OPEN_MS = 4000;
  * reads back as an integer at every DPR, so a sub-pixel line top comes from layout.
  */
 const FRACTIONAL_METRICS = `
-	.reader-scroll-content { --reader-line-height: 1.37 !important; }
-	.reader-scroll-content > div { font-size: 17.3px !important; }
+	.lf-reader { --reader-line-height: 1.37 !important; }
+	.lf-reader .lf-section { font-size: 17.3px !important; }
 `;
 
 function addStyleOnLoad(css: string) {

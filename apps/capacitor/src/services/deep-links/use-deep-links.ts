@@ -1,10 +1,11 @@
-import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { Capacitor } from "@capacitor/core";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
+import { toast } from "../../components/toast";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
+import { setPendingPairCode } from "../pairing/pending-code";
+import { getLaunchUrls, onAppUrlOpen, receivesAppLinks } from "../platform/app-events";
 import { parseDeepLink } from "./parse";
 import { type PendingLink, setPendingLink, takePendingLink } from "./pending-link";
 
@@ -63,6 +64,7 @@ export type DeepLinkHandlerDeps = {
 	router: AnyRouter;
 	isOnboardingCompleted: () => Promise<boolean>;
 	openInBrowser: (url: string) => Promise<void>;
+	notify: (text: string) => void;
 	now?: () => number;
 };
 
@@ -86,6 +88,20 @@ export function createDeepLinkHandler(deps: DeepLinkHandlerDeps): (url: string) 
 			await deps.openInBrowser(parsed.url).catch(() => {});
 			return;
 		}
+		if (parsed.kind === "pair") {
+			// A pair code lives for minutes and is a secret: never a PendingLink, never stored or logged.
+			if (!parsed.code) {
+				deps.notify("This link to connect a device is incomplete. Scan the code again.");
+				return;
+			}
+			if (!(await deps.isOnboardingCompleted())) {
+				deps.notify("Sign in to Lesefluss first, then scan the code again.");
+				return;
+			}
+			setPendingPairCode(parsed.code);
+			await deps.router.navigate({ to: "/tabs/settings/storage" });
+			return;
+		}
 		const link: PendingLink = { kind: "invite", token: parsed.token };
 		if (!(await deps.isOnboardingCompleted())) {
 			// Replayed once onboarding finishes.
@@ -97,7 +113,7 @@ export function createDeepLinkHandler(deps: DeepLinkHandlerDeps): (url: string) 
 	};
 }
 
-/** The one listener for https App Links, mounted at the root on native. */
+/** The one listener for links that open the app, mounted at the root: App Links on Android, lesefluss:// on the desktop. */
 export function useDeepLinks(): void {
 	const router = useRouter();
 	const handleUrl = useMemo(
@@ -106,22 +122,24 @@ export function useDeepLinks(): void {
 				router,
 				isOnboardingCompleted: async () => (await queries.getSettings()).onboardingCompleted,
 				openInBrowser: (url) => Browser.open({ url }),
+				notify: (text) => toast.info(text),
 			}),
 		[router],
 	);
 
 	useEffect(() => {
-		if (!Capacitor.isNativePlatform()) return;
+		if (!receivesAppLinks()) return;
 		let cancelled = false;
-		const handlePromise = CapacitorApp.addListener("appUrlOpen", ({ url }) => void handleUrl(url));
-		CapacitorApp.getLaunchUrl()
-			.then((result) => {
-				if (!cancelled && result?.url) void handleUrl(result.url);
+		const unsubscribe = onAppUrlOpen((url) => void handleUrl(url));
+		getLaunchUrls()
+			.then((urls) => {
+				if (cancelled) return;
+				for (const url of urls) void handleUrl(url);
 			})
-			.catch((err) => log.warn("deep-links", "getLaunchUrl failed:", err));
+			.catch((err) => log.warn("deep-links", "getLaunchUrls failed:", err));
 		return () => {
 			cancelled = true;
-			handlePromise.then((h) => h.remove());
+			unsubscribe();
 		};
 	}, [handleUrl]);
 }

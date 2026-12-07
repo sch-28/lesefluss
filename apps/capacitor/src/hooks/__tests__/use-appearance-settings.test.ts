@@ -4,6 +4,7 @@ import {
 	DEFAULT_TEXT_SPACING,
 	effectiveTextAlign,
 	percentOfFont,
+	readerColumnsFor,
 	readerFontFamilyFor,
 	readerFontStack,
 	readerLayoutFor,
@@ -16,7 +17,6 @@ import {
 	textAlignFor,
 	textAlignVars,
 	textSpacingFor,
-	textSpacingKey,
 	textSpacingVars,
 } from "../use-appearance-settings";
 
@@ -33,12 +33,6 @@ describe("textSpacingVars", () => {
 			"--reader-word-spacing": "0.15em",
 			"--reader-paragraph-spacing": "2em",
 		});
-	});
-
-	it.each(["letter", "word", "paragraph"] as const)("keys %s spacing into the layout", (kind) => {
-		expect(textSpacingKey(defaultSpacing)).not.toBe(
-			textSpacingKey({ ...defaultSpacing, [kind]: defaultSpacing[kind] + 0.04 }),
-		);
 	});
 });
 
@@ -234,5 +228,22 @@ describe("readingRulerFor", () => {
 	it("clamps a line count outside 1-3", () => {
 		expect(readingRulerFor({ readerRuler: true, readerRulerLines: 7 }).lines).toBe(3);
 		expect(readingRulerFor({ readerRuler: true, readerRulerLines: 0 }).lines).toBe(1);
+	});
+});
+
+describe("readerColumnsFor", () => {
+	it("is Auto columns at Medium width by default", () => {
+		expect(readerColumnsFor(undefined)).toEqual({ columns: "auto", textWidth: "medium" });
+	});
+
+	it("reads stored values and a value from a newer app version as the default", () => {
+		expect(readerColumnsFor({ readerColumns: "2", readerTextWidth: "full" })).toEqual({
+			columns: "2",
+			textWidth: "full",
+		});
+		expect(readerColumnsFor({ readerColumns: "5", readerTextWidth: "huge" } as never)).toEqual({
+			columns: "auto",
+			textWidth: "medium",
+		});
 	});
 });

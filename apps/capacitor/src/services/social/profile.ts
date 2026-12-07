@@ -13,6 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
+import { queryClient } from "../query-client";
 import { socialQueryDefaults } from "./cache";
 import { deviceTimeZone } from "./profile-view";
 
@@ -47,6 +48,16 @@ export function claimFailure(err: unknown): HandleClaimFailure {
 	if (err instanceof AuthedFetchError)
 		return handleClaimFailure(err.status, socialErrorBody(err).reason);
 	return "offline";
+}
+
+/** The signed-in account's id, from the cached own profile when it is fresh. */
+export async function ownUserId(): Promise<string> {
+	const profile = await queryClient.fetchQuery({
+		queryKey: socialKeys.ownProfile,
+		queryFn: getOwnProfile,
+		staleTime: socialQueryDefaults.staleTime,
+	});
+	return profile.userId;
 }
 
 export function useOwnSocialProfile(enabled = true) {

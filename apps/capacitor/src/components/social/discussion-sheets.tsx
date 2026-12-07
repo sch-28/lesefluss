@@ -26,18 +26,24 @@ export function DiscussionThreadSheet({
 	items,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	items: DiscussionItem[] | null;
 	onClose: () => void;
 	theme?: string;
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 	return (
 		<>
 			<Drawer open={Boolean(items?.length)} onOpenChange={(open) => !open && onClose()}>
-				<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+				<DrawerContent
+					className={theme ? `reader-theme-${theme}` : undefined}
+					onCloseAutoFocus={onCloseAutoFocus}
+				>
 					<DrawerHeader>
 						<DrawerTitle>Discussion</DrawerTitle>
 					</DrawerHeader>
@@ -75,14 +81,19 @@ export type CommentSelection = { startWord: number; endWord: number; snippet: st
 /** A comment on the passage selected in the reader. */
 export function CommentComposerSheet({
 	buddyReadId,
+	contentRev,
 	selection,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
+	/** The revision of the open book's text the selection counts words in. */
+	contentRev: number;
 	selection: CommentSelection | null;
 	onClose: () => void;
 	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const post = usePostComment(buddyReadId);
@@ -92,7 +103,10 @@ export function CommentComposerSheet({
 			dismissible={!post.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader>
 					<DrawerTitle>Comment on this passage</DrawerTitle>
 				</DrawerHeader>
@@ -123,6 +137,7 @@ export function CommentComposerSheet({
 										endCharInWord: 0,
 									},
 									body,
+									contentRev,
 								},
 								{
 									onSuccess: () => {
@@ -149,6 +164,7 @@ export function ShareHighlightSheet({
 	syncNow,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	highlight: Highlight | null;
@@ -156,6 +172,7 @@ export function ShareHighlightSheet({
 	syncNow: () => Promise<void>;
 	onClose: () => void;
 	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const share = useShareHighlight(buddyReadId, syncNow);
@@ -166,7 +183,10 @@ export function ShareHighlightSheet({
 			dismissible={!share.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader>
 					<DrawerTitle>Share to the buddy read</DrawerTitle>
 				</DrawerHeader>
@@ -212,6 +232,67 @@ export function ShareHighlightSheet({
 						{share.isPending ? "Sharing…" : "Share"}
 					</Button>
 				</DrawerFooter>
+			</DrawerContent>
+		</Drawer>
+	);
+}
+
+/** The composer for a comment pinned to a spot on a page of a page book. */
+export function PageCommentComposerSheet({
+	buddyReadId,
+	spot,
+	onClose,
+	theme,
+	onCloseAutoFocus,
+}: {
+	buddyReadId: string;
+	/** The page and its spot in fractions of the unturned page. */
+	spot: { page: number; x: number; y: number } | null;
+	onClose: () => void;
+	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	const isOnline = useIsOnline();
+	const post = usePostComment(buddyReadId);
+	return (
+		<Drawer
+			open={spot !== null}
+			dismissible={!post.isPending}
+			onOpenChange={(open) => !open && onClose()}
+		>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
+				<DrawerHeader>
+					<DrawerTitle>Comment on page {(spot?.page ?? 0) + 1}</DrawerTitle>
+				</DrawerHeader>
+				<div className="px-4 pb-6">
+					<p className="mt-0 mb-0 text-muted-foreground text-xs">
+						Others in the buddy read see it on this spot once they reach this page.
+					</p>
+					<CommentDraft
+						placeholder={isOnline ? "Your comment" : "You're offline."}
+						submitLabel="Post"
+						isPending={post.isPending}
+						disabled={!isOnline}
+						onCancel={onClose}
+						onSubmit={(body, done) => {
+							if (!spot) return;
+							post.mutate(
+								{ buddyReadId, anchor: { kind: "page", ...spot }, body },
+								{
+									onSuccess: () => {
+										done();
+										toast.success("Comment posted.");
+										onClose();
+									},
+									onError: (err) => toast.error(discussionFailureMessage(err)),
+								},
+							);
+						}}
+					/>
+				</div>
 			</DrawerContent>
 		</Drawer>
 	);

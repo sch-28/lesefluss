@@ -1,6 +1,8 @@
 import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
+import { CopyAccessBadge } from "@/components/connectors/copy-access";
+import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
@@ -11,6 +13,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -34,6 +37,8 @@ type BookListItemProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the list, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -52,9 +57,11 @@ const BookListItem: React.FC<BookListItemProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.list,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -83,7 +90,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 				draggable={draggable}
 				data-book-title={book.title}
 				data-selected={selectable && selected ? "true" : undefined}
-				aria-label={book.title}
+				aria-label={bookTitle(book)}
 				aria-describedby={detailsId}
 				aria-pressed={selectable ? selected : undefined}
 				className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:opacity-70"
@@ -109,25 +116,31 @@ const BookListItem: React.FC<BookListItemProps> = ({
 				<div className="min-w-0 flex-1">
 					<div className="truncate font-medium text-sm leading-5">
 						{badge && !showsAuthor && <>{badge} </>}
-						{book.title}
+						{bookTitle(book)}
 					</div>
 					<div id={detailsId}>
 						<BookFieldLines
 							surface="list"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 							seriesBadge={badge}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<div className="mt-1 flex flex-wrap items-center gap-2 empty:hidden">
 							<DeviceBadge bookId={book.id} style="block" />
 							<SyncExcludedBadge book={book} />
+							<CopyAccessBadge book={book} />
 						</div>
 					</div>
 				</div>
 			</button>
-			{!selectable && <CardMoreButton title={book.title} onMenu={onMenu} className="shrink-0" />}
+			{!selectable && (
+				<CardMoreButton title={bookTitle(book)} onMenu={onMenu} className="shrink-0" />
+			)}
 		</div>
 	);
 };

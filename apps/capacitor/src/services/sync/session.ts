@@ -3,16 +3,24 @@ import {
 	type AuthHandoffStorage,
 	beginAuthHandoff,
 	consumeAuthHandoffState,
+	createPkcePair,
 	finalizeVerifiedAuthHandoffLogin,
 } from "@lesefluss/core";
 import { syncKeys } from "../db/hooks/query-keys";
 import { clearPendingLink } from "../deep-links/pending-link";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
+import { getSecretStore, SecretStorageUnavailableError } from "../secure-store";
 import { clearSocialQueries } from "../social/cache";
 import { SYNC_URL } from "./auth-client";
+import { clearUploadedBlobs } from "./blobs";
+import { clearReportedCollectionCovers } from "./collection-cover-refusal";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
+import { clearLocalRevisionsReady } from "./local-revisions";
+import { clearMergedLists } from "./merged-lists";
 import { clearServerContentIds } from "./server-content-cache";
+import { clearServerOlder } from "./server-older";
+import { clearWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
 export const IS_WEB_BUILD = import.meta.env.VITE_WEB_BUILD === "true";
@@ -31,20 +39,25 @@ const TOKEN_KEY = "sync_token";
 export const LAST_SYNCED_KEY = "sync_last_synced";
 const USER_EMAIL_KEY = "sync_user_email";
 const AUTH_STATE_KEY = "sync_auth_state";
+const AUTH_VERIFIER_KEY = "sync_auth_verifier";
 export const SESSIONS_PUSHED_KEY = "sync_sessions_pushed_at";
 const SESSION_TOMBSTONES_KEY = "sync_session_tombstones_at";
 const SETTINGS_ADOPTED_KEY = "sync_settings_adopted";
 
-const preferencesAuthStorage: AuthHandoffStorage = {
+/** The token goes to the secret store; the email and the handoff state are not secrets. */
+const authStorage: AuthHandoffStorage = {
 	async get(key) {
+		if (key === TOKEN_KEY) return getSecretStore().get(TOKEN_KEY);
 		const { value } = await Preferences.get({ key });
 		return value;
 	},
 	async set(key, value) {
-		await Preferences.set({ key, value });
+		if (key === TOKEN_KEY) await getSecretStore().set(TOKEN_KEY, value);
+		else await Preferences.set({ key, value });
 	},
 	async remove(key) {
-		await Preferences.remove({ key });
+		if (key === TOKEN_KEY) await getSecretStore().remove(TOKEN_KEY);
+		else await Preferences.remove({ key });
 	},
 };
 
@@ -55,8 +68,24 @@ const authHandoffOptions = {
 };
 
 export async function getToken(): Promise<string | null> {
-	const { value } = await Preferences.get({ key: TOKEN_KEY });
-	return value;
+	return getSecretStore().get(TOKEN_KEY);
+}
+
+// In memory on purpose: every launch pulls before its first push, as a pull is
+// what measures the clock and applies the positions other devices saved meanwhile.
+let hasPulledThisSignIn = false;
+
+export function markPullCompleted(): void {
+	hasPulledThisSignIn = true;
+}
+
+export function hasCompletedPull(): boolean {
+	return hasPulledThisSignIn;
+}
+
+/** A server rolled back to an older release mid-run: no push until a pull lands again. */
+export function forgetCompletedPull(): void {
+	hasPulledThisSignIn = false;
 }
 
 const sessionLostListeners = new Set<() => void>();
@@ -76,7 +105,8 @@ export function notifySessionLost(): void {
 }
 
 export async function clearToken(): Promise<void> {
-	await Preferences.remove({ key: TOKEN_KEY });
+	await getSecretStore().remove(TOKEN_KEY);
+	await getSecretStore().remove(AUTH_VERIFIER_KEY);
 	await Preferences.remove({ key: USER_EMAIL_KEY });
 	await Preferences.remove({ key: AUTH_STATE_KEY });
 	await clearAccountScopedState();
@@ -87,9 +117,18 @@ export async function clearToken(): Promise<void> {
  * Carried into another account it suppresses uploads that account still needs.
  */
 export async function clearAccountScopedState(): Promise<void> {
+	hasPulledThisSignIn = false;
 	await clearServerContentIds();
+	await clearMergedLists();
+	await clearUploadedBlobs();
 	await clearQuotaBlock();
+	await clearReportedCollectionCovers();
 	await clearContentQuota();
+	await clearWithheldBooks();
+	// Loaded late: the upload module reaches back into this one through authedFetch.
+	await (await import("./original-upload")).clearOriginalUploads();
+	await (await import("../social/collection-shares")).clearUnconfirmedCopies();
+	await clearServerOlder();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 	await Preferences.remove({ key: SETTINGS_ADOPTED_KEY });
@@ -99,6 +138,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	queryClient.removeQueries({ queryKey: syncKeys.all });
 	await clearPendingLink();
 	sittingCarries.clear();
+	clearLocalRevisionsReady();
 }
 
 /**
@@ -128,6 +168,11 @@ export async function getSessionTombstoneWatermark(): Promise<number> {
 	const { value } = await Preferences.get({ key: SESSION_TOMBSTONES_KEY });
 	const parsed = value ? Number(value) : 0;
 	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/** The next pull then lists every session tombstone the account holds. */
+export async function resetSessionTombstoneWatermark(): Promise<void> {
+	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 }
 
 export async function setSessionTombstoneWatermark(asOf: number): Promise<void> {
@@ -187,12 +232,24 @@ export async function getUserEmail(): Promise<string | null> {
 // ---------------------------------------------------------------------------
 
 /**
- * Start an auth handoff: generate a random state, persist it, and return
- * it to be embedded in the web callback URL. Paired with {@link consumeAuthLoginHandoffState}
- * to defend the deep-link callback against session fixation from other apps.
+ * Start an auth handoff: generate a random state and a PKCE verifier, persist
+ * both, and return the state and the verifier's challenge for the web callback
+ * URL. The state defends the deep-link callback against session fixation from
+ * other apps ({@link consumeAuthLoginHandoffState}); the verifier lets only this
+ * app redeem the code the callback carries ({@link consumeAuthLoginVerifier}).
  */
-export async function beginAuthLoginHandoff(): Promise<string> {
-	return beginAuthHandoff(preferencesAuthStorage, authHandoffOptions);
+export async function beginAuthLoginHandoff(): Promise<{ state: string; challenge: string }> {
+	const { verifier, challenge } = await createPkcePair();
+	// First, so a computer without a keyring stops here, before the browser opens.
+	await getSecretStore().set(AUTH_VERIFIER_KEY, verifier);
+	const state = await beginAuthHandoff(authStorage, authHandoffOptions);
+	return { state, challenge };
+}
+
+export async function consumeAuthLoginVerifier(): Promise<string | null> {
+	const value = await getSecretStore().get(AUTH_VERIFIER_KEY);
+	await getSecretStore().remove(AUTH_VERIFIER_KEY);
+	return value;
 }
 
 /**
@@ -202,7 +259,7 @@ export async function beginAuthLoginHandoff(): Promise<string> {
  * events from both passing the state check off the same pending nonce.
  */
 export async function consumeAuthLoginHandoffState(): Promise<string | null> {
-	return consumeAuthHandoffState(preferencesAuthStorage, authHandoffOptions);
+	return consumeAuthHandoffState(authStorage, authHandoffOptions);
 }
 
 /**
@@ -211,9 +268,25 @@ export async function consumeAuthLoginHandoffState(): Promise<string | null> {
  * — the caller is trusted to have confirmed the token is ours, not an attacker's.
  */
 export async function finalizeVerifiedAuthLoginHandoff(token: string): Promise<{ email: string }> {
-	return finalizeVerifiedAuthHandoffLogin(preferencesAuthStorage, {
-		...authHandoffOptions,
-		token,
-		syncUrl: SYNC_URL,
-	});
+	try {
+		return await finalizeVerifiedAuthHandoffLogin(authStorage, {
+			...authHandoffOptions,
+			token,
+			syncUrl: SYNC_URL,
+		});
+	} catch (err) {
+		if (err instanceof SecretStorageUnavailableError) endUnstoredSession(token);
+		throw err;
+	}
+}
+
+/** A session this device could not keep: end it now rather than leave it alive. */
+export function endUnstoredSession(token: string): void {
+	if (!SYNC_URL) return;
+	fetch(`${SYNC_URL}/api/auth/sign-out`, {
+		method: "POST",
+		// better-auth answers 415 without a JSON content type and keeps the session.
+		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+		body: "{}",
+	}).catch(() => {});
 }

@@ -80,7 +80,10 @@ export const EntryDialog: React.FC<Props> = ({
 
 	return (
 		<Drawer open={open} onOpenChange={onOpenChange} dismissible={dismissable}>
-			<DrawerContent onOpenAutoFocus={isFinePointer ? onMouseOpen : undefined}>
+			<DrawerContent
+				{...(!description && { "aria-describedby": undefined })}
+				onOpenAutoFocus={isFinePointer ? onMouseOpen : undefined}
+			>
 				<DrawerHeader>
 					<DrawerTitle>{title}</DrawerTitle>
 					{description && <DrawerDescription>{description}</DrawerDescription>}

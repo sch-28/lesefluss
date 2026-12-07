@@ -1,6 +1,6 @@
 import { BOOK_STATUS_LABELS, BOOK_STATUSES, isSeriesCollectionId } from "@lesefluss/core";
 import type { SeriesMembership } from "../../services/db/queries/collections";
-import { compareText, type LibraryItem } from "./sort-filter";
+import { compareText, itemId, type LibraryItem } from "./sort-filter";
 
 export type GroupBy = "none" | "author" | "series" | "tag" | "status" | "collection";
 
@@ -46,8 +46,7 @@ const OTHERS_LABEL: Record<Exclude<GroupBy, "none" | "status">, string> = {
 	collection: "Not in a collection",
 };
 
-export const itemKey = (item: LibraryItem) =>
-	item.kind === "book" ? item.book.id : item.series.id;
+export const itemKey = itemId;
 
 /** The #N a book shows: the one of its first series collection in sidebar order. */
 export function seriesBadge(bookId: string, memberships: SeriesMemberships): number | null {

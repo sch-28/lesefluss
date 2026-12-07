@@ -29,6 +29,8 @@ function activeGain(prev: Reader, mode: ReadingMode, now: number): number {
 type Reader = {
 	position: number;
 	wordCount: number;
+	/** The revision `position` counts words of. */
+	contentRev: number;
 	lastSeenAt: number;
 	/** Reading time in the sitting: pauses past the mode's still allowance stay out. */
 	activeMs: number;
@@ -55,7 +57,7 @@ export class LiveBoard {
 		buddyReadId: string,
 		userId: string,
 		report: LiveReport,
-		wordCount: number,
+		{ wordCount, contentRev }: { wordCount: number; contentRev: number },
 		now: number,
 	): void {
 		const readers = this.reads.get(buddyReadId) ?? new Map<string, Reader>();
@@ -71,6 +73,7 @@ export class LiveBoard {
 			readers.set(userId, {
 				position: report.position,
 				wordCount,
+				contentRev,
 				lastSeenAt: now,
 				activeMs: 0,
 				lastMovedAt: now,
@@ -91,6 +94,7 @@ export class LiveBoard {
 				position: report.position,
 				mode: report.mode,
 				wordCount,
+				contentRev,
 				lastSeenAt: now,
 				credited: prev.credited + spent.credited,
 				budget: spent.budget,
@@ -132,10 +136,11 @@ export class LiveBoard {
 		}
 	}
 
-	members(buddyReadId: string): LiveMember[] {
+	members(buddyReadId: string): (LiveMember & { contentRev: number })[] {
 		return [...(this.reads.get(buddyReadId) ?? [])].map(([userId, r]) => {
 			return {
 				userId,
+				contentRev: r.contentRev,
 				wordPosition: r.position,
 				wordCount: r.wordCount,
 				isListening: r.mode === "listen",

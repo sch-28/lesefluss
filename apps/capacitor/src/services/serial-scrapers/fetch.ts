@@ -1,6 +1,8 @@
 import { Capacitor } from "@capacitor/core";
 import { NetworkError } from "../../utils/network-error";
+import { IS_DESKTOP } from "../../utils/platform";
 import { CATALOG_URL } from "../catalog/client";
+import { type DesktopSerial, getDesktopBridge } from "../desktop";
 import { NativeHttp } from "./native-http";
 
 declare global {
@@ -46,9 +48,15 @@ export type FetchOpts = {
 	contentType?: string;
 };
 
-/** Native: OkHttp+Conscrypt (Chrome JA3, CORS-bypassed). Web: catalog /proxy/article endpoint. */
+/**
+ * Native: OkHttp+Conscrypt (Chrome JA3, CORS-bypassed). Desktop: the main
+ * process over Chromium's stack (`serial:fetch`). Browser: catalog
+ * /proxy/article endpoint.
+ */
 export async function fetchHtml(url: string, opts: FetchOpts = {}): Promise<string> {
 	const method = opts.method ?? "GET";
+	const desktop = IS_DESKTOP ? getDesktopBridge() : null;
+	if (desktop) return fetchViaDesktop(desktop.serial, url, method, opts);
 
 	if (Capacitor.isNativePlatform()) {
 		const headers = getBrowserHeaders();
@@ -119,6 +127,41 @@ export async function fetchHtml(url: string, opts: FetchOpts = {}): Promise<stri
 	const data = (await res.json()) as { html?: string };
 	if (!data.html) throw new Error("FETCH_FAILED");
 	return data.html;
+}
+
+const DESKTOP_ERRORS: Record<string, string> = {
+	E_SERIAL_TOO_LARGE: "TOO_LARGE",
+	E_SERIAL_UNSUPPORTED: "This page isn't a web page that can be read here.",
+	E_SERIAL_REFUSED: "This link isn't valid or can't be loaded.",
+	E_SERIAL_BUSY: "Too many requests. Try again in a minute.",
+};
+
+async function fetchViaDesktop(
+	serial: DesktopSerial,
+	url: string,
+	method: "GET" | "POST",
+	opts: FetchOpts,
+): Promise<string> {
+	let res: { status: number; html: string };
+	try {
+		res = await serial.fetch(
+			method === "POST"
+				? { url, method, body: opts.body ?? "", contentType: opts.contentType ?? "" }
+				: { url, method },
+		);
+	} catch (err) {
+		const code = Object.keys(DESKTOP_ERRORS).find(
+			(c) => err instanceof Error && err.message.includes(c),
+		);
+		if (code) throw new Error(DESKTOP_ERRORS[code]);
+		throw new NetworkError("FETCH_FAILED", { cause: err });
+	}
+	// There is no WebView to clear a challenge in on the desktop; a block is final for this request.
+	if (res.status === 403 || isCfChallengePage(res.html)) {
+		throw new Error("CLOUDFLARE_CHALLENGE");
+	}
+	if (res.status >= 400) throw new Error(`FETCH_FAILED:${res.status}`);
+	return res.html;
 }
 
 async function readProxyError(res: Response): Promise<string> {

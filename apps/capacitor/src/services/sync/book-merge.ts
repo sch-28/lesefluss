@@ -1,10 +1,46 @@
-import { type SyncBook, wordPos } from "@lesefluss/core";
+import {
+	type PositionUnit,
+	type SyncBook,
+	type SyncResponseBook,
+	unitOf,
+	wordPos,
+} from "@lesefluss/core";
 import type { Book, NewBook } from "../db/schema";
 
 /** Revision of the server's reader-editable fields. A row last written by a
  *  client that pre-dates the column has none, so fall back to the row revision. */
 export function serverMetadataStamp(serverBook: SyncBook): number {
 	return serverBook.metadataUpdatedAt ?? serverBook.updatedAt;
+}
+
+/**
+ * A server position past the end of the text it would land in. It is not
+ * taken, and not clamped either: a clamp would invent a place the reader never
+ * was. Equal to the word count still counts as the end of the book.
+ */
+export function positionPastText(local: Book, serverBook: SyncBook): boolean {
+	const wordCount = serverBook.wordCount ?? local.wordCount;
+	return wordCount > 0 && serverBook.wordPosition > wordCount;
+}
+
+/**
+ * The server's finish when this device should take it, else null. Independent
+ * of the position revision: a finish (or its undo) does not move the place. A
+ * newer finish revision wins, a cleared finish included; at the same revision a
+ * finish this device lacks is still a fact.
+ */
+export function finishToAdopt(
+	local: Pick<Book, "finishedAt" | "finishedUpdatedAt">,
+	serverBook: Pick<SyncBook, "finishedAt" | "finishedUpdatedAt">,
+): { finishedAt: number | null; finishedUpdatedAt: number } | null {
+	const finishedAt = serverBook.finishedAt ?? null;
+	const finishedUpdatedAt = serverBook.finishedUpdatedAt ?? 0;
+	const isNewer = finishedUpdatedAt > local.finishedUpdatedAt;
+	const fillsMissing =
+		finishedUpdatedAt === local.finishedUpdatedAt && finishedAt != null && local.finishedAt == null;
+	if (!isNewer && !fillsMissing) return null;
+	if (finishedAt === local.finishedAt && finishedUpdatedAt === local.finishedUpdatedAt) return null;
+	return { finishedAt, finishedUpdatedAt };
 }
 
 /** Every column a merge can write; `applyBookMerge` guards each by its own stamp. */
@@ -29,8 +65,56 @@ export type BookMergeUpdate = Partial<
 		| "seriesUpdatedAt"
 		| "seriesName"
 		| "seriesIndex"
+		| "seriesVolume"
+		| "positionUnit"
+		| "sourceSha256"
+		| "originalFormat"
+		| "pageOptions"
+		| "pageOptionsUpdatedAt"
+		| "sourceConnectorId"
+		| "sourcePath"
 	>
 >;
+
+/**
+ * The unit the local row counts in once the server's entry is merged, by the
+ * server's rule: "page" is sticky, and a word row becomes a page book only
+ * while it holds no text. A server without the field counts words.
+ */
+export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit {
+	if (unitOf(local) === "page") return "page";
+	return serverBook.positionUnit === "page" && local.size === 0 ? "page" : "word";
+}
+
+/** The page-book fields a merge writes, each on its own rule and never on the position's stamp. */
+function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMergeUpdate {
+	const update: BookMergeUpdate = {};
+	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
+	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
+	if (!local.originalFormat && serverBook.originalFormat) {
+		update.originalFormat = serverBook.originalFormat;
+	}
+	// Set once at import, as a pair: a path means nothing under another connection.
+	// A copy's place is its owner's and lives in the copy fields (`copyPlaceOf`).
+	if (
+		!local.isCopy &&
+		!serverBook.isCopy &&
+		!local.sourceConnectorId &&
+		serverBook.sourceConnectorId &&
+		serverBook.sourcePath
+	) {
+		update.sourceConnectorId = serverBook.sourceConnectorId;
+		update.sourcePath = serverBook.sourcePath;
+	}
+	if (
+		serverBook.pageOptionsUpdatedAt != null &&
+		serverBook.pageOptionsUpdatedAt > local.pageOptionsUpdatedAt
+	) {
+		update.pageOptions = serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null;
+		update.pageOptionsUpdatedAt = serverBook.pageOptionsUpdatedAt;
+	}
+	return update;
+}
 
 /**
  * What to write locally when the server's copy of a book we already have is the
@@ -50,8 +134,14 @@ export type BookMergeUpdate = Partial<
  * column and is not claiming anything about it; `null` means the reader cleared
  * it. Only the second is written.
  */
-export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate | null {
-	const positionIsNewer = serverBook.updatedAt > local.updatedAt;
+export function buildBookMergeUpdate(
+	local: Book,
+	serverBook: SyncResponseBook,
+): BookMergeUpdate | null {
+	// A position counted in the other unit is never taken, in either direction.
+	const sameUnit = (serverBook.positionUnit ?? "word") === unitAfterMerge(local, serverBook);
+	const positionIsNewer =
+		sameUnit && serverBook.updatedAt > local.updatedAt && !positionPastText(local, serverBook);
 	const metadataIsNewer = serverMetadataStamp(serverBook) > local.metadataUpdatedAt;
 	// A server row no series-aware client wrote has no series revision: keep ours.
 	const seriesIsNewer =
@@ -61,21 +151,23 @@ export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMer
 	// A row still at 0 never counted its words (books imported before v1.4.0), so
 	// another device's count is welcome whatever the stamps say.
 	const missingWordCount =
-		local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
+		sameUnit && local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
 			? serverBook.wordCount
 			: null;
+	const pageFields = pageBookMergeUpdate(local, serverBook);
 	if (
 		!positionIsNewer &&
 		!metadataIsNewer &&
 		!seriesIsNewer &&
 		earlierAddedAt == null &&
-		missingWordCount == null
+		missingWordCount == null &&
+		Object.keys(pageFields).length === 0
 	)
 		return null;
 
-	const update: BookMergeUpdate = {};
+	const update: BookMergeUpdate = { ...pageFields };
 	if (earlierAddedAt != null) update.addedAt = earlierAddedAt;
-	if (missingWordCount != null) update.wordCount = missingWordCount;
+	if (missingWordCount) update.wordCount = missingWordCount;
 	if (positionIsNewer) {
 		update.wordPosition = wordPos(serverBook.wordPosition);
 		update.updatedAt = serverBook.updatedAt;
@@ -94,6 +186,7 @@ export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMer
 		update.seriesUpdatedAt = serverBook.seriesUpdatedAt ?? undefined;
 		update.seriesName = serverBook.seriesName ?? null;
 		update.seriesIndex = serverBook.seriesIndex ?? null;
+		if (serverBook.seriesVolume !== undefined) update.seriesVolume = serverBook.seriesVolume;
 	}
 	if (!metadataIsNewer) return update;
 	update.metadataUpdatedAt = serverMetadataStamp(serverBook);

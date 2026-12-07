@@ -203,4 +203,58 @@ describe("RsvpView paused", () => {
 		expect(words.length).toBeGreaterThan(1);
 		expect(words[1].previousSibling?.textContent).toBe(" ");
 	});
+
+	it("underlines a linked context word without its brackets and trailing punctuation (LESE-382)", async () => {
+		const linked = "see (https://example.org/a), then more words follow here";
+		view = await render(
+			<RsvpView
+				{...props}
+				content={linked}
+				initialWord={0}
+				linkHrefAt={(i) => (i === 1 ? "https://example.org/a" : undefined)}
+			/>,
+		);
+		const link = view.container.querySelector(".rsvp-context-link");
+		expect(link?.textContent).toBe("(https://example.org/a),");
+		expect(link?.querySelector(".rsvp-context-link-text")?.textContent).toBe(
+			"https://example.org/a",
+		);
+	});
+
+	it("lets a long linked context word wrap at its URL separators (LESE-383)", async () => {
+		const url = "https://example.org/a/very/long/path";
+		view = await render(
+			<RsvpView
+				{...props}
+				content={`see ${url} then more words`}
+				initialWord={0}
+				linkHrefAt={(i) => (i === 1 ? url : undefined)}
+			/>,
+		);
+		const text = view.container.querySelector(".rsvp-context-link-text");
+		expect(text?.textContent).toBe(url);
+		const breaks = [...(text?.querySelectorAll("wbr") ?? [])].map(
+			(wbr) => wbr.previousSibling?.textContent,
+		);
+		expect(breaks).toEqual(["https://", "example.", "org/", "a/", "very/", "long/"]);
+	});
+
+	it("wraps a word too long to shrink legibly across the column at the smallest size (LESE-382)", async () => {
+		const url = "https://example.org/a/very/long/path/that/never/ends/at/all";
+		view = await render(<RsvpView {...props} content={`${url} short`} initialWord={0} />);
+		const line = view.container.querySelector<HTMLElement>(".rsvp-word-line");
+		expect(line?.classList.contains("rsvp-word-line--wrap")).toBe(true);
+		expect(line?.style.getPropertyValue("--rsvp-word-size")).toBe("min(1em, 4.00cqw)");
+		expect(line?.style.transform).toBe("");
+		expect(view.container.querySelector(".rsvp-focal-line")).toBeNull();
+		expect(line?.textContent).toBe(url);
+		expect(line?.querySelectorAll("wbr").length).toBeGreaterThan(5);
+		expect(line?.querySelector(".rsvp-before")?.lastChild?.nodeName).not.toBe("WBR");
+	});
+
+	it("puts no break into a word that fits (LESE-383)", async () => {
+		view = await render(<RsvpView {...props} content="https://a.org/x short" initialWord={0} />);
+		expect(view.container.querySelector(".rsvp-word-line--wrap")).toBeNull();
+		expect(view.container.querySelector(".rsvp-word-line wbr")).toBeNull();
+	});
 });

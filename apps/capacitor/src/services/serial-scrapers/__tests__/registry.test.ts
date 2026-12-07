@@ -41,3 +41,11 @@ describe("searchAll", () => {
 		expect(ws).toEqual({ results: [], failedProviders: [], challengeProviders: [] });
 	});
 });
+
+describe("the desktop's serial host allowlist", () => {
+	it("lists every provider in the registry", async () => {
+		const { SERIAL_PROVIDER_HOSTS } = await import("@lesefluss/core");
+		const { scrapersById } = await import("../registry");
+		expect(Object.keys(SERIAL_PROVIDER_HOSTS).sort()).toEqual(Object.keys(scrapersById).sort());
+	});
+});

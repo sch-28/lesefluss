@@ -2,7 +2,7 @@ import {
 	type BuddyReadMemberPreview,
 	type BuddyReadSummary,
 	isOnPace,
-	readingProgress,
+	progressPercent,
 } from "@lesefluss/core";
 import { cn } from "@lesefluss/ui/utils";
 import { Link } from "@tanstack/react-router";
@@ -62,7 +62,7 @@ export function BuddyReadCard({
 	// This device's position is fresher than the last one it pushed.
 	const me =
 		synced && myBook && myBook.wordCount > 0
-			? { ...synced, percent: readingProgress(myBook) }
+			? { ...synced, percent: progressPercent(myBook) }
 			: synced;
 	const riders = ridersOf(read, me);
 	const isFinished = read.status === "finished" || (me?.finished ?? false);

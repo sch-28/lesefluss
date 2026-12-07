@@ -1,13 +1,31 @@
-/** The one notice the library shows: the local-storage warning outranks the web-limits line. */
+/**
+ * The one notice the library shows: the local-storage warning, then a sync
+ * server too old to sync with, then the books this build cannot open, then the
+ * web-limits line. The update hint returns
+ * once a book is withheld that it was not dismissed for.
+ */
 export function libraryNotice(state: {
 	isSubPage: boolean;
 	isWebBuild: boolean;
-	isWeb: boolean;
+	isBrowser: boolean;
 	isLoggedIn: boolean;
 	isLocalNoticeDismissed: boolean;
-}): "local-storage" | "web-limits" | null {
+	hasNewWithheld: boolean;
+	isServerOlder: boolean;
+}): "local-storage" | "server-older" | "app-update" | "web-limits" | null {
 	if (state.isSubPage) return null;
 	if (state.isWebBuild && !state.isLoggedIn && !state.isLocalNoticeDismissed)
 		return "local-storage";
-	return state.isWeb ? "web-limits" : null;
+	if (state.isServerOlder) return "server-older";
+	if (state.hasNewWithheld) return "app-update";
+	return state.isBrowser ? "web-limits" : null;
+}
+
+/** An empty library whose account holds books only a newer build opens: the empty state says so instead of the notice. */
+export function isWithheldOnlyLibrary(state: {
+	isEmptyLibrary: boolean;
+	isSubPage: boolean;
+	withheldBookCount: number;
+}): boolean {
+	return state.isEmptyLibrary && !state.isSubPage && state.withheldBookCount > 0;
 }

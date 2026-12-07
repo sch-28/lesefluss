@@ -41,7 +41,7 @@ export function isTypingTarget(target: Element | null): boolean {
 }
 
 /**
- * A button the mouse just clicked keeps focus without a focus ring; the user is
+ * A control the mouse just clicked keeps focus without a focus ring; the user is
  * not driving it from the keyboard, so it must not swallow the page's keys
  * (LESE-185.22). Chromium turns `:focus-visible` on with the first key press,
  * before any keydown listener runs, so the origin is recorded at focus time:
@@ -97,4 +97,10 @@ export function isShortcutAllowed(e: KeyboardEvent, { inControls = false } = {})
 	const target = targetOf(e);
 	if (isTypingTarget(target) || hasOpenOverlay()) return false;
 	return inControls || !isControlTarget(target);
+}
+
+/** A slider a tap focused (the page bar) leaves its keys to the pages: a page turner's arrow after a
+ *  tap on the bar must still turn the page (and save it, which a slider jump does not). */
+export function isTappedSlider(target: Element | null): boolean {
+	return target?.matches("[role=slider]") === true && isPointerFocused(target);
 }

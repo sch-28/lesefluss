@@ -13,6 +13,7 @@ const state: {
 	books: unknown[];
 	plans: unknown[];
 	highlightCounts: Map<string, number> | undefined;
+	backupJob: unknown;
 } = {
 	settings: {},
 	saving: { isPending: false },
@@ -20,6 +21,7 @@ const state: {
 	books: [],
 	plans: [],
 	highlightCounts: undefined,
+	backupJob: { status: "idle" },
 };
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -45,12 +47,20 @@ vi.mock("@/contexts/ble-context", () => ({
 vi.mock("@/contexts/sync-context", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, userEmail: null }),
 }));
+const themeState = vi.hoisted(() => ({
+	theme: "dark",
+	storedTheme: "dark",
+	themeMode: "manual",
+	isEinkMode: false,
+	setTheme: () => {},
+	setThemeMode: () => {},
+}));
 vi.mock("@/contexts/theme-context", () => ({
-	useTheme: () => ({ theme: "dark" }),
+	useTheme: () => themeState,
 	focalLetterColorFor: () => "#ff0000",
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => ({ theme: "dark" }),
+	useTheme: () => themeState,
 	focalLetterColorFor: () => "#ff0000",
 }));
 const updateSetting = vi.fn();
@@ -67,10 +77,12 @@ vi.mock("../../../hooks/use-auto-save-settings", () => ({
 }));
 vi.mock("@/services/tts", () => ({
 	HAS_SYSTEM_VOICE_SETTINGS: false,
-	IS_READ_ALOUD_SUPPORTED: false,
+	get IS_READ_ALOUD_SUPPORTED() {
+		return platform.readAloud;
+	},
 	ttsEngine: {},
 }));
-vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: [] }) }));
+vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: platform.voices }) }));
 vi.mock("@/components/read-aloud/voice-sheet", () => ({ VoiceSheet: () => null }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -90,11 +102,28 @@ vi.mock("@/pages/library/reading-goal/goal-sheet-for", () => ({
 	),
 	GoalEditSheet: () => null,
 }));
-const platform = vi.hoisted(() => ({ web: false }));
+const platform = vi.hoisted(() => ({
+	web: false,
+	desktop: false,
+	readAloud: false,
+	voices: [] as { id: string }[],
+	installGuide: null as "safari" | null,
+}));
 vi.mock("@/utils/platform", () => ({
 	get IS_WEB() {
 		return platform.web;
 	},
+	get IS_DESKTOP() {
+		return platform.desktop;
+	},
+	get IS_BROWSER() {
+		return platform.web && !platform.desktop;
+	},
+	installGuideKind: () => platform.installGuide,
+}));
+vi.mock("@/services/backup", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useBackupJob: () => state.backupJob,
 }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
@@ -118,7 +147,17 @@ const diagnosticsPage = (await import("../../../routes/tabs/settings/diagnostics
 const listenPage = (await import("../../../routes/tabs/settings/read-aloud"))
 	.Route as unknown as Page;
 const exportPage = (await import("../../../routes/tabs/settings/export")).Route as unknown as Page;
+const { SIDEBAR_QUERY } = await import("../../../hooks/use-media-query");
+const { sidebarShowsCounts } = await import("../../../components/app-shell/sidebar-prefs");
+const generalPage = (await import("../../../routes/tabs/settings/general"))
+	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
+// Loaded at collection: a code-split page loaded inside a test can outlast its timeout under load (LESE-336).
+await Promise.all(
+	[settingsRoot, speedPage, goalsPage, diagnosticsPage, listenPage, exportPage, generalPage].map(
+		(route) => route.options.component.preload?.(),
+	),
+);
 
 const book = (id: string, over: Record<string, unknown> = {}) => ({
 	id,
@@ -165,7 +204,13 @@ beforeEach(() => {
 	state.books = [];
 	state.plans = [];
 	state.highlightCounts = undefined;
+	state.backupJob = { status: "idle" };
 	platform.web = false;
+	platform.desktop = false;
+	platform.readAloud = false;
+	platform.voices = [];
+	platform.installGuide = null;
+	Object.assign(themeState, { theme: "dark", storedTheme: "dark", themeMode: "manual" });
 });
 afterEach(() => {
 	view?.unmount();
@@ -200,6 +245,15 @@ describe("Settings root", () => {
 		expect(card?.textContent).toContain("These need the Android app");
 	});
 
+	it("in the desktop app, offers the diagnostics switch where Android does, off", async () => {
+		platform.web = true;
+		platform.desktop = true;
+		view = await renderPage(settingsRoot);
+		const diagnostics = link("/tabs/settings/diagnostics");
+		expect(diagnostics?.textContent).toContain("Anonymous diagnostics");
+		expect(diagnostics?.textContent).toContain("Off");
+	});
+
 	it("on the web, shows which build it is in About and promises no reminders", async () => {
 		platform.web = true;
 		view = await renderPage(settingsRoot);
@@ -209,6 +263,91 @@ describe("Settings root", () => {
 		const goals = link("/tabs/settings/goals");
 		expect(goals?.textContent).toContain("Daily goals");
 		expect(goals?.textContent).not.toContain("Reminders");
+	});
+
+	it("offers Add to Home Screen only where the guide applies, an iOS browser tab", async () => {
+		platform.web = true;
+		view = await renderPage(settingsRoot);
+		expect(link("/install")).toBeNull();
+		view.unmount();
+		platform.installGuide = "safari";
+		view = await renderPage(settingsRoot);
+		expect(link("/install")?.textContent).toContain("Add to Home Screen");
+	});
+
+	it("in the desktop app, leaves out the web card and says when this computer has no voices", async () => {
+		Object.assign(platform, { web: true, desktop: true, readAloud: true });
+		view = await renderPage(settingsRoot);
+		expect(view.container.querySelector("#on-the-web")).toBeNull();
+		expect(link("/tabs/settings/device")).toBeNull();
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain(
+			"Not available on this computer",
+		);
+	});
+
+	it("in the desktop app with voices, shows the Listen pace", async () => {
+		Object.assign(platform, { web: true, desktop: true, readAloud: true, voices: [{ id: "v1" }] });
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
+	});
+
+	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {
+		platform.readAloud = true;
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
+	});
+});
+
+describe("General page", () => {
+	const pressedThemes = () =>
+		[...(view?.container.querySelectorAll<HTMLElement>("button[aria-pressed=true]") ?? [])]
+			.map((b) => b.getAttribute("aria-label"))
+			.filter((label) => ["Light", "Dark", "Sepia", "Black"].includes(label ?? ""));
+
+	it("marks the theme the system picks while the theme follows it (LESE-299)", async () => {
+		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
+		view = await renderPage(generalPage);
+		expect(pressedThemes()).toEqual(["Dark"]);
+	});
+
+	it("marks the picked theme while it does not follow the system", async () => {
+		Object.assign(themeState, { theme: "sepia", storedTheme: "sepia", themeMode: "manual" });
+		view = await renderPage(generalPage);
+		expect(pressedThemes()).toEqual(["Sepia"]);
+	});
+});
+
+describe("General page's sidebar counts (LESE-369)", () => {
+	const switchFor = () =>
+		view?.container.querySelector<HTMLElement>("#sidebar-show-counts") ?? null;
+	const withWidth = (isWide: boolean) =>
+		vi.spyOn(window, "matchMedia").mockImplementation(
+			(query: string) =>
+				({
+					matches: query === SIDEBAR_QUERY ? isWide : false,
+					addEventListener: () => {},
+					removeEventListener: () => {},
+				}) as unknown as MediaQueryList,
+		);
+
+	it("is on by default where the sidebar shows, and turning it off lasts", async () => {
+		localStorage.removeItem("sidebar-show-counts");
+		const spy = withWidth(true);
+		view = await renderPage(generalPage);
+		expect(view.text()).toContain("Show counts in sidebar");
+		expect(switchFor()?.getAttribute("aria-checked")).toBe("true");
+		await click(switchFor() as HTMLElement);
+		expect(switchFor()?.getAttribute("aria-checked")).toBe("false");
+		expect(sidebarShowsCounts()).toBe(false);
+		localStorage.removeItem("sidebar-show-counts");
+		spy.mockRestore();
+	});
+
+	it("is not offered where there is no sidebar", async () => {
+		const spy = withWidth(false);
+		view = await renderPage(generalPage);
+		expect(view.text()).not.toContain("Show counts in sidebar");
+		spy.mockRestore();
 	});
 });
 
@@ -222,6 +361,22 @@ describe("Diagnostics page", () => {
 		expect(setTelemetryEnabled).not.toHaveBeenCalled();
 		await click(toggle as HTMLElement);
 		expect(setTelemetryEnabled).toHaveBeenCalledWith(true);
+	});
+
+	it("offers the switch in the desktop app, off, and none in a browser", async () => {
+		platform.web = true;
+		platform.desktop = true;
+		view = await renderPage(diagnosticsPage);
+		expect(view.container.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe(
+			"false",
+		);
+		expect(view.text()).not.toContain("WebView");
+		expect(view.text()).toContain("Chromium version");
+		view.unmount();
+		platform.desktop = false;
+		view = await renderPage(diagnosticsPage);
+		expect(view.container.querySelector("[role=switch]")).toBeNull();
+		expect(view.text()).toContain("The web app sends no diagnostics.");
 	});
 });
 
@@ -284,7 +439,7 @@ describe("Goals page", () => {
 	it("adds a goal for a book picked from the ones that can still take one", async () => {
 		state.books = [
 			book("a"),
-			book("b", { wordPosition: 90_000 }),
+			book("b", { wordPosition: 90_000, finishedAt: 1 }),
 			book("c"),
 			book("d", { wordCount: 0 }),
 		];
@@ -304,7 +459,7 @@ describe("Goals page", () => {
 	});
 
 	it("disables Add goal and says why once every book being read has a goal", async () => {
-		state.books = [book("a"), book("b", { wordPosition: 90_000 })];
+		state.books = [book("a"), book("b", { wordPosition: 90_000, finishedAt: 1 })];
 		state.plans = [{ goal: { id: "g1", bookId: "a" }, plan: { kind: "plan", isComplete: true } }];
 		view = await renderPage(goalsPage);
 		const add = view.container.querySelector<HTMLButtonElement>("[data-testid=add-goal]");
@@ -362,19 +517,53 @@ describe("Goals page", () => {
 });
 
 describe("Export page", () => {
-	const exportButton = () =>
+	const button = (label: string) =>
 		[...(view?.container.querySelectorAll("button") ?? [])].find((b) =>
-			b.textContent?.includes("Export"),
+			b.textContent?.includes(label),
 		);
+	const exportButton = () => button("Export highlights");
 
-	it("shows one empty state with a way on and no form without highlights", async () => {
+	it("keeps the full backup on top and shows the highlights empty state inline", async () => {
 		state.highlightCounts = new Map();
+		state.books = [book("a"), book("b")];
 		view = await renderPage(exportPage);
-		expect(view.container.querySelector("[data-testid=export-empty]")?.textContent).toContain(
-			"Open library",
-		);
+		const backup = view.container.querySelector("[data-testid=full-backup]");
+		expect(backup?.textContent).toContain("2 books");
+		expect(button("Export full backup")?.disabled).toBe(false);
+		const restore = view.container.querySelector("[data-testid=restore-backup]");
+		expect(restore?.textContent).toContain("Nothing in your library is removed");
+		expect(button("Choose backup file")?.disabled).toBe(false);
+		const empty = view.container.querySelector("[data-testid=export-empty]");
+		expect(empty?.textContent).toContain("Open library");
+		expect(empty?.getAttribute("data-empty-state")).toBe("inline");
 		expect(view.container.querySelector("#export-scope")).toBeNull();
 		expect(exportButton()).toBeUndefined();
+	});
+
+	it("names the books whose file the finished backup left out (LESE-264.7 ac-3)", async () => {
+		state.highlightCounts = new Map();
+		state.backupJob = {
+			status: "done",
+			fileName: "lesefluss-backup-2026-11-27.zip",
+			bytes: 2048,
+			leftOut: [
+				{ title: "One Piece 01", reason: "streamed", count: 2 },
+				{ title: "Scan 2019", reason: "too_large", count: 1 },
+			],
+		};
+		view = await renderPage(exportPage);
+		const block = view.container.querySelector("[data-testid=backup-left-out]");
+		expect(block?.querySelector("p")?.textContent).toBe("3 files not included:");
+		expect([...(block?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+			"One Piece 01 (2 copies) · streamed from your storage",
+			"Scan 2019 · too large for a backup",
+		]);
+
+		view.unmount();
+		state.backupJob = { ...(state.backupJob as object), leftOut: [] };
+		view = await renderPage(exportPage);
+		expect(view.container.querySelector("[data-testid=backup-done]")).not.toBeNull();
+		expect(view.container.querySelector("[data-testid=backup-left-out]")).toBeNull();
 	});
 
 	it("holds Export until the counts load", async () => {

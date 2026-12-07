@@ -7,6 +7,8 @@ interface ContentsListProps {
 	chapters: Chapter[];
 	currentIndex: number;
 	onJump: (startWord: number) => void;
+	/** A book shown as pages: printed after each chapter's title. */
+	pageNumberOf?: (startWord: number) => number;
 	/** Height of the scroller's bottom edge hidden below the screen at the sheet's initial snap point. */
 	obscuredHeight: number;
 	/** Called on mount when the current row would land in the obscured part. */
@@ -21,6 +23,7 @@ const ContentsList: React.FC<ContentsListProps> = ({
 	chapters,
 	currentIndex,
 	onJump,
+	pageNumberOf,
 	obscuredHeight,
 	onNeedsFullHeight,
 }) => {
@@ -59,12 +62,18 @@ const ContentsList: React.FC<ContentsListProps> = ({
 							aria-current={isOpen ? "location" : undefined}
 							onClick={() => onJump(ch.startWord)}
 							className={cn(
-								"w-full border-border border-b px-5 py-3 text-left text-foreground text-sm transition-colors hover:bg-muted",
+								"flex w-full items-baseline gap-3 border-border border-b px-5 py-3 text-left text-foreground text-sm transition-colors hover:bg-muted",
 								isOpen && "bg-primary/10 font-medium",
 							)}
 							style={ch.level ? { paddingLeft: `${1.25 + Math.min(ch.level, 4)}rem` } : undefined}
 						>
-							{ch.title}
+							<span className="min-w-0 flex-1 break-words">{ch.title}</span>
+							{pageNumberOf && (
+								<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+									<span className="sr-only">Page </span>
+									{pageNumberOf(ch.startWord)}
+								</span>
+							)}
 						</button>
 					</li>
 				);

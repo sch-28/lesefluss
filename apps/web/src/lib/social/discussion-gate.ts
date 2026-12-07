@@ -1,11 +1,40 @@
+import { POSITIONS_PER_PAGE } from "@lesefluss/core";
 import { and, eq, max, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
+import { buddyRead, buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
+import { type PinnedRead, revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import { hasBlockEitherWay, isSociallyVisible, loadSocialUsers } from "./relationship";
 
-export type GatedAnchor = { authorId: string | null; startWord: number };
+/**
+ * `startWord` is in the read's pinned revision unless `contentRev` names another.
+ * A page anchor's `startWord` is its page's first position.
+ */
+export type GatedAnchor = {
+	authorId: string | null;
+	startWord: number;
+	contentRev?: number;
+	isPage?: boolean;
+};
 
-export type GateViewer = { userId: string; furthestWord: number; showEverything: boolean };
+export function gatedAnchorOf(c: {
+	authorId: string | null;
+	startWord: number;
+	anchorKind: string;
+}): GatedAnchor {
+	return { authorId: c.authorId, startWord: c.startWord, isPage: c.anchorKind === "page" };
+}
+
+/**
+ * `furthestWord` is in the read's pinned revision; `contentRev` is the one the
+ * viewer's own copy holds.
+ */
+export type GateViewer = {
+	userId: string;
+	furthestWord: number;
+	showEverything: boolean;
+	contentRev: number;
+	read: PinnedRead;
+};
 
 /**
  * A saved position is roughly the first word on screen, so an item that starts
@@ -23,29 +52,47 @@ export function isUnlockedFor(viewer: GateViewer, item: GatedAnchor): boolean {
 	return unlockWordOf(item) <= viewer.furthestWord;
 }
 
-/** The furthest position at which the item unlocks. */
+/** The furthest position at which the item unlocks; a page item at its own page, with no lookahead. */
 export function unlockWordOf(item: GatedAnchor): number {
-	return item.startWord - UNLOCK_LOOKAHEAD_WORDS;
+	return item.isPage ? item.startWord : item.startWord - UNLOCK_LOOKAHEAD_WORDS;
 }
+
+/** A tall strip screen of short webtoon pages; a forged `through` unlocks at most this many pages early. */
+export const SHOWN_PAGES_PAST_SYNCED = 5;
 
 /**
  * Raises the member's furthest position from what the server knows now: the
  * synced position and the furthest recorded session. Never lowers it, so a
  * jump back or a session wipe keeps what was unlocked. Null when the user is
  * not a current member.
+ *
+ * `clientRev` is the revision the calling client holds (see `requestClientRev`);
+ * left out, the viewer is taken to hold the row's.
+ *
+ * `shownThroughPage` is the last page a page-book client shows: the second page
+ * of a double page, or the last page a webtoon strip has on screen, which the
+ * saved position (the first page shown) does not reach. It is heeded at most
+ * `SHOWN_PAGES_PAST_SYNCED` pages past the synced progress, so request input
+ * can unlock no further than one screen ahead of what the member saved.
  */
 export async function refreshFurthestWord(
 	exec: DbExecutor,
 	buddyReadId: string,
 	userId: string,
+	clientRev?: number,
+	shownThroughPage?: number,
 ): Promise<GateViewer | null> {
 	const [member] = await exec
 		.select({
 			bookId: buddyReadMember.bookId,
 			furthestWord: buddyReadMember.furthestWord,
 			showEverything: buddyReadMember.showEverything,
+			originUserId: buddyRead.originUserId,
+			originBookId: buddyRead.originBookId,
+			pinnedRev: buddyRead.contentRev,
 		})
 		.from(buddyReadMember)
+		.innerJoin(buddyRead, eq(buddyRead.id, buddyReadMember.buddyReadId))
 		.where(
 			and(
 				eq(buddyReadMember.buddyReadId, buddyReadId),
@@ -55,7 +102,11 @@ export async function refreshFurthestWord(
 		);
 	if (!member) return null;
 	const [position] = await exec
-		.select({ wordPosition: syncBooks.wordPosition })
+		.select({
+			wordPosition: syncBooks.wordPosition,
+			contentRev: syncBooks.contentRev,
+			positionUnit: syncBooks.positionUnit,
+		})
 		.from(syncBooks)
 		.where(
 			and(
@@ -76,14 +127,54 @@ export async function refreshFurthestWord(
 				eq(syncReadingSessions.deleted, false),
 			),
 		);
-	const furthestWord = Math.max(member.furthestWord, position.wordPosition, sessions?.endWord ?? 0);
+	const read: PinnedRead = {
+		originUserId: member.originUserId,
+		originBookId: member.originBookId,
+		contentRev: member.pinnedRev,
+	};
+	const shifts = await revisionShiftsFor(exec, read, [position.contentRev]);
+	const toPinned = shifts(position.contentRev, read.contentRev);
+	const synced = Math.max(
+		toPinned(position.wordPosition).position,
+		sessions?.endWord == null ? 0 : toPinned(sessions.endWord).position,
+	);
+	const shown =
+		position.positionUnit === "page" && shownThroughPage !== undefined
+			? Math.min(
+					shownThroughPage,
+					Math.floor(synced / POSITIONS_PER_PAGE) + SHOWN_PAGES_PAST_SYNCED,
+				) * POSITIONS_PER_PAGE
+			: 0;
+	const furthestWord = Math.max(member.furthestWord, synced, shown);
 	if (furthestWord > member.furthestWord) {
 		await exec
 			.update(buddyReadMember)
 			.set({ furthestWord: sql`GREATEST(${buddyReadMember.furthestWord}, ${furthestWord})` })
 			.where(and(eq(buddyReadMember.buddyReadId, buddyReadId), eq(buddyReadMember.userId, userId)));
 	}
-	return { userId, furthestWord, showEverything: member.showEverything };
+	return {
+		userId,
+		furthestWord,
+		showEverything: member.showEverything,
+		contentRev: viewerRevision(position.contentRev, clientRev),
+		read,
+	};
+}
+
+/** The anchor in the read's pinned revision, as `isUnlockedFor` compares it. */
+export async function pinnedAnchor(
+	exec: DbExecutor,
+	read: PinnedRead,
+	anchor: GatedAnchor,
+): Promise<GatedAnchor> {
+	const rev = anchor.contentRev;
+	if (rev === undefined || rev === read.contentRev) return anchor;
+	const shifts = await revisionShiftsFor(exec, read, [rev]);
+	return {
+		authorId: anchor.authorId,
+		startWord: shifts(rev, read.contentRev)(anchor.startWord).position,
+		isPage: anchor.isPage,
+	};
 }
 
 /** Matches the discussion list: an author who is banned, has no handle, or is in a block relation with the viewer is invisible. */
@@ -114,5 +205,5 @@ export async function isVisibleToViewer(
 	const viewer = await refreshFurthestWord(exec, buddyReadId, viewerId);
 	if (!viewer) return false;
 	if (anchor.authorId && !(await canSeeAuthor(exec, viewerId, anchor.authorId, now))) return false;
-	return isUnlockedFor(viewer, anchor);
+	return isUnlockedFor(viewer, await pinnedAnchor(exec, viewer.read, anchor));
 }

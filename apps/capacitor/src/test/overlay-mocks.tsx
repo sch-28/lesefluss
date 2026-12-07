@@ -28,9 +28,26 @@ export function MockOverlay({
 
 const Pass = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
 
+type ContentProps = { children?: React.ReactNode; onCloseAutoFocus?: (event: Event) => void };
+
+/** Calls `onCloseAutoFocus` a tick after it unmounts, as Radix's focus scope does. */
+function MockContent({ children, onCloseAutoFocus }: ContentProps) {
+	const onClose = React.useRef(onCloseAutoFocus);
+	onClose.current = onCloseAutoFocus;
+	React.useEffect(
+		() => () => {
+			setTimeout(() =>
+				onClose.current?.(new Event("focusScope.autoFocusOnUnmount", { cancelable: true })),
+			);
+		},
+		[],
+	);
+	return <div>{children}</div>;
+}
+
 export const drawerModule = {
 	Drawer: (p: OverlayProps) => <MockOverlay testId="sheet" {...p} />,
-	DrawerContent: Pass,
+	DrawerContent: MockContent,
 	DrawerHeader: Pass,
 	DrawerTitle: Pass,
 	DrawerDescription: Pass,

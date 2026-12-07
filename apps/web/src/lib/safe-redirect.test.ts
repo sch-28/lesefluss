@@ -101,6 +101,7 @@ describe("safeRedirectPath", () => {
 			"/auth/extension-callback?redirect_uri=https%3A%2F%2Fabcdef.chromiumapp.org%2F&state=s1",
 			"/auth/extension-callback?redirect_uri=https%3A%2F%2Fabcdef.chromiumapp.org%2F",
 			"/auth/mobile-callback?state=abc%2Bdef",
+			"/auth/mobile-callback?state=abc%2Bdef&app=dev",
 			"/auth/mobile-callback",
 			"/link?user_code=ABCD-1234",
 			"/link",

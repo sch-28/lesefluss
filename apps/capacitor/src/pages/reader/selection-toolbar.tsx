@@ -6,6 +6,7 @@
 
 import {
 	BookMarked,
+	Copy,
 	Highlighter,
 	type LucideIcon,
 	MessageSquarePlus,
@@ -17,7 +18,7 @@ import {
 import React from "react";
 import { toast } from "../../components/toast";
 
-export const HIGHLIGHT_COLORS = ["yellow", "blue", "orange", "pink"] as const;
+const HIGHLIGHT_COLORS = ["yellow", "blue", "orange", "pink"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
 
 export const HIGHLIGHT_COLOR_STYLE: Record<HighlightColor, string> = {
@@ -39,6 +40,7 @@ interface SelectionToolbarProps {
 	/** Look up takes one word, so it is disabled (not hidden, to keep the bar steady) for phrases. */
 	isSingleWord: boolean;
 	onHighlight: () => void;
+	onCopy: () => void;
 	onColorChange: (color: HighlightColor) => void;
 	onNote: () => void;
 	onLookup: () => void;
@@ -87,6 +89,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 			selectedColor,
 			isSingleWord,
 			onHighlight,
+			onCopy,
 			onColorChange,
 			onNote,
 			onLookup,
@@ -102,6 +105,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 				<div ref={ref} className="selection-toolbar" role="toolbar" aria-label="Selection">
 					<Action icon={Highlighter} label="Highlight" onClick={onHighlight} />
 					<Action icon={StickyNote} label="Note" onClick={onNote} />
+					<Action icon={Copy} label="Copy" onClick={onCopy} />
 					<Action
 						icon={Search}
 						label="Look up"

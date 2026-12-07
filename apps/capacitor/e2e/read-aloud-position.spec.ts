@@ -3,7 +3,7 @@ import { bigBookFixture } from "./helpers/big-book";
 import { openBookFromLibrary, seedFixture } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
-// A phone-width reader: these cover single-page mechanics, and the spread starts at 900px.
+// A phone-width reader: these cover single-page mechanics, below the 600px wide layout.
 test.use({ viewport: { width: 420, height: 800 } });
 
 /**
@@ -14,6 +14,33 @@ test.use({ viewport: { width: 420, height: 800 } });
  */
 
 type Mode = "scroll" | "page";
+
+async function dragWithoutLifting(page: Page, distance: number) {
+	const box = await reader.text(page).boundingBox();
+	if (!box) throw new Error("No reader view");
+	const x = box.x + box.width / 2;
+	// Above the docked player: a drag that starts on its buttons scrolls nothing.
+	const player = await page.locator(".read-aloud-controls").boundingBox();
+	const y = Math.min(box.y + box.height * 0.85, (player?.y ?? Number.POSITIVE_INFINITY) - 8);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	// A toast (the pause's) may still cover the spot: a drag that starts on it scrolls nothing.
+	await expect
+		.poll(() =>
+			reader
+				.text(page)
+				.evaluate((text, at) => text.contains(document.elementFromPoint(at.x, at.y)), { x, y }),
+		)
+		.toBe(true);
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+	for (let step = 1; step <= 20; step++) {
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x, y: y - (distance * step) / 20 }],
+		});
+		await page.waitForTimeout(16);
+	}
+}
 
 async function openListening(page: Page, mode: Mode, { paragraphs }: { paragraphs?: number } = {}) {
 	await page.addInitScript(() => {
@@ -84,6 +111,9 @@ async function waitForAutoCommitToast(page: Page) {
 	await expect(toast).toBeVisible();
 }
 
+/** While the player shows, its own bar stands in for the browse strip. */
+const notFollowing = (page: Page) => page.getByRole("group", { name: "Not following the voice" });
+
 const savedWord = async (page: Page) =>
 	(await reader.savedRow(page, reader.bookIdFromUrl(page)))?.wordPosition;
 
@@ -99,7 +129,7 @@ for (const mode of ["scroll", "page"] as const) {
 		const read = await reader.lastSavedWord(page);
 		expect(read, "the move was saved").not.toBe(spoken);
 
-		await page.getByRole("button", { name: "Stop listening" }).click();
+		await reader.stopListening(page);
 		await reader.waitPositionQuiet(page);
 		expect(await savedWord(page)).toBe(read);
 	});
@@ -112,7 +142,7 @@ for (const mode of ["scroll", "page"] as const) {
 		await move(page, mode);
 		await speak(page, 3);
 
-		await page.getByRole("button", { name: "Stop listening" }).click();
+		await reader.stopListening(page);
 		await reader.waitPositionQuiet(page);
 
 		const spoken = await page.evaluate(
@@ -169,18 +199,21 @@ test("paused, a wheel and a leave before the scroll comes to rest reopen on the 
 	const settles = await reader.settleCount(page);
 	await reader.blurFocusedControl(page);
 
-	// Real input, then gone before the settle: the flush carries the position.
-	await reader.wheelUnsettled(page, 1500);
+	// Real input, then gone before the settle: the flush carries the position. A headless
+	// wheel ends its scroll in the same frame, so a finger that never lifts holds it open.
+	await dragWithoutLifting(page, 600);
+	// Read before the leave: the leave's own flush counts as a settle.
+	expect(await reader.settleCount(page), "left before a settle").toBe(settles);
 	const id = await reader.leaveFlushed(page);
 
-	expect(await reader.settleCount(page), "left before a settle").toBe(settles);
 	const saved = (await reader.savedRow(page, id))?.wordPosition ?? 0;
 	expect(saved).toBeGreaterThan(spoken);
 	await openBookFromLibrary(page, "Big Book");
 	await expect.poll(() => reader.scrollModeTopWord(page), { timeout: 10_000 }).toBe(saved);
 });
 
-test("paused after looking away while it played, the spoken word is saved and the view browses; play from the player leaves browse and saves again", async ({
+// The reader's resume while detached plays on from the spoken word and leaves the view where the reader looks (VoiceOwner.resume).
+test("paused after looking away while it played, the spoken word is saved and the view browses; play from the player carries on with the voice and saves again", async ({
 	page,
 }) => {
 	await openListening(page, "scroll");
@@ -191,17 +224,19 @@ test("paused after looking away while it played, the spoken word is saved and th
 	const spoken = await pause(page);
 
 	expect(await savedWord(page)).toBe(spoken);
-	await expect(reader.browseBar(page)).toBeVisible();
+	await expect(notFollowing(page)).toBeVisible();
 
 	const starts = await page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0);
 	await page.getByRole("button", { name: "Resume listening" }).click();
-	await expect
-		.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0))
-		.toBe(starts + 1);
-	await expect(reader.browseBar(page)).toBeHidden();
+	await expect(page.getByRole("button", { name: "Pause listening" }).first()).toBeVisible();
 	await speak(page, 3);
 	const resumed = await pause(page);
-	expect(resumed, "saves land again").not.toBe(spoken);
+	expect(
+		await page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0),
+		"the same session carried on",
+	).toBe(starts);
+	expect(resumed, "on from the spoken word").toBe(spoken + 3);
+	await expect(notFollowing(page)).toBeVisible();
 	expect(await savedWord(page)).toBe(resumed);
 });
 
@@ -221,6 +256,7 @@ test("paused, a fast long scroll is saved as reading and doesn't enter browse", 
 	await reader.waitPositionQuiet(page);
 
 	await expect(reader.browseBar(page)).toBeHidden();
+	await expect(notFollowing(page)).toHaveCount(0);
 	expect(await savedWord(page)).toBe(await reader.lastSavedWord(page));
 	expect(
 		await page.evaluate(() => window.__lesefluss_e2e_saveLog?.at(-1)?.source),
@@ -235,10 +271,11 @@ test("paused, a word tap moves only the reader: it is saved and the voice stays 
 	await speak(page, 30);
 	await pause(page);
 	const starts = await page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0);
-	const tapped = page.locator(".reader-scroll-content span[data-word]").nth(80);
-	const word = Number(await tapped.getAttribute("data-word"));
+	const word = (await reader.scrollModeTopWord(page)) + 40;
+	const box = await reader.boxOfWord(page, word);
+	if (!box) throw new Error(`word ${word} is not drawn`);
 
-	await tapped.click();
+	await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 	await reader.waitPositionQuiet(page);
 
 	expect(await savedWord(page)).toBe(word);
@@ -265,7 +302,7 @@ const bySystem = (page: Page, playing: boolean) =>
 const sessionStarts = (page: Page) =>
 	page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0);
 
-test("paused by the system after a glance away, a system resume carries on with the voice, out of browse, and is saved", async ({
+test("paused by the system after a glance away, a system resume carries on with the voice and is saved, the view where the reader looks", async ({
 	page,
 }) => {
 	await openListening(page, "scroll");
@@ -274,13 +311,16 @@ test("paused by the system after a glance away, a system resume carries on with 
 	await speak(page, 3);
 
 	// Earbuds out, then back in.
+	const saves = await readAloudSaves(page);
 	await bySystem(page, false);
-	await expect(reader.browseBar(page)).toBeVisible();
+	await expect(notFollowing(page)).toBeVisible();
+	// The reader writes the system pause's word a moment after the pause.
+	await expect.poll(() => readAloudSaves(page)).toBeGreaterThan(saves);
 	const spokenAtPause = await reader.lastSavedWord(page);
 	const starts = await sessionStarts(page);
 	await bySystem(page, true);
 
-	await expect(reader.browseBar(page)).toBeHidden();
+	await expect(notFollowing(page)).toBeVisible();
 	await speak(page, 3);
 	const listened = await pause(page);
 	expect(await sessionStarts(page), "the same session carried on").toBe(starts);
@@ -315,11 +355,11 @@ test("paused while looking away, reading on by eye at the browsed spot commits i
 	await move(page, "scroll");
 	await speak(page, 3);
 	const spoken = await pause(page);
-	await expect(reader.browseBar(page)).toBeVisible();
+	await expect(notFollowing(page)).toBeVisible();
 
 	await waitForAutoCommitToast(page);
 
-	await expect(reader.browseBar(page)).toBeHidden();
+	await expect(notFollowing(page)).toBeHidden();
 	await expect.poll(() => savedWord(page)).toBeGreaterThan(spoken);
 });
 
@@ -336,7 +376,7 @@ test("paused while looking away, a glance at the browsed spot saves nothing", as
 	await reader.wheel(page, 150);
 	await reader.waitPositionQuiet(page);
 
-	await expect(reader.browseBar(page)).toBeVisible();
+	await expect(notFollowing(page)).toBeVisible();
 	expect(await savedWord(page)).toBe(spoken);
 });
 
@@ -354,14 +394,15 @@ test("paused while looking away, Undo of the auto-commit makes play read from th
 	await page.getByRole("button", { name: "Undo" }).click();
 	await expect.poll(() => savedWord(page)).toBe(spoken);
 
+	// The undone spot is the voice's own word, so play carries on from it in the same session.
 	const starts = await sessionStarts(page);
 	await page.getByRole("button", { name: "Resume listening" }).click();
-	await expect.poll(() => sessionStarts(page)).toBe(starts + 1);
 	await speak(page, 3);
-	expect(await pause(page), "the voice started at the undone spot").toBe(spoken + 2);
+	expect(await pause(page), "the voice carried on from the undone spot").toBe(spoken + 3);
+	expect(await sessionStarts(page), "the same session carried on").toBe(starts);
 });
 
-test("paused while looking away, browse's Back makes play read from where it went back to", async ({
+test("paused while looking away, Back to voice makes play read from where it went back to", async ({
 	page,
 }) => {
 	await openListening(page, "scroll");
@@ -372,19 +413,19 @@ test("paused while looking away, browse's Back makes play read from where it wen
 	await reader.wheel(page, 150);
 	await reader.waitPositionQuiet(page);
 
-	// The player covers the browse bar; the sheet's toggle is the way back.
-	await reader.openContents(page);
-	await page.getByTestId("browse-toggle").click();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
+	// The voice's bar stands in for the browse bar; its Back to voice is the way back.
+	await notFollowing(page).getByRole("button", { name: "Back to voice" }).click();
 	await expect(reader.browseBar(page)).toBeHidden();
+	await expect(notFollowing(page)).toHaveCount(0);
 	await reader.waitPositionQuiet(page);
 
+	// Back went to the voice's own word, so play carries on from it in the same session.
 	const starts = await sessionStarts(page);
 	await page.getByRole("button", { name: "Resume listening" }).click();
-	await expect.poll(() => sessionStarts(page)).toBe(starts + 1);
 	await speak(page, 3);
-	expect(await pause(page), "the voice started where Back went").toBe(spoken + 2);
-	expect(await savedWord(page)).toBe(spoken + 2);
+	expect(await pause(page), "the voice carried on where Back went").toBe(spoken + 3);
+	expect(await sessionStarts(page), "the same session carried on").toBe(starts);
+	expect(await savedWord(page)).toBe(spoken + 3);
 });
 
 test("Undo of a paused auto-commit tapped after play resumed moves the voice to the undone spot", async ({
@@ -419,8 +460,9 @@ test("paused while following the voice, a scroll the reader didn't make saves no
 	await speak(page, 30);
 	const spoken = await pause(page);
 
+	// Under half a screen: a longer one is saved as a foreign scroll (I18, e2e/position/foreign-scroll.spec.ts).
 	const settles = await reader.settleCount(page);
-	await reader.scrollWithoutInput(page, 400);
+	await reader.scrollWithoutInput(page, 200);
 	await reader.waitForSettleAbove(page, settles);
 	await reader.waitPositionQuiet(page);
 
@@ -477,7 +519,7 @@ for (const key of [" ", "ArrowDown"]) {
 type Turn = "next tap" | "ArrowRight" | "prev tap" | "ArrowLeft";
 
 async function tapPageEdge(page: Page, edge: "prev" | "next") {
-	const box = await page.locator(".page-view").boundingBox();
+	const box = await reader.text(page).boundingBox();
 	if (!box) throw new Error("No page view");
 	const x = edge === "prev" ? box.x + 4 : box.x + box.width - 4;
 	await page.mouse.click(x, box.y + box.height / 2);
@@ -513,7 +555,9 @@ for (const turn of ["next tap", "ArrowRight", "prev tap", "ArrowLeft"] as const)
 		const settles = await reader.settleCount(page);
 		await turnPage(page, turn);
 		const wasSliding = await page.evaluate(() => {
-			const wrapper = document.querySelector<HTMLElement>('.page-view [style*="translateX"]');
+			const wrapper = document.querySelector<HTMLElement>(
+				"[data-testid=reader-text] .lf-pages-clip > *",
+			);
 			const sliding = (wrapper?.getAnimations().length ?? 0) > 0;
 			window.__lesefluss_e2e_tts?.speak(1);
 			return sliding;
@@ -548,13 +592,7 @@ test("page: paused on the last page, a tap past the end turns nothing, saves not
 	page,
 }) => {
 	await openListening(page, "page", { paragraphs: 3 });
-	const lastWord = await page.evaluate(() =>
-		Math.max(
-			...[...document.querySelectorAll<HTMLElement>(".page-view span[data-word]")].map((s) =>
-				Number(s.dataset.word),
-			),
-		),
-	);
+	const lastWord = await reader.lastWordPositionIn(reader.text(page));
 	await speak(page, 30);
 	await expect
 		.poll(() => reader.pageModeVisibleWords(page), "the voice is on the last page")

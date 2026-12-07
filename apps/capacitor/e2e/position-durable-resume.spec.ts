@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { RELEASE_GRACE_MS } from "../src/reader/grace-registry";
 import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
 /**
- * Durable-resume layer (src/pages/reader/pending-position.ts). `savePosition`
+ * Durable-resume layer (src/services/pending-position.ts). `savePosition`
  * mirrors each write to localStorage synchronously; if the async DB write is
  * abandoned by a teardown, the next mount recovers it, but ONLY when the entry
  * is strictly newer than the row's lastRead, so a committed save or a cloud
@@ -26,7 +27,7 @@ async function openAtChapterTwo(page: Page): Promise<{ title: string; bookId: st
 
 	const savePending = reader.waitForNextSave(page);
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
 	await savePending;
 
 	return { title, bookId: reader.bookIdFromUrl(page) };
@@ -34,11 +35,13 @@ async function openAtChapterTwo(page: Page): Promise<{ title: string; bookId: st
 
 // Leave the reader (client-side back) so it unmounts and stops mirroring the
 // position to localStorage. Wait for the unmount flush to clear its own pending
-// entry, so a subsequently planted orphan can't be overwritten by it.
+// entry, so a subsequently planted orphan can't be overwritten by it, and for the
+// book's session to be released, so the next open is a new session that reads it.
 async function leaveReader(page: Page, bookId: string): Promise<void> {
 	await page.goBack();
 	await expect(page).toHaveURL(/\/tabs\/library/);
 	await expect.poll(() => reader.getPendingPosition(page, bookId), { timeout: 5000 }).toBeNull();
+	await page.waitForTimeout(RELEASE_GRACE_MS + 500);
 }
 
 test("recovers a strictly-newer orphaned position on the next open", async ({ page }) => {

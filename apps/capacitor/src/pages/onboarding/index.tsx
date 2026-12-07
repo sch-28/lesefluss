@@ -4,13 +4,16 @@ import { useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type React from "react";
 import { isValidElement, useCallback, useMemo, useState } from "react";
+import { shouldOfferInstallGuide } from "@/components/install-guide/dismissal";
 import { PageContainer } from "@/components/page-container";
+import { installGuideKind } from "@/utils/platform";
 import { useAutoSaveSettings } from "../../hooks/use-auto-save-settings";
 import { useBackHandler } from "../../hooks/use-back-handler";
 import { replayPendingLink } from "../../services/deep-links/use-deep-links";
 import { buddyReadExists } from "../../services/social/buddy-reads";
 import { type OnboardingFooter, OnboardingFooterContext } from "./footer-context";
 import BooksStep from "./steps/books";
+import InstallStep from "./steps/install";
 import PaginationStyleStep from "./steps/pagination-style";
 import ReaderModeStep from "./steps/reader-mode";
 import SpeedStep from "./steps/speed";
@@ -28,13 +31,17 @@ const Onboarding: React.FC = () => {
 	const { settings, updateSetting, flush } = useAutoSaveSettings();
 	const [step, setStep] = useState(0);
 	const [footer, setFooter] = useState<OnboardingFooter | null>(null);
+	// Read once: dismissing the step must not drop it from the list and shift every step after it.
+	const [installKind] = useState(() => (shouldOfferInstallGuide() ? installGuideKind() : null));
 
 	const finish = useCallback(async () => {
 		updateSetting("onboardingCompleted", true);
 		await flush();
 		if (await replayPendingLink(router, buddyReadExists)) return;
-		router.navigate({ to: "/tabs/library", replace: true });
-	}, [updateSetting, flush, router]);
+		// "Skip setup" on Welcome must not skip the Home Screen ask, which comes before any import.
+		const to = installKind && shouldOfferInstallGuide() ? "/install" : "/tabs/library";
+		router.navigate({ to, replace: true });
+	}, [updateSetting, flush, router, installKind]);
 
 	const next = useCallback(() => {
 		setFooter(null);
@@ -53,6 +60,7 @@ const Onboarding: React.FC = () => {
 		!!settings && settings.defaultReaderMode !== "rsvp" && !settings.einkMode;
 	const stepNodes: React.ReactNode[] = [
 		<WelcomeStep key="welcome" />,
+		...(installKind ? [<InstallStep key="install" kind={installKind} />] : []),
 		<ThemeStep key="theme" />,
 		<SpeedStep key="speed" />,
 		<ReaderModeStep key="reader-mode" />,

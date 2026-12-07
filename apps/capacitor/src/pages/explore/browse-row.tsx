@@ -2,7 +2,7 @@ import { FilterChip } from "@lesefluss/ui/filter-chip";
 import { Tag } from "lucide-react";
 import type React from "react";
 import { useRef } from "react";
-import { StripArrows } from "./strip-arrows";
+import { StripEdgeArrows } from "./strip-arrows";
 import {
 	HIDDEN_SCROLLBAR_X,
 	useHasFinePointer,
@@ -49,11 +49,11 @@ const BrowseRow: React.FC<Props> = ({ lang, onGenreTap, onBrowseTags }) => {
 	);
 	if (!hasFinePointer) return row;
 
-	// A mouse has no swipe, so it gets the shelves' arrows, together at the right like theirs.
+	// A mouse has no swipe, so it gets an arrow at each end that has more.
 	return (
-		<div className="mb-2 flex items-start gap-2">
+		<div className="relative mb-2 flex">
 			{row}
-			{edges.overflows && <StripArrows label="genres" edges={edges} onScroll={scroll} />}
+			{edges.overflows && <StripEdgeArrows label="genres" edges={edges} onScroll={scroll} />}
 		</div>
 	);
 };

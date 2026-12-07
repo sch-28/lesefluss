@@ -3,6 +3,7 @@ import {
 	CONTENT_QUOTA_EXCEEDED,
 	type ContentQuota,
 	type ContentQuotaExceeded,
+	type OriginalListResponse,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
 
@@ -17,6 +18,7 @@ export type QuotaBlock = { books: Record<string, number | null>; freeBytes: numb
 
 const BLOCK_KEY = "sync_content_quota_block";
 const QUOTA_KEY = "sync_content_quota";
+const SYNCED_FILES_KEY = "sync_synced_files";
 /** Books the user was already told about; outlives a block entry so a re-refusal stays quiet. */
 const REPORTED_KEY = "sync_content_quota_reported";
 
@@ -203,4 +205,29 @@ export async function getContentQuota(): Promise<ContentQuota | null> {
 
 export async function clearContentQuota(): Promise<void> {
 	await Preferences.remove({ key: QUOTA_KEY });
+	await Preferences.remove({ key: SYNCED_FILES_KEY });
+}
+
+export async function saveSyncedFiles(list: OriginalListResponse): Promise<void> {
+	await Preferences.set({ key: SYNCED_FILES_KEY, value: JSON.stringify(list) });
+}
+
+/** The last list the server gave, so Cloud storage opens at its final height. */
+export async function getCachedSyncedFiles(): Promise<OriginalListResponse | null> {
+	const { value } = await Preferences.get({ key: SYNCED_FILES_KEY });
+	if (!value) return null;
+	try {
+		const parsed = JSON.parse(value) as Partial<OriginalListResponse>;
+		const sizes = [parsed.usedBytes, parsed.quotaBytes, parsed.originalBytes];
+		if (
+			sizes.every(isSize) &&
+			Array.isArray(parsed.files) &&
+			parsed.files.every(
+				(f) => typeof f?.sha256 === "string" && isSize(f.bytes) && typeof f.title === "string",
+			)
+		) {
+			return parsed as OriginalListResponse;
+		}
+	} catch {}
+	return null;
 }

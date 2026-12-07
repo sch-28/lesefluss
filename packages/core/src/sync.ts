@@ -1,6 +1,14 @@
 import { z } from "zod";
+import { MAX_SYNCED_MARKUP_CHARS } from "./book-format";
+import {
+	type BookRevisionMap,
+	BookRevisionMapSchema,
+	FIRST_CONTENT_REV,
+	MAX_CONTENT_REV,
+} from "./book-revisions";
 import { BOOK_STATUSES } from "./books";
 import { isDayKey } from "./day-key";
+import { PageOptionsSchema, pageBookEntryIssue, SYNCED_ORIGINAL_FORMATS } from "./page-files";
 import { READING_MODES } from "./reading-credit";
 import {
 	MAX_GOAL_DAILY_MINUTES,
@@ -18,6 +26,8 @@ import {
 	SYNCED_SETTING_KEYS,
 } from "./settings";
 import { SPEED_WINDOWS } from "./speed-model";
+import { SHA256_HEX } from "./sync-blobs";
+import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
  * Max plain-text content size (UTF-8 bytes) a book may have to be eligible for
@@ -53,32 +63,88 @@ export function isSyncEligible(book: { size: number; deleted?: boolean | null })
 export const BOOK_SERIES_NAME_MAX = 200;
 /** Highest book-level series number. */
 export const BOOK_SERIES_INDEX_MAX = 100_000;
+export const CONNECTOR_ID_PATTERN = /^[0-9a-f]{8,32}$/;
 
-export const SyncBookSchema = z.object({
+/** Longest `sourcePath`: an S3 key is at most 1024 bytes, an OPDS entry id plus its link a little more. */
+export const BOOK_SOURCE_PATH_MAX = 2048;
+
+/** A place inside a storage connection, never an address, which could carry a key. */
+const storagePath = () =>
+	z
+		.string()
+		.max(BOOK_SOURCE_PATH_MAX)
+		.refine((path) => !path.includes("://"), "A path, not an address");
+/** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
+export const BOOK_SERIES_VOLUME_MAX = 20;
+
+/** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
+const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
+
+/** A book entry's fields, without the page-book shape check: a backup restores a
+ *  malformed page book rather than losing it, and the push then leaves it out. */
+export const SyncBookFieldsSchema = z.object({
 	bookId: z.string().regex(/^[0-9a-f]{8}$/),
 	title: z.string().max(500),
 	author: z.string().max(200).nullable(),
-	fileSize: z.number().int().nonnegative().nullable(),
-	wordCount: z.number().int().nonnegative().nullable(),
+	fileSize: pgInt().nullable(),
+	wordCount: pgInt().nullable(),
 	wordPosition: z.number().int().nonnegative(),
 	content: z.string().max(MAX_SYNCED_CONTENT_BYTES).nullable().optional(), // full plain text - only sent for new books
 	coverImage: z.string().max(MAX_SYNCED_COVER_CHARS).nullable().optional(), // base64 cover - only sent for new books
 	chapters: z.string().max(MAX_SYNCED_JSON_CHARS).nullable().optional(), // JSON chapters - only sent for new books
 	linkRanges: z.string().max(MAX_SYNCED_JSON_CHARS).nullable().optional(), // JSON external hyperlinks - only sent for new books
+	// Serialized BookMarkup of this content's revision; only with BOOK_FORMAT_CAPABILITY.
+	markup: z.string().max(MAX_SYNCED_MARKUP_CHARS).nullable().optional(),
 	source: z.string().max(50).nullable().optional(), // 'gutenberg' | 'standard_ebooks' | 'url' | null
 	catalogId: z.string().max(200).nullable().optional(), // e.g. 'gutenberg:1342'
 	sourceUrl: z.string().max(2000).nullable().optional(), // original URL for source='url' imports
+	// Where in the user's own storage the book came from: the connection id and a
+	// place inside it, never an address, which could carry a key. Optional for 2.2 clients.
+	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sourcePath: storagePath().nullable().optional(),
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),
+	/**
+	 * Revision of `finishedAt`, Unix ms: when the reader finished the book or
+	 * marked it (not) finished. A newer revision wins, a null `finishedAt` with
+	 * it included. Absent marks a client that pre-dates the stored finish: the
+	 * server then finishes its book by the legacy position rule.
+	 */
+	finishedUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 	// When the book entered the reader's library. Travels so a restored library
 	// keeps its real add dates instead of inheriting the pushing device's clock.
 	// Optional for the same reason as `finishedAt`: absent means the client has
 	// no such field, not that the book has no add date.
 	addedAt: z.number().int().nonnegative().nullable().optional(),
-	// Start of the book's first real sitting (see bookStatus()). Earliest wins on
+	// Start of the book's first real sitting (see sharedStatus()). Earliest wins on
 	// merge; optional for the same reason as `finishedAt`.
 	firstSittingAt: z.number().int().nonnegative().nullable().optional(),
+	// Tokenizer the book's word positions are counted by (TokenizerVersion). It
+	// belongs to `content` and changes only with it. Optional: a client that
+	// pre-dates the field omits it, read as 1.
+	// Only versions this server can count: an unknown one would sit hidden from
+	// every client yet still use quota and travel through shares.
+	tokenizerVersion: z
+		.number()
+		.int()
+		.refine((v) => (SUPPORTED_TOKENIZER_VERSIONS as readonly number[]).includes(v))
+		.optional(),
+	// Content revision (see book-revisions.ts): past the first, text and tokenizer
+	// version are fixed per (origin, contentRev). Optional: a client that
+	// pre-dates the field omits it, read as FIRST_CONTENT_REV.
+	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
+	// Proves which text a `contentRev` past the first means when the entry
+	// carries no content: `revisionContentHash` of its text and tokenizer version.
+	// Without it, or with a hash the server has not recorded for that revision,
+	// the entry's anchors are not stored (see SyncPushStamps).
+	contentHash: z
+		.string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
+	// Pushed with content of a new revision: how the previous revision's word
+	// positions land in it. Ignored once the server knows that revision.
+	revisionMap: BookRevisionMapSchema.optional(),
 	// Reader-editable metadata. All optional for the same reason as `finishedAt`:
 	// an older client omits them entirely, and absent must not read as "cleared".
 	description: z.string().max(20_000).nullable().optional(),
@@ -110,6 +176,8 @@ export const SyncBookSchema = z.object({
 	 */
 	seriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	/** The series volume a comic names (ComicInfo `Volume`); merges with the series fields. */
+	seriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
 	seriesUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 	// Serial chapter membership (null for standalone books)
 	seriesId: z
@@ -120,8 +188,36 @@ export const SyncBookSchema = z.object({
 	chapterIndex: z.number().int().nonnegative().nullable().optional(),
 	chapterSourceUrl: z.string().max(2000).nullable().optional(),
 	chapterStatus: z.enum(["pending", "fetched", "locked", "error"]).optional().default("fetched"),
+	/**
+	 * What `wordPosition` and `wordCount` count (PositionUnit). Only with
+	 * PAGE_BOOKS_CAPABILITY. Optional: absent from a client that pre-dates it,
+	 * read as "word", and a stored "page" never turns back into words.
+	 */
+	positionUnit: z.enum(["word", "page"]).optional(),
+	/** SHA-256 of the file the book was imported from; set once, never changed. */
+	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	/** Extension of the kept original file. */
+	originalFormat: z.enum(SYNCED_ORIGINAL_FORMATS).nullable().optional(),
+	/** Merged on `pageOptionsUpdatedAt`, never on the position revision. */
+	pageOptions: PageOptionsSchema.nullable().optional(),
+	pageOptionsUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
+	/**
+	 * On a page book's tombstone only: the live page book of the same file it was
+	 * merged into. A device that still holds this book carries its progress there
+	 * before deleting it. The server keeps it only for a target it verified.
+	 */
+	mergedInto: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
 	deleted: z.boolean().optional().default(false), // tombstone — sticky once true on server
 	updatedAt: z.number().int().nonnegative(), // Unix ms
+});
+
+export const SyncBookSchema = SyncBookFieldsSchema.superRefine((book, ctx) => {
+	const issue = pageBookEntryIssue(book);
+	if (issue) ctx.addIssue({ code: "custom", message: issue, path: ["positionUnit"] });
 });
 
 export const SyncSeriesSchema = z.object({
@@ -279,9 +375,6 @@ export const SyncGlossaryEntrySchema = z.object({
 	updatedAt: z.number().int().nonnegative(),
 });
 
-/** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
-const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
-
 export const SyncReadingSessionSchema = z
 	.object({
 		sessionId: z.string().min(1).max(64),
@@ -339,6 +432,10 @@ export const SyncReadingGoalSchema = z.object({
 });
 
 export const COLLECTION_NAME_MAX = 100;
+export const COLLECTION_DESCRIPTION_MAX = 2000;
+/** How the library root shows a collection besides a shelf (null). */
+export const COLLECTION_DISPLAYS = ["card"] as const;
+export type CollectionDisplay = (typeof COLLECTION_DISPLAYS)[number];
 export const COLLECTIONS_PUSH_MAX = 1000;
 export const COLLECTION_BOOKS_PUSH_MAX = 50_000;
 
@@ -346,6 +443,31 @@ export const COLLECTION_BOOKS_PUSH_MAX = 50_000;
 export const SHELF_VIEW_MAX = 2048;
 /** Optional on the wire like `ordered`: a push without it leaves the stored view alone. */
 const shelfView = () => z.string().min(2).max(SHELF_VIEW_MAX).nullable().optional();
+
+/**
+ * A custom collection picture as the client re-encoded it: a base64 WebP,
+ * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
+ */
+export const COLLECTION_COVER_MAX_CHARS = 64_000;
+const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isCollectionCoverImage(value: string): boolean {
+	if (value.length > COLLECTION_COVER_MAX_CHARS) return false;
+	const match = COVER_DATA_URL.exec(value);
+	if (!match) return false;
+	let head: string;
+	try {
+		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
+	} catch {
+		return false;
+	}
+	if (match[1] === "png") return head.startsWith("\x89PNG");
+	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
+	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
+}
+
+const collectionCoverImage = () =>
+	z.string().max(COLLECTION_COVER_MAX_CHARS).refine(isCollectionCoverImage, "Not a cover image");
 
 export const SyncCollectionSchema = z.object({
 	collectionId: z.string().min(1).max(64),
@@ -355,6 +477,25 @@ export const SyncCollectionSchema = z.object({
 	ordered: z.boolean().optional(),
 	seriesKey: z.string().min(1).max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	view: shelfView(),
+	/** Optional like `view`: a client from before card collections omits both, and the stored values stay.
+	 *  Any string, so a display a newer client adds does not fail an older client's pull; it reads as a shelf. */
+	display: z.string().min(1).max(32).nullable().optional(),
+	description: z.string().max(COLLECTION_DESCRIPTION_MAX).nullable().optional(),
+	/** The member whose cover is the collection's picture; optional like `display`. */
+	coverBookId: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
+	coverImage: collectionCoverImage().nullable().optional(),
+	/**
+	 * The folder in the user's storage this collection was made from, found
+	 * again by it, and whether new files there join it. Sent only to a server
+	 * with FOLDER_WATCH_CAPABILITY; absent keeps what is stored.
+	 */
+	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sourcePath: storagePath().nullable().optional(),
+	watched: z.boolean().optional(),
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),
@@ -367,6 +508,39 @@ export const SyncCollectionBookSchema = z.object({
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
 	position: z.number().finite().nullable().optional(),
 	deleted: z.boolean(),
+	updatedAt: epochMs(),
+});
+
+export const COLLECTION_ENTRY_TITLE_MAX = 500;
+export const COLLECTION_ENTRY_AUTHOR_MAX = 200;
+export const COLLECTION_ENTRIES_PUSH_MAX = 5000;
+
+/**
+ * A place in a collection held for a book the library does not have. It turns
+ * into a membership when a matching book arrives, by `sourceSha256` first,
+ * else by series and number; the entry is then tombstoned with `linkedBookId`.
+ * `bookSeriesName`, `bookSeriesNumber` and `bookSeriesVolume` are the book's own series, for the match;
+ * `seriesIndex` and `position` are its place, as on a membership.
+ */
+export const SyncCollectionEntrySchema = z.object({
+	// Hex like every id the app mints; an entry id never names a book or collection.
+	entryId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	collectionId: z.string().min(1).max(64),
+	title: z.string().trim().min(1).max(COLLECTION_ENTRY_TITLE_MAX),
+	author: z.string().max(COLLECTION_ENTRY_AUTHOR_MAX).nullable().optional(),
+	bookSeriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
+	bookSeriesNumber: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	bookSeriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
+	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	position: z.number().finite().nullable().optional(),
+	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	linkedBookId: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
 	updatedAt: epochMs(),
 });
 
@@ -435,6 +609,53 @@ export const SyncWishlistItemSchema = z
 		path: ["ref"],
 	});
 
+export const CONNECTORS_PUSH_MAX = 100;
+export const CONNECTOR_KINDS = ["s3", "opds"] as const;
+export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+export const CONNECTOR_LABEL_MAX = 40;
+export const SHARED_BY_NAME_MAX = 60;
+const SHARED_BY_USER_MAX = 64;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+const NO_CONTROL_CHARACTERS = /^[^\u0000-\u001f\u007f-\u009f]*$/;
+
+// A host and port only: never a scheme, path, query or userinfo, which could carry a credential.
+const CONNECTOR_DISPLAY_HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]{0,252}))(:\d{1,5})?$/i;
+
+/**
+ * A storage connection as other devices see it. The address, bucket and keys
+ * stay on the device that set it up; this row only lets other devices list it.
+ */
+export const SyncConnectorSchema = z.object({
+	connectorId: z.string().regex(CONNECTOR_ID_PATTERN),
+	kind: z.enum(CONNECTOR_KINDS),
+	label: z.string().trim().min(1).max(CONNECTOR_LABEL_MAX),
+	displayHost: z.string().max(260).regex(CONNECTOR_DISPLAY_HOST),
+	plainHttp: z.boolean(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+	// Set once, when the connection came from another account; a push without them never clears them.
+	sharedBy: z
+		.string()
+		.min(1)
+		.max(SHARED_BY_USER_MAX)
+		.regex(NO_CONTROL_CHARACTERS)
+		.nullable()
+		.optional(),
+	sharedByConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sharedByName: z
+		.string()
+		.trim()
+		.max(SHARED_BY_NAME_MAX)
+		.regex(NO_CONTROL_CHARACTERS)
+		.nullable()
+		.optional(),
+});
+
+export function isConnectorDisplayHost(host: string): boolean {
+	return host.length <= 260 && CONNECTOR_DISPLAY_HOST.test(host);
+}
+
 export const SPEED_TESTS_PUSH_MAX = 1000;
 export const SPEED_TEST_WPM_MAX = 5000;
 
@@ -455,8 +676,11 @@ export const SyncPayloadSchema = z.object({
 	// ceiling on push size is the proxy body limit, not the row count.
 	books: z.array(SyncBookSchema).max(50_000),
 	settings: SyncSettingsSchema.nullable(),
-	highlights: z.array(SyncHighlightSchema).max(5000),
-	glossaryEntries: z.array(SyncGlossaryEntrySchema).max(5000).optional().default([]),
+	// No default: a client with highlight or glossary sync off omits the field,
+	// and an omission deletes nothing. A list sent speaks only for the books the
+	// push lists, plus glossary entries of no book.
+	highlights: z.array(SyncHighlightSchema).max(5000).optional(),
+	glossaryEntries: z.array(SyncGlossaryEntrySchema).max(5000).optional(),
 	series: z.array(SyncSeriesSchema).max(500).optional().default([]),
 	// Pushed incrementally against a watermark; deletions travel through their own
 	// endpoints, never as omissions. Clients with more local rows clip before pushing.
@@ -467,6 +691,8 @@ export const SyncPayloadSchema = z.object({
 	// No default, as with goals: an omitted array never means "no collections".
 	collections: z.array(SyncCollectionSchema).max(COLLECTIONS_PUSH_MAX).optional(),
 	collectionBooks: z.array(SyncCollectionBookSchema).max(COLLECTION_BOOKS_PUSH_MAX).optional(),
+	// Only to a server with COLLECTION_ENTRIES_CAPABILITY; an older one would drop it unseen.
+	collectionEntries: z.array(SyncCollectionEntrySchema).max(COLLECTION_ENTRIES_PUSH_MAX).optional(),
 	smartShelves: z.array(SyncSmartShelfSchema).max(SMART_SHELVES_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no bookmarks".
 	bookmarks: z.array(SyncBookmarkSchema).max(BOOKMARKS_PUSH_MAX).optional(),
@@ -474,12 +700,45 @@ export const SyncPayloadSchema = z.object({
 	wishlist: z.array(SyncWishlistItemSchema).max(WISHLIST_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
+	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
+	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
+
+/**
+ * The body of POST /api/sync/pull: the `X-Sync-Have` ids and the
+ * `SYNC_HAVE_REVS_HEADER` value of a pull whose lists outgrow a header.
+ */
+export const SyncPullBodySchema = z.object({
+	have: z.array(z.string().max(64)).max(50_000),
+	haveRevs: z.string().max(4_000_000).optional(),
+});
+export type SyncPullBody = z.infer<typeof SyncPullBodySchema>;
 
 /** The server's reading of a push. Clients build pushes against `SyncPayloadSchema`. */
 export const SyncPushSchema = SyncPayloadSchema.extend({
 	settings: SyncSettingsPushSchema.nullable(),
 });
+
+/**
+ * Why a pushed revision was not stored. `not-owner`: only the origin's owner
+ * revises a book. `revision-taken`: the origin already holds that revision
+ * (another device introduced it first). `invalid-map`: the map does not lead
+ * from the stored revision. `shared-text`: a shared book's revision keeps too
+ * little of the text its copies hold. `check-later`: too many shared texts to
+ * check in one push; the next push tries again.
+ */
+export const REVISION_REFUSALS = [
+	"not-owner",
+	"revision-taken",
+	"invalid-map",
+	"shared-text",
+	"check-later",
+] as const;
+export type RevisionRefusal = (typeof REVISION_REFUSALS)[number];
+
+export function isRevisionRefusal(reason: string): reason is RevisionRefusal {
+	return (REVISION_REFUSALS as readonly string[]).includes(reason);
+}
 
 /**
  * The stamps a push carried from a clock running ahead of the server's, after
@@ -500,6 +759,43 @@ export const SyncPushStampsSchema = z.object({
 		)
 		.max(50_000),
 	settingsUpdatedAt: epochMs().nullable(),
+	/**
+	 * Books whose anchors (position, highlights, bookmarks, sessions, goals)
+	 * this push left out: the server could not place their stated revision,
+	 * because the entry's hash did not match it, it lies past the account's
+	 * own revision, or no map leads from it to the stored one. The rest of the
+	 * book's entry is stored; the stored anchors stay as they were.
+	 */
+	unplacedAnchorBookIds: z.array(z.string()).max(50_000).optional(),
+	/**
+	 * Books whose pushed position the server did not take because it holds a
+	 * newer one. The device pulls to get it; it never applies it from here.
+	 */
+	stalePositionBookIds: z.array(z.string()).max(50_000).optional(),
+	/** Books whose pushed position lay past their text; the stored one stays. */
+	rejectedPositionBookIds: z.array(z.string()).max(50_000).optional(),
+	/** Revisions this push introduced through its `revisionMap`: the client takes each in as made. */
+	admittedRevisions: z
+		.array(z.object({ bookId: z.string(), contentRev: z.number().int() }))
+		.max(50_000)
+		.optional(),
+	/**
+	 * Revisions this push tried to introduce (content with a `revisionMap`) and
+	 * the server did not store, with why. The rest of the entry is stored as if
+	 * it carried no content. Absent from a server that pre-dates the field.
+	 * A reason this client does not know is still a refusal: a closed enum
+	 * would drop every stamp of the push.
+	 */
+	refusedRevisions: z
+		.array(z.object({ bookId: z.string(), reason: z.string() }))
+		.max(50_000)
+		.optional(),
+	/**
+	 * Collections whose pushed picture did not fit the content quota: the rest
+	 * of the row is stored, the stored picture stays. Absent from a server that
+	 * pre-dates the field.
+	 */
+	refusedCollectionCoverIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -525,10 +821,12 @@ export const DeletedSessionIdsSchema = z.array(z.string()).catch([]);
 export type SyncReadingGoal = z.infer<typeof SyncReadingGoalSchema>;
 export type SyncCollection = z.infer<typeof SyncCollectionSchema>;
 export type SyncCollectionBook = z.infer<typeof SyncCollectionBookSchema>;
+export type SyncCollectionEntry = z.infer<typeof SyncCollectionEntrySchema>;
 export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
+export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
 export type SyncPush = z.infer<typeof SyncPushSchema>;
 export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
@@ -538,13 +836,52 @@ export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
  * content's origin (same key = same source book, whoever holds a copy); a
  * client stores it and never sends it back.
  */
-export type SyncResponseBook = SyncBook & { originKey?: string };
+export type SyncResponseBook = SyncBook & {
+	originKey?: string;
+	/** The book is another account's, shared to this one: only the origin's owner revises it. */
+	isCopy?: boolean;
+	/**
+	 * On a storage copy, with the owner's `sourceConnectorId` and `sourcePath`:
+	 * the owner's name for that connection, null when the connection is gone.
+	 * Never its address.
+	 */
+	sourceConnectorLabel?: string | null;
+	/**
+	 * On a storage copy, with its place: the account whose storage it is. A
+	 * place binds only to a connection that account gave this one.
+	 */
+	sourceOwnerId?: string;
+	/**
+	 * On a storage copy whose place this account may no longer learn (it left
+	 * the read): the book has a place, sent without it.
+	 */
+	sourcePlaceWithheld?: boolean;
+	/**
+	 * With the content of a later revision than the one the client stated it
+	 * holds (`SYNC_HAVE_REVS_HEADER`): the maps that lead there, one per step,
+	 * oldest first.
+	 */
+	revisionMaps?: BookRevisionMap[];
+	/**
+	 * The latest revision at which the text changed. A client holding that
+	 * revision or a later one has the current text and keeps its own revision.
+	 */
+	textRev?: number;
+};
+
+/**
+ * Set by the server when a book revision moved an end of the anchor off a word
+ * that is gone. Pull only: a push cannot set it, and a pushed range clears it.
+ */
+type AnchorSnapped = { anchorSnapped?: boolean };
+export type SyncPulledHighlight = SyncHighlight & AnchorSnapped;
+export type SyncPulledBookmark = SyncBookmark & AnchorSnapped;
 
 /** Server response shape - same as SyncPayload but settings is always present or null */
 export type SyncResponse = {
 	books: SyncResponseBook[];
 	settings: SyncSettings | null;
-	highlights: SyncHighlight[];
+	highlights: SyncPulledHighlight[];
 	glossaryEntries: SyncGlossaryEntry[];
 	series: SyncSeries[];
 	/** Live sessions only; deleted ones are listed in `deletedSessionIds`. */
@@ -564,21 +901,34 @@ export type SyncResponse = {
 	collections?: SyncCollection[];
 	collectionBooks?: SyncCollectionBook[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	collectionEntries?: SyncCollectionEntry[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	smartShelves?: SyncSmartShelf[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
-	bookmarks?: SyncBookmark[];
+	bookmarks?: SyncPulledBookmark[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	wishlist?: SyncWishlistItem[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	connectors?: SyncConnector[];
 	/**
-	 * Book ids the server currently holds body content for. Lets the client skip
-	 * re-uploading content it has already stored, which it cannot otherwise know:
-	 * content is omitted from the response for every book listed in `X-Sync-Have`,
+	 * Book ids whose body content the client must not upload: those the server
+	 * holds content for, and shared copies, whose text only the owner's book
+	 * sets. Lets the client skip re-uploading, which it cannot otherwise know:
+	 * content is omitted from the response for every book the pull names as held,
 	 * so its absence there is ambiguous. Optional so a client pointed at an older
 	 * server can fall back instead of treating every book as missing.
 	 */
 	contentBookIds?: string[];
+	/**
+	 * How many of the account's books this client was not sent because it
+	 * cannot read them (see sync-capabilities.ts); an app update brings them.
+	 * Optional: older servers do not send it.
+	 */
+	withheldBookCount?: number;
+	/** Those books' ids, sorted, so a client tells a newly withheld book from one it was told about. */
+	withheldBookIds?: string[];
 	/** Optional so a client pointed at an older server can do without it. */
 	contentQuota?: ContentQuota;
 	/**
@@ -586,6 +936,8 @@ export type SyncResponse = {
 	 * offset. Optional: older servers do not send it.
 	 */
 	serverTime?: number;
+	/** See SERVER_SYNC_CAPABILITIES. Absent from servers before 3.0. */
+	serverCapabilities?: string[];
 };
 
 /**

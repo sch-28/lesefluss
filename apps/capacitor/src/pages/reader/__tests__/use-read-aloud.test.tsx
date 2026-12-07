@@ -28,12 +28,21 @@ class FakeSession {
 }
 
 let appStateListener: ((state: { isActive: boolean }) => void) | null = null;
+const engine = vi.hoisted(() => ({ language: "available" }));
 vi.mock("../../../services/tts", () => ({
 	ReadAloud: FakeSession,
 	drainListenLog: async () => ({ intervals: [] }),
-	ttsEngine: { checkLanguage: async () => ({ status: "available" }) },
+	ttsEngine: { checkLanguage: async () => ({ status: engine.language }) },
 }));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
+vi.mock("../../../components/toast", () => ({ toast: toasts }));
 vi.mock("../../../services/reading-sessions/persist", () => ({ persistRow: () => {} }));
+let readAloudMissing = false;
+vi.mock("../../../services/tts/availability", () => ({
+	startReadAloudIfAvailable: (start: () => void) => {
+		if (!readAloudMissing) start();
+	},
+}));
 vi.mock("@capacitor/app", () => ({
 	App: {
 		addListener: (_event: string, cb: (state: { isActive: boolean }) => void) => {
@@ -52,19 +61,21 @@ const reported: number[] = [];
 const detachedStops: number[] = [];
 let beforeStarts = 0;
 let backToVoice = 0;
+let language: string | null = null;
 const content = Array.from({ length: 100 }, (_, i) => `w${i}`).join(" ");
 const wordIndex = WordIndex.build(content);
 
 function Probe() {
 	hook = useReadAloud({
 		bookId: "b1",
+		contentRev: 1,
 		content,
 		wordIndex,
 		chapters: [],
 		title: "T",
 		author: null,
 		cover: null,
-		language: null,
+		language,
 		speech: { wpm: 200, pitch: 1, voice: null, rewindWords: 0 },
 		getStartWord: () => 10,
 		getViewWord: () => 50,
@@ -89,6 +100,10 @@ afterEach(() => {
 	detachedStops.length = 0;
 	beforeStarts = 0;
 	backToVoice = 0;
+	readAloudMissing = false;
+	language = null;
+	engine.language = "available";
+	vi.clearAllMocks();
 });
 
 const session = () => {
@@ -121,6 +136,42 @@ function clearRecords() {
 	reported.length = 0;
 	detachedStops.length = 0;
 }
+
+describe("useReadAloud, starting", () => {
+	it("starts no voice where this computer has none", async () => {
+		readAloudMissing = true;
+		view = await render(<Probe />);
+		act(() => hook?.toggle());
+		expect(sessions).toHaveLength(0);
+		expect(hook?.status).toBe("off");
+	});
+});
+
+describe("useReadAloud, no voice", () => {
+	it("shows one toast with the reason when the engine then gives up", async () => {
+		language = "de";
+		engine.language = "unsupported";
+		await listenTo12({ pause: false });
+		await act(async () => {});
+		act(() => session().options.onPlayingChange(false, "error"));
+
+		expect(toasts.info).toHaveBeenCalledTimes(1);
+		expect(toasts.info.mock.calls[0]?.[0]).toMatch(/no voice for this book's language/);
+		expect(toasts.error).not.toHaveBeenCalled();
+	});
+
+	it("still says the engine stopped when a voice exists", async () => {
+		language = "de";
+		await listenTo12({ pause: false });
+		await act(async () => {});
+		act(() => session().options.onPlayingChange(false, "error"));
+
+		expect(toasts.info).not.toHaveBeenCalled();
+		expect(toasts.error).toHaveBeenCalledWith("The speech engine stopped reading", {
+			id: "tts-voice",
+		});
+	});
+});
 
 describe("useReadAloud, playing", () => {
 	it("keeps the position with the voice when the reader moves", async () => {
@@ -172,6 +223,22 @@ describe("useReadAloud, playing", () => {
 		await act(async () => appStateListener?.({ isActive: true }));
 
 		expect(reported).toEqual([]);
+	});
+
+	it("I14h: the voice stopped while the app was away: its last spoken word, delivered before the resume, is saved and the resume persists nothing older", async () => {
+		const playing = await listenTo12({ pause: false });
+		clearRecords();
+		playing.position = 12;
+
+		act(() => {
+			playing.options.onWord(70);
+			playing.options.onPlayingChange(false, "stopped");
+		});
+		await act(async () => appStateListener?.({ isActive: true }));
+
+		expect(saved).toEqual([70]);
+		expect(reported.filter((word) => word < 70)).toEqual([]);
+		expect(hook?.status).toBe("off");
 	});
 
 	it("starts only after a reader browsing elsewhere commits that spot", async () => {

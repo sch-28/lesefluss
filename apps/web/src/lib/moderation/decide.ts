@@ -12,6 +12,8 @@ import {
 	socialProfile,
 } from "~/db/schema";
 import { removeComment } from "~/lib/social/buddy-read-discussion";
+import { closeCollectionReadsOf } from "~/lib/social/collection-reads";
+import { takeDownCollectionShare } from "~/lib/social/collection-shares";
 import { forceResetHandleWithin } from "~/lib/social/handle";
 import { createNotification } from "~/lib/social/inbox";
 import { type BanDeps, betterAuthBan } from "./ban";
@@ -149,6 +151,19 @@ async function applyAction(
 				rule: RULE,
 			});
 		}
+		case "take_down_collection": {
+			await takeDownCollectionShare(tx, notice.targetRef, notice.id, now, {
+				senderId: targetUserId,
+				collectionId: notice.targetSnapshot?.collectionId,
+			});
+			const name = notice.targetSnapshot?.name ?? "the reported list";
+			return statementText({
+				what: `We removed the list "${name}" from everyone you shared it with. Your own collection stays in your library.`,
+				duration: `${permanent}. It cannot be shared again.`,
+				facts,
+				rule: RULE,
+			});
+		}
 		case "remove_comment": {
 			const [comment] = await tx
 				.select({ id: buddyReadComment.id })
@@ -188,8 +203,9 @@ async function applyAction(
 				createdBy: input.adminId,
 				now,
 			});
+			await closeCollectionReadsOf(tx, targetUserId, now);
 			return statementText({
-				what: "We suspended sharing for your account: you cannot share books, start buddy reads or share highlights. Reading and sync continue.",
+				what: "We suspended sharing for your account: you cannot share books or lists, start buddy reads or share highlights. Reading and sync continue.",
 				duration: formatUntil(until),
 				facts,
 				rule: RULE,
@@ -221,8 +237,9 @@ async function autoSuspend(tx: Tx, notice: SocialNotice, now: Date): Promise<str
 		createdBy: "auto",
 		now,
 	});
+	await closeCollectionReadsOf(tx, targetUserId, now);
 	return statementText({
-		what: "In addition, we suspended sharing for your account: you cannot share books, start buddy reads or share highlights.",
+		what: "In addition, we suspended sharing for your account: you cannot share books or lists, start buddy reads or share highlights.",
 		duration: "Until we have reviewed your account",
 		facts: `${reason}.`,
 		rule: RULE,

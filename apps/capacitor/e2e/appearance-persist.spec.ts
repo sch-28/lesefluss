@@ -45,6 +45,9 @@ test("the appearance popover still closes after changing the layout or the spaci
 	const popover = page.locator(".appearance-popover-content");
 
 	await reader.openAppearance(page);
+	// On a wide window the layout switch sits in Aa's Layout view.
+	const layoutRow = popover.locator("button[data-appearance-row=layout]");
+	if (await layoutRow.isVisible()) await layoutRow.click();
 	await popover.getByRole("radio", { name: "Page", exact: true }).click();
 	await page.keyboard.press("Escape");
 	await expect(popover).toHaveCount(0);

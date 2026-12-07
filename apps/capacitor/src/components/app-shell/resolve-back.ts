@@ -32,6 +32,10 @@ export function resolveBack(pathname: string, search: string, canGoBack: boolean
 		if (params.has("tab")) return { kind: "replace", to: "/tabs/stats" };
 	}
 	if (ROOT_TABS.has(path)) return { kind: "replace", to: LIBRARY };
+	const collection = new URLSearchParams(search).get("collection");
+	if (!canGoBack && collection && /^\/tabs\/library\/book\/[^/]+$/.test(path)) {
+		return { kind: "replace", to: `${LIBRARY}?collection=${encodeURIComponent(collection)}` };
+	}
 	if (canGoBack) return { kind: "back" };
 	if (path.startsWith("/onboarding")) return { kind: "exit" };
 	return { kind: "replace", to: coldParentOf(path) ?? tabRootOf(path) };

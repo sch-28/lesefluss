@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { seedLibrary, visibleTitles } from "./helpers/library-books";
+import { expectSidebarRow, seedLibrary, visibleTitles } from "./helpers/library-books";
 import { resetStorage } from "./helpers/seed";
 
 const BOOKS = [
@@ -83,12 +83,12 @@ test("a digit rates the focused book and S sets its status", async ({ page }) =>
 		.getByRole("menuitem", { name: "Finished", exact: true })
 		.or(page.getByRole("button", { name: "Finished", exact: true }))
 		.click();
-	await expect(shelves.getByRole("link", { name: "Finished 1", exact: true })).toBeVisible();
-	await expect(shelves.getByRole("link", { name: "Unrated 1", exact: true })).toBeVisible();
+	await expectSidebarRow(shelves, "Finished", 1);
+	await expectSidebarRow(shelves, "Unrated", 1);
 
 	await page.locator("body").click({ position: { x: 700, y: 880 } });
 	await page.keyboard.press("4");
-	await expect(shelves.getByRole("link", { name: "Unrated 0", exact: true })).toBeVisible();
+	await expectSidebarRow(shelves, "Unrated", 0);
 
 	await page.keyboard.press("/");
 	await page.keyboard.type("rating:>=4");

@@ -84,3 +84,14 @@ describe("removed comment", () => {
 		expect(v.queryButton("Add reaction")).not.toBeNull();
 	});
 });
+
+describe("page comment", () => {
+	it("takes no reactions, on itself or its replies", async () => {
+		const v = await renderItem(
+			comment({ anchorKind: "page", pin: { page: 2, x: 0.5, y: 0.5 }, replies: [reply()] }),
+		);
+		expect(v.text()).toContain("A reply");
+		expect(v.container.querySelectorAll('[aria-label="Add reaction"]')).toHaveLength(0);
+		expect(v.container.querySelectorAll('[aria-label="More"]')).toHaveLength(2);
+	});
+});

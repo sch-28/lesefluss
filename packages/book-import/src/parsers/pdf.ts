@@ -1,17 +1,18 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
-import type { BookPayload, Chapter, Parser, PdfjsModuleLike } from "../types";
+import { emptyImportReport } from "../import-report";
+import { openPdf } from "../pdf/open";
+import { openPdfSession } from "../pdf/session";
+import type { BookPayload, BookProbeOptions, Chapter, Parser } from "../types";
 import { COVER_MAX_SIDE, coverDataUrl, encodeCover } from "../utils/cover-image";
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
-import { assertBytes } from "../utils/raw-input";
-import { ensureReadableStreamAsyncIterator } from "../utils/stream-async-iterator";
+import { assertFile, type FileInput } from "../utils/raw-input";
 import { canParsePdf } from "./matchers";
 
 /**
- * Error codes surfaced to the UI (handled by `use-library-imports`):
- *   PDF_ENCRYPTED — password-protected, not supported in V1.
- *   PDF_NO_TEXT   — scanned PDFs with no text layer; OCR not supported.
+ * Error codes surfaced to the UI (mapped in the app's `import-errors.ts`) are those of `openPdf`.
+ * A scanned PDF with no text layer imports as a page book.
  */
 
 export const pdfParser: Parser = {
@@ -20,32 +21,37 @@ export const pdfParser: Parser = {
 	canParse: canParsePdf,
 
 	async parse(input, onProgress, options): Promise<BookPayload> {
-		assertBytes(input);
-		const doc = await openPdfDocument(input.bytes, options?.loadPdfjs);
+		assertFile(input);
+		const pdf = await openImportPdf(input, options);
 
 		try {
-			const { title, author } = await readPdfInfo(doc, input.fileName);
+			const { title, author } = await readPdfInfo(pdf.doc, input.fileName);
+			if (options?.pageBookOnly) return await scanPageBook(input, pdf, { title, author });
 
 			// Text extraction, per page. Reserve 5% of the progress bar for the
 			// cover render + chapter resolution that happen after the loop.
 			const pageTexts: string[] = [];
-			for (let i = 1; i <= doc.numPages; i++) {
-				const page = await doc.getPage(i);
+			const { numPages } = pdf.doc;
+			for (let i = 1; i <= numPages; i++) {
+				const page = await pdf.page(i);
 				const text = await extractPageText(page);
 				pageTexts.push(text);
 				page.cleanup();
-				onProgress?.(Math.round((i / doc.numPages) * 95));
+				onProgress?.(Math.round((i / numPages) * 95));
 			}
 
 			const content = pageTexts.join("\n\n").trim();
-			if (!content) throw new Error("PDF_NO_TEXT");
+			if (!content) {
+				onProgress?.(100);
+				return await pageBookPayload(input, pdf.doc, { title, author });
+			}
 
 			// Both only read from the loaded doc — run together. Either can fail
 			// independently without aborting the import; chapters surface null,
 			// the cover returns null via its own catch.
 			const [chapters, coverImage] = await Promise.all([
-				extractChapters(doc, pageTexts).catch(() => null),
-				renderCover(doc),
+				extractChapters(pdf.doc, pageTexts).catch(() => null),
+				renderCover(pdf.doc),
 			]);
 			onProgress?.(100);
 
@@ -56,37 +62,105 @@ export const pdfParser: Parser = {
 				coverImage,
 				chapters,
 				fileFormat: "pdf",
-				original: { bytes: input.bytes, extension: "pdf" },
+				original: originalOf(input),
+				pageLeads: pageTexts.map(pageLead),
 			};
 		} finally {
-			await doc.destroy().catch(() => undefined);
+			await pdf.close();
 		}
 	},
 };
 
-/**
- * Load a PDF document. Shared by the full parse and the metadata probe so a
- * password-protected file reports `PDF_ENCRYPTED` from either path.
- */
-async function openPdfDocument(
-	bytes: ArrayBuffer,
-	loader?: () => Promise<PdfjsModuleLike>,
-): Promise<PDFDocumentProxy> {
-	const pdfjs = await loadPdfjs(loader);
-	try {
-		// Defensive clone: pdfjs may detach or retain the ArrayBuffer
-		// internally. We pass `input.bytes` unchanged to `payload.original`
-		// so the original file can be persisted to disk — sharing it with
-		// pdfjs risks a detached buffer by the time commit reads it.
-		const copy = bytes.slice(0, bytes.byteLength);
-		return (await pdfjs.getDocument({ data: copy }).promise) as PDFDocumentProxy;
-	} catch (err) {
-		if (isPasswordError(err)) throw new Error("PDF_ENCRYPTED");
-		throw err;
-	}
+/** Opens a PDF held in memory with the options the import was given. */
+export function openPdfDocument(bytes: ArrayBuffer, options?: BookProbeOptions) {
+	return openPdf({ data: bytes }, { loadPdfjs: options?.loadPdfjs, assets: options?.pdfAssets });
 }
 
-async function readPdfInfo(
+export type ImportPdf = {
+	/** The document open now; a ranged one is reopened between pages, so read it again after `page`. */
+	readonly doc: PDFDocumentProxy;
+	page(pageNumber: number): Promise<PDFPageProxy>;
+	close(): Promise<void>;
+};
+
+/**
+ * The PDF an import reads: in memory, or a stored file read by ranges, which is
+ * reopened as the page view's is, so pdf.js never holds the whole file.
+ */
+export async function openImportPdf(
+	input: FileInput,
+	options?: BookProbeOptions,
+): Promise<ImportPdf> {
+	const pdfOptions = { loadPdfjs: options?.loadPdfjs, assets: options?.pdfAssets };
+	if (input.kind === "range") {
+		const session = await openPdfSession({ bytes: input.source }, pdfOptions);
+		return {
+			get doc() {
+				return session.doc;
+			},
+			page: (pageNumber) => {
+				session.setCurrentPage(pageNumber);
+				return session.page(pageNumber);
+			},
+			close: () => session.close(),
+		};
+	}
+	const { doc, close } = await openPdf({ data: input.bytes }, pdfOptions);
+	return { doc, page: (pageNumber) => doc.getPage(pageNumber), close };
+}
+
+const TEXT_PROBE_PAGES = 3;
+
+/**
+ * A `pageBookOnly` import: a scan has no text layer on its first pages, and
+ * the rest are never read. One that has text is a text book, read whole by the caller.
+ */
+export async function scanPageBook(
+	input: FileInput,
+	pdf: ImportPdf,
+	meta: { title: string; author: string | null },
+): Promise<BookPayload> {
+	const probed = Math.min(TEXT_PROBE_PAGES, pdf.doc.numPages);
+	for (let i = 1; i <= probed; i++) {
+		const page = await pdf.page(i);
+		const text = await extractPageText(page);
+		page.cleanup();
+		if (text.trim()) throw new Error("PDF_HAS_TEXT");
+	}
+	return pageBookPayload(input, pdf.doc, meta);
+}
+
+const PAGE_LEAD_CHARS = 600;
+
+/** What of a page's text the app links that page by: enough to hold its first dozen words. */
+export function pageLead(pageText: string): string {
+	return pageText.slice(0, PAGE_LEAD_CHARS);
+}
+
+/** A scanned PDF: no text to read, so it is kept as its pages, with page 1 as the cover. */
+export async function pageBookPayload(
+	input: FileInput,
+	doc: PDFDocumentProxy,
+	meta: { title: string; author: string | null },
+): Promise<BookPayload> {
+	return {
+		content: "",
+		...meta,
+		coverImage: await renderCover(doc),
+		chapters: null,
+		fileFormat: "pdf",
+		original: originalOf(input),
+		importReport: emptyImportReport(),
+		pageCount: doc.numPages,
+	};
+}
+
+/** The stored file is the original already; bytes in memory are kept as it. */
+export function originalOf(input: FileInput): BookPayload["original"] {
+	return input.kind === "bytes" ? { bytes: input.bytes, extension: "pdf" } : null;
+}
+
+export async function readPdfInfo(
 	doc: PDFDocumentProxy,
 	fileName: string,
 ): Promise<{ title: string; author: string | null }> {
@@ -105,61 +179,14 @@ async function readPdfInfo(
 export async function probePdf(
 	bytes: ArrayBuffer,
 	fileName: string,
-	loader?: () => Promise<PdfjsModuleLike>,
+	options?: BookProbeOptions,
 ): Promise<{ title: string; author: string | null }> {
-	const doc = await openPdfDocument(bytes, loader);
+	const { doc, close } = await openPdfDocument(bytes, options);
 	try {
 		return await readPdfInfo(doc, fileName);
 	} finally {
-		await doc.destroy().catch(() => undefined);
+		await close();
 	}
-}
-
-// ─── Lazy pdfjs loader ─────────────────────────────────────────────────────
-
-let defaultPdfjsPromise: Promise<PdfjsModuleLike> | null = null;
-const injectedPdfjsPromises = new WeakMap<
-	() => Promise<PdfjsModuleLike>,
-	Promise<PdfjsModuleLike>
->();
-
-/**
- * Dynamically import pdfjs so the PDF parser is excluded from the main chunk.
- * Browser consumers can inject a loader that also configures their bundler's
- * worker strategy before returning the module.
- *
- * On rejection, the cache is cleared so the next call retries — otherwise
- * a transient failure (worker file missing from the cache, network hiccup
- * on the first import) would stick for the entire session.
- */
-function loadPdfjs(loader?: () => Promise<PdfjsModuleLike>): Promise<PdfjsModuleLike> {
-	ensureReadableStreamAsyncIterator();
-	if (loader) {
-		const cached = injectedPdfjsPromises.get(loader);
-		if (cached) return cached;
-		const promise = loader().catch((err) => {
-			injectedPdfjsPromises.delete(loader);
-			throw err;
-		});
-		injectedPdfjsPromises.set(loader, promise);
-		return promise;
-	}
-
-	if (!defaultPdfjsPromise) {
-		defaultPdfjsPromise = import("pdfjs-dist/legacy/build/pdf.mjs").catch((err) => {
-			defaultPdfjsPromise = null;
-			throw err;
-		});
-	}
-	return defaultPdfjsPromise;
-}
-
-function isPasswordError(err: unknown): boolean {
-	// PasswordException is thrown when a PDF requires a password. The class
-	// name is the most reliable detector across pdfjs minor versions.
-	if (!err || typeof err !== "object") return false;
-	const name = (err as { name?: unknown }).name;
-	return name === "PasswordException";
 }
 
 // ─── Page text extraction ──────────────────────────────────────────────────
@@ -169,23 +196,17 @@ const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
 
+export type PageTextLine = { y: number; height: number; text: string };
+
 /**
- * Turn a single PDF page's positioned glyph runs into plain text with soft
- * line-wrapping reflowed and paragraph boundaries preserved.
- *
- * V1 assumes single-column body text — multi-column layouts will interleave.
- * Follow-up PR can cluster items by x-coordinate bands before line grouping.
+ * A page's text as lines, top first: glyph runs on one baseline (within half an
+ * item's height, as font sizes vary) joined left to right. `y` is the PDF's own,
+ * growing upward.
  */
-async function extractPageText(page: PDFPageProxy): Promise<string> {
-	const { items } = await page.getTextContent();
+export function pageTextLines(items: readonly object[]): PageTextLine[] {
 	// `items` also contains marked-content objects (no `str`/`transform`); filter them.
 	const textItems = items.filter((it): it is TextItem => "str" in it && "transform" in it);
-	if (textItems.length === 0) return "";
-
-	// Group into lines. PDF y-coordinates grow upward, so -y sorts top → bottom.
-	// Tolerance uses per-item height because font sizes vary within a page.
-	type Line = { y: number; height: number; items: TextItem[] };
-	const lines: Line[] = [];
+	const lines: { y: number; height: number; items: TextItem[] }[] = [];
 	for (const item of textItems) {
 		const y = item.transform[5];
 		const height = item.height || 1;
@@ -194,23 +215,35 @@ async function extractPageText(page: PDFPageProxy): Promise<string> {
 		);
 		if (existing) {
 			existing.items.push(item);
-			// Track max height seen on the line for subsequent tolerance checks.
 			if (height > existing.height) existing.height = height;
 		} else {
 			lines.push({ y, height, items: [item] });
 		}
 	}
-	lines.sort((a, b) => b.y - a.y); // top first
-
-	// Flatten each line into a string, sorting glyph runs left-to-right.
-	const lineStrings = lines.map((line) => {
-		line.items.sort((a, b) => a.transform[4] - b.transform[4]);
-		return line.items
+	lines.sort((a, b) => b.y - a.y);
+	return lines.map((line) => ({
+		y: line.y,
+		height: line.height,
+		text: line.items
+			.sort((a, b) => a.transform[4] - b.transform[4])
 			.map((it) => it.str)
 			.join("")
 			.replace(/\s+/g, " ")
-			.trim();
-	});
+			.trim(),
+	}));
+}
+
+/**
+ * Turn a single PDF page's positioned glyph runs into plain text with soft
+ * line-wrapping reflowed and paragraph boundaries preserved.
+ *
+ * V1 assumes single-column body text — multi-column layouts will interleave.
+ * Follow-up PR can cluster items by x-coordinate bands before line grouping.
+ */
+export async function extractPageText(page: PDFPageProxy): Promise<string> {
+	const lines = pageTextLines((await page.getTextContent()).items);
+	if (lines.length === 0) return "";
+	const lineStrings = lines.map((line) => line.text);
 
 	// Compute inter-line gaps for paragraph detection.
 	const lineHeights = lines.map((l) => l.height).filter((h) => h > 0);
@@ -260,8 +293,8 @@ async function extractChapters(
 	doc: PDFDocumentProxy,
 	pageTexts: string[],
 ): Promise<Chapter[] | null> {
-	const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null;
-	if (!outline || outline.length === 0) return null;
+	const entries = await readOutline(doc);
+	if (entries.length === 0) return null;
 
 	const pageOffsets: number[] = new Array(pageTexts.length);
 	let cumulative = 0;
@@ -271,18 +304,10 @@ async function extractChapters(
 	}
 
 	const chapters: Chapter[] = [];
-	const visit = async (node: OutlineNode, level: number): Promise<void> => {
-		const pageIndex = await resolvePageIndex(doc, node.dest);
-		if (pageIndex !== null && pageIndex >= 0 && pageIndex < pageOffsets.length) {
-			const title = node.title?.trim();
-			if (title) {
-				chapters.push({ title, startByte: pageOffsets[pageIndex], ...(level > 0 && { level }) });
-			}
-		}
-		for (const child of node.items ?? []) await visit(child, level + 1);
-	};
-	for (const node of outline) await visit(node, 0);
-
+	for (const { title, level, pageIndex } of entries) {
+		if (pageIndex < pageOffsets.length)
+			chapters.push({ title, startByte: pageOffsets[pageIndex], ...(level > 0 && { level }) });
+	}
 	if (chapters.length === 0) return null;
 
 	chapters.sort((a, b) => a.startByte - b.startByte);
@@ -295,7 +320,26 @@ async function extractChapters(
 	return deduped;
 }
 
-async function resolvePageIndex(
+/** The outline's entries in document order, each with a title and the page it points at. */
+export async function readOutline(
+	doc: PDFDocumentProxy,
+	beforeEntry: () => void = () => {},
+): Promise<{ title: string; level: number; pageIndex: number }[]> {
+	const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null;
+	const entries: { title: string; level: number; pageIndex: number }[] = [];
+	const visit = async (node: OutlineNode, level: number): Promise<void> => {
+		beforeEntry();
+		const pageIndex = await resolvePageIndex(doc, node.dest);
+		const title = node.title?.trim();
+		if (pageIndex !== null && pageIndex >= 0 && title) entries.push({ title, level, pageIndex });
+		for (const child of node.items ?? []) await visit(child, level + 1);
+	};
+	for (const node of outline ?? []) await visit(node, 0);
+	return entries;
+}
+
+/** The 0-based page a PDF destination (a name or an explicit array) points at, or null. */
+export async function resolvePageIndex(
 	doc: PDFDocumentProxy,
 	dest: OutlineNode["dest"],
 ): Promise<number | null> {
@@ -311,7 +355,7 @@ async function resolvePageIndex(
 }
 
 /** Render page 1 to a cover data URL. Cover extraction is best-effort. */
-async function renderCover(doc: PDFDocumentProxy): Promise<string | null> {
+export async function renderCover(doc: PDFDocumentProxy): Promise<string | null> {
 	try {
 		const page = await doc.getPage(1);
 		const base = page.getViewport({ scale: 1 });

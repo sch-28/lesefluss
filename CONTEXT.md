@@ -10,7 +10,7 @@ If a term you need is missing, add it here before introducing it in code.
 
 ### Book
 
-A self-contained text the user reads. Has metadata (title, author), a body, and optionally chapter boundaries. A `book` in the database is the lesefluss-side record. The same logical book on a device is identified by a device-specific hash.
+A self-contained text the user reads, or a [page book](#page-book) read as its original pages. Has metadata (title, author), a body, and optionally chapter boundaries. A `book` in the database is the lesefluss-side record. The same logical book on a device is identified by a device-specific hash.
 
 ### Library
 
@@ -20,7 +20,11 @@ The set of books on a given surface. The app has a library (in its local SQLite 
 
 - **Library filter**: what narrows the app's library view, together with the search text. Per **facet** (status, tag, author, series, collection, rating, progress, time left, added, last read) it holds the values a book must carry one of (*included*) and the values it must carry none of (*excluded*); tags can instead require *all* included values, which falls back to *any* once no tag is included. A **Length** range in words (inclusive at both ends) sits beside the facets. Ratings file under whole stars (3.5 counts as 4); dates and progress are buckets. Shown as removable chips, also typed as search tokens (`tag:`, `in:`, `words:<50k`). Kept on the device and in the library URL (`f`), not synced. The model lives in `pages/library/filter-model.ts`.
 - **Collection**: a named group of books the reader makes by hand. A book can be in several. An *ordered* collection keeps a number (#N) per book and lists by it. Synced; a removed book or deleted collection is a tombstone.
+- **Collection page**: a collection's own page in the serial layout: its picture (a member's cover, a fan of up to three, or a custom image), "n / total read", Continue, description and its books and collection entries in one numbered order with read state. The shelf chip stays a library filter, not this page.
+- **Collection display**: how a collection shows in the library: as a *shelf* (the default for every collection, auto-formed ones too) or as one *card* that opens its collection page while its books leave the library list (they stay in search, shelves and other cards). Card is only ever the reader's choice. _Avoid_: hidden.
 - **Series collection**: an ordered collection with a series key. It forms by itself once two books name the same series in their files, or when the reader makes a new series. Later books of that series join it, unless the reader took the book out of it (a dismissal, which no import or sync undoes). Group by Series and the #N cover badge read only series collections.
+- **Collection entry**: a place in a collection for a book the library does not have (`collection_entries`); "missing entry" in the UI. It has a title, the book's own series, number and volume (`bookSeriesName`, `bookSeriesNumber`, `bookSeriesVolume`), an optional file fingerprint, and its place (#N or position) as a membership has. When a matching book is in the library (same file fingerprint, else same series and number, and the same volume where both name one), it takes the entry's place once and the entry becomes a tombstone that names the book. Synced and kept in backups. _Avoid_: placeholder, missing book.
+- **Reading list**: a ComicRack `.cbl` file naming issues by series, number and volume in a reading order. Importing one makes a new ordered collection with one collection entry per issue; issues the library has take their place at once, the rest link up when they arrive or when a book is put in that series with that number, however it got its series (its file or Edit).
 - **Smart shelf**: a saved library filter and search shown as a shelf with a live count. Three built-ins (Reading, Finished, Unrated) are not stored; the reader's own shelves sync.
 - **Shelf view**: a collection's or smart shelf's own group-by and table columns, stored on it and synced, so opening it restores how it was arranged.
 - **Selection**: a set of books picked for one bulk action. It survives filter and search changes, so it can be built across several views; *Select all N* adds every book in the current view, rendered or not.
@@ -31,23 +35,29 @@ Titles saved from Explore without importing them (`wishlist`): a catalog book by
 
 ### Position
 
-The reader's location in a book. The canonical app-side unit is **word position** — a zero-based index into the book's tokenized word stream. The lesefluss esp32 firmware still speaks byte offsets; conversion happens at that BLE seam, not in the middle. The rsvpnano speaks word index natively. See ADR-0002.
+The reader's location in a book. The canonical app-side unit is **word position** — a zero-based index into the book's tokenized word stream; a [page book](#page-book) counts pages instead. The lesefluss esp32 firmware still speaks byte offsets; conversion happens at that BLE seam, not in the middle. The rsvpnano speaks word index natively. See ADR-0002.
 
 ### Word position
 
-A zero-based index into the book's tokenized word stream. The canonical position unit across the app: `books.wordPosition`, highlights, bookmarks, reading sessions, chapter starts, and all cross-device sync ship this unit. Convertible to a UTF-8 byte offset only via the book's `WordIndex`.
+A zero-based index into the book's tokenized word stream. The canonical position unit across the app: `books.wordPosition`, highlights, bookmarks, reading sessions, chapter starts, and cross-device sync ship this unit for every book with text; a [page book](#page-book) ships page positions in the same fields. Convertible to a UTF-8 byte offset only via the book's `WordIndex`.
 
 ### Position unit
 
-The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (lesefluss esp32) and `"word"` (rsvpnano, cloud sync, all app-side storage). Derived from the device descriptor (`services/devices/capabilities.ts`). Not a runtime mode for the app — the app is always `"word"`. The unit only varies at the device boundary.
+The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (lesefluss esp32) and `"word"` (rsvpnano, cloud sync, all app-side storage). Derived from the device descriptor (`services/devices/capabilities.ts`). Not a runtime mode for the app: the app speaks `"word"` at the seam. Separate from it, a book's own `positionUnit` (`books.position_unit`, `sync_books.position_unit`) is `"word"` or `"page"`; see [page book](#page-book).
+
+### Page book
+
+A book with no text, read as its original pages (a scanned PDF, a CBZ comic, a CBR comic converted to a CBZ at import, or a fixed-layout EPUB). Its **page options** (Direction, Cover on its own, Offset, and the page look: Colours, Contrast, Brightness) sync with the book; its Layout (Single, Double, Scroll) and Fit (Page, Width, Height, Original) stay per device. The page look is a display filter only, and a text PDF shown as Pages carries it too. A CBR-made comic keeps the `source_sha256` of the original .cbr, which links it up on another device. Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so its last page is `position >= wordCount - 1000`; settling on it in Scroll finishes the book, in Page view the page after it offers Mark as finished (see [Finished](#finished)). It has no word features (RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages). Keep one merges two page books of one file: the removed book's tombstone names the kept one (`merged_into`), and a device that still holds the merged-away book carries its place and bookmarks into the kept book when it pulls.
 
 ### Word index
 
-The precomputed mapping between a book's word positions and the underlying content. Per-book, persisted in `book_content.wordIndex`. Built once from `book_content.content` using the canonical [tokenization rule](#tokenization-rule). Answers: which word starts at byte N, what byte does word K start at, how many words between two positions. Invalidated (nulled) when the book's content changes.
+The precomputed mapping between a book's word positions and the underlying content. Per-book, persisted in `book_content.wordIndex`. Built once from `book_content.content` using the book's version of the [tokenization rule](#tokenization-rule). Answers: which word starts at byte N, what byte does word K start at, how many words between two positions. Invalidated (nulled) when the book's content changes.
 
 ### Tokenization rule
 
 The canonical word-splitting rule used to build a [word index](#word-index). Defined once in `@lesefluss/core` and shared by every consumer (reader, sync, highlights, sessions, conversion helpers). Current rule: split on `/(\s+)/` over UTF-8 plain text; preserve hyphenated and dash-joined sequences as single words; mark a word `breakBefore` when preceded by two or more newlines. Soft hyphens, em-dashes, and en-dashes do not split words. The rule is what makes two word positions over the same content portable.
+
+The rule is versioned: each book stores the `tokenizerVersion` its positions are counted by, and it changes only with the content. Version 1 is the rule above: it folds text to an ASCII/Latin-1 approximation (Łódź reads "Lód", © reads "(c)") and drops what it cannot fold, so Cyrillic, Greek, CJK and most symbols fall out of the word stream. Version 2 keeps every script (each CJK ideograph and each kana its own word, never hyphen-joined, with a voicing or long-vowel mark kept on the kana before it; a space-separated Thai run one word), symbol-only tokens (every Unicode symbol, `\p{S}` as of Unicode 16) and the original spelling, and attaches an opening bracket or quote to the word after it. Version 2 was amended twice in place, before any book or released client used it (LESE-221: a lone backtick and the other symbols it dropped; LESE-222.7: a lone surrogate counts as U+FFFD, the character storage turns it into); from its first use on it is frozen like version 1, and a change needs a version 3. New imports through the book-format importer use version 2 (the app's file and URL imports, and articles saved through the server once its `ARTICLE_BOOK_FORMAT` switch is on, off by default until 3.0 clients are out); pasted text, which the legacy importer takes, and web serial chapters stay on version 1, and an existing book moves to version 2 only through Upgrade book. A sync client lists what it reads in `X-Sync-Capabilities` (`tokenizer:v2`); the server withholds a book from a client that cannot read its version, with everything tied to it, and a client that sends no header (every release up to 2.2) reads version 1 only.
 
 ### Highlight anchor
 
@@ -58,6 +68,8 @@ The position pair identifying a highlight in a book. Shape: `{ startWord, startC
 A continuous reading session: start, end, words read, target book. Lives in the local database. Syncs to the server.
 
 *Real sitting*: a session of at least one minute (`REAL_SITTING_MS`) with at least 5 words read. A shorter *burst* is not written; it waits in memory as a *carry*, and the next burst on the same book joins it if it starts within a sitting's longest pause (10 minutes) on the same day, in any mode: closing and reopening, switching modes and Quick RSVP windows add up to one sitting, saved once it reaches the minute. A sitting joined across modes is recorded as the mode it spent the most active time in; an RSVP-majority row keeps the RSVP dial. Carries are lost when the app restarts and dropped on sign-out, account change and a stats wipe.
+
+*Sitting in pages*: a page book's sitting, or a text PDF's read as Pages, counts pages and time, not words: `mode` `page`, `wordsRead` 0 and `wpmAvg` null (`isReadInPages`). It is real after the minute alone and never feeds a speed.
 
 *Words read* (`reading_sessions.wordsRead`) is the total length of the [read spans](#read-span), not the distance between start and end position.
 
@@ -73,7 +85,7 @@ The phone's own speech engine reading the book out loud, from the current [posit
 
 ### Browse mode
 
-A reader state for looking around without moving the [position](#position). It starts on any jump (TOC, search, highlight, glossary, progress-bar scrub), on a manual scroll too fast to be reading, or from the toolbar. The *anchor* is the position at entry; it is written once on entry if the DB doesn't already hold it. While browsing, nothing else is persisted (no DB, sync or device write) and the [session](#session) is paused. "Back to N%" returns to the anchor; "Read from here" makes the current spot the position and, if it moved, starts a new session. Moving on to the next chapter counts as "Read from here". A device position update moves the anchor, not the view. If the user settles into reading at the browsed spot (forward reading-pace movement for about two minutes), that counts as "Read from here", with a toast offering Undo; that reading counts toward the new session, and Undo discards it. Leaving the book while browsing resumes at the anchor. RSVP never browses: its saves always land, and switching to it reads from the browsed spot.
+A reader state for looking around without moving the [position](#position). It starts on a jump that only previews (contents, search, a link, the scrub bar) or on a manual scroll too fast to be reading. The *anchor* is the position at entry. While browsing, nothing is persisted (no DB, sync or device write) and the [session](#session) is paused; in Scroll a row under the header shows it, in Page view the header's title and a row on the bottom bar. Back returns to the anchor; "Read here" makes the current spot the position and, if it moved, starts a new session. A device position update moves the anchor, not the view. Reading on at the browsed spot (three forward reading-paced settles over a minute) saves it and ends browse. Leaving the book while browsing asks first: Save this place, Keep N% (the anchor), or Stay in the book; a background or kill asks nothing and keeps the anchor. RSVP never browses: its saves always land, and switching to it reads from the browsed spot. The full rules are §17 of `docs/reader-position-design/part-3.md` (I12, I17).
 
 ### Read span
 
@@ -100,11 +112,15 @@ A one-minute measurement in two rounds, offered in onboarding and from the Speed
 
 ### Bookmark
 
-A named [word position](#word-position) in one book (`bookmarks`, label optional). It syncs with sync on, not behind the highlights or stats toggles. A delete is sticky: the server keeps the tombstone (until an admin purges tombstones, once every device has pulled) and no later push revives it, a server tombstone removes the local row whatever its stamp, and a local delete beats a live server row until it is pushed. Deleting a book or a serial takes its bookmarks along, on the server too for clients that send none. Delete reading stats keeps them.
+A named [word position](#word-position) in one book (a page position, read as Page N of M, in a [page book](#page-book)) (`bookmarks`, label optional). It syncs with sync on, not behind the highlights or stats toggles. A delete is sticky: the server keeps the tombstone (until an admin purges tombstones, once every device has pulled) and no later push revives it, a server tombstone removes the local row whatever its stamp, and a local delete beats a live server row until it is pushed. Deleting a book or a serial takes its bookmarks along, on the server too for clients that send none. Delete reading stats keeps them.
+
+### Finished
+
+A book is finished when it holds a finish time (`finished_at`), never by where its [position](#position) is. Reading to the real end sets it once: in scroll the last words on screen, in page layout (a text PDF's Pages too) the last page shown, in a [page book](#page-book)'s Scroll the last page settled (turning to a page book's last page in Page view finishes nothing: the page after it offers Mark as finished), in RSVP or read aloud the last word; a fling or a jump to the end does not. **Mark as finished** sets it from Book details, the status picker or the page after the end; **Mark as not finished** clears it, and nothing else does (moving back or reading again keeps it). The finish carries its own revision (`finished_updated_at`), so a newer mark or unmark wins across devices. `isFinished` in core is the one rule. A client from before the stored finish still gets the old 95 % rule on the server (`isLegacyFinishedPosition`), dated now and clamped to [added, now].
 
 ### Reading goal
 
-A reader's plan to finish one book, stored in `reading_goals` and synced last-write-wins on the raw client stamp: goals are plans, not stats, so they sync with stats sync off too, while [sessions](#session) stay on the device. At most one goal per book is *active*; the others are *completed* (the book crossed the finished threshold, or the reader said so; a goal cannot start on a book already past it) or *abandoned* (replaced by a new goal, or given up). Removing a goal tombstones it. Not available for serial chapters. Progress is measured by [position](#position), not by time read, so skipping ahead counts. All dates are local calendar days. The arithmetic lives in `services/stats/reading-goal.ts`.
+A reader's plan to finish one book, stored in `reading_goals` and synced last-write-wins on the raw client stamp: goals are plans, not stats, so they sync with stats sync off too, while [sessions](#session) stay on the device. At most one goal per book is *active*; the others are *completed* (the book was [finished](#finished), or the reader said so; a goal cannot start on a finished book) or *abandoned* (replaced by a new goal, or given up). Removing a goal tombstones it. Not available for serial chapters. Progress is measured by [position](#position), not by time read, so skipping ahead counts. All dates are local calendar days. The arithmetic lives in `services/stats/reading-goal.ts`.
 
 Every goal is in one of two **modes**:
 
@@ -203,10 +219,26 @@ Pending for 30 days, then expired; the sender can revoke it, the recipient accep
 a decline is never shown to the sender. Accepting copies the sender's row server-side into the
 recipient's library with a fresh book id ([content origin](#content-origin) inherited), or links
 to a copy the recipient already holds. The copy is then the recipient's: only a
-[takedown](#takedown) removes it. At most one open offer per sender, recipient and origin; 20
+[takedown](#takedown) removes it, and it follows the origin's later
+[revisions](#content-revision). At most one open offer per sender, recipient and origin; 20
 shares per sender per day; the first share records a one-time rights confirmation. Refused for
 non-friends, suspended senders, local-only, unsynced, deleted or series books and taken-down
-origins.
+origins. An accept from an app that cannot read the book's revision is refused with an update
+hint, and nothing is copied.
+
+### Collection share
+
+A collection sent to one accepted friend as a list (`social_collection_share`), an unordered one
+in the order it shows; the friend's copy is always ordered. It carries its name
+and, per place, title, number, order and a digest of the file keyed for this one share. No files
+or pictures; storage links (connection and path) only when the sender includes them; never keys.
+A place without the friend's book offers **Add from** the [shared connection](#shared-connection)
+the sender gave her, else "Needs access" ("Not connected here" when that connection is not set
+up on this device, "File not found" when the path is not one it can read). The app calls it a **shared list**; it is not a
+**reading list** (a `.cbl` import). Accepting writes the friend's own ordered collection
+on their device: places whose file they own link to that book, the rest stay without a book.
+Sharing again sends an update the friend applies; a decline is never shown to the sender. The
+copy is the friend's: stopping the share leaves it, only a [takedown](#takedown) removes it.
 
 ### Share card
 
@@ -233,8 +265,7 @@ other's percent, chapter, words ahead or behind (hidden as approximate when word
 and last active time, with no friendship needed, unless a block or ban hides one from the other.
 Co-members may send each other friend requests. The host is the stored host while they count,
 else the earliest-joined member; the read is deleted with its last member. A member finishes the
-first time their pushed position reaches the finished threshold after having been below it since
-joining; the read finishes when every member has, and then stays listed read-only.
+first time their book is [finished](#finished) after joining; one who joined with the book already finished re-reads it, and finishes on reading back to its end (the old position rule), never having to mark it not finished. The read finishes when every member has, and then stays listed read-only. A [page book](#page-book) is read together in a copy that reads the owner's synced file, in a **storage copy** that streams from the owner's storage place, or with the same file of one's own (same `source_sha256`). A storage copy never stores a place: each pull sends the owner's current one, and the owner's connection label while the member reads with them, never its address. It needs the `storage-copies` sync capability; an app without it is asked to update.
 
 The host may set a **deadline** (`buddy_read.target_date`), which every member sees. A member can adopt it as their own [reading goal](#reading-goal) (deadline mode) on their copy; adopting is a one-tap copy, never automatic, and a later change of the deadline leaves adopted goals as they are. The goal belongs to the member's book, so leaving the read keeps it. A deadline that has passed can no longer be adopted. The deadline shows in one place, the read's Deadline section, with the group pace beside it until the member adopts it; from then on their own goal says how they are doing.
 
@@ -244,9 +275,21 @@ A comment in a [buddy read](#buddy-read), anchored to a passage (word range) or 
 start (`buddy_read_comment`). Replies are one level deep and take over their parent's anchor. A
 member sees a comment only once their **furthest position** (the highest position ever synced or
 read in a session, never lowered) has passed the end of the passage or reached the chapter;
-their own items and a per-read "show everything" override skip that gate. Deleting a comment that
+their own items and a per-read "show everything" override skip that gate. A read is pinned to the
+host's [content revision](#content-revision) at creation (`buddy_read.content_rev`): comment
+anchors and furthest positions are stored in that revision, and members on another one see them
+translated onto their own. Deleting a comment that
 has replies leaves a removed placeholder. Comments of members who left stay; a comment's author
-may still delete it.
+may still delete it. On a [page book](#page-book) a comment is pinned to a spot on a page
+(x and y as fractions of the page, never a crop of it) and unlocks once the member reaches that page.
+
+### Collection read
+
+Two friends reading a [shared list](#collection-share) together (`read_together_at` on the share).
+Each place is read in its own [buddy read](#buddy-read), tied to the list; a track shows where each
+of the two is and the next place they meet at. It is advisory: it never holds the faster reader back.
+It ends when either leaves it, the share ends, the two are no longer friends, or either gets a
+[sharing suspension](#sharing-suspension).
 
 ### Shared highlight
 
@@ -295,12 +338,130 @@ The `(origin_user_id, origin_book_id)` on every `sync_books` row: the row itself
 the first uploader's row for every copy made from it (a copy of a copy keeps the first origin).
 Server-authoritative, backfilled for existing rows, never set by a push; a `sync_book_copy`
 record lets a copy keep its origin when it is pushed back after Clear cloud data. Clients receive
-only `originKey`, an HMAC of the pair: equal keys mean the same word stream, which is what buddy
-reading needs (ADR-0002, ADR-0004), and nothing about who uploaded it.
+only `originKey`, an HMAC of the pair: equal keys mean the same content, and nothing about who
+uploaded it. The same word stream, which is what buddy reading needs (ADR-0002, ADR-0004), also
+takes the same [tokenizer version](#tokenization-rule): a copy carries its source's, and equal origin
+keys mean equal word positions only at the same [content revision](#content-revision), which also
+covers the tokenizer version (ADR-0006, ADR-0007).
+
+### Content revision
+
+`content_rev` on a `sync_books` row, starting at 1. From revision 2 on, text and tokenizer
+version are fixed per (content origin, revision); revision 1 stays replaceable, as it always was
+for released clients. Only the origin's owner introduces the next revision, pushed with
+a revision map (equal runs of words from the previous revision) that the server keeps per origin in
+`sync_book_revisions` with a hash of the revision's text and tokenizer version, so every copy
+translates old positions through the same map and a push claiming that revision must carry the
+same text and version. A revision of a book that has a live copy in another account must keep
+at least half of the stored text's words, counted where both texts hold the same word, so a copy
+never follows its owner to a different book; one push has three such books checked, and the
+rest are refused until a later push sends them again. A revision from revision 1 must also keep that
+half of each live copy's own revision-1 text, since revision 1 stays replaceable per account.
+A push answers each revision it introduces: `admittedRevisions` lists the ones it recorded, and
+`refusedRevisions` the ones it did not, each with a reason (`not-owner`, `revision-taken`,
+`invalid-map`, `shared-text`, `check-later`; a client reads an unknown reason as a refusal). A
+syncing device takes its own revision in only once the server admitted it; a refused one leaves the
+book and its anchors as they were, on the device and on the server, and a book too large to sync is
+not revised. A device that does not sync revises the book alone, at its revision number, and keeps
+a **local revision** record (from revision and hash, new hash, map). A book the account does not
+hold goes up with the new text as its first upload. For one it holds, the first pull after
+sign-in settles the record: the account at the record's revision with its text → the revision is
+pushed as the next one with the record's map; the account already at the next one with this text →
+taken in; withheld, an old server or a text change still underway → held; any other text → the
+device aligns to the account's text and drops the record once that is taken in. Until settled, the
+book, its anchors and its reading sessions stay out of merges and pushes. A pull marks a copy (`isCopy`), so a device
+never offers a revision of a book only its owner can revise. Revision rows go once no live row reads their origin:
+with Clear cloud data, account deletion or the tombstone purge of the last row.
+A content push from the origin's owner for an origin with no revision rows left, and no copy in
+another account, lays down a **baseline**: its text is stored at the revision it claims, with a
+row that has no map leading to it, so a device behind it gets the text alone and no map leads
+across it.
+A push never replaces content with a lower revision. An **identity revision** keeps the text: its
+map is one equal run over every word and its text and tokenizer version hash the same as the
+previous revision's (a markup-only change); styling a book from its kept original is one. The row's **text revision** (`text_rev`) is the last
+revision whose text changed; a book whose text revision is past 1 is withheld from clients that do
+not declare `book-revisions`, so a book raised only by identity revisions still reaches them.
+When a row moves to a higher revision, the server **remaps** its anchors in the same push:
+position, highlights, bookmarks, session start / end / furthest, goal start words and link ranges
+follow their words through the maps, without restamping them. Anchors pushed by a client on an older revision
+(every client without `book-revisions` holds revision 1) are translated onto the row's revision.
+An anchor inside deleted text snaps to the nearest surviving word; a snapped highlight or bookmark
+is flagged (`anchor_snapped`). Past a baseline, a claimed revision above the account's own row is
+never taken: no client of that account can hold its text, so the book's anchors are left out and reported.
+A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
+reading sessions keep counting in stats on every client, so they are sent even to clients the book
+itself is withheld from.
+A device states the revision of each book it holds past 1, and of a book with a local revision
+record also at 1, with the start of its text's hash (`X-Sync-Have-Revs`, `id@rev:hash8`; older
+builds send `id@rev`, which is trusted; at 1 only a stated hash counts). A hash the
+server has not recorded for that revision means another text under the same number: the device
+counts as holding none, gets the row's text and no maps. A content-less push that presents the
+stored revision's hash keeps that revision for word count, size and chapters. A pull
+sends a book whose row is at a later text revision with its text and the maps from the device's
+revision, and the device **takes the revision in**: text, word index and every stored anchor move
+onto it in one transaction, without restamping. A highlight the maps cut (its anchor **snapped**:
+a word of it is gone) is looked up by its text within 2000 words of where it snapped and put there,
+restamped so that range wins the next push; where its text is gone it stays where it snapped and the
+device marks it moved for the reader. A pull flags the highlights the server's own remap snapped, and
+the device looks those up the same way. A text sent without maps (the device is behind a
+baseline, or holds another text under the same number) is **aligned** by the device to its own
+text, and the anchors move through that alignment the same way. A book a device cannot take in yet
+(an open reader holds its text, a transfer to or position sync with the single-book ESP32 is
+running, the text is missing, or the two texts are too far apart to align) is **held back**:
+nothing of the pull about that book merges, and the next sync tries again. A device that already holds the row's text revision gets
+neither text nor maps and keeps its own revision. A copy follows its origin: a pull from a `book-revisions`
+client raises each of the account's copies whose owner row is at a later revision, anchors
+remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked
+the other or the new text does not fit the account's quota. A copy raised past a text change is then
+withheld from the account's devices without `book-revisions`, which keep the copy they hold.
+**Upgrade book** is the owner's re-import of a book from its kept original: a revision that changes
+the text, its map from aligning the two texts, offered on book detail only to the origin's owner and
+only after a confirm that says older apps lose the book.
+
+### Book markup
+
+A book's structure and styling (blocks, marks, and the headings, chapters, image anchors and page
+breaks held out of band), stored beside its canonical text and keyed to it by **text offsets**:
+UTF-16 code-unit positions, never inside a surrogate pair (`TextOffset`, `packages/core/src/book-format/`).
+The text itself carries no markup and no in-band heading lines, except a text the old importer
+wrote: its `# ` lines stay in the text, and a heading the markup places right after one hides it. Markup carries its **format
+version**; a reader of any version reads an unknown block as a paragraph and ignores an unknown
+mark. Markup is fixed per [content revision](#content-revision): it changes only with a newer
+revision or a replaced text, so an identity revision is a markup-only change. Sync exchanges it only
+with clients that declare `book-format:v1` in `X-Sync-Capabilities`; others get the same books as
+before markup existed. Share copies carry it, and the content quota counts it. On a device it lives
+in `book_content.markup`, next to the **import report** (`import_report`): what the importer could
+not carry over. A web serial chapter's markup is the exception: each device derives it from the
+chapter's fetched HTML, placed on the chapter's frozen text, and it is never synced; a refetch
+clears it. See ADR-0006.
+
+### Book-format importer
+
+The importer that writes [book markup](#book-markup) and an import report beside the canonical
+text, for EPUB, TXT, Markdown, HTML and PDF files and for articles fetched by URL
+(`BookFormatOptions` in `@lesefluss/book-import`). An EPUB section is styled in a sandboxed frame,
+so class-only styling survives; a section the styled pass fails on keeps its text as plain
+paragraphs. Every file and URL import in the app runs it; only pasted text goes through the legacy
+importer, which writes no markup. Its books get tokenizer v2, which a 2.2 client never receives.
+
+### Reader
+
+The app's one reader (`apps/capacitor/src/reader/`): it renders [book markup](#book-markup) and
+images, and opens every book. A book without markup (the legacy importer's, or one from before
+markup) is read through `legacyMarkup()`, rebuilt from its text. Until LESE-302 a classic reader
+stood beside it behind a Labs switch; both are gone.
+
+From a 600 px wide window the reader has **Columns** (Auto, 1, 2, 3) and **Text width** (Narrow,
+Medium, Wide, Full) in Aa's Layout view; both are device-local and never sync. Columns apply to the
+page layout only: Auto shows as many columns (up to three) as fit at a readable width, a fixed
+count drops columns that would get too narrow. Text width caps each column, and the scroll
+layout's one column. `readerGeometry` is the one rule; below 600 px a phone keeps one column.
+The header and the bottom band span the window. Changing either setting keeps the word on screen
+and saves nothing (N1c).
 
 ### Notice
 
-A report (DSA Art. 16) that a profile or a shared book is illegal or breaks the terms, filed in the
+A report (DSA Art. 16) that a profile, a shared book or a [shared list](#collection-share) is illegal or breaks the terms, filed in the
 app by a signed-in user or on the public `/report` form by anyone. Stored in `social_notice` with a
 text snapshot of the target at report time, the notifier (account, or typed name and email), the
 reason and explanation, and later the decision. Every notice is decided by an admin: rejected, or
@@ -313,13 +474,16 @@ The removal of a synced book because of a notice: the row is tombstoned like an 
 `social_takedown` record is written for the `(user, book)`. The sync push drops any book with a
 record, so a device that was offline cannot bring it back, even after the tombstone itself was
 cleaned up. Scope `copy` removes the reported copy; scope `origin` (book sharing) removes every
-copy of a source book and blocks sharing it again.
+copy of a source book and blocks sharing it again. A takedown of a
+[collection share](#collection-share) (`take_down_collection`) tombstones every friend's copy of
+that sender's collection and bars sharing it again.
 
 ### Sharing suspension
 
 A restriction (`social_restriction`, kind `sharing_suspended`) that stops a user from
 sharing books, starting buddy reads or sharing highlights, for 7 days, 30 days or until lifted.
-Reading, sync and existing friendships continue and friends never learn of it. Imposed by an admin
+Reading, sync and existing friendships continue and friends are never told of it, though a
+[collection read](#collection-read) with them ends. Imposed by an admin
 on a notice, or automatically when three notices against the user were upheld within 180 days.
 Expiry is a timestamp comparison at read time (`isSharingSuspended`); no job lifts anything. Every
 restriction comes with a statement of reasons (DSA Art. 17) by email and inbox item.
@@ -327,6 +491,57 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 ---
 
 ## Storage
+
+### Connection
+
+A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
+display host) syncs; the address and keys live only in the device's secure store, so another
+device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
+with GET and HEAD.
+
+### Connect another device
+
+Handing connections, keys included, from one signed-in device to another of the same account
+(Settings → Your storage, LESE-364). One device shows a code (QR or six groups of four), the other
+scans or types it; both show the same check word, and nothing is sent until both say it matches.
+The server only relays sealed messages and forgets the session after use or 5 minutes; the keys
+are end to end encrypted (`packages/core/src/pairing`). In the browser the server also serves the
+code that encrypts, so the promise holds fully only in the Android and desktop apps. Not the device
+link sign-in (`/link`), which signs a phone in.
+
+The same code and check word also hand connections to a [friend](#friend)'s account: see
+[shared connection](#shared-connection).
+
+### Shared connection
+
+A [connection](#connection) one user handed to a friend's account with "Share with someone" (LESE-368).
+The sharer picks her own connections and either her own key or a different key she made for the
+friend at the provider (best read-only); both see each other's name and handle with the check word.
+The receiver's copy is her own row with a new id and a write-once `shared_by*` mark naming the sharer,
+shown as "Shared by …"; she cannot share it on. Taking access back means deleting the key at the
+provider. Only on servers that announce connector sharing. Not a [share](#share), which offers a book.
+
+### Streamed book
+
+A page book imported from a connection without a copy on the device: the reader fetches the
+file's parts by range as pages need them (`services/connectors/streamed-book.ts`), or page by page
+from an OPDS catalog that offers page streaming. The book keeps its connection id, its path in
+the storage and its fingerprint; on a device without the connection it reads as "not connected
+here".
+
+### Keep offline
+
+A streamed book's whole file downloaded once and attached to the book like a picked file, on
+this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
+pages for a book without one. Turning it off drops the device copy; the file in the user's
+storage is never touched either way.
+
+### Watched folder
+
+A collection tied to a folder in a connection (`source_connector_id`, `source_path`, `watched`).
+Each device with the connection lists the folder and imports what is new; a path or a
+fingerprint already in the library is skipped. The pair syncs and is kept in backups, never a
+key.
 
 ### Chunked column
 
@@ -344,6 +559,17 @@ A book whose plain-text `content` exceeds [`MAX_SYNCED_CONTENT_BYTES`](packages/
 and wordIndex would exceed the bridge and server-body limits, and its wordIndex is not persisted
 (rebuilt on open). Eligibility is a pure function of `books.size` via `isSyncEligible(book)`; there
 is no separate flag. See ADR-0003.
+
+### Image store
+
+A book's body images, content-addressed: kept once per distinct image under its sha256, however
+many books hold it. On a device the bytes are files under `blobs/` (OPFS on web) and `book_blobs`
+says which book uses which hash; the older per-book `book_images` table (base64 rows keyed by
+archive path) remains only for a web build without OPFS and for books not yet moved. On the server
+the bytes live in object storage, `sync_blobs` describes them and `sync_blob_holders` records who
+proved holding them by uploading. A synced book reads an image only when its markup places the
+hash and its account or its [origin](#content-origin) holds it; a share copy's holder places only
+images its origin places. Backups carry the bytes as `blobs/<sha>.<ext>`.
 
 ---
 
@@ -383,6 +609,14 @@ The capacitor-app UI component that dispatches between device-specific sync flow
 The convention by which a lesefluss book (UUID-keyed) correlates with the same book on a device (hash-keyed). The app uploads books with the filename `{lesefluss-uuid}.rsvp` so the device-side FNV-1a hash of the SD path is reproducible client-side without a lookup.
 
 The single-book ESP32 keeps the library id the book was sent under (`book_hash`) and its title. When a re-import changed the id, the app finds the book by its title (exactly one library book, compared as lowercase ASCII letters and digits) and stores a **single-book link** (device `book_hash` → library id, device-local) so later syncs follow the link directly.
+
+The single-book ESP32 counts positions as byte offsets into the text it was sent and never reports
+which revision that was. The app keeps, per paired device, the **device revision** it last sent there
+(device-local); while the book moves past it, that row keeps the old revision's word index and the
+maps onward. On the next connect the app maps the device's offset through them onto the current
+revision, keeps it when it is ahead, and sends the current text again. The row's revision counts
+back from the book's by the maps it holds, so another text of the same revision (one aligned map, no
+new number) steps the device revision back one; the device's words still map onto the new text.
 
 ---
 

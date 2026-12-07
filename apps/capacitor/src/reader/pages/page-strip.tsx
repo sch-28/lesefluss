@@ -1,0 +1,178 @@
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import type { PageLinkTarget } from "./page-content";
+import { PageFrame } from "./page-frame";
+import { pageLabel } from "./page-label";
+import { linkLayerOf } from "./page-links";
+import { PageLoading } from "./page-loading";
+import { ORIGINAL_LOOK, type PageLook } from "./page-look";
+import { type PinLayerInput, pinLayerOf } from "./page-pins";
+import type { PageRenderer } from "./page-renderer";
+import { ZOOM_FIT } from "./page-zoom";
+import type { PageZoomStore } from "./page-zoom-store";
+import type { PageState } from "./render-scheduler";
+import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
+import { createStripHandle, type StripHandle } from "./strip-handle";
+import { useBox } from "./use-box";
+import { useDoubleTap } from "./use-double-tap";
+import { useLate } from "./use-late";
+import { useStripDetail } from "./use-strip-detail";
+import { useStripScheduler } from "./use-strip-draw";
+import { useStripGeometry } from "./use-strip-geometry";
+import { useStripRange } from "./use-strip-range";
+import { useStripTaps } from "./use-strip-taps";
+import { useStripZoom } from "./use-strip-zoom";
+
+const PENDING: PageState = { status: "pending" };
+const NO_GEOMETRY = stripGeometry([]);
+
+type Props = {
+	renderer: PageRenderer;
+	/** The page the strip opens at, measured first. */
+	startPage: number;
+	isEink: boolean;
+	/** The strip is laid out and can scroll; returns the unmount. */
+	onMount: (strip: StripHandle) => () => void;
+	onMiddleTap: () => void;
+	/** A tap on an outer third or a swipe on e-ink, where the strip moves a screen at a time. */
+	onStep: (by: 1 | -1) => void;
+	look?: PageLook;
+	/** A tap on one of a page's links; without it links are not shown. */
+	onLink?: (target: PageLinkTarget) => void;
+	pins?: PinLayerInput | null;
+	end?: ReactNode;
+	/** The page view's zoom, here view state only: never the reading place. */
+	zoom: PageZoomStore;
+	/** Back at fit after a zoom from the bar or the keys: the reading place goes back on top. */
+	onFit: () => void;
+	onReadAsText?: (() => void) | null;
+};
+
+/**
+ * Every page one under another as wide as the view allows, for webtoons. A page
+ * not measured yet stands at the measured pages' usual shape; when its size lands, the
+ * place at the top is kept, as the strip's own scroll. Only pages near the
+ * screen are drawn.
+ */
+export function PageStrip(props: Props) {
+	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, zoom, onFit } = props;
+	const look = props.look ?? ORIGINAL_LOOK;
+	const host = useRef<HTMLDivElement>(null);
+	const links = linkLayerOf(renderer, props.onLink, host);
+	const pins = pinLayerOf(props.pins, host);
+	const tapAt = pins
+		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
+		: links?.tapAt;
+	const einkRef = useRef(isEink);
+	einkRef.current = isEink;
+	const box = useBox(host);
+	const [opening] = useState(startPage);
+	const laidOut = useRef<StripGeometry | null>(null);
+	const [range, readRange] = useStripRange(host, laidOut, opening);
+	const { pageCount, laidZoom, level, fitWidth, width, geometry, frame } = useStripGeometry(
+		renderer,
+		range,
+		box,
+		zoom,
+	);
+	const [handle, setHandle] = useState<StripHandle | null>(null);
+	const { pages: pagesRef, ...stripZoom } = useStripZoom(host, handle, zoom, frame, laidZoom);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new zoom always brings a new geometry
+	useLayoutEffect(() => {
+		const was = laidOut.current;
+		laidOut.current = geometry;
+		if (!geometry || !host.current) return;
+		const isNewZoom = stripZoom.onLayout(onFit);
+		if (!handle)
+			return setHandle(
+				createStripHandle(
+					host.current,
+					() => laidOut.current ?? NO_GEOMETRY,
+					() => einkRef.current,
+					stripZoom.laidLevel,
+				),
+			);
+		if (isNewZoom || !was || was === geometry) return;
+		const top = handle.lastTop();
+		const kept = yOf(geometry, placeAt(was, top));
+		if (Math.abs(kept - handle.viewport.scrollTop) >= 0.5) handle.scrollTo(kept);
+	}, [geometry, handle]);
+	useLayoutEffect(() => (handle ? onMount(handle) : undefined), [handle, onMount]);
+	const detailOf = useStripDetail(renderer, host, pagesRef, geometry, laidZoom);
+
+	useLayoutEffect(() => {
+		if (geometry && handle) readRange();
+	}, [geometry, handle, readRange]);
+
+	const onShownPages = props.pins?.onShownPages;
+	useLayoutEffect(() => {
+		if (!onShownPages || !geometry) return;
+		onShownPages(Array.from({ length: range.last - range.first + 1 }, (_, i) => range.first + i));
+	}, [onShownPages, geometry, range.first, range.last]);
+	useLayoutEffect(() => (onShownPages ? () => onShownPages([]) : undefined), [onShownPages]);
+
+	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
+	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
+	const taps = useStripTaps(isEink, middleTap, onStep, tapAt);
+	const isMeasuring = useLate(geometry === null);
+	const pages: number[] = [];
+	if (geometry)
+		for (let i = Math.max(0, range.first - 1); i <= Math.min(pageCount - 1, range.last + 1); i++)
+			pages.push(i);
+	return (
+		<div
+			ref={host}
+			onScroll={() => {
+				handle?.noteScroll();
+				stripZoom.onScroll();
+				readRange();
+			}}
+			// Zoomed, a diagonal drag pans both ways instead of snapping to one axis (Chromium only).
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
+			style={{
+				overflowAnchor: "none",
+				overflowX: level > ZOOM_FIT ? "auto" : "hidden",
+				touchAction: "pan-x pan-y",
+			}}
+			data-zoom={Math.round(level * 100)}
+			data-testid="reader-strip"
+			data-page={range.first + 1}
+			onDragStart={(event) => event.preventDefault()}
+			{...taps}
+		>
+			{isMeasuring && <PageLoading />}
+			{geometry && (
+				<div
+					ref={pagesRef}
+					className="relative mx-auto"
+					// No touch starts on a page, whose canvas a sharper draw swaps out mid-gesture.
+					style={{ width, height: geometry.total, pointerEvents: "none" }}
+				>
+					{pages.map((index) => (
+						<div key={index} className="absolute left-0" style={{ top: geometry.tops[index] }}>
+							<PageFrame
+								size={{ width, height: geometry.heights[index] }}
+								state={scheduler?.state(index) ?? PENDING}
+								label={pageLabel(index, renderer.pageCount)}
+								isEink={isEink}
+								isFlush
+								spinsAtOnce
+								look={look}
+								onRetry={() => scheduler?.retry(index)}
+								onReadAsText={props.onReadAsText ?? null}
+								hasControls={!!links || !!pins}
+								detail={detailOf(index)}
+								overlay={
+									<>
+										{links?.over(index)}
+										{pins?.over(index)}
+									</>
+								}
+							/>
+						</div>
+					))}
+				</div>
+			)}
+			{geometry && props.end}
+		</div>
+	);
+}

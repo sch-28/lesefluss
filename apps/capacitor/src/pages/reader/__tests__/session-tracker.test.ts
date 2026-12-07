@@ -24,6 +24,7 @@ function setup(opts?: {
 	wpm?: number | null;
 	initialPos?: number;
 	minDurationMs?: number;
+	countsWords?: boolean;
 }) {
 	let isOverlayOpen = false;
 	let clock = 1_000_000; // arbitrary epoch ms
@@ -45,6 +46,7 @@ function setup(opts?: {
 		remove: (id) => removed.push(id),
 		onFinalized: (row) => finalized.push(row),
 		minDurationMs: opts?.minDurationMs ?? TEST_FLOOR_MS,
+		countsWords: opts?.countsWords,
 		isOverlayOpen: () => isOverlayOpen,
 		now: () => clock,
 		newId: () => `id${++idCounter}`,
@@ -698,6 +700,37 @@ describe("SessionTracker", () => {
 		const count = env.persisted.length;
 		env.tracker.finalize();
 		expect(env.persisted.length).toBe(count);
+	});
+});
+
+describe("SessionTracker for a page book", () => {
+	const PAGE = 1000;
+
+	it("counts ten minutes of page turns at comic pace as time, with no words or speed", () => {
+		const env = setup({ mode: "page", countsWords: false, minDurationMs: MIN_DURATION_MS });
+		env.tracker.setReading(true);
+		for (let t = 0; t < 10 * 60_000; t += POLL_MS) {
+			env.advance(POLL_MS);
+			if (t % 20_000 === 0) env.movePosition(PAGE);
+			env.tracker.tick();
+			expect(env.tracker.getLiveRate()).toBeNull();
+		}
+		env.tracker.finalize();
+		const row = env.persisted.at(-1)!.row;
+		expect(row.durationMs).toBe(10 * 60_000);
+		expect(row.wordsRead).toBe(0);
+		expect(row.wpmAvg).toBeNull();
+		expect(row.segmentWpm).toBeNull();
+	});
+
+	it("still drops a glance under the duration floor", () => {
+		const env = setup({ mode: "page", countsWords: false, minDurationMs: MIN_DURATION_MS });
+		env.tracker.setReading(true);
+		env.advance(50_000);
+		env.movePosition(PAGE);
+		env.tracker.tick();
+		env.tracker.finalize();
+		expect(env.persisted).toHaveLength(0);
 	});
 });
 

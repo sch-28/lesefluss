@@ -28,8 +28,6 @@ declare global {
 		__lesefluss_e2e_remotePosition?: E2ERemotePosition;
 		__lesefluss_e2e_fakeTts?: boolean;
 		__lesefluss_e2e_tts?: E2ETtsDriver;
-		/** The scroll reader's anchor hold phase. */
-		__lesefluss_e2e_hold?: "idle" | "settling" | "holding";
 		/** The word a book's row holds, read from the database. */
 		__lesefluss_e2e_readBookRow?: (bookId: string) => Promise<E2EBookRow | null>;
 		__lesefluss_e2e_db?: E2EDbProbe;

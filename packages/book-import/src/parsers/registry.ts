@@ -1,5 +1,6 @@
-import type { Parser, RawInput } from "../types";
+import type { ImportPipelineOptions, Parser, RawInput } from "../types";
 import {
+	canParseCbz,
 	canParseEpub,
 	canParseHtml,
 	canParseMarkdown,
@@ -7,6 +8,11 @@ import {
 	canParseText,
 	canParseTxt,
 } from "./matchers";
+
+const CBZ_LOADER = {
+	canParse: canParseCbz,
+	load: async () => (await import("./cbz")).cbzParser,
+};
 
 /**
  * Parsers tried in order; first `canParse` match wins. Specific matchers
@@ -28,6 +34,7 @@ const PARSER_LOADERS: readonly {
 		canParse: canParsePdf,
 		load: async () => (await import("./pdf")).pdfParser,
 	},
+	CBZ_LOADER,
 	{
 		canParse: canParseMarkdown,
 		load: async () => (await import("./md")).mdParser,
@@ -42,15 +49,63 @@ const PARSER_LOADERS: readonly {
 	},
 ];
 
-export async function pickParser(input: RawInput): Promise<Parser> {
-	const loader = PARSER_LOADERS.find((p) => p.canParse(input));
+/**
+ * The book-format importers, which write markup and an import report. Pasted
+ * text has none and stays with the legacy text parser.
+ */
+const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
+	{
+		canParse: canParseEpub,
+		load: async () => (await import("./epub-format")).epubFormatParser,
+	},
+	{
+		canParse: canParseHtml,
+		load: async () => (await import("./html-format")).htmlFormatParser,
+	},
+	{
+		canParse: canParsePdf,
+		load: async () => (await import("./pdf-format")).pdfFormatParser,
+	},
+	CBZ_LOADER,
+	{
+		canParse: canParseMarkdown,
+		load: async () => (await import("./md-format")).mdFormatParser,
+	},
+	{
+		canParse: canParseTxt,
+		load: async () => (await import("./txt-format")).txtFormatParser,
+	},
+	{
+		canParse: canParseText,
+		load: async () => (await import("./text")).textParser,
+	},
+];
+
+/** A web article: the page's article, not its whole body. */
+const ARTICLE_FORMAT_LOADERS: typeof PARSER_LOADERS = [
+	{
+		canParse: canParseHtml,
+		load: async () => (await import("./article-format")).articleFormatParser,
+	},
+];
+
+export async function pickParser(
+	input: RawInput,
+	options?: ImportPipelineOptions,
+): Promise<Parser> {
+	const loaders = options?.bookFormat?.article
+		? ARTICLE_FORMAT_LOADERS
+		: options?.bookFormat
+			? BOOK_FORMAT_LOADERS
+			: PARSER_LOADERS;
+	const loader = loaders.find((p) => p.canParse(input));
 	if (!loader) {
-		const desc = input.kind === "bytes" ? input.fileName : "text input";
+		const desc = input.kind === "text" ? "text input" : input.fileName;
 		throw new Error(`No parser available for ${desc}`);
 	}
 	const parser = await loader.load();
 	if (!parser.canParse(input)) {
-		const desc = input.kind === "bytes" ? input.fileName : "text input";
+		const desc = input.kind === "text" ? "text input" : input.fileName;
 		throw new Error(`No parser available for ${desc}`);
 	}
 	return parser;

@@ -13,7 +13,7 @@ import {
 	goalDailyWords,
 	goalPlanLine,
 	inclusiveDays,
-	isFinishedPosition,
+	isFinished,
 	MAX_GOAL_DAILY_MINUTES,
 	MAX_GOAL_DAILY_PERCENT,
 	MIN_GOAL_DAILY_MINUTES,
@@ -26,6 +26,7 @@ import {
 } from "@lesefluss/core";
 import { localDateKey } from "../../utils/date-utils";
 import type { ReadingGoal } from "../db/schema";
+import { sittingMinutes } from "./today-minutes";
 
 export type GoalParams = Pick<
 	ReadingGoal,
@@ -56,7 +57,7 @@ export type GoalSession = {
 
 export type GoalPlanInput = {
 	goal: GoalParams;
-	book: { wordCount: number; wordPosition: number };
+	book: { wordCount: number; wordPosition: number; finishedAt?: number | null };
 	/** This book's sessions, any order. */
 	sessions: GoalSession[];
 	/** The speed model's pace for this book (`bookPace`). */
@@ -202,13 +203,17 @@ export function minuteGoalOf(goal: Pick<GoalParams, "mode" | "dailyMinutes">): n
 	return goal.mode === "pace" && goal.dailyMinutes != null ? goal.dailyMinutes : null;
 }
 
-/** Active minutes read per local day, by the day a sitting ended; sittings split at midnight. */
+/**
+ * Whole minutes read per local day, by the day a sitting ended (sittings split at midnight),
+ * counted as today's total over every book counts them, so a goal never reads above it.
+ */
 function minutesByDay(relevant: GoalSession[]): Map<number, number> {
 	const byDay = new Map<number, number>();
 	for (const s of relevant) {
-		if (!s.durationMs || s.durationMs <= 0) continue;
+		const minutes = sittingMinutes(s.durationMs ?? 0);
+		if (minutes === 0) continue;
 		const day = requireDayNumber(localDateKey(s.endedAt));
-		byDay.set(day, (byDay.get(day) ?? 0) + s.durationMs / 60_000);
+		byDay.set(day, (byDay.get(day) ?? 0) + minutes);
 	}
 	return byDay;
 }
@@ -218,11 +223,9 @@ export function isDayMet(
 	dayStart: number,
 	furthest: number,
 	targetWords: number,
-	wordCount: number,
+	isFinishedThatDay: boolean,
 ): boolean {
-	const finishedThatDay =
-		isFinishedPosition(furthest, wordCount) && !isFinishedPosition(dayStart, wordCount);
-	return finishedThatDay || (targetWords > 0 && furthest - dayStart >= targetWords);
+	return isFinishedThatDay || (targetWords > 0 && furthest - dayStart >= targetWords);
 }
 
 function dayTargetWords(
@@ -242,10 +245,11 @@ function dayTargetWords(
 
 /**
  * Reading done earlier on the day a goal starts counts toward that day: the day
- * then starts at its first sitting, so no word counts twice. A deadline goal's
- * line starts there too; a pace goal's line keeps its stored start, because its
- * stored target date is where that line ends. Only while the plan still starts
- * on that day; a later replan stands.
+ * then starts as many words back as those sittings read, never before the first
+ * of them, so no word counts twice and a jump between them counts nothing. A
+ * deadline goal's line starts there too; a pace goal's line keeps its stored
+ * start, because its stored target date is where that line ends. Only while the
+ * plan still starts on that day; a later replan stands.
  */
 function withStartDayReading(
 	goal: GoalParams,
@@ -256,12 +260,16 @@ function withStartDayReading(
 	if (goal.planStartDate !== startDate) return unchanged;
 	const midnight = localMidnightOf(requireDayNumber(startDate));
 	let first: GoalSession | null = null;
+	let wordsRead = 0;
 	for (const s of sessions) {
 		if (s.startedAt < midnight || s.startedAt >= goal.startedAt) continue;
+		wordsRead += s.wordsRead;
 		if (!first || s.startedAt < first.startedAt) first = s;
 	}
 	if (!first) return unchanged;
-	const firstDayStart = wordPos(Math.min(goal.planStartWord, first.startWord));
+	const firstDayStart = wordPos(
+		Math.min(goal.planStartWord, Math.max(first.startWord, goal.planStartWord - wordsRead)),
+	);
 	const planStartWord = goal.mode === "deadline" ? firstDayStart : goal.planStartWord;
 	return { goal: { ...goal, startedAt: first.startedAt, planStartWord }, firstDayStart };
 }
@@ -271,7 +279,9 @@ export function planReadingGoal(input: GoalPlanInput): ReadingGoalPlanResult {
 	const { goal, firstDayStart } = withStartDayReading(input.goal, input.sessions);
 	const wordCount = book.wordCount;
 	const position = book.wordPosition;
-	const reachedEnd = isFinishedPosition(position, wordCount);
+	const reachedEnd = isFinished(book);
+	const finishedDay =
+		book.finishedAt != null ? requireDayNumber(localDateKey(book.finishedAt)) : null;
 	const isComplete = goal.status === "completed" || reachedEnd;
 
 	const startedDay = requireDayNumber(localDateKey(goal.startedAt));
@@ -301,8 +311,9 @@ export function planReadingGoal(input: GoalPlanInput): ReadingGoalPlanResult {
 			: dayTargetWords(goal, targetDay, day, start, wordCount);
 	const dayMet = (start: number, furthest: number, target: number, day: number) =>
 		minuteTarget != null
-			? (minutesOn.get(day) ?? 0) >= minuteTarget || isDayMet(start, furthest, 0, wordCount)
-			: isDayMet(start, furthest, target, wordCount);
+			? (minutesOn.get(day) ?? 0) >= minuteTarget ||
+				isDayMet(start, furthest, 0, day === finishedDay)
+			: isDayMet(start, furthest, target, day === finishedDay);
 
 	const line = goalPlanLine(goal, wordCount);
 	const targetDay = line.targetDay;
@@ -317,7 +328,7 @@ export function planReadingGoal(input: GoalPlanInput): ReadingGoalPlanResult {
 	const targetWords = dayWordTarget(today, dayStartWord);
 	const furthestTodayWord = furthestOn(today, dayStartWord, position);
 	const progressWords = furthestTodayWord - dayStartWord;
-	// The book counts as finished below 100%, so finishing meets any remaining target.
+	// A book can be finished short of its last word, so finishing meets any remaining target.
 	const isTodayMet = reachedEnd || dayMet(dayStartWord, furthestTodayWord, targetWords, today);
 
 	let daysTargetMet = goal.carriedDaysMet;
@@ -331,7 +342,7 @@ export function planReadingGoal(input: GoalPlanInput): ReadingGoalPlanResult {
 		// A book already finished at the day's start has nothing left to meet.
 		const met =
 			day === today
-				? isTodayMet && !isFinishedPosition(start, wordCount)
+				? isTodayMet && !(finishedDay !== null && finishedDay < day)
 				: dayMet(start, furthestOn(day, start, end), target, day);
 		if (met) daysTargetMet++;
 		actualSeries.push({ date: dayKeyOf(day), percent: (end / wordCount) * 100 });

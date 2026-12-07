@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { formatDuration } from "../date-utils";
-import { estimateMinutesLeft, formatReadingTime, formatTimeLeft } from "../reading-time";
+import {
+	bookPageCount,
+	bookPagesIn,
+	estimateMinutesLeft,
+	formatReadingTime,
+	formatTimeLeft,
+} from "../reading-time";
 
 describe("formatReadingTime", () => {
 	it("shows an estimate in the one duration format, rounded", () => {
@@ -33,5 +39,19 @@ describe("estimateMinutesLeft", () => {
 
 	it("never goes below zero past the last word", () => {
 		expect(estimateMinutesLeft({ ...book, wordPosition: 12_000 }, 300)).toBe(0);
+	});
+});
+
+describe("a page book's length", () => {
+	const scan = { seriesId: null, wordCount: 200_000, wordPosition: 11_400, positionUnit: "page" };
+
+	it("counts its real pages, not words at 250 a page", () => {
+		expect(bookPageCount(scan)).toBe(200);
+		expect(bookPagesIn(scan)).toBe(12);
+		expect(bookPageCount({ ...scan, positionUnit: "word" })).toBe(800);
+	});
+
+	it("has no time left to estimate", () => {
+		expect(estimateMinutesLeft({ ...scan, finishedAt: null }, 300)).toBeNull();
 	});
 });

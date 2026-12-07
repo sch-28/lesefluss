@@ -1,11 +1,9 @@
 import { formatDeviceLinkCode } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
-import { useEffect, useMemo } from "react";
-import { encode } from "uqr";
+import { useEffect } from "react";
 import { Modal } from "@/components/modal";
+import { QrCode } from "@/components/qr-code";
 import { useDeviceSignIn } from "./use-device-sign-in";
-
-const QR_QUIET_ZONE = 2;
 
 function linkHost(url: string): string {
 	try {
@@ -14,18 +12,6 @@ function linkHost(url: string): string {
 	} catch {
 		return url;
 	}
-}
-
-/** One path covering every dark module, drawn as unit squares. */
-function qrPath(url: string): { d: string; size: number } {
-	const { data, size } = encode(url);
-	let d = "";
-	for (let y = 0; y < size; y++) {
-		for (let x = 0; x < size; x++) {
-			if (data[y]?.[x]) d += `M${x + QR_QUIET_ZONE} ${y + QR_QUIET_ZONE}h1v1h-1z`;
-		}
-	}
-	return { d, size: size + QR_QUIET_ZONE * 2 };
 }
 
 /**
@@ -47,8 +33,6 @@ export function PhoneSignInDialog({
 		if (state.phase === "done") onOpenChange(false);
 	}, [state.phase, onOpenChange]);
 
-	const qr = useMemo(() => (verificationUrl ? qrPath(verificationUrl) : null), [verificationUrl]);
-
 	return (
 		<Modal
 			open={open}
@@ -60,19 +44,13 @@ export function PhoneSignInDialog({
 			{state.phase === "requesting" && (
 				<p className="m-0 text-center text-muted-foreground text-sm">Getting a code…</p>
 			)}
-			{liveGrant && qr && (
+			{liveGrant && verificationUrl && (
 				<div className="flex flex-col items-center gap-3">
-					<svg
-						className="w-44 rounded bg-white"
-						viewBox={`0 0 ${qr.size} ${qr.size}`}
-						shapeRendering="crispEdges"
-						role="img"
-						aria-label="QR code for the sign-in link"
-						data-testid="device-link-qr"
-					>
-						{/* ui-rules-allow: hex-colour -- a QR code stays black on white in every theme so it scans */}
-						<path d={qr.d} fill="#000000" />
-					</svg>
+					<QrCode
+						value={verificationUrl}
+						label="QR code for the sign-in link"
+						testId="device-link-qr"
+					/>
 					<p className="m-0 font-mono text-2xl tracking-[0.2em]">
 						{formatDeviceLinkCode(liveGrant.userCode)}
 					</p>

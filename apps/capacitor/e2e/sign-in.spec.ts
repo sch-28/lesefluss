@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
 	MOCK_EMAIL,
 	mockDeviceSignIn,
@@ -16,6 +16,14 @@ test.beforeEach(async ({ page }) => {
 	await mockSessionAndSync(page);
 });
 
+/** The first sync after a sign-in reached the end; a failed one leaves "Last synced never" and a sync error. */
+async function expectFirstSyncDone(page: Page) {
+	await expect(page.getByText(/^Last synced /)).toHaveText("Last synced just now", {
+		timeout: 10_000,
+	});
+	await expect(page.getByText(/Sync is paused/)).toHaveCount(0);
+}
+
 test("signs in with email and password from Settings > Sync", async ({ page }) => {
 	await mockPasswordSignIn(page);
 	await page.goto("/tabs/settings/sync");
@@ -28,6 +36,7 @@ test("signs in with email and password from Settings > Sync", async ({ page }) =
 	await expect(page.getByText(`Signed in as ${MOCK_EMAIL}`)).toBeVisible({ timeout: 10_000 });
 	await expect(page.getByText("Sign out")).toBeVisible();
 	await expect(page.getByLabel("Email")).toHaveCount(0);
+	await expectFirstSyncDone(page);
 });
 
 test("signs in with the phone: a code and QR, then signed in once the server approves", async ({
@@ -45,4 +54,5 @@ test("signs in with the phone: a code and QR, then signed in once the server app
 	await expect(page.getByText(`Signed in as ${MOCK_EMAIL}`)).toBeVisible({ timeout: 15_000 });
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByText("Sign out")).toBeVisible();
+	await expectFirstSyncDone(page);
 });

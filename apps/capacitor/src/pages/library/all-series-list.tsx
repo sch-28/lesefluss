@@ -186,7 +186,7 @@ export function AllSeriesList({ entries, covers, onPick, onExit, autoFocus, isPe
 						aria-label="Search series"
 						autoFocus={autoFocus}
 						hint={
-							// The page summary already gives the total; this counts only a filtered list.
+							// The section headers count what is shown; this names the total only while filtered.
 							<span data-testid="all-series-count">
 								{isPending || shownCount === entries.length
 									? null

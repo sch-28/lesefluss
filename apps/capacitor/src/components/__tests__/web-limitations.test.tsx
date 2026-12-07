@@ -12,6 +12,14 @@ vi.mock("@/utils/open-link", () => ({ openLink }));
 const isMobile = vi.hoisted(() => vi.fn(() => false));
 vi.mock("@/utils/mobile-browser", () => ({ isMobileNavigator: isMobile }));
 
+const persisted = vi.hoisted(() => vi.fn(async (): Promise<boolean | null> => true));
+vi.mock("@/services/storage-persistence", () => ({ isStoragePersisted: persisted }));
+const opfs = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/services/db/driver/web/opfs-layout", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	hasOpfsApi: opfs,
+}));
+
 const { OnTheWebCard, WebLimitsLine, keepInView } = await import("../web-limitations");
 
 let rendered: Rendered | undefined;
@@ -21,6 +29,8 @@ afterEach(() => {
 	localStorage.clear();
 	navigate.mockReset();
 	isMobile.mockReturnValue(false);
+	persisted.mockResolvedValue(true);
+	opfs.mockReturnValue(true);
 });
 
 describe("On the web card", () => {
@@ -54,6 +64,32 @@ describe("On the web card", () => {
 			"https://play.google.com/store/apps/details?id=app.lesefluss",
 			{ nativeTarget: "system" },
 		);
+	});
+});
+
+describe("On the web card and the browser's storage", () => {
+	const LINE = "This browser may delete stored book files";
+
+	it("says the browser may delete book files when it refused to keep them", async () => {
+		persisted.mockResolvedValue(false);
+		rendered = await render(<OnTheWebCard />);
+		await vi.waitFor(() => expect(rendered?.text()).toContain(LINE));
+	});
+
+	it("says nothing when the storage is kept, unknown, or no files are kept", async () => {
+		for (const [answer, keepsFiles] of [
+			[true, true],
+			[null, true],
+			[false, false],
+		] as const) {
+			persisted.mockResolvedValue(answer);
+			opfs.mockReturnValue(keepsFiles);
+			rendered = await render(<OnTheWebCard />);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(rendered.text()).not.toContain(LINE);
+			rendered.unmount();
+			rendered = undefined;
+		}
 	});
 });
 

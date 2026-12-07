@@ -57,6 +57,10 @@ vi.mock("../../collections/collection-actions", () => ({
 	CollectionActions: ({ collection }: { collection: CollectionWithCount | null }) =>
 		collection ? <div data-testid="collection-actions">{collection.id}</div> : null,
 }));
+vi.mock("../../../pages/library/serial-actions", () => ({
+	SerialActions: ({ serial }: { serial: { id: string; title: string } | null }) =>
+		serial ? <div data-testid="serial-actions">{`${serial.id}:${serial.title}`}</div> : null,
+}));
 vi.mock("../../toast", () => ({ toast: { success: vi.fn() } }));
 
 const { SidebarSeries } = await import("../sidebar-series");
@@ -69,6 +73,13 @@ function series(id: string, bookCount = 2): CollectionWithCount {
 		ordered: true,
 		seriesKey: id,
 		view: null,
+		display: null,
+		description: null,
+		coverBookId: null,
+		coverImage: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		watched: false,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,
@@ -98,12 +109,36 @@ const rows = () =>
 const allSeriesLink = () =>
 	rendered?.container.querySelector<HTMLAnchorElement>("a[href='/tabs/library/all-series']");
 
+const slotCounts = () =>
+	[...(rendered?.container.querySelectorAll('[data-testid="sidebar-row-slot"]') ?? [])].map(
+		(s) => s.textContent,
+	);
+
 describe("SidebarSeries", () => {
-	it("without a non-empty series, shows only the heading and its New series button", async () => {
+	it("without a non-empty series, keeps the heading with its + always shown and no rows", async () => {
 		collections = [series("empty", 0), { ...series("plain"), seriesKey: null }];
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
-		expect(rendered.container.querySelectorAll("li")).toHaveLength(0);
+		expect(rendered.container.querySelector('section[aria-label="Series"]')).not.toBeNull();
+		expect(rows()).toHaveLength(0);
 		expect(allSeriesLink()).toBeNull();
+		const create = rendered.getButton("New series");
+		expect(create.className).not.toMatch(/(^| )opacity-0( |$)/);
+		await click(create);
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/collections/new",
+			search: { series: true },
+		});
+	});
+
+	it("keeps the section while the series still load", async () => {
+		chapterCounts = undefined as unknown as Map<string, number>;
+		rendered = await render(<SidebarSeries isCollapsed={false} />);
+		expect(rendered.container.querySelector('section[aria-label="Series"]')).not.toBeNull();
+	});
+
+	it("opens New series from its heading", async () => {
+		collections = [series("dune", 6)];
+		rendered = await render(<SidebarSeries isCollapsed={false} />);
 		await click(rendered.getButton("New series"));
 		expect(navigate).toHaveBeenCalledWith({
 			to: "/tabs/library/collections/new",
@@ -123,33 +158,50 @@ describe("SidebarSeries", () => {
 		chapterCounts = new Map([["wn", 304]]);
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
 		expect(rows().map((r) => [r.getAttribute("href"), r.textContent])).toEqual([
-			["/tabs/library?collection=dune", "Series dune6"],
-			["/tabs/library/series/wn", "Worm304"],
+			["/tabs/library?collection=dune", "Series dune"],
+			["/tabs/library/series/wn", "Worm"],
 		]);
 		expect(rows().map((r) => r.querySelector("svg")?.getAttribute("class"))).toEqual([
 			expect.stringContaining("lucide-layers"),
 			expect.stringContaining("lucide-scroll-text"),
 		]);
-		expect(allSeriesLink()?.textContent).toBe("All series2");
+		expect(slotCounts()).toEqual(["6", "304", "2"]);
+		expect(allSeriesLink()?.textContent).toBe("All series");
 	});
 
-	it("gives a book series the collection menu, a serial none", async () => {
+	it("gives a book series the collection menu and a serial its own menu, by button or right-click", async () => {
 		collections = [series("dune", 6)];
 		serials = [{ id: "wn", title: "Worm", author: null, coverImage: null }];
 		chapterCounts = new Map([["wn", 304]]);
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
-		expect(rendered.container.querySelector("[aria-label='Worm options']")).toBeNull();
+		const serialMenu = () =>
+			rendered?.container.querySelector("[data-testid=serial-actions]")?.textContent;
+		const collectionMenu = () =>
+			rendered?.container.querySelector("[data-testid=collection-actions]")?.textContent;
+
 		await click(rendered.getButton("Series dune options"));
-		expect(rendered.container.querySelector("[data-testid=collection-actions]")?.textContent).toBe(
-			"dune",
-		);
+		expect(collectionMenu()).toBe("dune");
+		expect(serialMenu()).toBeUndefined();
+
+		await click(rendered.getButton("Worm options"));
+		expect(serialMenu()).toBe("wn:Worm");
+
+		rendered.unmount();
+		rendered = await render(<SidebarSeries isCollapsed={false} />);
+		const serialRow = rendered.container.querySelectorAll("[data-testid=sidebar-series]")[1];
+		const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+		await act(async () => {
+			serialRow?.dispatchEvent(contextMenu);
+		});
+		expect(contextMenu.defaultPrevented).toBe(true);
+		expect(serialMenu()).toBe("wn:Worm");
 	});
 
 	it("shows the first five, then All series", async () => {
 		collections = ["a", "b", "c", "d", "e", "f"].map((id) => series(id));
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
 		expect(rows()).toHaveLength(5);
-		expect(allSeriesLink()?.textContent).toBe("All series6");
+		expect(slotCounts().at(-1)).toBe("6");
 	});
 
 	it("marks the open series, or All series when it is not among the first five", async () => {

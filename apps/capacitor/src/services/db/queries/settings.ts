@@ -4,7 +4,7 @@ import {
 	type ReaderTheme,
 	SYNCED_SETTING_KEYS,
 } from "@lesefluss/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Settings, settings } from "../schema";
@@ -76,6 +76,17 @@ export async function getSettings(): Promise<Settings> {
 		einkMode: DEFAULT_SETTINGS.EINK_MODE,
 		volumeKeyPageTurn: null,
 		volumeKeyInvert: DEFAULT_SETTINGS.VOLUME_KEY_INVERT,
+		themeMode: DEFAULT_SETTINGS.THEME_MODE,
+		readerKeepScreenOn: DEFAULT_SETTINGS.READER_KEEP_SCREEN_ON,
+		readerOrientation: DEFAULT_SETTINGS.READER_ORIENTATION,
+		readerFullscreen: DEFAULT_SETTINGS.READER_FULLSCREEN,
+		readerSystemBrightness: DEFAULT_SETTINGS.READER_SYSTEM_BRIGHTNESS,
+		readerBrightness: DEFAULT_SETTINGS.READER_BRIGHTNESS,
+		readerColumns: DEFAULT_SETTINGS.READER_COLUMNS,
+		readerTextWidth: DEFAULT_SETTINGS.READER_TEXT_WIDTH,
+		readerStatusLine: DEFAULT_SETTINGS.READER_STATUS_LINE,
+		readerStatusItems: DEFAULT_SETTINGS.READER_STATUS_ITEMS,
+		useOwnStorage: DEFAULT_SETTINGS.USE_OWN_STORAGE,
 		ttsWpm: DEFAULT_SETTINGS.TTS_WPM,
 		ttsPitch: DEFAULT_SETTINGS.TTS_PITCH,
 		ttsRewindWords: DEFAULT_SETTINGS.TTS_REWIND_WORDS,
@@ -113,6 +124,14 @@ export async function saveSettings(
 	await db
 		.update(settings)
 		.set(stamp === undefined ? patch : { ...patch, updatedAt: stamp })
+		.where(eq(settings.id, SETTINGS_ID));
+}
+
+/** Moves the settings revision by `offsetMs`, never below 0; see `shiftBookStamps`. */
+export async function shiftSettingsStamp(offsetMs: number): Promise<void> {
+	await db
+		.update(settings)
+		.set({ updatedAt: sql`max(${settings.updatedAt} + ${offsetMs}, 0)` })
 		.where(eq(settings.id, SETTINGS_ID));
 }
 

@@ -7,6 +7,8 @@ import { useCallback, useMemo } from "react";
 import { CARD, CARD_BODY, Card } from "@/components/card";
 import { SectionHeader } from "@/components/section-header";
 import { STAT_CAPTION, StatTile } from "@/components/stat-tile";
+import { isPageBook } from "@/services/page-books";
+import { usePdfPages } from "@/services/page-maps/use-pdf-pages";
 import { useTheme } from "../../contexts/theme-context";
 import { useLocalDayNow } from "../../hooks/use-local-day";
 import { queryHooks } from "../../services/db/hooks";
@@ -69,7 +71,7 @@ interface Props {
 }
 
 function wordsLeftOf(book: Book): number | null {
-	if (book.finishedAt !== null || book.wordCount <= 0) return null;
+	if (book.finishedAt !== null || book.wordCount <= 0 || isPageBook(book)) return null;
 	const left = book.wordCount - book.wordPosition;
 	return left > 0 ? left : null;
 }
@@ -129,6 +131,7 @@ export function BookStatsCard({ book }: Props) {
 	const { theme, isEinkMode } = useTheme();
 	const stats = queryHooks.useStatsBook(book.id);
 	const speedModel = queryHooks.useStatsSpeedModel();
+	const pdfPages = usePdfPages(book);
 	// The palette is read from CSS variables, which e-ink mode changes without changing `theme`.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: isEinkMode re-reads the variables
 	const { nivoTheme, lineColors } = useMemo(
@@ -178,7 +181,12 @@ export function BookStatsCard({ book }: Props) {
 	const { totalPages, pagesIn, percent, isFinished, minutesLeft } = summariseBookReading(
 		book,
 		pace,
+		pdfPages ?? null,
 	);
+	// A book read in pages has its progress in pages; a percent beside it says the same twice.
+	const showsPageProgress = isPageBook(book) || !!pdfPages;
+	const barPercent =
+		showsPageProgress && totalPages ? (isFinished ? 100 : (pagesIn / totalPages) * 100) : percent;
 	// A reset book keeps its sittings, and its Start reading button carries no time.
 	const restartMinutes = !isFinished && book.wordPosition <= 0 ? minutesLeft : null;
 
@@ -227,7 +235,7 @@ export function BookStatsCard({ book }: Props) {
 							<motion.div
 								className={`h-full rounded-full ${isFinished ? "bg-success" : "bg-primary"}`}
 								initial={{ width: 0 }}
-								animate={{ width: `${percent}%` }}
+								animate={{ width: `${barPercent}%` }}
 								transition={{ duration: 0.6, ease: "easeOut" }}
 							/>
 						</div>
@@ -236,10 +244,11 @@ export function BookStatsCard({ book }: Props) {
 						    how far through it the reader is still means something. */}
 							{totalPages !== null && (
 								<>
-									Page <span className="font-semibold">{pagesIn}</span> of {totalPages} ·{" "}
+									Page <span className="font-semibold">{pagesIn}</span> of {totalPages}
+									{!showsPageProgress && " · "}
 								</>
 							)}
-							{formatPercent(percent)} read
+							{(!showsPageProgress || totalPages === null) && `${formatPercent(percent)} read`}
 						</p>
 					</div>
 				)}

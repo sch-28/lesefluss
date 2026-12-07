@@ -18,12 +18,11 @@ import { reader } from "./page-objects/reader";
 
 const MAX_PAGE_TURNS = 60;
 
-/** The paragraph rendered right after `figure`. */
-function paragraphAfter(figure: Locator): Locator {
-	return figure.locator("xpath=following-sibling::p[1]");
-}
+/** bigBookFixture() puts Figure <n> right before "Paragraph <n>". */
+const paragraph = (page: Page, n: number): Locator =>
+	page.locator("[data-testid=reader-text] p", { hasText: `Paragraph ${n} contains` });
 
-/** Page down until `target` is mounted by the virtual list. */
+/** Page down until `target` is drawn. */
 async function scrollUntilAttached(page: Page, target: Locator) {
 	await expect(async () => {
 		if ((await target.count()) === 0) await page.keyboard.press("PageDown");
@@ -40,9 +39,9 @@ test("a figure at the viewport top makes the paragraph after it the position, an
 	await reader.expectLoaded(page);
 	await reader.waitOpenSettled(page);
 
-	const figure = page.locator('.reader-figure:has(img[alt="Figure 15"])');
+	const figure = page.locator('img.lf-image[alt="Figure 15"]');
 	await scrollUntilAttached(page, figure);
-	const expected = await reader.firstWordPositionIn(paragraphAfter(figure));
+	const expected = await reader.firstWordPositionIn(paragraph(page, 15));
 	expect(expected).toBeGreaterThan(0);
 
 	// Park the figure at the bottom first so the move to the top is a real
@@ -71,14 +70,14 @@ test("a TOC jump lands inside the chapter with its art visible", async ({ page }
 	const title = await seedStrayAnchorBook(page);
 	await openBookFromLibrary(page, title);
 	await reader.expectLoaded(page);
-	const lastWordOfChapterOne = await reader.wordPositionIn(
-		page.locator("p", { hasText: "Chapter 1 sixth paragraph" }).locator("span[data-word]").last(),
+	const lastWordOfChapterOne = await reader.lastWordPositionIn(
+		page.locator("p", { hasText: "Chapter 1 sixth paragraph" }),
 	);
 
 	const savePending = reader.waitForNextSave(page);
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
-	await expect(page.locator('.reader-figure img[alt="Chapter art 2"]')).toBeInViewport();
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
+	await expect(page.locator('img.lf-image[alt="Chapter art 2"]')).toBeInViewport();
 	await savePending;
 
 	const wordAtJump = await reader.lastSavedWord(page);
@@ -101,7 +100,7 @@ test("page mode turns across a page-sized figure and never rewinds", async ({ pa
 	// Opening at the start may not save anything yet.
 	let previous = await savedWordOr(0);
 	let sawTallFigure = false;
-	const tallFigure = page.locator('.reader-figure img[alt="Figure 30"]');
+	const tallFigure = page.locator('img.lf-image[alt="Figure 30"]');
 	const tallFigureWord = await reader.firstWordPositionIn(
 		page.locator("p", { hasText: `Paragraph ${FULL_PAGE_FIGURE_BEFORE} ` }),
 	);
@@ -145,7 +144,7 @@ test("a search jump to the paragraph after a page-sized figure lands on it in sc
 	await reader.expectLoaded(page);
 
 	await searchAndJump(page, AFTER_TALL_FIGURE);
-	const target = page.locator("p.reader-paragraph", { hasText: AFTER_TALL_FIGURE });
+	const target = page.locator("[data-testid=reader-text] p", { hasText: AFTER_TALL_FIGURE });
 	await expect(target).toBeInViewport({ timeout: 5000 });
 	const targetWord = await reader.firstWordPositionIn(target);
 	expect(await reader.lastSavedWord(page)).toBe(targetWord);
@@ -161,7 +160,7 @@ test("a search jump to the paragraph after a page-sized figure lands on it in pa
 	await openBigBookInPageMode(page);
 	await searchAndJump(page, AFTER_TALL_FIGURE);
 	const targetWord = await reader.firstWordPositionIn(
-		page.locator("p.reader-paragraph", { hasText: AFTER_TALL_FIGURE }),
+		page.locator("[data-testid=reader-text] p", { hasText: AFTER_TALL_FIGURE }),
 	);
 	await reader.expectWordVisibleInPage(page, targetWord);
 	expect(await reader.lastSavedWord(page)).toBe(targetWord);
@@ -173,7 +172,7 @@ test("a book that opens on a page-sized figure saves nothing until the reader mo
 	const title = await seedFixture(page, bigBookFixture({ leadingFigure: true }), "lead.epub");
 	await openBookFromLibrary(page, title);
 	await page.waitForURL(/\/tabs\/reader\//);
-	const frontispiece = page.locator('.reader-figure img[alt="Frontispiece"]');
+	const frontispiece = page.locator('img.lf-image[alt="Frontispiece"]');
 	await expect(frontispiece).toBeInViewport({ timeout: 10_000 });
 	// Nothing may be saved in the time an open's own scroll ends would come.
 	await page.waitForTimeout(reader.LIST_SETTLE_MS);

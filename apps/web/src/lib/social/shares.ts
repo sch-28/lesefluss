@@ -249,6 +249,7 @@ export async function respondToShare(
 	shareId: string,
 	action: "accept" | "decline",
 	now = new Date(),
+	capabilities?: ReadonlySet<string>,
 ): Promise<{ bookId: string | null }> {
 	return db.transaction(async (tx) => {
 		const [share] = await tx
@@ -285,6 +286,7 @@ export async function respondToShare(
 			recipientId,
 			via: "share",
 			now,
+			capabilities,
 		});
 		await tx
 			.update(socialShare)

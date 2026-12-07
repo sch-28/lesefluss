@@ -17,7 +17,11 @@ afterEach(() => {
 });
 
 // The menu reads the picker kind once, when the module loads.
-async function renderMenu(kind: "folder" | "files") {
+async function renderMenu(
+	kind: "folder" | "files",
+	onPickReadingList = () => {},
+	onPickStorage = () => {},
+) {
 	pickerKind = kind;
 	vi.resetModules();
 	const { render } = await import("../../../test/render");
@@ -31,6 +35,8 @@ async function renderMenu(kind: "folder" | "files") {
 			onPickFolder={noop}
 			onPickClipboard={noop}
 			onPickUrl={noop}
+			onPickReadingList={onPickReadingList}
+			onPickStorage={onPickStorage}
 		/>,
 	);
 	return view.text();
@@ -48,6 +54,28 @@ describe("ImportSheet batch entry", () => {
 		const text = await renderMenu("files");
 		expect(text).toContain("Import multiple files");
 		expect(text).toContain("Select several books and pick what to keep");
-		expect(text).not.toContain("folder");
+		expect(text).not.toContain("Import folder");
+	});
+});
+
+describe("ImportSheet reading list entry", () => {
+	it("offers a .cbl import and starts it on tap", async () => {
+		const onPick = vi.fn();
+		const text = await renderMenu("folder", onPick);
+		expect(text).toContain("Import reading list");
+		const { click } = await import("../../../test/render");
+		await click(view?.getButton(/Import reading list/) as HTMLButtonElement);
+		expect(onPick).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("ImportSheet storage entry (LESE-365)", () => {
+	it("always offers From your storage, whatever the storage setting, and opens it on tap", async () => {
+		const onPick = vi.fn();
+		const text = await renderMenu("folder", () => {}, onPick);
+		expect(text).toContain("From your storage");
+		const { click } = await import("../../../test/render");
+		await click(view?.getButton(/From your storage/) as HTMLButtonElement);
+		expect(onPick).toHaveBeenCalledTimes(1);
 	});
 });

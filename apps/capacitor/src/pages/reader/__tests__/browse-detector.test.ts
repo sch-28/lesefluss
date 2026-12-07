@@ -111,7 +111,7 @@ describe("createReadingResumeDetector", () => {
 
 	it("resumes once reading has held for the resume time after the first settle", () => {
 		const d = createReadingResumeDetector();
-		const settles = readingAt(WPM_250, 5_000, 30_000, 10);
+		const settles = readingAt(WPM_250, 5_000, 20_000, 10);
 		const first = settles[0];
 		const resumed = feedResume(d, 4_000, settles);
 		expect(resumed?.at).toBe(first.t + BROWSE_RESUME_MS);
@@ -128,13 +128,15 @@ describe("createReadingResumeDetector", () => {
 		const d = createReadingResumeDetector();
 		const resumed = feedResume(d, 4_000, [
 			{ word: 5_000, t: 0 },
-			{ word: 5_100, t: 60_000 },
-			{ word: 9_000, t: 61_000 },
-			{ word: 9_100, t: 121_000 },
-			{ word: 9_200, t: 150_000 },
-			{ word: 9_300, t: 181_000 },
+			{ word: 5_050, t: 20_000 },
+			{ word: 5_100, t: 50_000 },
+			{ word: 9_000, t: 51_000 },
+			{ word: 9_050, t: 71_000 },
+			{ word: 9_100, t: 91_000 },
+			{ word: 9_200, t: 101_000 },
+			{ word: 9_300, t: 111_000 },
 		]);
-		expect(resumed).toEqual({ at: 181_000, streak: { from: 9_000, activeMs: 120_000 } });
+		expect(resumed).toEqual({ at: 111_000, streak: { from: 9_000, activeMs: 60_000 } });
 	});
 
 	it("a position change outside the settles restarts the wait", () => {

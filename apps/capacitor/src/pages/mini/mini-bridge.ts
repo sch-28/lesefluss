@@ -1,4 +1,4 @@
-import type { RsvpSettings, WordIndex } from "@lesefluss/core";
+import type { RsvpSettings, TokenizerVersion, WordIndex } from "@lesefluss/core";
 
 export const MINI_CHANNEL = "lesefluss-mini";
 /** How often the popup asks whether the main tab is still there. */
@@ -12,6 +12,10 @@ export type MiniStart = {
 	content: string;
 	/** Only across the portal: a WordIndex is a class and does not survive a channel. */
 	wordIndex: WordIndex | null;
+	/** What a popup rebuilds `wordIndex` with. */
+	tokenizerVersion: TokenizerVersion;
+	/** The content revision `content` is; a word the mini keeps counts it. */
+	contentRev: number;
 	startWord: number;
 	settings: RsvpSettings;
 	focalColor: string;

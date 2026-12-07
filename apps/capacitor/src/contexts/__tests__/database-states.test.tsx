@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../test/render";
 
@@ -31,7 +31,36 @@ vi.mock("../../services/db/queries", () => ({
 	},
 }));
 
+const mounted = vi.hoisted(() => [] as string[]);
+vi.mock("../ble-context", async () => {
+	const { useEffect } = await import("react");
+	return {
+		BLEProvider: ({ children }: { children: ReactNode }) => {
+			useEffect(() => {
+				mounted.push("ble");
+			}, []);
+			return children;
+		},
+	};
+});
+vi.mock("../book-sync-context", async () => {
+	const { useEffect } = await import("react");
+	return {
+		BookSyncProvider: ({ children }: { children: ReactNode }) => {
+			useEffect(() => {
+				mounted.push("book-sync");
+			}, []);
+			return children;
+		},
+	};
+});
+const passThrough = ({ children }: { children: ReactNode }) => children;
+vi.mock("../sync-context", () => ({ SyncProvider: passThrough }));
+vi.mock("../theme-context", () => ({ ThemeProvider: passThrough }));
+vi.mock("../device-library-context", () => ({ DeviceLibraryProvider: passThrough }));
+
 const { DatabaseProvider } = await import("../database-context");
+const { Providers } = await import("../../providers");
 
 function failure(name: string): Error {
 	const err = new Error(name);
@@ -81,6 +110,20 @@ describe("DatabaseProvider", () => {
 		await settle(() => lastStart().resolve());
 		await vi.waitFor(() => expect(text()).toContain("Library"));
 		expect(db.deleteOrphanedContentRows).toHaveBeenCalled();
+	});
+
+	it("L19e: the BLE and book-sync providers mount only once the start, reconcile included, resolved", async () => {
+		mounted.length = 0;
+		view = await render(
+			<Providers>
+				<p>Library</p>
+			</Providers>,
+		);
+		await settle(() => {});
+		expect(mounted).toEqual([]);
+		await settle(() => lastStart().resolve());
+		await vi.waitFor(() => expect(view?.text()).toContain("Library"));
+		expect(mounted).toEqual(expect.arrayContaining(["ble", "book-sync"]));
 	});
 
 	it("shows the wait only after a moment, then the app", async () => {

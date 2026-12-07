@@ -51,6 +51,9 @@ vi.mock("../../../components/action-sheet", () => ({
 			</div>
 		) : null,
 }));
+vi.mock("../../../services/social/collection-shares", () => ({
+	useSharedCopyOwners: () => new Map([["shared", "from Anna"]]),
+}));
 vi.mock("../use-smart-shelves", () => ({
 	useSmartShelves: () => ({ shelves: [], counts: new Map(), setBuiltInPinned: vi.fn() }),
 }));
@@ -89,6 +92,13 @@ function collection(id: string, seriesKey: string | null = null): CollectionWith
 		ordered: seriesKey !== null,
 		seriesKey,
 		view: null,
+		display: null,
+		description: null,
+		coverBookId: null,
+		coverImage: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		watched: false,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,
@@ -165,6 +175,18 @@ describe("CollectionShelfRow", () => {
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library", search: { collection: "dune" } });
 		await click(row()[4] as HTMLElement);
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library/series/$id", params: { id: "wn" } });
+	});
+
+	it("tells a friend's shared list apart by who it is from", async () => {
+		collections = [collection("plain"), collection("shared")];
+		rendered = await render(<CollectionShelfRow activeId={undefined} activeShelfId={undefined} />);
+		expect(row().map((b) => b.textContent)).toEqual([
+			"New",
+			"All",
+			"C plain2",
+			"C shared from Anna2",
+			"",
+		]);
 	});
 
 	it("a series chip's right-click opens the collection menu among the series", async () => {

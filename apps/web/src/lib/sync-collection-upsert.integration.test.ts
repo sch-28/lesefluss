@@ -180,4 +180,120 @@ describe.skipIf(!hasDb)("sync collections upsert (integration)", () => {
 		]);
 		expect(await readCollection("c10")).toMatchObject({ view: null });
 	});
+
+	test("a card display and description survive a push from a client without them, and a newer null clears them", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({
+				collectionId: "c11",
+				display: "card",
+				description: "In order.",
+				updatedAt: 1_000,
+			}),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c11", name: "Renamed", updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c11")).toMatchObject({
+			name: "Renamed",
+			display: "card",
+			description: "In order.",
+		});
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c11", display: null, description: null, updatedAt: 3_000 }),
+		]);
+		expect(await readCollection("c11")).toMatchObject({ display: null, description: null });
+	});
+
+	const PICTURE = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+
+	test("a picture survives a push from a client without pictures, and a newer null clears it", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({
+				collectionId: "c12",
+				coverImage: PICTURE,
+				coverBookId: "0123abcd",
+				updatedAt: 1_000,
+			}),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c12", name: "Renamed", updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c12")).toMatchObject({
+			coverImage: PICTURE,
+			coverBookId: "0123abcd",
+		});
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c12", coverImage: null, coverBookId: null, updatedAt: 3_000 }),
+		]);
+		expect(await readCollection("c12")).toMatchObject({ coverImage: null, coverBookId: null });
+	});
+
+	test("a deleted collection keeps no picture, also when the delete comes from an old client", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c13", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c13", deleted: true, updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c13")).toMatchObject({ deleted: true, coverImage: null });
+	});
+
+	test("a picture over the room left is not stored and the stored one stays", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c14", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		const other = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\nother")}`;
+		const refused = await upsertSyncCollections(
+			db,
+			userId,
+			[collection({ collectionId: "c14", coverImage: other, updatedAt: 2_000 })],
+			4,
+		);
+		expect(refused).toEqual(["c14"]);
+		expect(await readCollection("c14")).toMatchObject({ coverImage: PICTURE });
+	});
+
+	test("a full account still takes the picture it already stores", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c15", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		const refused = await upsertSyncCollections(
+			db,
+			userId,
+			[collection({ collectionId: "c15", coverImage: PICTURE, updatedAt: 2_000 })],
+			0,
+		);
+		expect(refused).toEqual([]);
+		expect(await readCollection("c15")).toMatchObject({ coverImage: PICTURE });
+	});
+
+	test("a folder is stored as a pair or not at all, watched only with one, and kept when omitted", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", sourceConnectorId: "c0ffee01", watched: true }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
+		});
+		const folder = { sourceConnectorId: "c0ffee01", sourcePath: "comics/part-7/", watched: true };
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", ...folder, updatedAt: 2_000_000 }),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", name: "Renamed", updatedAt: 3_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({ ...folder, name: "Renamed" });
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", ...folder, watched: false, updatedAt: 4_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({ ...folder, watched: false });
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", sourcePath: "comics/other/", updatedAt: 5_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+		});
+	});
 });

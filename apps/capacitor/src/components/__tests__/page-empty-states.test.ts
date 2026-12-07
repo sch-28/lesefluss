@@ -7,7 +7,6 @@ const SRC = resolve(__dirname, "../..");
 /** Screens whose empty or failed state is the page's only content, with the state's title. */
 const PAGE_STATES: [file: string, marker: string][] = [
 	["pages/library/stats/empty-state.tsx", 'title="No stats yet"'],
-	["routes/tabs/settings/export.tsx", 'title="No highlights yet"'],
 	["pages/library/index.tsx", 'title="No books yet"'],
 	["pages/library/index.tsx", 'title="No books in this collection yet"'],
 	["pages/explore/landing.tsx", "<ErrorState"],

@@ -18,9 +18,9 @@ import { commitBook } from "./commit";
 import { parse, parseAndCommit } from "./pipeline";
 import { readClipboardToRawInput } from "./sources/clipboard";
 import { pickFileFromPicker } from "./sources/file-picker";
+import { type PickedFileOptions, parsePickedFile } from "./stored";
 import type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
-export { attachOriginalToBook, findAttachCandidate } from "./attach-original";
 export { importScannedFile, probeScannedFile } from "./batch";
 export { removeBook } from "./commit";
 export type {
@@ -30,6 +30,8 @@ export type {
 	ScannedFileHandle,
 } from "./sources/folder-scan";
 export { batchPickerKind, pickBookFolder, readScannedFile } from "./sources/folder-scan";
+export type { PickedFileOptions } from "./stored";
+export { parsePickedFile } from "./stored";
 export type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
 /**
@@ -42,8 +44,13 @@ export async function commitStagedImport(
 	overrides?: ImportOverrides,
 	/** Absent when the reader left the series row as the file has it. */
 	series?: ImportSeriesChoice,
+	onPageFileNotKept?: (title: string) => void,
 ): Promise<Book> {
-	return commitBook(staged.payload, staged.extras, overrides, { series });
+	return commitBook(staged.payload, staged.extras, overrides, {
+		series,
+		stored: staged.stored,
+		onPageFileNotKept,
+	});
 }
 
 /**
@@ -52,9 +59,8 @@ export async function commitStagedImport(
  *
  * Throws `Error("CANCELLED")` if the user dismissed the picker.
  */
-export async function parseBookFromFile(onProgress?: (pct: number) => void): Promise<StagedImport> {
-	const input = await pickFileFromPicker();
-	return parse(input, {}, onProgress);
+export async function parseBookFromFile(options?: PickedFileOptions): Promise<StagedImport> {
+	return parsePickedFile(await pickFileFromPicker(), options);
 }
 
 export async function parseBookFromClipboard(): Promise<StagedImport> {
@@ -71,10 +77,6 @@ export async function parseBookFromText(
 	hint?: { title?: string },
 ): Promise<StagedImport> {
 	return parse({ kind: "text", text, hint });
-}
-
-export async function parseBookFromBlob(blob: Blob, fileName: string): Promise<StagedImport> {
-	return parse(await blobToRawInput(blob, fileName));
 }
 
 /**

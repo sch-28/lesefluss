@@ -1,9 +1,14 @@
 import { Card } from "@/components/card";
+import { useCopyPlaceNames } from "@/components/connectors/copy-access";
+import { hasCopyPlace } from "@/services/connectors/streamed-book";
+import { formatBytes } from "@/utils/format-bytes";
 import { formatCount } from "@/utils/format-number";
+import type { Connection } from "../../services/connectors/connections";
+import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book } from "../../services/db/schema";
+import { isPageBook, pageCountOf, shownFormatOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { useBookJourney } from "./book-journey";
-import { formatBytes } from "./transfer-modal/utils";
 
 /**
  * Facts about the file itself.
@@ -16,16 +21,29 @@ import { formatBytes } from "./transfer-modal/utils";
 export function BookFileCard({ book }: { book: Book }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
+	const { data: connections } = connectorHooks.useConnections();
+	const isPlacedCopy = hasCopyPlace(book);
+	const copyPlace = useCopyPlaceNames(book, isPlacedCopy);
 	const rows: Array<[string, string]> = [
-		["Format", book.fileFormat.toUpperCase()],
-		["Length", `${formatCount(book.wordCount)} words`],
+		["Format", formatOf(book)],
+		[
+			"Length",
+			isPageBook(book)
+				? `${formatCount(pageCountOf(book))} pages`
+				: `${formatCount(book.wordCount)} words`,
+		],
 	];
 	if (book.size > 0) rows.push(["Size", formatBytes(book.size)]);
 	if (!journey) {
 		rows.push(["Added", formatDate(book.addedAt)]);
 		if (book.finishedAt != null) rows.push(["Finished", formatDate(book.finishedAt)]);
 	}
-	rows.push(["Source", describeSource(book)]);
+	rows.push([
+		"Source",
+		isPlacedCopy
+			? `${copyPlace.label}, shared by ${copyPlace.owner}`
+			: describeSource(book, connections),
+	]);
 
 	return (
 		<Card title="About this file" className="mt-4">
@@ -42,7 +60,29 @@ export function BookFileCard({ book }: { book: Book }) {
 	);
 }
 
-function describeSource(book: Book): string {
+/**
+ * A CBR is stored as the CBZ it was converted to; only the device that
+ * converted it holds both fingerprints, so only there does it say so.
+ */
+function formatOf(book: Book): string {
+	const format = shownFormatOf(book);
+	const converted =
+		book.originalFormat === "cbz" &&
+		book.originalSha256 != null &&
+		book.sourceSha256 != null &&
+		book.originalSha256 !== book.sourceSha256;
+	return converted ? `${format} (from CBR)` : format;
+}
+
+function describeSource(
+	book: Book,
+	connections: readonly Pick<Connection, "id" | "label" | "connectedHere">[] | undefined,
+): string {
+	if (book.sourceConnectorId) {
+		const connection = connections?.find((c) => c.id === book.sourceConnectorId);
+		if (connection?.connectedHere) return connection.label;
+		return `${connection?.label ?? "Your storage"}, not set up on this device`;
+	}
 	switch (book.source) {
 		case "gutenberg":
 			return "Project Gutenberg";

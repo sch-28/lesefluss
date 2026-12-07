@@ -4,15 +4,16 @@
 // database. Skipped when DATABASE_URL is unset; point it at a throwaway database.
 import { randomUUID } from "node:crypto";
 import type { SyncBook, SyncPayload } from "@lesefluss/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { syncBookCopy, syncBooks, syncSettings } from "~/db/schema";
+import { syncBookCopy, syncBooks, syncCollections, syncSettings } from "~/db/schema";
 import { Route as SyncRoute } from "~/routes/api/sync";
 import { handleArticleImportRequest } from "./article-import";
-import { contentUsage } from "./content-quota";
+import { contentUsage, jsonbTextBytes } from "./content-quota";
 import { copyBookForUser } from "./social/copy-book";
+import { upsertSyncCollections } from "./sync-collection-upsert";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
 // The handlers are called directly with a user; auth would need OAuth env to even load.
@@ -49,6 +50,7 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
 		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
 		await db.delete(syncSettings).where(inArray(syncSettings.userId, all));
+		await db.delete(syncCollections).where(inArray(syncCollections.userId, all));
 	});
 
 	afterAll(async () => {
@@ -195,6 +197,33 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 		expect(await contentUsage(db, owner)).toBe(912);
 	});
 
+	test("sync push: refused content leaves the row's word count, size and tokenizer as they were", async () => {
+		await seed(owner, 900);
+		const stored = await seed(owner, 0, {
+			content: null,
+			wordCount: 150,
+			fileSize: 900,
+			tokenizerVersion: 1,
+		});
+		const res = await push(owner, [
+			syncBook(stored, {
+				content: "y".repeat(200),
+				wordCount: 40,
+				fileSize: 200,
+				tokenizerVersion: 2,
+				wordPosition: 12,
+			}),
+		]);
+		expect(res.status).toBe(413);
+		expect(await row(owner, stored)).toMatchObject({
+			content: null,
+			wordCount: 150,
+			fileSize: 900,
+			tokenizerVersion: 1,
+			wordPosition: 12,
+		});
+	});
+
 	test("sync push: two parallel pushes that together exceed the cap admit exactly one", async () => {
 		await seed(owner, 400);
 		const [a, b] = [bookId(), bookId()];
@@ -282,5 +311,47 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 				}),
 			),
 		).rejects.toMatchObject({ code: "quota_exceeded", status: 413 });
+	});
+	test("usage from the stored markup size equals summing each markup's text (LESE-258)", async () => {
+		const markup = (marks: number) =>
+			({
+				v: 1,
+				marks: Array.from({ length: marks }, (_, i) => [i, i + 2, i % 2 ? "i" : "b"]),
+				note: "ünïcödé ✓",
+			}) as unknown as typeof syncBooks.$inferInsert.markup;
+		const styled = await seed(owner, 40, { markup: markup(300) });
+		const updated = await seed(owner, 30, { markup: markup(10) });
+		const unset = await seed(owner, 20, { markup: markup(50) });
+		await seed(owner, 10);
+		await seed(owner, 50, { markup: markup(80), deleted: true });
+		await db
+			.update(syncBooks)
+			.set({ markup: markup(500) })
+			.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, updated)));
+		// A row written before the trigger existed.
+		await db.execute(
+			sql`UPDATE sync_books SET markup_bytes = NULL WHERE user_id = ${owner} AND book_id = ${unset}`,
+		);
+
+		const summedFromText = await db.execute<{ used: string }>(sql`
+			SELECT COALESCE(SUM(COALESCE(octet_length(content), 0) + COALESCE(octet_length(cover_image), 0)
+				+ COALESCE(octet_length(chapters), 0) + COALESCE(octet_length(link_ranges), 0)
+				+ COALESCE(octet_length(markup::text), 0)), 0) AS used
+			FROM sync_books WHERE user_id = ${owner} AND deleted = false`);
+		expect(await contentUsage(db, owner)).toBe(Number(summedFromText.rows[0].used));
+		expect((await row(owner, styled)).markupBytes).toBe(
+			jsonbTextBytes(JSON.stringify(markup(300))),
+		);
+	});
+
+	test("a live collection's picture counts, and stops counting once the collection is deleted", async () => {
+		const picture = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+		const row = { collectionId: "c1", name: "Shelf", sortOrder: 1, createdAt: 1 };
+		await upsertSyncCollections(db, owner, [
+			{ ...row, deleted: false, updatedAt: 1, coverImage: picture },
+		]);
+		expect(await contentUsage(db, owner)).toBe(picture.length);
+		await upsertSyncCollections(db, owner, [{ ...row, deleted: true, updatedAt: 2 }]);
+		expect(await contentUsage(db, owner)).toBe(0);
 	});
 });

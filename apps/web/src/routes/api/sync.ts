@@ -1,77 +1,55 @@
 import {
-	type BookStatus,
-	pick,
-	SYNCED_SETTING_KEYS,
+	BOOK_REVISIONS_CAPABILITY,
+	parseSyncCapabilities,
+	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_REVS_HEADER,
 	type SyncBook,
-	type SyncBookmark,
-	type SyncCollection,
-	type SyncCollectionBook,
-	type SyncGlossaryEntry,
-	type SyncHighlight,
 	type SyncPush,
 	SyncPushSchema,
 	type SyncPushStamps,
-	type SyncReadingGoal,
-	type SyncReadingSession,
-	type SyncResponse,
-	type SyncSeries,
-	type SyncSettings,
-	type SyncSmartShelf,
-	type SyncSpeedTest,
-	type SyncWishlistItem,
 } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
-import { and, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type DbExecutor, db } from "~/db";
 import {
 	syncBookCopy,
-	syncBookmarks,
 	syncBooks,
-	syncCollectionBooks,
-	syncCollections,
 	syncGlossaryEntries,
 	syncHighlights,
-	syncReadingGoals,
 	syncReadingSessions,
 	syncSeries,
-	syncSettings,
-	syncSmartShelves,
-	syncSpeedTests,
-	syncWishlist,
 } from "~/db/schema";
+import { admitContentRevisions, recordRevisions, revisionMapBytes } from "~/lib/book-revisions";
 import {
-	contentQuotaBytes,
 	contentQuotaExceededResponse,
-	contentUsage,
 	fitPushToContentQuota,
 	lockContentQuota,
 } from "~/lib/content-quota";
 import { cors } from "~/lib/cors-middleware";
 import { takenDownBookIds } from "~/lib/moderation/takedown";
-import { type BookOrigin, originKey } from "~/lib/origin";
-import { checkLimit } from "~/lib/rate-limit";
+import type { BookOrigin } from "~/lib/origin";
+import { releaseUnreferencedOriginalsOf } from "~/lib/originals/service";
+import { readBodyCapped } from "~/lib/public-form";
+import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
+import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
-import { upsertSyncCollectionBooks, upsertSyncCollections } from "~/lib/sync-collection-upsert";
+import { withheldBookIds } from "~/lib/sync-capability-gate";
+import {
+	upsertSyncCollectionBooks,
+	upsertSyncCollectionEntries,
+	upsertSyncCollections,
+} from "~/lib/sync-collection-upsert";
+import { upsertSyncConnectors } from "~/lib/sync-connector-upsert";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
+import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
 import { upsertSyncSmartShelves } from "~/lib/sync-smart-shelf-upsert";
 import { upsertSyncSpeedTests } from "~/lib/sync-speed-test-upsert";
 import { upsertSyncWishlist } from "~/lib/sync-wishlist-upsert";
-
-// Body size limits are enforced at the reverse proxy (Coolify/Traefik). The
-// Content-Length header is client-controlled, so enforcing it in Node here
-// would be defense theatre - see deployment docs for the proxy-level cap.
-function enforceRateLimit(userId: string): Response | null {
-	const { ok, retryAfter } = checkLimit(`sync:${userId}`, { max: 30, windowMs: 60_000 });
-	if (ok) return null;
-	return Response.json(
-		{ error: "Too many requests" },
-		{ status: 429, headers: retryAfter ? { "Retry-After": String(retryAfter) } : undefined },
-	);
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -129,372 +107,63 @@ async function withoutDuplicateOrigins(
 	});
 }
 
-/** Convert a Postgres Date to Unix ms */
-function toMs(d: Date): number {
-	return d.getTime();
+// Rows per statement: a push may carry more rows than fit Postgres' 65535 bound parameters.
+const SYNC_CHUNK_SIZE = 1000;
+
+// A first sync sends every book's content in one push, so the cap sits above the
+// default content quota (500 MiB) and just under V8's longest string (2^29 - 24 chars),
+// where request.json() gave up before; it bounds what one request can make the server buffer.
+const DEFAULT_SYNC_PUSH_MAX_BYTES = 511 * 1024 * 1024;
+
+function syncPushMaxBytes(): number {
+	const fromEnv = Number(process.env.SYNC_PUSH_MAX_BYTES);
+	return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_SYNC_PUSH_MAX_BYTES;
+}
+
+async function readPushBody(request: Request): Promise<{ body: unknown } | Response> {
+	const text = await readBodyCapped(request, syncPushMaxBytes());
+	if (text === null) return Response.json({ error: "Payload too large" }, { status: 413 });
+	try {
+		return { body: JSON.parse(text) };
+	} catch {
+		return Response.json({ error: "Invalid JSON" }, { status: 400 });
+	}
+}
+
+/** Rows not tied to any of `bookIds`; book-less rows (global glossary entries) included. */
+function outsideBooks(column: AnyPgColumn, bookIds: string[]): SQL | undefined {
+	if (bookIds.length === 0) return undefined;
+	return or(isNull(column), notInArray(column, bookIds));
+}
+
+/** One array parameter, so a push listing 50,000 books stays under the bind limit. */
+function ofBooks(column: AnyPgColumn, bookIds: string[]): SQL {
+	return sql`${column} = ANY(${sql.param(bookIds)}::text[])`;
+}
+
+/**
+ * Upsert guard for rows of books withheld from this client: it never pulls
+ * their newer state, so a stale local copy may add a row or carry an edit at
+ * least as new, but never revert one.
+ */
+function notOlderForBooks(
+	table: "sync_highlights" | "sync_glossary_entries",
+	bookIds: string[],
+): { setWhere: SQL } | Record<string, never> {
+	if (bookIds.length === 0) return {};
+	const t = sql.raw(table);
+	const ids = sql.join(
+		bookIds.map((id) => sql`${id}`),
+		sql`, `,
+	);
+	return {
+		setWhere: sql`${t}.book_id IS NULL OR ${t}.book_id NOT IN (${ids}) OR excluded.updated_at >= ${t}.updated_at`,
+	};
 }
 
 /** Convert Unix ms to a Postgres Date */
 function toDate(ms: number): Date {
 	return new Date(ms);
-}
-
-/**
- * Margin under the client's tombstone watermark: a deletion stamped just before a
- * pull's clock reading can commit after that pull ran its query.
- */
-const TOMBSTONE_SKEW_MS = 5 * 60_000;
-
-/** Query all sync data for a user and return as SyncResponse (Unix ms timestamps).
- *  Books in `excludeContentFor` will have content/coverImage/chapters omitted.
- *  Session tombstones are listed only when `sessionTombstonesSince` is given,
- *  and then only those stamped after it. */
-async function getUserSyncData(
-	userId: string,
-	excludeContentFor: Set<string> = new Set(),
-	sessionTombstonesSince: number | null = null,
-): Promise<SyncResponse> {
-	const asOf = Date.now();
-	// Fetch metadata for all books (lightweight - no content columns)
-	const metadataCols = {
-		bookId: syncBooks.bookId,
-		title: syncBooks.title,
-		author: syncBooks.author,
-		fileSize: syncBooks.fileSize,
-		wordCount: syncBooks.wordCount,
-		wordPosition: syncBooks.wordPosition,
-		source: syncBooks.source,
-		catalogId: syncBooks.catalogId,
-		sourceUrl: syncBooks.sourceUrl,
-		finishedAt: syncBooks.finishedAt,
-		firstSittingAt: syncBooks.firstSittingAt,
-		addedAt: syncBooks.addedAt,
-		seriesId: syncBooks.seriesId,
-		chapterIndex: syncBooks.chapterIndex,
-		chapterSourceUrl: syncBooks.chapterSourceUrl,
-		chapterStatus: syncBooks.chapterStatus,
-		description: syncBooks.description,
-		language: syncBooks.language,
-		status: syncBooks.status,
-		rating: syncBooks.rating,
-		review: syncBooks.review,
-		tags: syncBooks.tags,
-		hideFromProfile: syncBooks.hideFromProfile,
-		seriesName: syncBooks.seriesName,
-		seriesIndex: syncBooks.seriesIndex,
-		seriesUpdatedAt: syncBooks.seriesUpdatedAt,
-		originUserId: syncBooks.originUserId,
-		originBookId: syncBooks.originBookId,
-		deleted: syncBooks.deleted,
-		updatedAt: syncBooks.updatedAt,
-		metadataUpdatedAt: syncBooks.metadataUpdatedAt,
-		// Presence flag only. The content itself is fetched separately below, and
-		// only for books the client says it doesn't have.
-		hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
-	};
-	const [
-		books,
-		settingsRows,
-		highlights,
-		glossaryRows,
-		seriesRows,
-		readingSessionRows,
-		deletedSessionRows,
-		goalRows,
-		collectionRows,
-		collectionBookRows,
-		smartShelfRows,
-		bookmarkRows,
-		wishlistRows,
-		speedTestRows,
-		usedBytes,
-	] = await Promise.all([
-		db.select(metadataCols).from(syncBooks).where(eq(syncBooks.userId, userId)),
-		db.select().from(syncSettings).where(eq(syncSettings.userId, userId)),
-		db.select().from(syncHighlights).where(eq(syncHighlights.userId, userId)),
-		db.select().from(syncGlossaryEntries).where(eq(syncGlossaryEntries.userId, userId)),
-		db.select().from(syncSeries).where(eq(syncSeries.userId, userId)),
-		db
-			.select()
-			.from(syncReadingSessions)
-			.where(and(eq(syncReadingSessions.userId, userId), eq(syncReadingSessions.deleted, false))),
-		sessionTombstonesSince === null
-			? []
-			: db
-					.select({ sessionId: syncReadingSessions.sessionId })
-					.from(syncReadingSessions)
-					.where(
-						and(
-							eq(syncReadingSessions.userId, userId),
-							eq(syncReadingSessions.deleted, true),
-							gt(
-								syncReadingSessions.updatedAt,
-								toDate(Math.max(0, sessionTombstonesSince - TOMBSTONE_SKEW_MS)),
-							),
-						),
-					),
-		db.select().from(syncReadingGoals).where(eq(syncReadingGoals.userId, userId)),
-		db.select().from(syncCollections).where(eq(syncCollections.userId, userId)),
-		db.select().from(syncCollectionBooks).where(eq(syncCollectionBooks.userId, userId)),
-		db.select().from(syncSmartShelves).where(eq(syncSmartShelves.userId, userId)),
-		db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, userId)),
-		db.select().from(syncWishlist).where(eq(syncWishlist.userId, userId)),
-		db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, userId)),
-		contentUsage(db, userId),
-	]);
-
-	// Fetch content only for books the client doesn't have locally and which aren't tombstoned
-	const needContentIds = books
-		.filter((b) => !b.deleted && !excludeContentFor.has(b.bookId))
-		.map((b) => b.bookId);
-
-	const contentMap = new Map<
-		string,
-		{
-			content: string | null;
-			coverImage: string | null;
-			chapters: string | null;
-			linkRanges: string | null;
-		}
-	>();
-	if (needContentIds.length > 0) {
-		const contentRows = await db
-			.select({
-				bookId: syncBooks.bookId,
-				content: syncBooks.content,
-				coverImage: syncBooks.coverImage,
-				chapters: syncBooks.chapters,
-				linkRanges: syncBooks.linkRanges,
-			})
-			.from(syncBooks)
-			.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, needContentIds)));
-		for (const row of contentRows) {
-			contentMap.set(row.bookId, row);
-		}
-	}
-
-	return {
-		contentBookIds: books.filter((b) => !b.deleted && b.hasContent).map((b) => b.bookId),
-		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes() },
-		books: books.map((b) => {
-			const content = contentMap.get(b.bookId);
-			return {
-				bookId: b.bookId,
-				title: b.title,
-				author: b.author,
-				fileSize: b.fileSize,
-				wordCount: b.wordCount,
-				wordPosition: b.wordPosition,
-				source: b.source,
-				catalogId: b.catalogId,
-				sourceUrl: b.sourceUrl,
-				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
-				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
-				addedAt: b.addedAt ? toMs(b.addedAt) : null,
-				seriesId: b.seriesId,
-				chapterIndex: b.chapterIndex,
-				chapterSourceUrl: b.chapterSourceUrl,
-				chapterStatus: b.chapterStatus as "pending" | "fetched" | "locked" | "error",
-				description: b.description,
-				language: b.language,
-				// Cast: PG `text` widens the column; the union is enforced by the Zod
-				// enum on push and a CHECK constraint on the table.
-				status: b.status as BookStatus | null,
-				rating: b.rating,
-				review: b.review,
-				tags: b.tags,
-				hideFromProfile: b.hideFromProfile,
-				seriesName: b.seriesName,
-				seriesIndex: b.seriesIndex,
-				seriesUpdatedAt: b.seriesUpdatedAt ? toMs(b.seriesUpdatedAt) : null,
-				originKey: originKey(b),
-				deleted: b.deleted,
-				...(content
-					? {
-							content: content.content,
-							coverImage: content.coverImage,
-							chapters: content.chapters,
-							linkRanges: content.linkRanges,
-						}
-					: {}),
-				updatedAt: toMs(b.updatedAt),
-				metadataUpdatedAt: b.metadataUpdatedAt ? toMs(b.metadataUpdatedAt) : null,
-			};
-		}),
-		// Cast: PG `text` columns widen enum fields to `string`; SyncSettings narrows
-		// them to literal unions. Values originate from Zod-validated input on POST.
-		settings: settingsRows[0]
-			? ({
-					...pick(settingsRows[0], SYNCED_SETTING_KEYS),
-					updatedAt: toMs(settingsRows[0].updatedAt),
-				} as SyncSettings)
-			: null,
-		highlights: highlights.map(
-			(h) =>
-				({
-					highlightId: h.highlightId,
-					bookId: h.bookId,
-					startWord: h.startWord,
-					startCharInWord: h.startCharInWord,
-					endWord: h.endWord,
-					endCharInWord: h.endCharInWord,
-					color: h.color,
-					note: h.note,
-					text: h.text,
-					deleted: h.deleted,
-					createdAt: toMs(h.createdAt),
-					updatedAt: toMs(h.updatedAt),
-				}) as SyncHighlight,
-		),
-		glossaryEntries: glossaryRows.map(
-			(e) =>
-				({
-					entryId: e.entryId,
-					bookId: e.bookId,
-					label: e.label,
-					notes: e.notes,
-					color: e.color,
-					hideMarker: e.hideMarker,
-					deleted: e.deleted,
-					createdAt: toMs(e.createdAt),
-					updatedAt: toMs(e.updatedAt),
-				}) as SyncGlossaryEntry,
-		),
-		series: seriesRows.map(
-			(s) =>
-				({
-					seriesId: s.seriesId,
-					title: s.title,
-					author: s.author,
-					coverImage: s.coverImage,
-					description: s.description,
-					sourceUrl: s.sourceUrl,
-					tocUrl: s.tocUrl,
-					provider: s.provider,
-					lastCheckedAt: s.lastCheckedAt ? toMs(s.lastCheckedAt) : null,
-					createdAt: toMs(s.createdAt),
-					deleted: s.deleted,
-					updatedAt: toMs(s.updatedAt),
-				}) as SyncSeries,
-		),
-		readingSessions: readingSessionRows.map(
-			(r) =>
-				({
-					sessionId: r.sessionId,
-					bookId: r.bookId,
-					mode: r.mode,
-					startedAt: toMs(r.startedAt),
-					endedAt: toMs(r.endedAt),
-					durationMs: r.durationMs,
-					wordsRead: r.wordsRead,
-					startWord: r.startWord,
-					endWord: r.endWord,
-					furthestWord: r.furthestWord,
-					wpmAvg: r.wpmAvg,
-					fontSize: r.fontSize,
-					segmentWpm: r.segmentWpm,
-					updatedAt: toMs(r.updatedAt),
-				}) as SyncReadingSession,
-		),
-		...(sessionTombstonesSince === null
-			? {}
-			: {
-					deletedSessionIds: deletedSessionRows.map((r) => r.sessionId),
-					deletedSessionIdsAsOf: asOf,
-				}),
-		readingGoals: goalRows.map(
-			(g): SyncReadingGoal => ({
-				goalId: g.goalId,
-				bookId: g.bookId,
-				mode: g.mode,
-				status: g.status,
-				startedAt: toMs(g.startedAt),
-				startWord: g.startWord,
-				planStartDate: g.planStartDate,
-				planStartWord: g.planStartWord,
-				targetDate: g.targetDate,
-				dailyPercent: g.dailyPercent,
-				dailyMinutes: g.dailyMinutes,
-				carriedDaysMet: g.carriedDaysMet,
-				completedAt: g.completedAt ? toMs(g.completedAt) : null,
-				reminderTime: g.reminderTime,
-				deleted: g.deleted,
-				createdAt: toMs(g.createdAt),
-				updatedAt: toMs(g.updatedAt),
-			}),
-		),
-		collections: collectionRows.map(
-			(c): SyncCollection => ({
-				collectionId: c.collectionId,
-				name: c.name,
-				sortOrder: c.sortOrder,
-				ordered: c.ordered,
-				seriesKey: c.seriesKey,
-				view: c.view,
-				deleted: c.deleted,
-				createdAt: toMs(c.createdAt),
-				updatedAt: toMs(c.updatedAt),
-			}),
-		),
-		collectionBooks: collectionBookRows.map(
-			(m): SyncCollectionBook => ({
-				collectionId: m.collectionId,
-				bookId: m.bookId,
-				seriesIndex: m.seriesIndex,
-				position: m.position,
-				deleted: m.deleted,
-				updatedAt: toMs(m.updatedAt),
-			}),
-		),
-		smartShelves: smartShelfRows.map(
-			(s): SyncSmartShelf => ({
-				shelfId: s.shelfId,
-				name: s.name,
-				conditions: s.conditions,
-				pinned: s.pinned,
-				sortOrder: s.sortOrder,
-				view: s.view,
-				deleted: s.deleted,
-				createdAt: toMs(s.createdAt),
-				updatedAt: toMs(s.updatedAt),
-			}),
-		),
-		bookmarks: bookmarkRows.map(
-			(b): SyncBookmark => ({
-				bookmarkId: b.bookmarkId,
-				bookId: b.bookId,
-				word: b.word,
-				label: b.label,
-				deleted: b.deleted,
-				createdAt: toMs(b.createdAt),
-				updatedAt: toMs(b.updatedAt),
-			}),
-		),
-		wishlist: wishlistRows.map(
-			(w): SyncWishlistItem => ({
-				itemId: w.itemId,
-				kind: w.kind,
-				ref: w.ref,
-				title: w.title,
-				author: w.author,
-				coverUrl: w.coverUrl,
-				deleted: w.deleted,
-				createdAt: toMs(w.createdAt),
-				updatedAt: toMs(w.updatedAt),
-			}),
-		),
-		speedTests: speedTestRows.map(
-			(t): SyncSpeedTest => ({
-				testId: t.testId,
-				readingWpm: t.readingWpm,
-				rsvpWpm: t.rsvpWpm,
-				passageId: t.passageId,
-				deleted: t.deleted,
-				createdAt: toMs(t.createdAt),
-				updatedAt: toMs(t.updatedAt),
-			}),
-		),
-	};
 }
 
 // ---------------------------------------------------------------------------
@@ -510,20 +179,13 @@ export const Route = createFileRoute("/api/sync")({
 			// -----------------------------------------------------------------
 			GET: async ({ request, context }) => {
 				const userId = context.user.id;
-				const limited = enforceRateLimit(userId);
+				const limited = enforceSyncRateLimit(userId);
 				if (limited) return limited;
-				// Client sends bookIds it already has via header (avoids URL length limits with many books)
-				const haveHeader = request.headers.get("x-sync-have") ?? "";
-				const haveIds = new Set(haveHeader.split(",").filter(Boolean));
-				// Absent from older clients, which get no tombstones at all.
-				const sinceParam = new URL(request.url).searchParams.get("sessionTombstonesSince");
-				const since = sinceParam === null ? Number.NaN : Number(sinceParam);
-				const data = await getUserSyncData(
-					userId,
-					haveIds,
-					Number.isSafeInteger(since) && since >= 0 ? since : null,
+				// Lists that outgrow a header go to POST /api/sync/pull instead.
+				const haveIds = new Set(
+					(request.headers.get("x-sync-have") ?? "").split(",").filter(Boolean),
 				);
-				return Response.json({ ...data, serverTime: Date.now() } satisfies SyncResponse);
+				return answerPull(userId, request, haveIds, request.headers.get(SYNC_HAVE_REVS_HEADER));
 			},
 
 			// -----------------------------------------------------------------
@@ -531,13 +193,12 @@ export const Route = createFileRoute("/api/sync")({
 			// -----------------------------------------------------------------
 			POST: async ({ request, context }) => {
 				const userId = context.user.id;
-				const limited = enforceRateLimit(userId);
+				const limited = enforceSyncRateLimit(userId);
 				if (limited) return limited;
 
-				const body = await request.json();
-
-				// Validate input
-				const parsed = SyncPushSchema.safeParse(body);
+				const read = await readPushBody(request);
+				if (read instanceof Response) return read;
+				const parsed = SyncPushSchema.safeParse(read.body);
 				if (!parsed.success) {
 					return Response.json(
 						{ error: "Invalid payload", issues: parsed.error.issues },
@@ -546,7 +207,11 @@ export const Route = createFileRoute("/api/sync")({
 				}
 
 				const payload: SyncPush = parsed.data;
+				const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
 
+				// Outside the transaction: the check is CPU-bound and needs neither the
+				// connection nor the quota lock.
+				const markupAdmitted = admitMarkup(payload.books, capabilities);
 				const { fitted: quotaFit, stamps } = await db.transaction(async (tx) => {
 					// First, so a share accepted meanwhile cannot land a live copy of an
 					// origin between the duplicate check below and the upsert.
@@ -558,7 +223,7 @@ export const Route = createFileRoute("/api/sync")({
 						userId,
 						payload.books.map((b) => b.bookId),
 					);
-					const pushedBooks = payload.books.filter((b) => !takenDown.has(b.bookId));
+					const pushedBooks = markupAdmitted.filter((b) => !takenDown.has(b.bookId));
 					// A copy pushed back after Clear cloud data keeps its recorded origin,
 					// unless the account meanwhile holds another live copy of that origin:
 					// then the stale row stays on the device and is not stored again.
@@ -567,18 +232,53 @@ export const Route = createFileRoute("/api/sync")({
 						userId,
 						pushedBooks.map((b) => b.bookId),
 					);
-					const fitted = await fitPushToContentQuota(
+					const revisions = await admitContentRevisions(
 						tx,
 						userId,
 						await withoutDuplicateOrigins(tx, userId, pushedBooks, origins),
+						origins,
+						capabilities,
+					);
+					const fitted = await fitPushToContentQuota(
+						tx,
+						userId,
+						await confineCopyImages(tx, userId, revisions.books, origins),
+						revisionMapBytes(revisions.introduced),
+					);
+					const recorded = await recordRevisions(tx, revisions.introduced, fitted.books);
+					const anchors = await anchorsAtRowRevisions(
+						tx,
+						userId,
+						{
+							books: fitted.books,
+							highlights: (payload.highlights ?? []).filter((h) => !takenDown.has(h.bookId)),
+							readingSessions: payload.readingSessions,
+							readingGoals: payload.readingGoals?.filter((g) => !takenDown.has(g.bookId)),
+							bookmarks: payload.bookmarks?.filter((b) => !takenDown.has(b.bookId)),
+						},
+						revisions.claims,
+						capabilities.has(BOOK_REVISIONS_CAPABILITY),
 					);
 					// Before the upsert, so a first sitting in this push is already a
 					// want-to-reading transition for the feed.
-					const books = withFirstSittings(fitted.books, payload.readingSessions);
-					const highlights = payload.highlights.filter((h) => !takenDown.has(h.bookId));
-					const glossaryEntries = payload.glossaryEntries.filter(
+					const books = withFirstSittings(anchors.books, anchors.readingSessions);
+					const { highlights } = anchors;
+					const glossaryEntries = (payload.glossaryEntries ?? []).filter(
 						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
 					);
+					// A book whose anchors were left out is as unknown to this push as a
+					// withheld one: what it lacks of them is no deletion, and it may not
+					// revert newer rows.
+					const withheld = [
+						...new Set([...(await withheldBookIds(tx, userId, capabilities)), ...anchors.unplaced]),
+					];
+					// So is a book the client holds at a revision with older text, for its highlights:
+					// the client's intake keeps the newer ones from it until it catches up.
+					// Its glossary is not held back, so that stays a full set.
+					const highlightsUnknownFor = [...new Set([...withheld, ...anchors.behind])];
+					const listedBookIds = pushedBooks.map((b) => b.bookId);
+					const speaksForAbsence = (sent: unknown[] | undefined) =>
+						sent !== undefined && (sent.length > 0 || capabilities.has(BOOK_REVISIONS_CAPABILITY));
 
 					// --- Books: batched upsert ---
 					// Grouped by what the payload claims (reader-editable columns, the
@@ -586,7 +286,14 @@ export const Route = createFileRoute("/api/sync")({
 					// it entirely, and `bookInsertValues` has to turn that into a default to
 					// build a row; merging those defaults would erase what an up-to-date
 					// device wrote the first time an older one pushed a newer position.
-					const clampedBooks = await upsertSyncBooks(tx, userId, books, origins);
+					const upserted = await upsertSyncBooks(
+						tx,
+						userId,
+						books,
+						origins,
+						new Date(),
+						revisions.textRevs,
+					);
 
 					// --- Series: batched upsert ---
 					if (payload.series && payload.series.length > 0) {
@@ -650,43 +357,53 @@ export const Route = createFileRoute("/api/sync")({
 						: null;
 
 					// --- Highlights: batched upsert + tombstone missing ---
+					// A push speaks for the rows it leaves out only of the books it lists
+					// (glossary: and of no book). A field left out speaks for none, and so
+					// does an empty list from a client without book revisions: a 2.2 build
+					// sends one for a sync toggle that is off.
 					if (highlights.length > 0) {
-						await tx
-							.insert(syncHighlights)
-							.values(
-								highlights.map((h) => ({
-									userId,
-									highlightId: h.highlightId,
-									bookId: h.bookId,
-									startWord: h.startWord,
-									startCharInWord: h.startCharInWord,
-									endWord: h.endWord,
-									endCharInWord: h.endCharInWord,
-									color: h.color,
-									note: h.note,
-									text: h.text ?? null,
-									deleted: h.deleted,
-									createdAt: toDate(h.createdAt),
-									updatedAt: toDate(h.updatedAt),
-								})),
-							)
-							.onConflictDoUpdate({
-								target: [syncHighlights.userId, syncHighlights.highlightId],
-								set: {
-									bookId: sql`excluded.book_id`,
-									startWord: sql`excluded.start_word`,
-									startCharInWord: sql`excluded.start_char_in_word`,
-									endWord: sql`excluded.end_word`,
-									endCharInWord: sql`excluded.end_char_in_word`,
-									color: sql`excluded.color`,
-									note: sql`excluded.note`,
-									text: sql`COALESCE(excluded.text, sync_highlights.text)`,
-									deleted: sql`excluded.deleted`,
-									updatedAt: sql`excluded.updated_at`,
-								},
-							});
-
-						// Mark server-only highlights as deleted
+						for (let i = 0; i < highlights.length; i += SYNC_CHUNK_SIZE) {
+							await tx
+								.insert(syncHighlights)
+								.values(
+									highlights.slice(i, i + SYNC_CHUNK_SIZE).map((h) => ({
+										userId,
+										highlightId: h.highlightId,
+										bookId: h.bookId,
+										startWord: h.startWord,
+										startCharInWord: h.startCharInWord,
+										endWord: h.endWord,
+										endCharInWord: h.endCharInWord,
+										color: h.color,
+										note: h.note,
+										text: h.text ?? null,
+										anchorSnapped: h.anchorSnapped,
+										deleted: h.deleted,
+										createdAt: toDate(h.createdAt),
+										updatedAt: toDate(h.updatedAt),
+									})),
+								)
+								.onConflictDoUpdate({
+									target: [syncHighlights.userId, syncHighlights.highlightId],
+									set: {
+										bookId: sql`excluded.book_id`,
+										startWord: sql`excluded.start_word`,
+										startCharInWord: sql`excluded.start_char_in_word`,
+										endWord: sql`excluded.end_word`,
+										endCharInWord: sql`excluded.end_char_in_word`,
+										color: sql`excluded.color`,
+										note: sql`excluded.note`,
+										text: sql`COALESCE(excluded.text, sync_highlights.text)`,
+										// The flag is server-only, so a push that leaves the anchor where the remap put it keeps it.
+										anchorSnapped: sql`CASE WHEN (sync_highlights.start_word, sync_highlights.start_char_in_word, sync_highlights.end_word, sync_highlights.end_char_in_word) = (excluded.start_word, excluded.start_char_in_word, excluded.end_word, excluded.end_char_in_word) THEN sync_highlights.anchor_snapped OR excluded.anchor_snapped ELSE excluded.anchor_snapped END`,
+										deleted: sql`excluded.deleted`,
+										updatedAt: sql`excluded.updated_at`,
+									},
+									...notOlderForBooks("sync_highlights", highlightsUnknownFor),
+								});
+						}
+					}
+					if (speaksForAbsence(payload.highlights) && listedBookIds.length > 0) {
 						const pushIds = highlights.map((h) => h.highlightId);
 						await tx
 							.update(syncHighlights)
@@ -695,15 +412,11 @@ export const Route = createFileRoute("/api/sync")({
 								and(
 									eq(syncHighlights.userId, userId),
 									eq(syncHighlights.deleted, false),
-									notInArray(syncHighlights.highlightId, pushIds),
+									ofBooks(syncHighlights.bookId, listedBookIds),
+									pushIds.length > 0 ? notInArray(syncHighlights.highlightId, pushIds) : undefined,
+									outsideBooks(syncHighlights.bookId, highlightsUnknownFor),
 								),
 							);
-					} else {
-						// Client sent no highlights - mark all as deleted
-						await tx
-							.update(syncHighlights)
-							.set({ deleted: true, updatedAt: new Date() })
-							.where(and(eq(syncHighlights.userId, userId), eq(syncHighlights.deleted, false)));
 					}
 
 					// --- Glossary entries: batched upsert + tombstone missing ---
@@ -735,8 +448,10 @@ export const Route = createFileRoute("/api/sync")({
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
+								...notOlderForBooks("sync_glossary_entries", withheld),
 							});
-
+					}
+					if (speaksForAbsence(payload.glossaryEntries)) {
 						const pushIds = glossaryEntries.map((e) => e.entryId);
 						await tx
 							.update(syncGlossaryEntries)
@@ -745,15 +460,13 @@ export const Route = createFileRoute("/api/sync")({
 								and(
 									eq(syncGlossaryEntries.userId, userId),
 									eq(syncGlossaryEntries.deleted, false),
-									notInArray(syncGlossaryEntries.entryId, pushIds),
+									or(
+										isNull(syncGlossaryEntries.bookId),
+										ofBooks(syncGlossaryEntries.bookId, listedBookIds),
+									),
+									pushIds.length > 0 ? notInArray(syncGlossaryEntries.entryId, pushIds) : undefined,
+									outsideBooks(syncGlossaryEntries.bookId, withheld),
 								),
-							);
-					} else {
-						await tx
-							.update(syncGlossaryEntries)
-							.set({ deleted: true, updatedAt: new Date() })
-							.where(
-								and(eq(syncGlossaryEntries.userId, userId), eq(syncGlossaryEntries.deleted, false)),
 							);
 					}
 
@@ -764,11 +477,11 @@ export const Route = createFileRoute("/api/sync")({
 					// delete-session and wipe-sessions endpoints instead, and a tombstoned
 					// row is left untouched here, so a device still holding a copy (any
 					// client version) cannot bring it back.
-					if (payload.readingSessions.length > 0) {
+					for (let i = 0; i < anchors.readingSessions.length; i += SYNC_CHUNK_SIZE) {
 						await tx
 							.insert(syncReadingSessions)
 							.values(
-								payload.readingSessions.map((r) => ({
+								anchors.readingSessions.slice(i, i + SYNC_CHUNK_SIZE).map((r) => ({
 									userId,
 									sessionId: r.sessionId,
 									bookId: r.bookId,
@@ -808,30 +521,31 @@ export const Route = createFileRoute("/api/sync")({
 							});
 					}
 					// Absent from clients that pre-date goals: nothing to merge.
-					if (payload.readingGoals) {
-						await upsertSyncGoals(
-							tx,
-							userId,
-							payload.readingGoals.filter((g) => !takenDown.has(g.bookId)),
-						);
+					if (anchors.readingGoals) {
+						await upsertSyncGoals(tx, userId, anchors.readingGoals);
 					}
 					// Absent from clients that pre-date collections: nothing to merge.
+					let refusedCovers: string[] = [];
 					if (payload.collections) {
-						await upsertSyncCollections(tx, userId, payload.collections);
+						refusedCovers = await upsertSyncCollections(
+							tx,
+							userId,
+							payload.collections,
+							Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes),
+						);
 					}
 					if (payload.collectionBooks) {
 						await upsertSyncCollectionBooks(tx, userId, payload.collectionBooks);
+					}
+					if (payload.collectionEntries) {
+						await upsertSyncCollectionEntries(tx, userId, payload.collectionEntries);
 					}
 					if (payload.smartShelves) {
 						await upsertSyncSmartShelves(tx, userId, payload.smartShelves);
 					}
 					// Absent from clients that pre-date bookmarks: nothing to merge.
-					if (payload.bookmarks) {
-						await upsertSyncBookmarks(
-							tx,
-							userId,
-							payload.bookmarks.filter((b) => !takenDown.has(b.bookId)),
-						);
+					if (anchors.bookmarks) {
+						await upsertSyncBookmarks(tx, userId, anchors.bookmarks);
 					}
 					// After the book and series upserts, so a book deleted in this push
 					// (by any client version) takes its bookmarks along.
@@ -846,17 +560,52 @@ export const Route = createFileRoute("/api/sync")({
 					if (payload.wishlist) {
 						await upsertSyncWishlist(tx, userId, payload.wishlist);
 					}
+					if (payload.connectors) {
+						await upsertSyncConnectors(tx, userId, payload.connectors);
+					}
 					// Absent from older clients and with stats sync off: nothing to merge.
 					if (payload.speedTests) {
 						await upsertSyncSpeedTests(tx, userId, payload.speedTests);
 					}
+					if (upserted.rejectedPositions.length > 0) {
+						console.warn(
+							`sync: rejected ${upserted.rejectedPositions.length} positions past the text`,
+						);
+					}
 					const stamps: SyncPushStamps = {
-						books: clampedBooks,
+						books: upserted.clamped,
 						settingsUpdatedAt: clampedSettings,
+						...(anchors.unplaced.size > 0 && { unplacedAnchorBookIds: [...anchors.unplaced] }),
+						...(upserted.stalePositions.length > 0 && {
+							stalePositionBookIds: upserted.stalePositions,
+						}),
+						...(upserted.rejectedPositions.length > 0 && {
+							rejectedPositionBookIds: upserted.rejectedPositions,
+						}),
+						...(recorded.some((r) => r.fromRev !== r.rev) && {
+							admittedRevisions: recorded
+								.filter((r) => r.fromRev !== r.rev)
+								.map((r) => ({ bookId: r.bookId, contentRev: r.rev })),
+						}),
+						...(refusedCovers.length > 0 && { refusedCollectionCoverIds: refusedCovers }),
+						...(revisions.refused.size > 0 && {
+							refusedRevisions: [...revisions.refused].map(([bookId, reason]) => ({
+								bookId,
+								reason,
+							})),
+						}),
 					};
 					return { fitted, stamps };
 				});
-				const hasClamped = stamps.books.length > 0 || stamps.settingsUpdatedAt !== null;
+				const hasClamped =
+					stamps.books.length > 0 ||
+					stamps.settingsUpdatedAt !== null ||
+					stamps.unplacedAnchorBookIds !== undefined ||
+					stamps.stalePositionBookIds !== undefined ||
+					stamps.rejectedPositionBookIds !== undefined ||
+					stamps.refusedRevisions !== undefined ||
+					stamps.refusedCollectionCoverIds !== undefined ||
+					stamps.admittedRevisions !== undefined;
 
 				try {
 					await settleBuddyReads(
@@ -865,6 +614,9 @@ export const Route = createFileRoute("/api/sync")({
 					);
 				} catch (err) {
 					console.error("sync: buddy-read settle failed", err);
+				}
+				if (payload.books.some((b) => b.deleted) || payload.series.some((s) => s.deleted)) {
+					releaseUnreferencedOriginalsOf(userId);
 				}
 
 				// Everything else in the push is committed; the 413 only reports the

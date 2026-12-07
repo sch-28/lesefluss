@@ -1,0 +1,15 @@
+{
+	"CORSRules": [
+		{
+			"AllowedOrigins": [
+				"https://lesefluss.app",
+				"https://localhost",
+				"capacitor://localhost",
+				"app://localhost"
+			],
+			"AllowedMethods": ["GET", "PUT"],
+			"AllowedHeaders": ["Content-Type", "x-amz-checksum-sha256"],
+			"MaxAgeSeconds": 3600
+		}
+	]
+}

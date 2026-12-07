@@ -1,4 +1,5 @@
 import { importBookFromBlob } from "../book-import";
+import { upgradeFromCatalog } from "../book-upgrade";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { clearImportedFromWishlist } from "../wishlist";
@@ -34,7 +35,8 @@ const inFlight = new Map<string, Promise<CatalogImportResult>>();
 
 /**
  * Import a catalog book into the local library. If a book with matching
- * `catalogId` already exists locally, return it without re-downloading.
+ * `catalogId` already exists locally, return it at once; one without its
+ * original here downloads it in the background for the upgrade pipeline.
  *
  * The existence check and the insert are not atomic, and the same book can sit
  * on several shelves at once, so concurrent calls for one id share a single
@@ -59,6 +61,7 @@ async function runImport(
 	const existing = await queries.getBookByCatalogId(catalogId);
 	if (existing) {
 		await clearImportedFromWishlist("catalog", [catalogId]);
+		void upgradeFromCatalog(existing, () => downloadCatalogEpub(catalogId));
 		return { book: existing, existed: true };
 	}
 

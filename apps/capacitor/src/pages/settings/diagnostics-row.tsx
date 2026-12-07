@@ -1,10 +1,9 @@
 import { cn } from "@lesefluss/ui/utils";
 import { Bug, ChevronDown, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
+import { copyWithToast } from "@/components/copy-with-toast";
 import { LIST_ROW } from "@/components/list-row";
-import { toast } from "@/components/toast";
 import { type DeviceDiagnostics, getDeviceDiagnostics } from "@/services/telemetry";
-import { copyToClipboard } from "@/utils/clipboard";
 import { probeSafeArea, type SafeAreaProbe } from "@/utils/safe-area";
 
 function viewportLine(): string | null {
@@ -12,10 +11,13 @@ function viewportLine(): string | null {
 	return `viewport ${window.innerWidth}x${window.innerHeight} · screen ${window.screen.width}x${window.screen.height} · dpr ${window.devicePixelRatio}`;
 }
 
+// Electron's renderer is Chromium, not an Android WebView.
+const ENGINE_NAMES: Record<string, string> = { web: "Browser", desktop: "Chromium" };
+
 // Display only: telemetry keeps sending the raw values. App.getInfo has no version on web.
 function engineLabel(device: DeviceDiagnostics): string | null {
 	if (!device.webview) return null;
-	return `${device.platform === "web" ? "Browser" : "WebView"} ${device.webview}`;
+	return `${ENGINE_NAMES[device.platform] ?? "WebView"} ${device.webview}`;
 }
 
 function versionLabel(device: DeviceDiagnostics): string | null {
@@ -65,9 +67,7 @@ export function DiagnosticsRow() {
 		: "Loading...";
 
 	const copy = async () => {
-		const ok = await copyToClipboard(report);
-		if (ok) toast.success("Diagnostics copied");
-		else toast.error("Could not copy diagnostics");
+		await copyWithToast(report, "Diagnostics copied", "Could not copy diagnostics");
 	};
 
 	return (

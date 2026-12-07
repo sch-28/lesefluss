@@ -24,6 +24,8 @@ const BookmarkRibbon: React.FC<BookmarkRibbonProps> = ({ isOnScreen, disabled, o
 			className={isOnScreen ? "text-primary" : undefined}
 		>
 			<Bookmark className={isOnScreen ? "fill-current" : undefined} />
+			{/* Android names a toggle button by its text and drops aria-label. */}
+			<span className="sr-only">Bookmark</span>
 		</IconButton>
 	);
 };

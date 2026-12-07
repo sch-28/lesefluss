@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type { SyncReadingSession, SyncResponse } from "@lesefluss/core";
+import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
@@ -92,6 +93,7 @@ describe("pulling sessions into the local database", () => {
 			glossaryEntries: [],
 			series: [],
 			readingSessions: [serverSession("updated", 5_000), serverSession("new", 5_000)],
+			serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 			deletedSessionIds: ["deleted", "never-here"],
 			deletedSessionIdsAsOf: 9_000,
 		};
@@ -111,6 +113,7 @@ describe("pulling sessions into the local database", () => {
 			glossaryEntries: [],
 			series: [],
 			readingSessions: [serverSession("both", 5_000)],
+			serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 			deletedSessionIds: ["both"],
 			deletedSessionIdsAsOf: 9_000,
 		};
@@ -126,6 +129,7 @@ describe("pulling sessions into the local database", () => {
 			glossaryEntries: [],
 			series: [],
 			readingSessions: [session],
+			serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		});
 		pullResponse = response({
 			...serverSession("sized", 5_000),

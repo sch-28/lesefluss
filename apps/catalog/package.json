@@ -19,7 +19,7 @@
 	"dependencies": {
 		"@hono/node-server": "^1.19.14",
 		"@sentry/node": "^10.51.0",
-		"drizzle-orm": "^0.45.1",
+		"drizzle-orm": "^0.45.2",
 		"fast-xml-parser": "^5.7.1",
 		"hono": "^4.12.14",
 		"jszip": "^3.10.1",

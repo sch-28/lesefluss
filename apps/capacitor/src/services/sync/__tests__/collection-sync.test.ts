@@ -11,6 +11,13 @@ function collection(overrides: Partial<Collection> = {}): Collection {
 		ordered: false,
 		seriesKey: null,
 		view: null,
+		display: null,
+		description: null,
+		coverBookId: null,
+		coverImage: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		watched: false,
 		deleted: false,
 		createdAt: 1_000,
 		updatedAt: 1_000,
@@ -173,6 +180,46 @@ describe("collection pull merge", () => {
 		expect(merge.collections).toEqual([collection({ name: "Renamed", view, updatedAt: 2_000 })]);
 	});
 
+	it("a card display and a description round-trip; an older app's push keeps both (AC-3)", () => {
+		const card = collection({ display: "card", description: "Read in order." });
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections({ collections: [card], collectionBooks: [] }),
+		});
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([card]);
+
+		const fromOlderApp = syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }));
+		const merge = buildCollectionMerge(
+			{ collections: [card], collectionBooks: [] },
+			{ collections: [fromOlderApp], collectionBooks: [] },
+		);
+		expect(merge.collections).toEqual([
+			collection({
+				name: "Renamed",
+				display: "card",
+				description: "Read in order.",
+				updatedAt: 2_000,
+			}),
+		]);
+	});
+
+	it("switching back to a shelf syncs as an explicit null, not as an omission", () => {
+		const shelf = collection({ display: null, updatedAt: 3_000 });
+		const [row] = pushableCollections({ collections: [shelf], collectionBooks: [] }).collections;
+		expect(row?.display).toBeNull();
+		const merge = buildCollectionMerge(
+			{ collections: [collection({ display: "card" })], collectionBooks: [] },
+			{ collections: [row], collectionBooks: [] },
+		);
+		expect(merge.collections[0]?.display).toBeNull();
+	});
+
 	it("series fields round-trip through push and pull, nulls included", () => {
 		const local = {
 			collections: [
@@ -198,5 +245,123 @@ describe("collection pull merge", () => {
 		);
 		expect(merge.collections).toEqual(local.collections);
 		expect(merge.collectionBooks).toEqual(local.collectionBooks);
+	});
+
+	it("a picture round-trips, and a server without pictures keeps the local one", () => {
+		const coverImage = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections({
+				collections: [collection({ coverImage, coverBookId: "aaaaaaaa" })],
+				collectionBooks: [],
+			}),
+		});
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([collection({ coverImage, coverBookId: "aaaaaaaa" })]);
+
+		const merge = buildCollectionMerge(
+			{ collections: [collection({ coverImage, coverBookId: "aaaaaaaa" })], collectionBooks: [] },
+			{
+				collections: [syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }))],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ name: "Renamed", coverImage, coverBookId: "aaaaaaaa", updatedAt: 2_000 }),
+		]);
+	});
+
+	it("a pulled SVG picture is rejected instead of stored", () => {
+		const svg = `data:image/svg+xml;base64,${btoa("<svg onload=alert(1)>")}`;
+		const merge = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{ collections: [{ ...syncCollection(collection()), coverImage: svg }], collectionBooks: [] },
+		);
+		expect(merge).toMatchObject({ collections: [], rejected: 1 });
+	});
+});
+
+describe("a watched folder's collection (LESE-270.6)", () => {
+	const folder = { sourceConnectorId: "c0ffee01", sourcePath: "comics/part-7/", watched: true };
+
+	it("round-trips its folder and watch to a server that takes them, never to one that doesn't", () => {
+		const local = { collections: [collection(folder)], collectionBooks: [] };
+		expect(pushableCollections(local).collections[0]).not.toHaveProperty("sourcePath");
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections(local, { withFolders: true }),
+		});
+		expect(payload.collections?.[0]).toMatchObject(folder);
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([collection(folder)]);
+	});
+
+	it("a server without the fields keeps the local folder and watch", () => {
+		const merge = buildCollectionMerge(
+			{ collections: [collection(folder)], collectionBooks: [] },
+			{
+				collections: [syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }))],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ ...folder, name: "Renamed", updatedAt: 2_000 }),
+		]);
+	});
+
+	it("an unwatch from another device lands, the folder stays", () => {
+		const merge = buildCollectionMerge(
+			{ collections: [collection(folder)], collectionBooks: [] },
+			{
+				collections: [
+					{ ...syncCollection(collection({ updatedAt: 2_000 })), ...folder, watched: false },
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ ...folder, watched: false, updatedAt: 2_000 }),
+		]);
+	});
+
+	it("never takes half a folder, nor an address as its path", () => {
+		const half = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{
+				collections: [
+					{ ...syncCollection(collection()), sourceConnectorId: "c0ffee01", watched: true },
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(half.collections[0]).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
+		});
+		const address = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{
+				collections: [
+					{
+						...syncCollection(collection()),
+						...folder,
+						sourcePath: "https://k:s@s3.example.com/b/",
+					},
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(address.rejected).toBe(1);
 	});
 });

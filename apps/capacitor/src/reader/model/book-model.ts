@@ -1,0 +1,155 @@
+import {
+	type Block,
+	type BookMarkup,
+	parseBookMarkup,
+	type TextOffset,
+	type TextRange,
+	textOffset,
+	type WordIndex,
+} from "@lesefluss/core";
+import { bareUrlLinks } from "./bare-urls";
+import { type LegacyColumns, legacyMarkup } from "./legacy-markup";
+import { blockAlignedCut, byStart, RangeSplitter, wordAtOrAfterChar } from "./section-cuts";
+
+export { wordAtOrAfterChar };
+
+/**
+ * A piece of the book rendered as one unit: a chapter, or part of one. Covers
+ * `[start, end)` of the text; the sections of a book tile the whole text.
+ */
+export interface Section {
+	index: number;
+	start: TextOffset;
+	end: TextOffset;
+	/** First word starting at or after `start`; `endWord` when the section has none. */
+	startWord: number;
+	/** Exclusive. */
+	endWord: number;
+	/** The top-level blocks overlapping the section, in text order; one cut across sections sits in each, clamped at render. */
+	blocks: Block[];
+}
+
+export interface BookModel {
+	text: string;
+	markup: BookMarkup;
+	/** UTF-16 offset of each word's first character. */
+	wordChars: Int32Array;
+	sections: Section[];
+	/** Canonical text that renders hidden, such as an old book's `# ` heading marker. */
+	hidden?: readonly TextRange[];
+	/** A chapter title shown above the block starting at the offset; not canonical text. */
+	titles?: ReadonlyMap<number, string>;
+	/** The stored markup did not fit the text, so the model was built from the old columns. */
+	markupRejected?: boolean;
+}
+
+/** Large enough for most chapters, small enough to render in one frame on a slow phone. */
+export const MAX_SECTION_WORDS = 6000;
+
+export function buildBookModel(
+	text: string,
+	markupJson: string | null,
+	wordIndex: WordIndex,
+	legacy: LegacyColumns = NO_LEGACY_COLUMNS,
+	maxWords = MAX_SECTION_WORDS,
+): BookModel {
+	const wordChars = new Int32Array(wordIndex.wordCount);
+	for (let w = 0; w < wordChars.length; w++) wordChars[w] = wordIndex.charOf(w);
+	const parsed = markupJson && parseBookMarkup(markupJson, text);
+	const { markup, hidden, titles } = parsed
+		? {
+				markup: { ...parsed, marks: [...parsed.marks, ...bareUrlLinks(text, parsed.marks)] },
+				hidden: headingMarkers(text, parsed.headings),
+				titles: undefined,
+			}
+		: legacyMarkup(text, wordChars, legacy);
+	const sections = buildSections(text, markup, wordChars, maxWords);
+	const markupRejected = Boolean(markupJson) && !parsed;
+	return { text, markup, wordChars, sections, hidden, titles, markupRejected };
+}
+
+/**
+ * The old importer's `# ` marker before a heading the markup places on such a
+ * text (the styling upgrade keeps the text as it was): it stays in the text,
+ * hidden, as the legacy model hides it.
+ */
+function headingMarkers(text: string, headings: readonly TextRange[]): TextRange[] {
+	const hidden: TextRange[] = [];
+	for (const h of headings) {
+		const lineStart = text.lastIndexOf("\n", h.start - 1) + 1;
+		if (/^#{1,6} \s*$/.test(text.slice(lineStart, h.start))) {
+			hidden.push({ start: textOffset(lineStart), end: h.start });
+		}
+	}
+	return hidden;
+}
+
+const NO_LEGACY_COLUMNS: LegacyColumns = { chapters: [], links: [], images: [] };
+
+/**
+ * One section per chapter, and a chapter over `maxWords` into pieces of about
+ * `maxWords` words. Pieces end at top-level block starts; only a block over
+ * `maxWords` is cut inside, at a child block start or, in a leaf, at a word
+ * start (a line break or a sentence end when one is near). A chapter start
+ * inside a block moves back to the start of the innermost block holding it
+ * that has no children.
+ */
+export function buildSections(
+	text: string,
+	markup: BookMarkup,
+	wordChars: Int32Array,
+	maxWords = MAX_SECTION_WORDS,
+): Section[] {
+	const blocks = byStart(markup.blocks);
+	const cuts = new Set<number>([0]);
+	for (const chapter of markup.chapters) cuts.add(blockAlignedCut(blocks, chapter.start));
+
+	const sortedCuts = [...cuts].sort((a, b) => a - b);
+	const bounds: number[] = [];
+	const splitter = new RangeSplitter(text, wordChars, maxWords);
+	for (let i = 0; i < sortedCuts.length; i++) {
+		const from = sortedCuts[i];
+		const to = sortedCuts[i + 1] ?? text.length;
+		bounds.push(from);
+		for (const piece of splitter.split(blocks, from, to)) bounds.push(piece);
+	}
+
+	const sections: Section[] = [];
+	let firstBlock = 0;
+	for (let i = 0; i < bounds.length; i++) {
+		const start = bounds[i];
+		const end = bounds[i + 1] ?? text.length;
+		if (end <= start && !(sections.length === 0 && i === bounds.length - 1)) continue;
+		while (
+			firstBlock < blocks.length &&
+			blocks[firstBlock].start < start &&
+			blocks[firstBlock].end <= start
+		)
+			firstBlock++;
+		let lastBlock = firstBlock;
+		const last = end === text.length ? end + 1 : end;
+		while (lastBlock < blocks.length && blocks[lastBlock].start < last) lastBlock++;
+		sections.push({
+			index: sections.length,
+			start: textOffset(start),
+			end: textOffset(end),
+			startWord: wordAtOrAfterChar(wordChars, start),
+			endWord: wordAtOrAfterChar(wordChars, end),
+			blocks: blocks.slice(firstBlock, lastBlock).filter((b) => b.end > start || b.start >= start),
+		});
+	}
+	return sections;
+}
+
+/** The section holding `word`; the last section past the end. */
+export function sectionOfWord(model: BookModel, word: number): Section {
+	const { sections } = model;
+	let lo = 0;
+	let hi = sections.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (sections[mid].startWord <= word) lo = mid;
+		else hi = mid - 1;
+	}
+	return sections[lo];
+}

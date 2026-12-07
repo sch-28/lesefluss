@@ -1,4 +1,4 @@
-import { buildWordIndex, type WordEntry } from "./engine";
+import { buildWordIndex, type TokenizerVersion, type WordEntry } from "./engine";
 import { utf8ByteLength } from "./utf8";
 
 declare const wordPositionBrand: unique symbol;
@@ -39,8 +39,8 @@ export class WordIndex {
 		this.entriesCache = entries;
 	}
 
-	static build(content: string): WordIndex {
-		const entries = buildWordIndex(content);
+	static build(content: string, version: TokenizerVersion = 1): WordIndex {
+		const entries = buildWordIndex(content, version);
 		const byteOffsets = entries.map((e) => e.byteOffset);
 		const mask = bitsToMask(entries.map((e) => Boolean(e.breakBefore)));
 		return new WordIndex(content, byteOffsets, mask, entries);

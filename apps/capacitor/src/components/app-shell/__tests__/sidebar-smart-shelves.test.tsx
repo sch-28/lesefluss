@@ -26,7 +26,10 @@ vi.mock("../../../pages/library/use-smart-shelves", () => ({
 		setBuiltInPinned,
 	}),
 }));
-vi.mock("../../smart-shelves/shelf-actions", () => ({ ShelfActions: () => null }));
+vi.mock("../../smart-shelves/shelf-actions", () => ({
+	ShelfActions: ({ shelf }: { shelf: ShelfEntry | null }) =>
+		shelf ? <div data-testid="shelf-actions">{shelf.id}</div> : null,
+}));
 
 const { SidebarSmartShelves } = await import("../sidebar-smart-shelves");
 
@@ -45,32 +48,63 @@ const pressable = (label: string) => {
 	if (!el) throw new Error(`no button "${label}"`);
 	return el;
 };
+const slots = () => [
+	...(rendered?.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-row-slot"]') ?? []),
+];
 
 describe("SidebarSmartShelves", () => {
-	it("unpins a built-in shelf with one direct button, no one-item menu", async () => {
+	it("gives built-in and own shelves the same options menu, no direct pin button", async () => {
 		rendered = await render(<SidebarSmartShelves isCollapsed={false} onExpand={vi.fn()} />);
-		expect(button("Reading options")).toBeNull();
-		await click(pressable("Unpin Reading"));
-		expect(setBuiltInPinned).toHaveBeenCalledWith("reading", false);
-		await click(pressable("Pin Unread"));
-		expect(setBuiltInPinned).toHaveBeenCalledWith("unread", true);
+		for (const label of ["Reading options", "Unread options", "Mine options"]) {
+			expect(button(label)).not.toBeNull();
+		}
+		expect(button("Unpin Reading")).toBeNull();
+		expect(button("Pin Unread")).toBeNull();
+		expect(rendered?.container.querySelector("svg.lucide-pin")).toBeNull();
 	});
 
-	it("keeps a user shelf's options visible without a hover", async () => {
+	it("shows the count at rest and crossfades it with the menu in one fixed slot", async () => {
 		rendered = await render(<SidebarSmartShelves isCollapsed={false} onExpand={vi.fn()} />);
-		for (const label of ["Mine options", "Unpin Reading", "Pin Unread"]) {
-			expect(button(label)?.className).toContain("inline-flex");
-			expect(button(label)?.className).not.toMatch(/(^| )hidden( |$)|group-hover/);
+		for (const slot of slots()) {
+			expect(slot.className).toContain("w-8");
+			expect(slot.className).toContain("absolute");
+			const [count, menu] = [...slot.children] as HTMLElement[];
+			for (const part of [count, menu]) {
+				expect(part.className).toContain("[grid-area:1/1]");
+				expect(part.className).not.toMatch(
+					/(^| )(hidden|group-hover:(flex|inline-flex|block))( |$)/,
+				);
+			}
+			expect(count.className).toContain("group-hover:opacity-0");
+			expect(menu.className).toMatch(/(^| )opacity-0( |$)/);
+			expect(menu.className).toContain("group-hover:opacity-100");
+			expect(menu.className).toContain("group-has-[:focus-visible]:opacity-100");
 		}
 	});
 
 	it("shows every count, zero too, and no pinned dot or second create row", async () => {
 		rendered = await render(<SidebarSmartShelves isCollapsed={false} onExpand={vi.fn()} />);
-		const counts = [...(rendered?.container.querySelectorAll("a span.tabular-nums") ?? [])];
-		expect(counts.map((c) => c.textContent)).toEqual(["3", "0", "0"]);
+		const counts = slots().map((s) => s.querySelector(".tabular-nums")?.textContent);
+		expect(counts).toEqual(["3", "0", "0"]);
 		expect(rendered?.container.querySelector('[aria-label="Pinned"]')).toBeNull();
 		expect(rendered?.container.textContent).not.toContain("Save current filter");
 		expect(button("New smart shelf")).not.toBeNull();
+	});
+
+	it("opens a built-in shelf's menu, where its Pin lives", async () => {
+		rendered = await render(<SidebarSmartShelves isCollapsed={false} onExpand={vi.fn()} />);
+		await click(pressable("Reading options"));
+		expect(rendered?.container.querySelector("[data-testid=shelf-actions]")?.textContent).toBe(
+			"reading",
+		);
+	});
+
+	it("keeps the header's + hidden at rest, revealed on header hover or keyboard focus", async () => {
+		rendered = await render(<SidebarSmartShelves isCollapsed={false} onExpand={vi.fn()} />);
+		const create = pressable("New smart shelf").className;
+		expect(create).toMatch(/(^| )opacity-0( |$)/);
+		expect(create).toContain("group-hover/header:opacity-100");
+		expect(create).toContain("focus-visible:opacity-100");
 	});
 
 	it("opens the New smart shelf page from the library's current filter", async () => {

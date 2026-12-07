@@ -111,6 +111,11 @@ test.describe("touch tablet at 820 px", () => {
 		await page.getByRole("button", { name: "Expand sidebar" }).click();
 		await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThan(150);
 		expect(await stored()).toBe(before);
+		// No hover to reveal it: a section's + is shown at rest (LESE-384).
+		const newShelf = page
+			.getByRole("region", { name: "Smart shelves" })
+			.getByRole("button", { name: "New smart shelf" });
+		await expect(newShelf).toHaveCSS("opacity", "1");
 
 		await page.getByRole("link", { name: "Stats" }).click();
 		await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeLessThan(100);

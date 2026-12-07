@@ -171,74 +171,19 @@
 	break-inside: avoid;
 }
 
-/* Body images from the EPUB, rendered above the paragraph they precede. The
- * img's width/height attributes give the browser the aspect ratio before the
- * bytes load, so the box below has its final size from the first layout and
- * neither virtua nor the page-mode column flow shifts afterwards. In page mode
- * the chunk sets --reader-page-height; a figure is capped under it and never
- * split across columns. */
-.reader-figure {
-	--reader-figure-max-height: calc(var(--reader-page-height, 100vh) - 3em);
-	margin: 1.2em auto;
-	max-width: 100%;
-	max-height: var(--reader-figure-max-height);
-	break-inside: avoid;
-	text-align: center;
-	/* The blend modes below need the page colour directly under the image.
-	 * Virtualised list items are isolated stacking contexts, so the real page
-	 * background is not part of the img's backdrop; the figure's own is. */
-	background: var(--reader-bg);
-}
-
-.reader-figure img {
-	display: block;
-	margin: 0 auto;
-	max-width: 100%;
-	max-height: var(--reader-figure-max-height);
-	object-fit: contain;
-}
-
-/* The figure carries its aspect-ratio inline and is the box; the img fills it. */
-.reader-figure img {
-	width: 100%;
-	height: 100%;
-}
-
 /* A white image background is invisible on the light page. On sepia, multiply
  * lets the page colour show through white pixels; drawings and photos both
  * survive it. On dark, only line art is inverted: white becomes black, which
  * screen then dissolves into the page, leaving light strokes. A photo would
  * come out as a negative, so it keeps its white box instead. */
-.reader-theme-sepia .reader-figure img {
+.reader-theme-sepia .lf-image {
 	mix-blend-mode: multiply;
 }
 
-.reader-theme-dark .reader-figure--line-art img,
-.reader-theme-high-contrast .reader-figure--line-art img {
+.reader-theme-dark .lf-image--line-art,
+.reader-theme-high-contrast .lf-image--line-art {
 	filter: invert(1);
 	mix-blend-mode: screen;
-}
-
-/* While a jump lands (see ScrollView.jumpTo) the text is hidden behind a
- * skeleton: any visible text would show VList's height correction as a second
- * shift. The content's own transition fades it back in. Important: the content
- * sets opacity inline. */
-.reader-jump-skeleton {
-	display: none;
-	position: absolute;
-	inset: 0;
-	background: var(--background);
-	pointer-events: none;
-}
-
-.reader-jump-landing > .reader-jump-skeleton {
-	display: block;
-}
-
-.reader-jump-landing > .reader-scroll-content {
-	opacity: 0 !important;
-	transition: none !important;
-	pointer-events: none !important;
 }
 
 .reader-scrub-bubble {
@@ -300,6 +245,45 @@
 	pointer-events: none;
 }
 
+/* Page view: the band spans the window, so a page wider than the text column is
+ * never cut by a narrower box; the slider and labels keep to the column. */
+.reader-progress-bar--window {
+	max-width: none;
+}
+
+.reader-page-bar-row {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: inherit;
+	width: 100%;
+	max-width: calc(var(--reader-column, 100%) - 32px);
+}
+
+/* On touch the ends stay out of Android's back-gesture edge (24-32dp), so a drag from page 1 or the
+ * last page moves the slider instead of leaving the reader (LESE-372). */
+@media (pointer: coarse) {
+	.reader-page-bar-row {
+		width: calc(100% - 64px);
+	}
+}
+
+.reader-page-bar-row > .reader-scrub-bubble {
+	bottom: calc(100% + 18px);
+}
+
+/* At rest the band has no padding, so the line takes the whole column. */
+:is(
+		.reader-progress-bar--collapsed,
+		.reader-progress-bar--resting:not(
+				:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+			)
+	)
+	.reader-page-bar-row {
+	max-width: var(--reader-column, 100%);
+}
+
 /* Resting state: only the track, a thin line along the bottom edge. It
  * never takes taps; tapping the text expands the full bar. */
 .reader-progress-bar--collapsed {
@@ -320,6 +304,123 @@
  * scrolling under the safe area and must stay solid. */
 .reader-progress-bar--collapsed .reader-progress-fill-track {
 	opacity: 0.4;
+}
+
+/* The reader's bar lies over the text, which ends at this room: showing the bar
+ * covers the last lines and moves nothing. */
+.reader-nav-room {
+	--reader-status-h: 1.25rem;
+	padding-bottom: calc(3px + var(--safe-bottom));
+}
+
+/* The status line's own room: the text ends above it, so its values move no line. */
+.reader-nav-room:has(.reader-status-room) {
+	padding-bottom: calc(3px + var(--safe-bottom) + var(--reader-status-h));
+}
+
+/* In the flow (several columns, where the bar cannot rest) the line takes its own row above the bar. */
+.reader-status-room {
+	position: relative;
+	height: var(--reader-status-h, 1.25rem);
+	max-width: var(--reader-column, none);
+	margin-inline: auto;
+	padding-inline: 16px;
+	pointer-events: none;
+}
+
+.reader-nav-room .reader-status-room {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(3px + var(--safe-bottom));
+}
+
+.reader-status-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	line-height: var(--reader-status-h, 1.25rem);
+	color: var(--reader-progress-label, #555555);
+	user-select: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Unlike the classic line it takes taps and drags; Tab focus opens it (markTabFocus). */
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	) {
+	padding: 0;
+	padding-bottom: var(--safe-bottom);
+	gap: 0;
+	border-top: 0;
+}
+
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
+	.reader-progress-fill-track,
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
+	.reader-progress-fill {
+	height: 3px;
+	border-radius: 0;
+}
+
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
+	.reader-progress-fill-track {
+	opacity: 0.4;
+}
+
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
+	.reader-browse-anchor-row--flush {
+	top: 0;
+	margin-bottom: 0;
+}
+
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
+	:is(.reader-browse-anchor, .reader-bookmark-tick) {
+	top: -4px;
+	height: 7px;
+}
+
+/* The ticks show on the open bar only; still focusable at rest, so Tab and Shift+Tab reach them and open the bar. */
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
+.reader-discussion-ticks {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* Out of sight but still read by a screen reader. */
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
+.reader-progress-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A 40% grey line all but vanishes on e-ink and in high contrast. */
+html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
+	.reader-progress-fill-track,
+.reader-theme-high-contrast
+	:is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
+	.reader-progress-fill-track {
+	opacity: 1;
 }
 
 .reader-progress-fill-track {
@@ -368,6 +469,58 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Wide windows: the bar spans the window, the progress keeps to the middle. Each slot
+ * has its own grid column, so a slot hidden at rest (absolute) moves no other. */
+.reader-bottom-band {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 720px) minmax(0, 1fr);
+	align-items: center;
+	gap: 24px;
+	width: 100%;
+}
+
+.reader-bottom-band-start {
+	grid-column: 1;
+	align-items: flex-start;
+	text-align: left;
+}
+
+.reader-bottom-band-center {
+	grid-column: 2;
+	min-width: 0;
+}
+
+.reader-bottom-band-end {
+	grid-column: 3;
+	align-items: flex-end;
+	text-align: right;
+}
+
+.reader-bottom-band-track {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	padding-block: 8px;
+}
+
+.reader-bottom-band :is(.reader-bottom-band-start, .reader-bottom-band-end) > * {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* At rest the line keeps the window's width, as the phone's keeps the column's. */
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
+:is(.reader-bottom-band, .reader-bottom-band-track) {
+	display: block;
+	padding: 0;
 }
 
 /* ── RSVP mode ── */
@@ -466,6 +619,14 @@
 .rsvp-word-line {
 	white-space: nowrap;
 	display: block;
+	font-size: var(--rsvp-word-size, 1em);
+}
+
+.rsvp-word-line--wrap {
+	width: 92cqw;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: center;
 }
 
 .rsvp-before,
@@ -485,6 +646,8 @@
 }
 .rsvp-context-link {
 	color: var(--primary, #c94b2a);
+}
+.rsvp-context-link-text {
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
@@ -636,6 +799,11 @@
 	white-space: nowrap;
 }
 
+/* Its box is the reader's nav, so it sits on the bar's top edge, resting or shown. */
+.read-aloud-controls.read-aloud-controls--docked {
+	bottom: 12px;
+}
+
 .read-aloud-controls .read-aloud-detached button {
 	padding: 8px 10px;
 }
@@ -743,6 +911,9 @@
 }
 
 .rsvp-context-word {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	text-align: inherit;
 	background: transparent;
 	border: none;
 	color: inherit;
@@ -1277,24 +1448,37 @@ body.theme-sepia .cover-image-shimmer {
 *:focus-within {
 	scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
 }
-::-webkit-scrollbar {
-	width: 8px;
-	height: 8px;
+@media (pointer: fine) {
+	::-webkit-scrollbar {
+		width: 8px;
+		height: 8px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background-color: transparent;
+		border-radius: 4px;
+		transition: background-color 0.2s ease;
+	}
+	:hover::-webkit-scrollbar-thumb,
+	:focus-within::-webkit-scrollbar-thumb {
+		background-color: rgba(128, 128, 128, 0.45);
+	}
+	::-webkit-scrollbar-thumb:hover {
+		background-color: rgba(128, 128, 128, 0.7);
+	}
 }
-::-webkit-scrollbar-track {
-	background: transparent;
-}
-::-webkit-scrollbar-thumb {
-	background-color: transparent;
-	border-radius: 4px;
-	transition: background-color 0.2s ease;
-}
-:hover::-webkit-scrollbar-thumb,
-:focus-within::-webkit-scrollbar-thumb {
-	background-color: rgba(128, 128, 128, 0.45);
-}
-::-webkit-scrollbar-thumb:hover {
-	background-color: rgba(128, 128, 128, 0.7);
+
+/* Any of these makes Chromium draw a classic bar, which takes a gutter off every list row;
+ * a touch screen keeps its own overlay indicator (LESE-372). */
+@media (pointer: coarse) {
+	*,
+	*:hover,
+	*:focus-within {
+		scrollbar-width: auto;
+		scrollbar-color: auto;
+	}
 }
 
 .reader-buddy-markers {
@@ -1394,6 +1578,13 @@ body.theme-sepia .cover-image-shimmer {
 	height: 0;
 }
 
+/* The reader's bar sits in the flow: the row always renders and takes back
+ * its bar gap, so a bookmark or browse anchor never changes the footer height. */
+.reader-browse-anchor-row--flush {
+	top: -6px;
+	margin-bottom: -6px;
+}
+
 /* Spans the track below the zero-height row (bar gap 6px + track 4px). */
 .reader-browse-anchor {
 	position: absolute;
@@ -1450,6 +1641,118 @@ body.theme-sepia .cover-image-shimmer {
 	min-width: 0;
 }
 
+/* In Scroll a solid row over the text's top, which scrolls under it; in Page view the same row on the bottom bar. */
+.reader-browse-strip {
+	position: absolute;
+	inset-inline: 0;
+	top: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 48px;
+	min-width: 0;
+	margin: 0;
+	/* The row keeps to the chrome's column, as the header does: the window, from a wide window up. */
+	padding: 0 max(16px, (100% - var(--reader-column, 100%)) / 2 + 4px);
+	border: 0;
+	border-bottom: 1px solid var(--border);
+	background: var(--reader-bg);
+	color: var(--reader-text);
+	font-size: 0.875rem;
+	white-space: nowrap;
+}
+
+/* Over the whole held-open bar; a wide window's band is lower than the row, so it may reach into the page margin above it. */
+.reader-browse-strip--bar {
+	top: auto;
+	bottom: 0;
+	z-index: 1;
+	height: auto;
+	min-height: 100%;
+	/* A short bar would put the pills on its top border: the row keeps them clear of it. */
+	padding-top: 8px;
+	padding-bottom: calc(var(--safe-bottom) + 8px);
+	justify-content: center;
+	border-bottom: 0;
+}
+
+/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. */
+@media (width < 40rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
+		display: none;
+	}
+}
+
+.reader-browse-strip-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--muted-foreground);
+	font-weight: 500;
+}
+
+.reader-browse-strip-label > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.reader-browse-strip button {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 9999px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* The whole row's height is the hit area; the pill is only its look. */
+.reader-browse-strip button::before {
+	content: "";
+	position: absolute;
+	inset: -4px 0;
+}
+
+.reader-browse-strip button > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.reader-browse-strip button.reader-browse-strip-primary {
+	border-color: var(--primary);
+	background: var(--primary);
+	color: var(--primary-foreground);
+}
+
+.reader-browse-strip svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+
+.reader-browse-strip button:focus-visible {
+	outline: 2px solid var(--ring, currentColor);
+	outline-offset: 2px;
+}
+
+/* An empty chapter line holds the label's two-line height, so the page never re-breaks as the label changes. */
+.reader-progress-label--two-lines:not(:has(.reader-progress-chapter-time))::after {
+	content: "\00a0";
+	font-size: 0.72rem; /* ui-rules-allow: font-size -- the chapter line's, whose height it holds */
+}
+
 .reader-browse-bar button,
 .read-aloud-detached button {
 	display: inline-flex;
@@ -1501,8 +1804,14 @@ body.theme-sepia .cover-image-shimmer {
 	inset: -10px;
 }
 
+/* The reader's ticks: 44px, reaching down over the label rather than up over the slider. */
+.lf-scrub-bar .reader-discussion-tick::before {
+	inset: -4px -19px -34px;
+}
+
 /* Their own hit areas: drop the coarse-pointer box from tokens.css, whose size and
    translate would otherwise combine with the inset and shift the area off the dot. */
+.reader-browse-strip button::before,
 .reader-buddy-marker::before,
 .reader-discussion-tick::before {
 	width: auto;
@@ -1532,6 +1841,7 @@ body.theme-sepia .cover-image-shimmer {
  * !important: sr-only is a utility, a layer above this file. */
 .reader-discussion-sr:focus-visible {
 	clip: auto !important;
+	clip-path: none !important;
 	width: auto !important;
 	height: auto !important;
 	margin: 0 !important;
@@ -1543,10 +1853,6 @@ body.theme-sepia .cover-image-shimmer {
 	background: var(--background);
 	color: var(--foreground);
 	z-index: 1;
-}
-
-.reader-paragraph--goal {
-	position: relative;
 }
 
 .reader-goal-divider {

@@ -2,8 +2,8 @@ import { calcOrpIndex, type RsvpSettings } from "@lesefluss/core";
 import { Pause, Play, Redo2, Undo2 } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { RsvpSpeedControl } from "../../components/rsvp-speed-control";
+import { writePendingPosition } from "../../services/pending-position";
 import { formatPercent } from "../../utils/format-percent";
-import { writePendingPosition } from "../reader/pending-position";
 import { useRsvpEngine } from "../reader/use-rsvp-engine";
 import { RSVP_WPM_RANGE, steppedWpm } from "../reader/wpm";
 import { type Client, createClient, type MiniPort, type MiniStart } from "./mini-bridge";
@@ -125,6 +125,7 @@ function MiniReading({
 		onLookup: () => {},
 		onWpmChange: (wpm) => client.wpm(wpm),
 		bookWordIndex: start.wordIndex,
+		tokenizerVersion: start.tokenizerVersion,
 		visibilityDocument: host === "pip" ? win.document : undefined,
 		timerWindow: host === "pip" ? win : undefined,
 	});
@@ -154,7 +155,7 @@ function MiniReading({
 			e.showWord(at);
 			// The main tab went silent without saying where it saved: keep the
 			// word for its next open, which recovers it like any unsaved move.
-			if (word === null) writePendingPosition(start.bookId, at, Date.now());
+			if (word === null) writePendingPosition(start.bookId, at, Date.now(), start.contentRev);
 			setStoppedAt(at);
 		},
 	};

@@ -1,5 +1,7 @@
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { redactDeep, redactLocator } from "../../utils/redact";
+import { getDesktopBridge } from "../desktop";
 import { SYNC_URL } from "../sync/auth-client";
 
 /**
@@ -50,14 +52,24 @@ const sessionId = ((): string => {
 let appVersionPromise: Promise<string> | null = null;
 function getAppVersion(): Promise<string> {
 	if (!appVersionPromise) {
-		appVersionPromise = App.getInfo()
-			.then((info) => info.version)
-			.catch(() => "unknown");
+		const desktop = getDesktopBridge();
+		appVersionPromise = desktop
+			? Promise.resolve(desktop.version || "unknown")
+			: App.getInfo()
+					.then((info) => info.version)
+					.catch(() => "unknown");
 	}
 	return appVersionPromise;
 }
 
+// Capacitor reports the desktop app as "web".
+function platformName(): string {
+	return getDesktopBridge() ? "desktop" : Capacitor.getPlatform();
+}
+
 function coarseOsVersion(): string | undefined {
+	const desktop = getDesktopBridge();
+	if (desktop) return desktop.platform;
 	const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
 	const android = ua.match(/Android \d+(?:\.\d+)?/);
 	if (android) return android[0];
@@ -81,7 +93,7 @@ export type DeviceDiagnostics = {
 export async function getDeviceDiagnostics(): Promise<DeviceDiagnostics> {
 	return {
 		version: await getAppVersion(),
-		platform: Capacitor.getPlatform(),
+		platform: platformName(),
 		os: coarseOsVersion(),
 		webview: webViewVersion(),
 	};
@@ -106,15 +118,17 @@ function shouldSend(type: string): boolean {
 
 export type TelemetryOptions = { message?: string; extra?: Record<string, unknown> };
 
-export function reportEvent(type: string, opts: TelemetryOptions = {}): void {
+/** Returns whether the event went out, so a caller can cap what it sent. */
+export function reportEvent(type: string, opts: TelemetryOptions = {}): boolean {
 	// The web app sends no telemetry at all, even with a SYNC_URL set.
-	if (Capacitor.getPlatform() === "web") return;
-	if (!enabled) return;
-	if (!SYNC_URL) return;
-	if (!shouldSend(type)) return;
+	if (platformName() === "web") return false;
+	if (!enabled) return false;
+	if (!SYNC_URL) return false;
+	if (!shouldSend(type)) return false;
 	void send(type, opts).catch(() => {
 		// Diagnostics are best-effort and must never affect the app.
 	});
+	return true;
 }
 
 async function send(type: string, opts: TelemetryOptions): Promise<void> {
@@ -122,11 +136,11 @@ async function send(type: string, opts: TelemetryOptions): Promise<void> {
 		type,
 		sessionId,
 		version: await getAppVersion(),
-		platform: Capacitor.getPlatform(),
+		platform: platformName(),
 		os: coarseOsVersion(),
 		webview: webViewVersion(),
-		message: opts.message,
-		extra: opts.extra,
+		message: opts.message === undefined ? undefined : redactLocator(opts.message),
+		extra: opts.extra === undefined ? undefined : redactDeep(opts.extra),
 		at: Date.now(),
 	});
 	await fetch(`${SYNC_URL}/api/telemetry`, {

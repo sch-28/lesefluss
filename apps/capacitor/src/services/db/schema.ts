@@ -1,17 +1,31 @@
 import {
 	type BookStatus,
+	type ConnectorKind,
 	type HexColor,
 	type PaginationStyle,
+	type PositionUnit,
+	type ReaderColumns,
+	type ReaderOrientation,
+	type ReaderTextWidth,
 	type ReadingGoalMode,
 	type ReadingGoalStatus,
 	type ReadingMode,
 	type SpeedWindow,
+	type ThemeMode,
 	type WishlistKind,
 	type WordPosition,
 	wordPos,
 } from "@lesefluss/core";
 import { sql } from "drizzle-orm";
-import { check, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+	check,
+	index,
+	integer,
+	primaryKey,
+	real,
+	sqliteTable,
+	text,
+} from "drizzle-orm/sqlite-core";
 
 // NOTE: id is a random 8-char hex string generated at import time.
 // It doubles as the book identity on the ESP32 (stored in book.hash after transfer).
@@ -93,6 +107,26 @@ export const settings = sqliteTable("settings", {
 	// Null = never set; see volumeKeysFor.
 	volumeKeyPageTurn: integer("volume_key_page_turn", { mode: "boolean" }),
 	volumeKeyInvert: integer("volume_key_invert", { mode: "boolean" }).notNull().default(false),
+	themeMode: text("theme_mode").$type<ThemeMode>().notNull().default("manual"),
+	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
+		.notNull()
+		.default(false),
+	readerOrientation: text("reader_orientation")
+		.$type<ReaderOrientation>()
+		.notNull()
+		.default("auto"),
+	readerFullscreen: integer("reader_fullscreen", { mode: "boolean" }).notNull().default(false),
+	readerSystemBrightness: integer("reader_system_brightness", { mode: "boolean" })
+		.notNull()
+		.default(true),
+	readerBrightness: integer("reader_brightness").notNull().default(50),
+	readerColumns: text("reader_columns").$type<ReaderColumns>().notNull().default("auto"),
+	readerTextWidth: text("reader_text_width").$type<ReaderTextWidth>().notNull().default("medium"),
+	readerStatusLine: integer("reader_status_line", { mode: "boolean" }).notNull().default(false),
+	readerStatusItems: text("reader_status_items")
+		.notNull()
+		.default("page,percent,chapterLeft,clock"),
+	useOwnStorage: integer("use_own_storage", { mode: "boolean" }).notNull().default(false),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),
@@ -111,26 +145,64 @@ export const books = sqliteTable("books", {
 	id: text("id").primaryKey(), // random 8-char hex, also used as book.hash on ESP32
 	title: text("title").notNull(),
 	author: text("author"),
-	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'epub' | 'html' | 'pdf'
-	filePath: text("file_path"), // path to original file in app data dir, null for legacy/txt
+	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'html' | 'pdf' | 'cbz'
+	/**
+	 * The kept original (see services/originals): `originals/<sha256>.<ext>`
+	 * under Directory.Data on native and under `/lesefluss` in OPFS on web, or a
+	 * pre-3.0 `books/<id>.<ext>` until the start-up move. Null for txt and books
+	 * that came through sync. Device-local, like the two columns below.
+	 */
+	filePath: text("file_path"),
+	originalSha256: text("original_sha256"),
+	originalFormat: text("original_format"),
+	/** `IMPORTER_VERSION` or `BOOK_FORMAT_IMPORTER_VERSION` of the import that produced this row's text and markup; null when unknown. */
+	importerVersion: integer("importer_version"),
+	/** Importer version the upgrade pipeline (services/book-upgrade) last ran with on this device; device-local. */
+	upgradeImporterVersion: integer("upgrade_importer_version"),
 	size: integer("size").notNull().default(0), // byte length of plain text content
 	/** Canonical reading position in word units. See ADR-0002. */
 	wordPosition: integer("word_position").$type<WordPosition>().notNull().default(wordPos(0)),
 	/** Total words in the book. */
 	wordCount: integer("word_count").notNull().default(0),
+	/**
+	 * What `wordPosition` and `wordCount` count. A page book (only pages, no
+	 * words) keeps `page * POSITIONS_PER_PAGE + permille` and `pageCount * 1000`
+	 * in them, so every position consumer keeps working on one integer.
+	 */
+	positionUnit: text("position_unit").$type<PositionUnit>().notNull().default("word"),
+	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. */
+	sourceSha256: text("source_sha256"),
+	/** On a tombstone: the page book of the same file this one was merged into. */
+	mergedInto: text("merged_into"),
+	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
+	pageOptions: text("page_options"),
+	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
 	lastRead: integer("last_read"),
-	/** When the book first crossed the finished threshold. Distinct from
+	/** When the book was finished (core `isFinished`): set by reading to its end
+	 *  or Mark as finished, cleared only by Mark as not finished. Distinct from
 	 *  `lastRead`, which moves every time the book is reopened. */
 	finishedAt: integer("finished_at"),
+	/** Revision of `finishedAt`, epoch ms; 0 until the reader finishes or marks it.
+	 *  The newer revision wins on sync, a cleared finish included. */
+	finishedUpdatedAt: integer("finished_updated_at").notNull().default(0),
 	/** Start of the first real sitting (`REAL_SITTING_MS`), which is what puts a
 	 *  book on Reading; a scroll that only saves a position leaves it null. Only
 	 *  ever set, earliest wins across devices. */
 	firstSittingAt: integer("first_sitting_at"),
+	/** TokenizerVersion the book's word positions count by; set with its content. */
+	tokenizerVersion: integer("tokenizer_version").notNull().default(1),
+	/** Revision of the text in `book_content` (see @lesefluss/core book-revisions); set with it. */
+	contentRev: integer("content_rev").notNull().default(1),
+	/** `revisionContentHash` of that text, kept past the first revision so a push can name it. */
+	contentHash: text("content_hash"),
 	source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null (null = locally imported)
 	catalogId: text("catalog_id"), // e.g. 'gutenberg:1342', 'se:mary-shelley/frankenstein'
 	sourceUrl: text("source_url"), // original URL for source='url' imports
+	/** The connection a book was imported from, and its file there: an S3 key, or an OPDS entry id and acquisition path. */
+	sourceConnectorId: text("source_connector_id"),
+	sourcePath: text("source_path"),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false), // tombstone — pushed to server then hard-deleted on next pull
 	// Serial/web-novel chapter membership. NULL series_id = standalone book.
 	seriesId: text("series_id"),
@@ -175,6 +247,20 @@ export const books = sqliteTable("books", {
 	 * them. Null until the book has been pushed and pulled once; never pushed.
 	 */
 	originKey: text("origin_key"),
+	/** Another account's book, shared to this one: only the origin's owner revises its text. Device-local, from the pull. */
+	isCopy: integer("is_copy", { mode: "boolean" }).notNull().default(false),
+	/**
+	 * A copy's storage place, the origin owner's: their connection id and file
+	 * there, the owner's account and their name for the connection. Device-local,
+	 * replaced on every pull and never pushed; `sourceConnectorId` stays the
+	 * user's own. `copyPlaceWithheld` marks a copy with a place the server no
+	 * longer tells this account (she left the read).
+	 */
+	copyConnectorId: text("copy_connector_id"),
+	copyPath: text("copy_path"),
+	copyOwnerId: text("copy_owner_id"),
+	copyConnectorLabel: text("copy_connector_label"),
+	copyPlaceWithheld: integer("copy_place_withheld", { mode: "boolean" }).notNull().default(false),
 	/**
 	 * Revision of the reading position, epoch ms. Moves when `word_position` or
 	 * `last_read` moves and at no other time.
@@ -192,7 +278,9 @@ export const books = sqliteTable("books", {
 	seriesName: text("series_name"),
 	/** Number within `seriesName`; decimals allowed (2.5). */
 	seriesIndex: real("series_index"),
-	/** Revision of `seriesName` and `seriesIndex` only, epoch ms. Outside the
+	/** Volume within `seriesName` (ComicInfo `Volume`); an entry naming another volume never links to it. */
+	seriesVolume: text("series_volume"),
+	/** Revision of `seriesName`, `seriesIndex` and `seriesVolume` only, epoch ms. Outside the
 	 *  metadata group so a tag or rating edit elsewhere never undoes a series edit. */
 	seriesUpdatedAt: integer("series_updated_at").notNull().default(0),
 });
@@ -262,6 +350,87 @@ export const bookContent = sqliteTable("book_content", {
 	 * which the reader upgrades once on open. Device-local, never synced.
 	 */
 	imageAnchors: text("image_anchors"),
+	/**
+	 * Serialized BookMarkup (@lesefluss/core) of the content's revision. NULL
+	 * for books imported before the format, which read as plain text.
+	 */
+	markup: text("markup"),
+	/** JSON report of what the importer could not carry over; NULL when none was made. */
+	importReport: text("import_report"),
+});
+
+/**
+ * The revision of a book's text a paired single-book ESP32 holds, as this app
+ * last sent it there. Device-local, never synced. While the book moves past that revision, the
+ * row keeps what the device's byte offsets still need: the held revision's
+ * serialized WordIndex and the maps that lead from it to the book's current
+ * revision. Sending the device a book replaces its row.
+ */
+export const deviceBookRevisions = sqliteTable(
+	"device_book_revisions",
+	{
+		/** `${deviceId} ${bookId}`: the long-text helpers address a row by one column. */
+		id: text("id").primaryKey(),
+		deviceId: text("device_id").notNull(),
+		bookId: text("book_id").notNull(),
+		contentRev: integer("content_rev").notNull(),
+		/** SerializedWordIndex JSON of `contentRev`; null while that is the book's current revision. */
+		wordIndex: text("word_index"),
+		/** JSON `EqualRun[][]`, one map per revision from `contentRev + 1` on. */
+		maps: text("maps").notNull().default("[]"),
+		/** The `.rsvp` word-list stream a multi-book device was sent; null for a copy sent before it was kept, which is stream 1. */
+		streamVersion: integer("stream_version"),
+	},
+	(t) => [index("device_book_revisions_book_idx").on(t.bookId)],
+);
+
+/**
+ * The position revisions this device stamped, a few per book, so a restart
+ * still tells its own rows from another device's. Device-local, never synced.
+ */
+export const ownPositionRevisions = sqliteTable(
+	"own_position_revisions",
+	{
+		bookId: text("book_id").notNull(),
+		rev: integer("rev").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.bookId, t.rev] })],
+);
+
+/**
+ * Where each page of a PDF begins in the book's words, for page view. Device-local,
+ * never synced: a stale row (any key differs from the book's) is rebuilt, never read.
+ */
+export const bookPageMaps = sqliteTable("book_page_maps", {
+	bookId: text("book_id").primaryKey(),
+	/** The book's `originalSha256` when built; "" for a file stored before it had one. */
+	sourceSha256: text("source_sha256").notNull(),
+	contentRev: integer("content_rev").notNull(),
+	tokenizerVersion: integer("tokenizer_version").notNull(),
+	/** JSON `(number | null)[]`: each page's first word, null for a page left unlinked. */
+	starts: text("starts").notNull(),
+	/** JSON `PageLinkStatus[]`, one per page. */
+	pageStatus: text("page_status").notNull(),
+	builtAt: integer("built_at").notNull(),
+});
+
+/**
+ * A "Sync this file" upload that has not finished, kept so it continues after
+ * a restart. Device-local and account-scoped; a signed URL is never stored.
+ */
+export const originalUploads = sqliteTable("original_uploads", {
+	bookId: text("book_id").primaryKey(),
+	sha256: text("sha256").notNull(),
+	bytes: integer("bytes").notNull(),
+	/** JSON `string[]`, one SHA-256 hex per part, so a restart does not read the file again to resume. */
+	partHashes: text("part_hashes"),
+	uploadId: text("upload_id"),
+	/** The first part not yet confirmed sent under `uploadId`. */
+	nextPart: integer("next_part").notNull().default(1),
+	state: text("state", { enum: ["active", "failed", "refused"] }).notNull(),
+	/** `failed`: the reason shown; `refused`: JSON `{needed, free, quota}`. */
+	error: text("error"),
+	updatedAt: integer("updated_at").notNull(),
 });
 
 /**
@@ -284,6 +453,27 @@ export const bookImages = sqliteTable(
 		data: text("data").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.bookId, t.key] })],
+);
+
+/**
+ * Which content-addressed image blobs a book uses (book format, LESE-85.10).
+ * The bytes live in the blob store under `sha256`, once for every book that
+ * holds the same image. Device-local, never synced.
+ */
+export const bookBlobs = sqliteTable(
+	"book_blobs",
+	{
+		bookId: text("book_id").notNull(),
+		sha256: text("sha256").notNull(),
+		mime: text("mime").notNull(),
+		width: integer("width").notNull().default(0),
+		height: integer("height").notNull().default(0),
+		isLineArt: integer("is_line_art", { mode: "boolean" }).notNull().default(false),
+	},
+	(t) => [
+		primaryKey({ columns: [t.bookId, t.sha256] }),
+		index("book_blobs_sha256_idx").on(t.sha256),
+	],
 );
 
 /**
@@ -341,6 +531,7 @@ export type ImageAnchor = { word: number; key: string; alt: string };
 
 export type BookImage = typeof bookImages.$inferSelect;
 export type NewBookImage = typeof bookImages.$inferInsert;
+export type BookBlob = typeof bookBlobs.$inferSelect;
 
 export type Highlight = typeof highlights.$inferSelect;
 export type NewHighlight = typeof highlights.$inferInsert;
@@ -481,6 +672,44 @@ export const wishlist = sqliteTable("wishlist", {
 export type WishlistItem = typeof wishlist.$inferSelect;
 
 /**
+ * A storage connection (S3-compatible bucket or OPDS catalog) as every device
+ * of the account lists it. The address, bucket and keys of the connection live
+ * only in the secure store of the device that set it up (services/connectors).
+ * Tombstoned on delete so the removal syncs.
+ */
+export const connectors = sqliteTable("connectors", {
+	id: text("id").primaryKey(),
+	kind: text("kind").$type<ConnectorKind>().notNull(),
+	label: text("label").notNull(),
+	displayHost: text("display_host").notNull(),
+	plainHttp: integer("plain_http", { mode: "boolean" }).notNull().default(false),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+	/** The account that shared it, server-attested at receive; set once, never cleared. */
+	sharedBy: text("shared_by"),
+	/** The sender's own id for it; the receiver's row has an id of its own. */
+	sharedByConnectorId: text("shared_by_connector_id"),
+	sharedByName: text("shared_by_name"),
+});
+
+export type ConnectorRow = typeof connectors.$inferSelect;
+
+/**
+ * Files in the user's storage a watched folder skips: a book deleted here or
+ * pulled as deleted (also when this device never had it), or a file that
+ * linked to another book. Device-local, never synced.
+ */
+export const droppedSources = sqliteTable(
+	"dropped_sources",
+	{
+		connectorId: text("connector_id").notNull(),
+		sourcePath: text("source_path").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.connectorId, t.sourcePath] })],
+);
+
+/**
  * One speed test result. `rsvpWpm` is null when the test ended after its read
  * round. Never tombstoned locally: "Delete reading stats" tombstones them on the
  * server and drops the local rows.
@@ -511,6 +740,19 @@ export const collections = sqliteTable("collections", {
 	seriesKey: text("series_key"),
 	/** Its own group-by and columns as JSON (pages/library/shelf-view.ts); null follows the device. */
 	view: text("view"),
+	/** "card": the library root shows one card for it and hides its books there. Null, or a
+	 *  value from a newer build, is a shelf; the raw value is kept so it syncs back unchanged. */
+	display: text("display"),
+	description: text("description"),
+	/** The member whose cover is the picture; ignored once it leaves the collection. */
+	coverBookId: text("cover_book_id"),
+	/** A custom picture, re-encoded as a data URL; wins over `coverBookId`. */
+	coverImage: text("cover_image"),
+	/** The storage folder it was made from, as a pair; found again by it, not by its name. */
+	sourceConnectorId: text("source_connector_id"),
+	sourcePath: text("source_path"),
+	/** New files in that folder join it when the app opens or the library Sync button is tapped. */
+	watched: integer("watched", { mode: "boolean" }).notNull().default(false),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),
@@ -536,6 +778,31 @@ export const collectionBooks = sqliteTable(
 );
 
 /**
+ * A place in a collection for a book the library does not have (`SyncCollectionEntrySchema`).
+ * Tombstoned with `linkedBookId` once a matching book takes its place.
+ */
+export const collectionEntries = sqliteTable(
+	"collection_entries",
+	{
+		id: text("id").primaryKey(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: real("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
+		seriesIndex: real("series_index"),
+		position: real("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [index("collection_entries_collection_idx").on(t.collectionId)],
+);
+
+/**
  * Saved filters. `conditions` is a condition tree as JSON (pages/library/condition-tree.ts),
  * kept as text so a tree from a newer client is stored and pushed back unchanged.
  * Tombstoned on delete like collections.
@@ -556,3 +823,6 @@ export const smartShelves = sqliteTable("smart_shelves", {
 export type SmartShelf = typeof smartShelves.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type CollectionBook = typeof collectionBooks.$inferSelect;
+export type CollectionEntry = typeof collectionEntries.$inferSelect;
+export type BookPageMap = typeof bookPageMaps.$inferSelect;
+export type OriginalUpload = typeof originalUploads.$inferSelect;

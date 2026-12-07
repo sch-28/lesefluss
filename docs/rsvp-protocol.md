@@ -94,6 +94,15 @@ Rules:
 5. No directives appear inside a block. `@anything` lines are treated as raw block content (e.g. a word starting with `@`).
 6. Blocks appear in order: `@words` → `@paragraphs` → `@chapters`. K=0 or M=0 blocks are emitted with the directive but zero data lines.
 
+#### Word-list streams (app side)
+
+The file format stays `@rsvp 2`; the app writes the word list in one of two streams (`buildRsvpDocument`'s `stream`):
+
+- **Stream 1**, for tokenizer-v1 books: the bytes every upload had before tokenizer v2, pinned by a golden test.
+- **Stream 2**, for tokenizer-v2 books: the same layout, but a word longer than 4095 UTF-8 bytes is cut on a code point boundary. The firmware cuts a line at 4096 bytes and reads the rest as a further word, which would shift every later word.
+
+The app records the stream it sent in `device_book_revisions.stream_version` (null = stream 1). On connect, when the book the device reports is held in another stream than its book now gets, the app first saves the device's word, then sends the book again. Words reach the device as raw UTF-8 bytes; how non-Latin script renders there is a firmware matter.
+
 #### Why count-bounded blocks
 
 ATT/BLE transports lose bytes silently if upper-layer protocols are sloppy. Count-bounded blocks let the parser detect truncation immediately (`@words N` declared, fewer than N lines arrived → `read loop done v2Remaining > 0`). Without counts, a partial transfer that ends mid-stream looks like a valid end of file.

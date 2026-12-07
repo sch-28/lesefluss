@@ -21,6 +21,7 @@ Operating procedure for notices under the EU Digital Services Act (Regulation (E
    - Remove bio / Remove avatar: the field is cleared; the user may set a new one.
    - Reset handle: the handle goes into the 90-day hold without reclaim; the profile is hidden until the user picks a new handle.
    - Take down book: the reported copy is tombstoned and can never be uploaded again from any device.
+   - Take down shared list: every friend's copy of the reported list is removed and the sender can never share that collection again. The sender's own collection stays. It cannot be undone.
    - Suspend sharing: 7 days, 30 days or permanent. Reading and sync continue; friends are not told.
    - Ban: closes sign-in. Only for accounts that cannot stay (repeated illegal content, threats, CSAM). Data stays until the user asks for deletion or the ban is lifted.
 5. Submit. The notice closes, the statement of reasons goes out by email and inbox, the notifier gets the decision. Both mail results are shown on the notice.

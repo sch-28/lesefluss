@@ -93,6 +93,15 @@ describe("totalsOf", () => {
 		expect(totals).toEqual({ count: 2, totalMs: 1_200_000, wpm: 240 });
 	});
 
+	it("adds up the whole minutes each row shows, so 1 min + 1 min is 2 min (LESE-310)", () => {
+		const rows = [
+			session({ id: "a", durationMs: 100_000 }),
+			session({ id: "b", durationMs: 100_000 }),
+		];
+		expect(totalsOf(rows).totalMs).toBe(120_000);
+		expect(groupByDay(rows, NOW)[0]?.totalMs).toBe(120_000);
+	});
+
 	it("has no speed without a measured sitting", () => {
 		expect(totalsOf([]).wpm).toBeNull();
 	});
@@ -132,7 +141,7 @@ describe("delete copy", () => {
 
 	it("names the book, the time removed and what stays", () => {
 		const doomed = Array.from({ length: 23 }, (_, i) =>
-			session({ id: `s${i}`, durationMs: ((11 * 60 + 20) * 60_000) / 23 }),
+			session({ id: `s${i}`, durationMs: i < 22 ? 30 * 60_000 : 20 * 60_000 }),
 		);
 		expect(deleteConfirmCopy(doomed, "Middlemarch", false)).toEqual({
 			title: "Delete 23 sessions of Middlemarch?",
@@ -140,6 +149,14 @@ describe("delete copy", () => {
 				"11h 20m of reading is removed here and on your other devices after sync. Middlemarch's speed, time and the totals on Overview recalculate.\nThe book, your position and highlights stay.",
 			confirmLabel: "Delete 23",
 		});
+	});
+
+	it("names the minutes the doomed rows show, so two rows of 1 min remove 2 min (LESE-310)", () => {
+		const doomed = [
+			session({ id: "a", durationMs: 100_000 }),
+			session({ id: "b", durationMs: 100_000 }),
+		];
+		expect(deleteConfirmCopy(doomed, null, false).description).toMatch(/^2 min of reading/);
 	});
 
 	it("speaks of books when the sessions span several, and warns about the streak", () => {

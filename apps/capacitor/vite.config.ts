@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 // Relative, not the package name: the config is bundled for Node, which cannot
 // load the workspace package's TypeScript entry.
+import { bookFileAccept } from "../../packages/book-import/src/utils/file-format";
 import { engineCheckScript, MIN_CHROMIUM } from "../../packages/core/src/engine-support";
 
 // IMPORTANT: must be sql.js@1.11.0 - jeep-sqlite@2.8.0 was compiled against that
@@ -26,31 +27,68 @@ const sqlWasmCandidates = [
 const wasmFile = sqlWasmCandidates.find(fs.existsSync);
 if (!wasmFile) throw new Error("sql-wasm.wasm (1.11.0) not found - run pnpm setup:web");
 
-/** Puts the old-engine check right after <meta charset>, ahead of any app CSS or JS. */
-function engineCheck(): Plugin {
-	const platform = process.env.WEB_BUILD ? "web" : "android";
-	let telemetryUrl = "";
+/**
+ * The scripts that run before the app, as files under assets/: the /app CSP
+ * allows no inline script. The old-engine check goes right after <meta charset>,
+ * ahead of any app CSS or JS; the theme script where index.html names it.
+ */
+function bootScripts(): Plugin {
+	const platform = process.env.WEB_BUILD
+		? "web"
+		: process.env.DESKTOP_BUILD
+			? "desktop"
+			: "android";
+	const files = new Map<string, string>();
+	let engineFile = "";
+	let themeFile = "";
+	const add = (name: string, source: string) => {
+		const hash = createHash("sha256").update(source).digest("hex").slice(0, 8);
+		const fileName = `assets/${name}-${hash}.js`;
+		files.set(fileName, source);
+		return fileName;
+	};
 	return {
-		name: "engine-check",
+		name: "boot-scripts",
 		configResolved(config) {
 			const syncUrl = loadEnv(config.mode, __dirname, "VITE_").VITE_SYNC_URL?.trim();
-			telemetryUrl = syncUrl && platform !== "web" ? `${syncUrl}/api/telemetry` : "";
+			const telemetryUrl = syncUrl && platform !== "web" ? `${syncUrl}/api/telemetry` : "";
+			engineFile = add(
+				"engine-check",
+				engineCheckScript({ telemetryUrl, platform, shouldHideSplash: platform === "android" }),
+			);
+			themeFile = add(
+				"theme",
+				fs.readFileSync(path.resolve(__dirname, "src/boot/theme.js"), "utf8"),
+			);
+		},
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const source = req.url?.startsWith(BASE) && files.get(req.url.slice(BASE.length));
+				if (!source) return next();
+				res.setHeader("Content-Type", "text/javascript");
+				res.end(source);
+			});
+		},
+		generateBundle() {
+			for (const [fileName, source] of files) this.emitFile({ type: "asset", fileName, source });
 		},
 		transformIndexHtml: {
 			order: "pre",
-			handler(html) {
+			handler(html, ctx) {
+				// Only the app's page: dev also serves test harness pages through here.
+				if (ctx.path !== "/index.html") return html;
 				const charset = '<meta charset="UTF-8" />';
-				if (!html.includes(charset)) throw new Error(`engine-check: index.html lost ${charset}`);
-				const script = engineCheckScript({
-					telemetryUrl,
-					platform,
-					shouldHideSplash: platform === "android",
-				});
+				if (!html.includes(charset)) throw new Error(`boot-scripts: index.html lost ${charset}`);
+				if (!html.includes("%THEME_SCRIPT%"))
+					throw new Error("boot-scripts: index.html lost %THEME_SCRIPT%");
 				// After the charset: browsers only look for it in the first 1024 bytes.
 				return html
-					.replace(charset, `${charset}\n    <script>${script}</script>`)
-					.replaceAll("%MIN_CHROMIUM%", String(MIN_CHROMIUM))
-					.replaceAll("%ENGINE_PLATFORM%", platform);
+					.replace(
+						charset,
+						`${charset}\n    <script vite-ignore src="${BASE}${engineFile}"></script>`,
+					)
+					.replace("%THEME_SCRIPT%", `${BASE}${themeFile}`)
+					.replaceAll("%MIN_CHROMIUM%", String(MIN_CHROMIUM));
 			},
 		},
 	};
@@ -58,6 +96,8 @@ function engineCheck(): Plugin {
 
 const IS_WEB_BUILD = Boolean(process.env.WEB_BUILD);
 const BASE = IS_WEB_BUILD ? "/app/" : "/";
+// The service worker takes the share POST here (sw.js).
+const SHARE_TARGET_PATH = "share-target";
 // The light theme's background (tokens.css), so the launch screen matches first paint.
 const MANIFEST_BACKGROUND = "#fdfcfb";
 
@@ -67,6 +107,7 @@ const MANIFEST_BACKGROUND = "#fdfcfb";
  * the app window (LESE-20.1). The Android build gets neither.
  */
 function webAppManifest(): Plugin {
+	const accept = bookFileAccept();
 	const manifest = {
 		id: BASE,
 		name: "Lesefluss",
@@ -78,6 +119,21 @@ function webAppManifest(): Plugin {
 		display: "standalone",
 		background_color: MANIFEST_BACKGROUND,
 		theme_color: MANIFEST_BACKGROUND,
+		// Opened files and shared ones land in the library, which imports them (share-intent-handler).
+		file_handlers: [{ action: `${BASE}tabs/library`, accept }],
+		share_target: {
+			action: `${BASE}${SHARE_TARGET_PATH}`,
+			method: "POST",
+			enctype: "multipart/form-data",
+			params: {
+				files: [
+					{
+						name: "files",
+						accept: [...Object.keys(accept), ...Object.values(accept).flat()],
+					},
+				],
+			},
+		},
 		icons: [
 			{ src: `${BASE}icons/icon-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },
 			{ src: `${BASE}icons/icon-512.png`, sizes: "512x512", type: "image/png", purpose: "any" },
@@ -118,9 +174,56 @@ function webAppManifest(): Plugin {
 				meta("apple-mobile-web-app-status-bar-style", "default"),
 			].map((tag) => ({
 				...tag,
-				// Ahead of index.html's inline theme script, which repaints it from the saved theme.
+				// Ahead of the theme script, which repaints it from the saved theme.
 				injectTo: tag.attrs.name === "theme-color" ? ("head-prepend" as const) : ("head" as const),
 			}));
+		},
+	};
+}
+
+const PDFJS_ROOT = path.resolve(__dirname, "node_modules/pdfjs-dist");
+const PDFJS_VERSION: string = JSON.parse(
+	fs.readFileSync(path.join(PDFJS_ROOT, "package.json"), "utf8"),
+).version;
+/** Mirrored in pdf-assets.ts. Versioned, so a pdf.js upgrade never reads an old file from a cache. */
+const PDFJS_ASSET_DIR = `pdfjs/${PDFJS_VERSION}/`;
+
+/**
+ * pdf.js's CMaps, standard fonts, ICC profile and image decoders, as files under
+ * PDFJS_ASSET_DIR, fetched only when a PDF needs one. Left out: the QuickJS
+ * scripting engine and the JS fallbacks of the wasm decoders.
+ */
+function pdfjsAssets(): Plugin {
+	const wanted = (dir: string, name: string) =>
+		dir !== "wasm" ||
+		(!name.toLowerCase().includes("quickjs") &&
+			(name.startsWith("LICENSE") || name.endsWith(".wasm")));
+	const files = new Map<string, string>();
+	for (const dir of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
+		for (const name of fs.readdirSync(path.join(PDFJS_ROOT, dir))) {
+			if (wanted(dir, name)) {
+				files.set(`${PDFJS_ASSET_DIR}${dir}/${name}`, path.join(PDFJS_ROOT, dir, name));
+			}
+		}
+	}
+	return {
+		name: "pdfjs-assets",
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const file =
+					req.url?.startsWith(BASE) && files.get(req.url.slice(BASE.length).split("?")[0]);
+				if (!file) return next();
+				res.setHeader(
+					"Content-Type",
+					file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream",
+				);
+				fs.createReadStream(file).pipe(res);
+			});
+		},
+		generateBundle() {
+			for (const [fileName, file] of files) {
+				this.emitFile({ type: "asset", fileName, source: fs.readFileSync(file) });
+			}
 		},
 	};
 }
@@ -129,7 +232,8 @@ function webAppManifest(): Plugin {
  * Writes the web build's service worker (LESE-20.7): the template in
  * src/service-worker/sw.js, preceded by every file of the build with a content
  * revision, so a deploy re-downloads only what changed. Runs after the public
- * dir is copied, which the bundle hooks don't see.
+ * dir is copied, which the bundle hooks don't see. The pdf.js files are not
+ * precached but kept once used (`lazy`): most readers never open a PDF.
  */
 function serviceWorker(): Plugin {
 	let outDir = "";
@@ -145,6 +249,7 @@ function serviceWorker(): Plugin {
 				.filter((entry) => entry.isFile())
 				.map((entry) => path.join(entry.parentPath, entry.name))
 				.filter((file) => file !== path.join(outDir, "sw.js"))
+				.filter((file) => !file.startsWith(path.join(outDir, PDFJS_ASSET_DIR)))
 				.sort()
 				.map((file) => {
 					const rev = createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 16);
@@ -152,7 +257,8 @@ function serviceWorker(): Plugin {
 					return [url, rev] as const;
 				});
 			const version = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
-			const precache = JSON.stringify({ version, base: BASE, files });
+			const lazy = `${BASE}${PDFJS_ASSET_DIR}`;
+			const precache = JSON.stringify({ version, base: BASE, files, lazy });
 			const template = fs.readFileSync(path.resolve(__dirname, "src/service-worker/sw.js"), "utf8");
 			fs.writeFileSync(
 				path.join(outDir, "sw.js"),
@@ -178,9 +284,10 @@ export default defineConfig({
 		}),
 		react(),
 		tailwindcss(),
-		engineCheck(),
+		bootScripts(),
 		webAppManifest(),
 		serviceWorker(),
+		pdfjsAssets(),
 		// Serve sql-wasm.wasm at any path ending in /sql-wasm.wasm during dev.
 		// jeep-sqlite resolves the path relative to its own script URL, which
 		// can vary, so we intercept all requests for this filename.
@@ -228,13 +335,13 @@ export default defineConfig({
 	// Vitest uses this. `root: __dirname` overrides the dev-server `root: "./src"`
 	// above so test resolution is anchored at apps/capacitor/, not apps/capacitor/src.
 	// Live (network-touching) tests are excluded here and run via `pnpm test:live`
-	// against `vitest.live.config.ts`.
+	// against `vitest.live.config.ts`; integration tests via `pnpm test:integration`.
 	test: {
 		root: __dirname,
 		environment: "happy-dom",
 		globals: true,
-		include: ["src/**/*.{test,spec}.{ts,tsx}"],
-		exclude: ["**/node_modules/**", "**/*.live.test.ts"],
+		include: ["src/**/*.{test,spec}.{ts,tsx}", "scripts/**/*.test.mjs"],
+		exclude: ["**/node_modules/**", "**/*.live.test.ts", "**/*.integration.test.ts"],
 		setupFiles: ["src/test/setup.ts"],
 	},
 });

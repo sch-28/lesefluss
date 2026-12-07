@@ -13,11 +13,14 @@
 @import "./toast.css";
 @import "./eink.css";
 @import "./motion.css";
+@import "./desktop.css";
 
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 
 /* A short laptop window (1280x720, 1262x606): the desktop sidebar packs its chrome tighter. */
 @custom-variant short (@media (max-height: 760px));
+/* A phone in landscape (360-530 px high): too little height for each sidebar list to scroll on its own. */
+@custom-variant cramped (@media (max-height: 600px));
 @custom-variant high-contrast (&:is(.high-contrast *));
 
 /* Reading-goal and status colours, chosen per theme for contrast against its background.
@@ -155,12 +158,16 @@ body.sidebar-collapsed {
 .high-contrast [data-slot="switch-thumb"][data-state="checked"] {
 	background-color: #000000;
 }
+/* The off track is a faint grey on black (about 2:1); the border carries it past 3:1. */
+.high-contrast [data-slot="switch"][data-state="unchecked"] {
+	border-color: var(--border);
+}
 .high-contrast .text-muted-foreground\/70 {
 	color: var(--muted-foreground);
 }
 
 /* The sepia sidebar is mid-tone, so faded sidebar text drops under 4.5:1; there it keeps the full colour.
- * Unlayered, so it beats every utility: the active item is left out to keep its primary colour. */
+ * Unlayered, so it beats every utility. */
 .theme-sepia
 :is(.text-sidebar-foreground\/50, .text-sidebar-foreground\/60, .text-sidebar-foreground\/70):not(
 	[data-active="true"]

@@ -1,9 +1,9 @@
 // @vitest-environment node
 /**
- * The two startup backfills, against real SQLite.
+ * The startup add-date backfill, against real SQLite.
  *
- * Both exist to repair libraries that arrived from the server with no local
- * read history, so their whole subject is what the stored dates say versus what
+ * It exists to repair libraries that arrived from the server with no local
+ * read history, so its whole subject is what the stored dates say versus what
  * the reading sessions prove. A mocked db would assert the SQL was assembled a
  * certain way rather than that it answers that question.
  */
@@ -19,7 +19,7 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { backfillAddedAt, backfillFinishedAt } = await import("../queries/books");
+const { backfillAddedAt } = await import("../queries/books");
 
 const DAY = 86_400_000;
 /** Fixtures sit in real calendar time: the add-date backfill discards sittings
@@ -140,52 +140,5 @@ describe("backfillAddedAt", () => {
 
 		expect(readBook("b1").added_at).toBe(BASE + 3 * DAY);
 		expect(readBook("b2").added_at).toBe(BASE + 6 * DAY);
-	});
-});
-
-describe("backfillFinishedAt", () => {
-	it("dates a finish from the last sitting rather than from the add date", async () => {
-		insertBook({ added_at: BASE + 3 * DAY });
-		insertSession("b1", BASE + 3 * DAY, BASE + 3 * DAY + 1000);
-		insertSession("b1", BASE + 8 * DAY, BASE + 8 * DAY + 5000);
-
-		await backfillFinishedAt();
-
-		expect(readBook().finished_at).toBe(BASE + 8 * DAY + 5000);
-	});
-
-	it("prefers last_read over the sessions", async () => {
-		insertBook({ added_at: BASE + 3 * DAY, last_read: BASE + 9 * DAY });
-		insertSession("b1", BASE + 8 * DAY, BASE + 8 * DAY + 5000);
-
-		await backfillFinishedAt();
-
-		expect(readBook().finished_at).toBe(BASE + 9 * DAY);
-	});
-
-	it("falls back to the add date for a restored book with no sessions", async () => {
-		insertBook({ added_at: BASE + 3 * DAY });
-
-		await backfillFinishedAt();
-
-		expect(readBook().finished_at).toBe(BASE + 3 * DAY);
-	});
-
-	it("leaves an unfinished book unstamped", async () => {
-		insertBook({ word_position: 10, word_count: 100 });
-		insertSession("b1", BASE + 3 * DAY, BASE + 3 * DAY + 1000);
-
-		await backfillFinishedAt();
-
-		expect(readBook().finished_at).toBeNull();
-	});
-
-	it("only ever fills nulls", async () => {
-		insertBook({ added_at: BASE + 3 * DAY, finished_at: BASE + 4 * DAY });
-		insertSession("b1", BASE + 8 * DAY, BASE + 8 * DAY + 5000);
-
-		await backfillFinishedAt();
-
-		expect(readBook().finished_at).toBe(BASE + 4 * DAY);
 	});
 });

@@ -67,12 +67,7 @@ async function reloadMidScroll(page: Page, { background }: { background: boolean
 	await page.evaluate((background) => {
 		const count = () => String(window.__lesefluss_e2e_saveRequests ?? 0);
 		window.addEventListener("pagehide", () => sessionStorage.setItem("after-flush", count()));
-		const scroller = [...document.querySelectorAll<HTMLElement>("*")].find(
-			(el) =>
-				el.querySelector("span[data-word]") &&
-				el.scrollHeight > el.clientHeight &&
-				["auto", "scroll"].includes(getComputedStyle(el).overflowY),
-		);
+		const scroller = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		if (!scroller) throw new Error("No reader scroller");
 		const start = scroller.scrollTop;
 		const check = () => {
@@ -94,7 +89,7 @@ async function reloadMidScroll(page: Page, { background }: { background: boolean
 
 /** Drags the scroll reader up by a finger that never lifts; the page reloads under it. */
 async function dragTheList(page: Page) {
-	const box = await page.getByTestId("reader-view").boundingBox();
+	const box = await reader.text(page).boundingBox();
 	if (!box) throw new Error("No reader view");
 	const x = box.x + box.width / 2;
 	const y = box.y + box.height * 0.8;
@@ -142,7 +137,7 @@ for (const background of [false, true]) {
 		await reader.waitPositionQuiet(page);
 		const after = await savedWord(page);
 		expect(after, "the flush carried the scroll over").not.toBe(before);
-		await expect(page.locator(`span[data-word="${after}"]`)).toBeInViewport({ timeout: 10_000 });
+		await expect.poll(() => reader.isWordInView(page, after ?? -1), { timeout: 10_000 }).toBe(true);
 	});
 
 	test(`page mode: reloading mid-slide ${how} saves nothing but the old or the turned-to page`, async ({

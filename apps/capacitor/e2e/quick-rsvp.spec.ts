@@ -27,7 +27,7 @@ async function openReaderAtLaterWord(page: Page): Promise<{ bookId: string; star
 	await reader.waitPositionQuiet(page);
 	const bookId = reader.bookIdFromUrl(page);
 	const settles = await reader.settleCount(page);
-	await reader.wheelTargetTo(page, reader.wordSpan(page, "w2x40"), "top");
+	await reader.wheelWordTo(page, "w2x40", "top");
 	await reader.waitForSettleAbove(page, settles);
 	await reader.waitPositionQuiet(page);
 	const start = await savedWord(page, bookId);
@@ -103,22 +103,12 @@ test("the menu's Quick RSVP · on closes the window", async ({ page }) => {
 	await expect(page.getByRole("menuitem", { name: "Quick RSVP", exact: true })).toBeVisible();
 });
 
-test("a reader mode switch leaves it playing, and a device move reaches it while paused", async ({
-	page,
-}) => {
+// The reader's RSVP takes over a playing window instead of leaving it playing:
+// src/reader/__tests__/reader-social.test.tsx, "the reader's RSVP taking over from a playing window".
+test("a device move reaches it while paused", async ({ page }) => {
 	const { bookId, start } = await openReaderAtLaterWord(page);
 	const { popup, mini } = await openQuickRsvp(page);
 	await expect.poll(() => savedWord(page, bookId), { timeout: 10_000 }).toBeGreaterThan(start);
-
-	await reader.toggleRsvp(page);
-	await expect(page.locator(".rsvp-display")).toBeVisible();
-	const onSwitch = await miniWord(mini);
-	// Past the next report, so the reader's idle RsvpView lags the window.
-	await expect.poll(() => miniWord(mini)).toBeGreaterThan(onSwitch + 15);
-	const beforeSwitchBack = await miniWord(mini);
-	await reader.toggleRsvp(page);
-	await expect(page.locator(".rsvp-display")).toBeHidden();
-	await expect.poll(() => miniWord(mini)).toBeGreaterThan(beforeSwitchBack + 5);
 	await expect(mini).toHaveAttribute("data-playing", "true");
 
 	await popup.keyboard.press("Space");

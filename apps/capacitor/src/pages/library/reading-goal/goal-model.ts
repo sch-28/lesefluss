@@ -5,8 +5,9 @@
  */
 import {
 	addDays,
+	hasWords,
 	inclusiveDays,
-	isFinishedPosition,
+	isFinished,
 	MAX_GOAL_DAILY_MINUTES,
 	MIN_GOAL_DAILY_MINUTES,
 	MIN_GOAL_DAILY_PERCENT,
@@ -19,7 +20,12 @@ import {
 	type ReadingGoalPlan,
 } from "../../../services/stats/reading-goal";
 import { goalProgressMinutes } from "../../../services/stats/today-goal-summary";
-import { formatDayKey, localDateKey, localDateOfKey } from "../../../utils/date-utils";
+import {
+	formatDayKey,
+	formatMinutes,
+	localDateKey,
+	localDateOfKey,
+} from "../../../utils/date-utils";
 import { formatPercent } from "../../../utils/format-percent";
 import { formatReadingTime } from "../../../utils/reading-time";
 
@@ -43,9 +49,12 @@ export function lockToMode(lock: GoalLock): ReadingGoal["mode"] {
 	return lock === "date" ? "deadline" : "pace";
 }
 
-/** Serial chapters never get goal UI. */
-export function canHaveGoal(book: { seriesId: string | null }): boolean {
-	return book.seriesId === null;
+/** Serial chapters never get goal UI, nor a page book: a goal plans words. */
+export function canHaveGoal(book: {
+	seriesId: string | null;
+	positionUnit?: string | null;
+}): boolean {
+	return book.seriesId === null && hasWords(book);
 }
 
 /** A new goal also needs a known length and something left to read. */
@@ -53,12 +62,10 @@ export function canStartGoal(book: {
 	seriesId: string | null;
 	wordCount: number;
 	wordPosition: number;
+	positionUnit?: string | null;
+	finishedAt: number | null;
 }): boolean {
-	return (
-		canHaveGoal(book) &&
-		book.wordCount > 0 &&
-		!isFinishedPosition(book.wordPosition, book.wordCount)
-	);
+	return canHaveGoal(book) && book.wordCount > 0 && !isFinished(book);
 }
 
 /** Books a goal can start on that have none yet, in the order given (the library's: most recently read first). */
@@ -342,7 +349,7 @@ export function liveToday(
 	if (plan.dailyMinutes != null) {
 		// Minutes come from saved sittings only, so they lag the live word by up to a heartbeat.
 		const isMet =
-			plan.isComplete || plan.isTodayMet || isDayMet(plan.dayStartWord, furthest, 0, wordCount);
+			plan.isComplete || plan.isTodayMet || isDayMet(plan.dayStartWord, furthest, 0, false);
 		return {
 			progressWords,
 			progressPercent,
@@ -355,7 +362,7 @@ export function liveToday(
 			minutesNeeded: plan.dailyMinutes,
 		};
 	}
-	const isMet = plan.isComplete || isDayMet(plan.dayStartWord, furthest, target, wordCount);
+	const isMet = plan.isComplete || isDayMet(plan.dayStartWord, furthest, target, false);
 	return {
 		progressWords,
 		progressPercent,
@@ -370,16 +377,19 @@ export function liveToday(
 }
 
 /**
- * A minute goal's figure in minutes, as formatGoalProgress shows them on every
- * other screen; a percent goal's in percent of the book. A met percent goal
- * shows its target rather than overshooting it.
+ * A minute goal's figure as formatGoalProgress shows it on every other screen, in
+ * hours once it reaches an hour; a percent goal's in percent of the book. Neither stops at
+ * its target; a met goal shows at least its target.
  */
 export function todayFigure(today: LiveToday): { done: string; target: string } {
 	if (today.targetMinutes != null) {
 		const { read, needed } = goalProgressMinutes(today);
-		return { done: String(read), target: `${needed} min` };
+		if (Math.max(read, needed) < 60) return { done: String(read), target: `${needed} min` };
+		return { done: formatMinutes(read), target: formatMinutes(needed) };
 	}
-	const done = today.isMet ? today.targetPercent : today.progressPercent;
+	const done = today.isMet
+		? Math.max(today.targetPercent, today.progressPercent)
+		: today.progressPercent;
 	return { done: formatPercent(done, 1), target: formatPercent(today.targetPercent, 1) };
 }
 
@@ -400,7 +410,7 @@ export function signed(value: number, unit: string): string {
 /** A minute goal names its minutes and a percent goal its percent, each with the other figure. */
 export function goalAmountLabel(goal: ReadingGoal, plan: ReadingGoalPlan): string {
 	if (plan.dailyMinutes != null) {
-		return `${Math.round(plan.dailyMinutes)} min a day · ${formatPercent(plan.dailyTarget.percent, 1)}`;
+		return `${formatMinutes(Math.round(plan.dailyMinutes))} a day · ${formatPercent(plan.dailyTarget.percent, 1)}`;
 	}
 	if (goal.mode === "pace") {
 		return `${formatPercent(goal.dailyPercent, 1)} a day · ${formatReadingTime(plan.dailyTarget.minutes)}`;

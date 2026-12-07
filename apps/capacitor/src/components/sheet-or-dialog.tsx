@@ -38,6 +38,7 @@ export const SheetOrDialog: React.FC<Props> = ({
 		return (
 			<Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissible}>
 				<DialogContent
+					aria-describedby={undefined}
 					showCloseButton={dismissible}
 					onInteractOutside={(e) => {
 						if (!dismissible) e.preventDefault();
@@ -64,7 +65,7 @@ export const SheetOrDialog: React.FC<Props> = ({
 			dismissible={dismissible}
 			snapPoints={snapPoints}
 		>
-			<DrawerContent className={drawerClassName}>
+			<DrawerContent aria-describedby={undefined} className={drawerClassName}>
 				<DrawerHeader
 					className={cn(aside && "flex-row items-baseline justify-between gap-3 text-left")}
 				>

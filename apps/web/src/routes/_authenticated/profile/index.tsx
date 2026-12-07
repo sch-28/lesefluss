@@ -103,6 +103,7 @@ type ProfileBook = {
 	status: string | null;
 	finishedAt: number | null;
 	firstSittingAt: number | null;
+	positionUnit: string;
 	rating: number | null;
 	tags: string | null;
 	description: string | null;
@@ -117,6 +118,7 @@ function BookCard({ book }: { book: ProfileBook }) {
 		status: book.status,
 		finishedAt: book.finishedAt,
 		firstSittingAt: book.firstSittingAt,
+		positionUnit: book.positionUnit,
 	});
 	const tags = parseBookTags(book.tags);
 

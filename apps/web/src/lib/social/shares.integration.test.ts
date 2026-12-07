@@ -652,4 +652,30 @@ describe.skipIf(!hasDb)("book sharing (integration)", () => {
 		expect((await book(bob, bookId ?? ""))?.deleted).toBe(false);
 		expect(await isOriginTakenDown(alice, "bbbb1111")).toBe(false);
 	});
+
+	test("accepting a book the accepting app cannot read is refused and leaves the share open", async () => {
+		await db.insert(syncBooks).values({
+			userId: alice,
+			bookId: "bbbb2222",
+			originUserId: alice,
+			originBookId: "bbbb2222",
+			title: "Revised",
+			content: "the second text",
+			contentRev: 2,
+			textRev: 2,
+			updatedAt: now,
+		});
+		const shareId = await pendingShare(alice, bob, "bbbb2222");
+		const copiesOfIt = async () =>
+			(await booksOf(bob)).filter((b) => b.originBookId === "bbbb2222");
+
+		await expect(respondToShare(bob, shareId, "accept", now, new Set())).rejects.toMatchObject({
+			code: "update_required",
+		});
+		expect(await copiesOfIt()).toEqual([]);
+		expect((await shareRow(shareId))?.status).toBe("pending");
+
+		await respondToShare(bob, shareId, "accept", now, new Set(["book-revisions"]));
+		expect(await copiesOfIt()).toMatchObject([{ contentRev: 2, textRev: 2 }]);
+	});
 });

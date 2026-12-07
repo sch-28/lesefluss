@@ -1,5 +1,6 @@
 import type { EpubFixture } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page, test } from "@playwright/test";
+import { BROWSE_STRIP_PX } from "../src/reader/shell/browse-strip-inset";
 import { BIG_BOOK_TITLE, seedBigBook } from "./helpers/big-book";
 import { applyRemoteSettings } from "./helpers/remote-settings";
 import { openBookFromLibrary, seedFixture, seedStrayAnchorBook } from "./helpers/seed";
@@ -68,9 +69,9 @@ const CHANGES: Change[] = [
 /** The computed style of a rendered word, to prove a change really reached the text. */
 async function wordStyle(page: Page): Promise<string> {
 	return page.evaluate(() => {
-		const span = document.querySelector("span[data-word]");
-		if (!span) return "";
-		const style = getComputedStyle(span);
+		const para = document.querySelector("[data-testid=reader-text] .lf-section p");
+		if (!para) return "";
+		const style = getComputedStyle(para);
 		return `${style.fontSize}|${style.fontFamily}`;
 	});
 }
@@ -92,17 +93,23 @@ async function openMidChapter(page: Page, viewport: { width: number; height: num
 
 /** How `word` and its paragraph are laid out; changes whenever the text rewraps or its alignment changes. */
 async function layoutOf(page: Page, word: number): Promise<string> {
+	await reader.boxOfWord(page, word);
 	return page.evaluate((word) => {
-		const span = document.querySelector<HTMLElement>(`span[data-word="${word}"]`);
-		if (!span) return "unmounted";
-		const r = span.getBoundingClientRect();
-		const block = span.closest("p, div") as HTMLElement | null;
+		const r = window.__e2eWords?.box(word);
+		if (!r) return "unmounted";
+		const words = window.__e2eWords;
+		const block = [
+			...document.querySelectorAll<HTMLElement>("[data-testid=reader-text] .lf-section p"),
+		].find(
+			(p) =>
+				(words?.firstIn(p) ?? Number.POSITIVE_INFINITY) <= word && (words?.lastIn(p) ?? -1) >= word,
+		);
 		// Alignment too: justify leaves a paragraph's last line as it was.
 		const style = block && getComputedStyle(block);
 		const gap = style ? `${style.marginBottom}|${style.textAlign}` : "";
 		// Word spacing can leave every line break in place; the next word still moves.
-		const next = document.querySelector(`span[data-word="${word + 1}"]`)?.getBoundingClientRect();
-		return `${Math.round(r.left)}|${Math.round(r.height)}|${block?.offsetHeight ?? 0}|${gap}|${Math.round(next?.left ?? 0)}`;
+		const next = window.__e2eWords?.box(word + 1);
+		return `${Math.round(r.x)}|${Math.round(r.height)}|${block?.offsetHeight ?? 0}|${gap}|${Math.round(next?.x ?? 0)}`;
 	}, word);
 }
 
@@ -112,15 +119,37 @@ async function layoutOf(page: Page, word: number): Promise<string> {
  */
 const onTopEdge = (offset: number) => (offset >= 0 && offset < 4 ? "on top" : offset);
 
-/** Lands there, and is still there once anything left to re-measure has had time to move it. */
-async function expectOnTop(read: () => Promise<number>) {
-	await expect.poll(async () => onTopEdge(await read()), { timeout: 10_000 }).toBe("on top");
-	await new Promise((resolve) => setTimeout(resolve, 1000));
-	expect(onTopEdge(await read())).toBe("on top");
+/** Where the line holding a word sits before a relayout, and how tall it is. */
+type KeptLine = { offset: number; height: number };
+
+async function keptLineOf(page: Page, word: number): Promise<KeptLine> {
+	const box = await reader.boxOfWord(page, word);
+	return { offset: await reader.wordLineOffsetFromTop(page, word), height: box?.height ?? 0 };
 }
 
-const expectLineOnTop = (page: Page, word: number) =>
-	expectOnTop(() => reader.wordLineOffsetFromTop(page, word));
+/**
+ * Within a pixel of where the line sat before the change, which was itself at the top: at most
+ * half the line above the top edge, as the settle rule takes it, or just below the browse strip.
+ */
+const onKeptOffset = ({ offset: kept, height }: KeptLine) => {
+	expect(kept, "the kept line starts at the top").toBeGreaterThanOrEqual(-height / 2);
+	expect(kept, "the kept line starts at the top").toBeLessThan(BROWSE_STRIP_PX + 4);
+	return (offset: number) => (Math.abs(offset - kept) <= 1 ? "on top" : offset);
+};
+
+/** Lands there, and is still there once anything left to re-measure has had time to move it. */
+async function expectOnTop(read: () => Promise<number>, onLine = onTopEdge) {
+	await expect.poll(async () => onLine(await read()), { timeout: 10_000 }).toBe("on top");
+	await new Promise((resolve) => setTimeout(resolve, 1000));
+	expect(onLine(await read())).toBe("on top");
+}
+
+/** `kept`: the line's offset before a relayout, which it must keep; without it, the top edge. */
+const expectLineOnTop = (page: Page, word: number, kept?: KeptLine) =>
+	expectOnTop(
+		() => reader.wordLineOffsetFromTop(page, word),
+		kept === undefined ? onTopEdge : onKeptOffset(kept),
+	);
 
 /**
  * Checks the saved word before the count, so a failure shows which word was
@@ -132,8 +161,8 @@ async function expectNoNewSave(page: Page, word: number, saves: number) {
 	expect(await reader.saveRequestCount(page)).toBe(saves);
 }
 
-async function expectAnchoredWithoutSave(page: Page, word: number, saves: number) {
-	await expectLineOnTop(page, word);
+async function expectAnchoredWithoutSave(page: Page, word: number, saves: number, kept?: KeptLine) {
+	await expectLineOnTop(page, word, kept);
 	await reader.waitPositionQuiet(page);
 	await expectNoNewSave(page, word, saves);
 }
@@ -144,13 +173,20 @@ async function leaveToLibrary(page: Page) {
 	await reader.leaveFlushed(page);
 }
 
-async function expectReopensAt(page: Page, title: string, word: number, saves: number) {
+/** A reopen at once returns to the book's held session, which shows the word where it kept it. */
+async function expectReopensAt(
+	page: Page,
+	title: string,
+	word: number,
+	saves: number,
+	kept: KeptLine,
+) {
 	await expectNoNewSave(page, word, saves);
 	await leaveToLibrary(page);
 	expect(await reader.lastSavedWord(page)).toBe(word);
 	await openBookFromLibrary(page, title);
 	await reader.expectLoaded(page);
-	await expectLineOnTop(page, word);
+	await expectLineOnTop(page, word, kept);
 }
 
 for (const change of CHANGES) {
@@ -161,12 +197,13 @@ for (const change of CHANGES) {
 		const word = await openMidChapter(page, change.viewport);
 		const saves = await reader.saveRequestCount(page);
 		const before = await layoutOf(page, word);
+		const kept = await keptLineOf(page, word);
 
 		await change.apply(page);
 
 		await expect.poll(() => layoutOf(page, word)).not.toBe(before);
-		await expectAnchoredWithoutSave(page, word, saves);
-		await expectReopensAt(page, BIG_BOOK_TITLE, word, saves);
+		await expectAnchoredWithoutSave(page, word, saves, kept);
+		await expectReopensAt(page, BIG_BOOK_TITLE, word, saves, kept);
 	});
 }
 
@@ -174,17 +211,19 @@ test("a narrower window keeps the reading line on top", async ({ page }) => {
 	const word = await openMidChapter(page, PHONE);
 	const saves = await reader.saveRequestCount(page);
 	const before = await layoutOf(page, word);
+	const kept = await keptLineOf(page, word);
 
 	await page.setViewportSize({ width: 320, height: PHONE.height });
 
 	await expect.poll(() => layoutOf(page, word)).not.toBe(before);
-	await expectAnchoredWithoutSave(page, word, saves);
+	await expectAnchoredWithoutSave(page, word, saves, kept);
 });
 
 test("a change arriving while a reopened book is still landing keeps the line, then scrolling saves", async ({
 	page,
 }) => {
 	const word = await openMidChapter(page, PHONE);
+	const kept = await keptLineOf(page, word);
 	await leaveToLibrary(page);
 	const saves = await reader.saveRequestCount(page);
 
@@ -192,7 +231,7 @@ test("a change arriving while a reopened book is still landing keeps the line, t
 	await applyRemoteSettings(page, { readerFontSize: 24 });
 
 	await expect.poll(() => wordStyle(page)).toMatch(/^24px\|/);
-	await expectAnchoredWithoutSave(page, word, saves);
+	await expectAnchoredWithoutSave(page, word, saves, kept);
 	// The re-anchor must hand the next real scroll its save, not swallow it.
 	const savePending = reader.waitForNextSave(page);
 	await reader.wheel(page, 300);
@@ -231,17 +270,18 @@ test("a font change next to a chapter break keeps the reading line on top and sa
 	const title = await seedStrayAnchorBook(page);
 	await openBookFromLibrary(page, title);
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
 	// The jump's own settle may still be on its way.
 	await reader.waitPastJumpGuard(page);
 	const word = await reader.lastSavedWord(page);
 	const saves = await reader.saveRequestCount(page);
+	const kept = await keptLineOf(page, word);
 
 	await reader.increaseFontSize(page);
 	await reader.increaseFontSize(page);
 
-	await expectAnchoredWithoutSave(page, word, saves);
-	await expectReopensAt(page, title, word, saves);
+	await expectAnchoredWithoutSave(page, word, saves, kept);
+	await expectReopensAt(page, title, word, saves, kept);
 });
 
 const LONG_TITLE = "Long Paragraphs";
@@ -257,26 +297,41 @@ function longParagraphsFixture(): EpubFixture {
 	};
 }
 
-/** Wheels like a mouse, a few notches, and waits the settle out instead of reacting to the save. */
+/** The start of the paragraph holding `word`. */
+async function paragraphStartOf(page: Page, word: number): Promise<number | null> {
+	await reader.boxOfWord(page, word);
+	return page.evaluate((word) => {
+		const words = window.__e2eWords;
+		const para = [
+			...document.querySelectorAll<HTMLElement>("[data-testid=reader-text] .lf-section p"),
+		].find(
+			(p) =>
+				(words?.firstIn(p) ?? Number.POSITIVE_INFINITY) <= word && (words?.lastIn(p) ?? -1) >= word,
+		);
+		return para ? (words?.firstIn(para) ?? null) : null;
+	}, word);
+}
+
+/**
+ * Wheels like a mouse, a few notches, and waits the settle out instead of reacting
+ * to the save; again while the settle lands on a paragraph's first line.
+ */
 async function settleMidParagraph(page: Page): Promise<number> {
-	const settles = await reader.settleCount(page);
-	for (let i = 0; i < 3; i++) {
-		await reader.wheel(page, 100);
-		await page.waitForTimeout(80);
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const settles = await reader.settleCount(page);
+		for (let i = 0; i < 3; i++) {
+			await reader.wheel(page, 100);
+			await page.waitForTimeout(80);
+		}
+		await reader.waitForSettleAbove(page, settles);
+		await reader.waitPositionQuiet(page);
+		const word = await reader.lastSavedWord(page);
+		if ((await paragraphStartOf(page, word)) !== word) break;
 	}
-	await reader.waitForSettleAbove(page, settles);
-	await reader.waitPositionQuiet(page);
 	const word = await reader.lastSavedWord(page);
-	const paragraphStart = await page.evaluate(
-		(word) =>
-			document
-				.querySelector(`span[data-word="${word}"]`)
-				?.closest("p")
-				?.querySelector("span[data-word]")
-				?.getAttribute("data-word"),
-		word,
-	);
-	expect(paragraphStart).not.toBe(String(word));
+	const paragraphStart = await paragraphStartOf(page, word);
+	expect(paragraphStart).not.toBeNull();
+	expect(paragraphStart).not.toBe(word);
 	return word;
 }
 
@@ -291,13 +346,15 @@ test("a font size step down after a mid-paragraph settle on a phone keeps that w
 	await reader.wheel(page, 3000);
 	const word = await settleMidParagraph(page);
 	const saves = await reader.saveRequestCount(page);
+	const kept = await keptLineOf(page, word);
 
 	await clickInAppearance(page, (p) => stepperDecrease(p, "Text size").click());
 
-	await expectAnchoredWithoutSave(page, word, saves);
-	await expectReopensAt(page, LONG_TITLE, word, saves);
+	await expectAnchoredWithoutSave(page, word, saves, kept);
+	await expectReopensAt(page, LONG_TITLE, word, saves, kept);
 });
 
+// The settle here takes a line partly above the top edge, which the step down keeps (LESE-333).
 test("after a fresh load with custom reader settings, a step down keeps the settled word", async ({
 	page,
 }) => {
@@ -320,8 +377,10 @@ test("after a fresh load with custom reader settings, a step down keeps the sett
 
 	const word = await settleMidParagraph(page);
 	const saves = await reader.saveRequestCount(page);
+	const kept = await keptLineOf(page, word);
+	expect(kept.offset, "the settled line starts above the top edge").toBeLessThan(0);
 
 	await clickInAppearance(page, (p) => stepperDecrease(p, "Text size").click());
 
-	await expectAnchoredWithoutSave(page, word, saves);
+	await expectAnchoredWithoutSave(page, word, saves, kept);
 });

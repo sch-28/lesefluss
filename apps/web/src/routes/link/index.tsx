@@ -4,7 +4,13 @@ import { Field, FieldLabel } from "@lesefluss/ui/field";
 import { Input } from "@lesefluss/ui/input";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as React from "react";
-import { type DeviceLinkDecision, type DeviceLinkState, decideDeviceLink } from "~/lib/device-link";
+import {
+	type DeviceLinkDecision,
+	type DeviceLinkRequest,
+	type DeviceLinkState,
+	decideDeviceLink,
+	describeDeviceLink,
+} from "~/lib/device-link";
 import { useAuthSession } from "~/lib/session-context";
 import { seo } from "~/utils/seo";
 
@@ -66,6 +72,70 @@ const OUTCOME_COPY: Record<DeviceLinkState, { title: string; body: string }> = {
 	},
 };
 
+function requestedAgo(requestedAt: string, now: number): string {
+	const minutes = Math.floor((now - new Date(requestedAt).getTime()) / 60_000);
+	if (minutes < 1) return "just now";
+	return `${minutes} min ago`;
+}
+
+/** The lookup itself failed (network, server), as opposed to an answer about the code. */
+type DeviceLinkLookup = DeviceLinkRequest | { state: "unreachable" };
+
+function useDeviceLinkRequest(code: string) {
+	const [request, setRequest] = React.useState<DeviceLinkLookup | null>(null);
+	const [attempt, setAttempt] = React.useState(0);
+	const normalized = normalizeDeviceLinkCode(code);
+	const isComplete = isDeviceLinkCode(normalized);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the lookup on Retry.
+	React.useEffect(() => {
+		setRequest(null);
+		if (!isComplete) return;
+		let isCurrent = true;
+		describeDeviceLink({ data: { code: normalized } })
+			.then((result) => {
+				if (isCurrent) setRequest(result);
+			})
+			.catch(() => {
+				if (isCurrent) setRequest({ state: "unreachable" });
+			});
+		return () => {
+			isCurrent = false;
+		};
+	}, [normalized, isComplete, attempt]);
+
+	return { request, retry: () => setAttempt((n) => n + 1) };
+}
+
+function RequestLine({ request, onRetry }: { request: DeviceLinkLookup; onRetry: () => void }) {
+	if (request.state === "unreachable") {
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				Couldn't check the code just now.{" "}
+				<button type="button" className="font-medium text-foreground underline" onClick={onRetry}>
+					Try again
+				</button>
+			</p>
+		);
+	}
+	if (request.state !== "pending") {
+		const copy = OUTCOME_COPY[request.state];
+		// A used code was approved or denied already: an outcome, not a mistake.
+		const tone = request.state === "already-used" ? "text-muted-foreground" : "text-destructive";
+		return (
+			<p className={`${tone} text-sm`}>
+				{copy.title}. {copy.body}
+			</p>
+		);
+	}
+	return (
+		<p className="text-center text-sm" data-testid="device-link-request">
+			Requested by <span className="font-medium">{request.clientName}</span>,{" "}
+			{requestedAgo(request.requestedAt, Date.now())}.
+		</p>
+	);
+}
+
 function ConfirmForm({
 	initialCode,
 	email,
@@ -76,9 +146,10 @@ function ConfirmForm({
 	onOutcome: (state: DeviceLinkState) => void;
 }) {
 	const [code, setCode] = React.useState(initialCode ? formatDeviceLinkCode(initialCode) : "");
-	const [isDeviceInFront, setIsDeviceInFront] = React.useState(false);
 	const [pending, setPending] = React.useState<DeviceLinkDecision | null>(null);
 	const [hint, setHint] = React.useState<string | null>(null);
+	const { request, retry } = useDeviceLinkRequest(code);
+	const isRequestPending = request?.state === "pending";
 
 	const handleDecision = async (decision: DeviceLinkDecision) => {
 		if (!isDeviceLinkCode(normalizeDeviceLinkCode(code))) {
@@ -120,26 +191,30 @@ function ConfirmForm({
 					disabled={pending !== null}
 				/>
 			</Field>
-			{/* Device-code phishing: a stranger can request a code and send the link.
-			    The code alone must not be enough to approve. */}
-			<label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
-				<input
-					type="checkbox"
-					className="mt-0.5 size-4 shrink-0"
-					checked={isDeviceInFront}
-					onChange={(e) => setIsDeviceInFront(e.target.checked)}
-					disabled={pending !== null}
-				/>
-				<span>
-					The device showing this code is in front of me. I did not get this code or link from
-					someone else.
-				</span>
-			</label>
+			{request ? (
+				<RequestLine request={request} onRetry={retry} />
+			) : (
+				isDeviceLinkCode(normalizeDeviceLinkCode(code)) && (
+					<p className="text-sm" aria-hidden="true">
+						&nbsp;
+					</p>
+				)
+			)}
 			{hint && <p className="text-destructive text-sm">{hint}</p>}
+			{/* Device-code phishing: a stranger can request a code and send the link. */}
+			<p
+				className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+				id="device-link-warning"
+				data-testid="device-link-warning"
+			>
+				Only sign in a device that is in front of you. Never confirm a code or link someone sent
+				you.
+			</p>
 			<Button
 				type="button"
 				className="w-full"
-				disabled={pending !== null || !isDeviceInFront}
+				disabled={pending !== null || !isRequestPending}
+				aria-describedby="device-link-warning"
 				onClick={() => handleDecision("approve")}
 			>
 				{pending === "approve" ? "Signing in…" : "Sign in that device"}

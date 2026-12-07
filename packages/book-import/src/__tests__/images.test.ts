@@ -145,6 +145,36 @@ describe("epubParser images", () => {
 		]);
 	});
 
+	it("lists a part page that holds only an image at the start of its first chapter", async () => {
+		const fixture: EpubFixture = {
+			...imageFixture(),
+			navPoints: [
+				{
+					label: "Part I",
+					href: "text/map.xhtml",
+					children: [
+						{ label: "One", href: "text/c1.xhtml" },
+						{ label: "Two", href: "text/c2.xhtml" },
+					],
+				},
+			],
+		};
+		const r = await epubParser.parse({
+			kind: "bytes",
+			bytes: await buildEpub(fixture),
+			fileName: "parts.epub",
+		});
+		expect(r.chapters).toEqual([
+			{ title: "Part I", startByte: 0 },
+			{ title: "One", startByte: 0, level: 1 },
+			{
+				title: "Two",
+				startByte: Buffer.byteLength(r.content.slice(0, r.content.indexOf("# Two"))),
+				level: 1,
+			},
+		]);
+	});
+
 	it("skips an image missing from the archive and still imports", async () => {
 		const fixture = imageFixture();
 		fixture.chapters[1].body += '<p><img src="../images/missing.png"/>Tail.</p>';

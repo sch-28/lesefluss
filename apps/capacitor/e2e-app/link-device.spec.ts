@@ -55,7 +55,10 @@ test("a code shown by the app is confirmed on the website and signs the app in",
 	await expect(page.getByLabel("Code from the app")).toHaveValue(
 		formatDeviceLinkCode(grant.user_code),
 	);
-	await page.getByRole("checkbox").check();
+	await expect(page.getByTestId("device-link-request")).toHaveText(
+		"Requested by the Lesefluss app, just now.",
+	);
+	await expect(page.getByTestId("device-link-warning")).toBeVisible();
 	await page.getByRole("button", { name: "Sign in that device" }).click();
 	await expect(page.getByRole("heading", { name: "Done" })).toBeVisible();
 
@@ -80,8 +83,7 @@ test("a code shown by the app is confirmed on the website and signs the app in",
 	const again = await poll(app, grant);
 	expect(again.status()).toBe(400);
 	await page.goto(grant.verification_uri_complete);
-	await page.getByRole("checkbox").check();
-	await page.getByRole("button", { name: "Sign in that device" }).click();
-	await expect(page.getByRole("heading", { name: "That code didn't match" })).toBeVisible();
+	await expect(page.getByText("That code didn't match.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Sign in that device" })).toBeDisabled();
 	await app.dispose();
 });

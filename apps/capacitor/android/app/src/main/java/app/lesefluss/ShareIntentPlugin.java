@@ -2,11 +2,14 @@ package app.lesefluss;
 
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Parcelable;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -15,6 +18,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -24,10 +29,11 @@ import java.util.UUID;
  * Two flavours of payload:
  *   - kind=text: ACTION_SEND with text/* (existing behaviour) — shared URLs or
  *     plain text from another app's share sheet.
- *   - kind=file: ACTION_VIEW (file manager "Open with") or ACTION_SEND with a
- *     binary mime type (share-sheet for epub/pdf/html). The stream is copied
- *     to app cache so the JS layer can read it via Capacitor Filesystem
- *     without worrying about content:// permission scoping.
+ *   - kind=files: ACTION_VIEW (file manager "Open with"), ACTION_SEND with a
+ *     file stream or ACTION_SEND_MULTIPLE. Each stream is copied to app cache,
+ *     off the main thread, so the JS layer reads it without content://
+ *     permission scoping. A file past MAX_FILE_BYTES arrives as tooLarge
+ *     without a path.
  *
  * Two entry points:
  *   - load(): called by Capacitor once after the WebView is ready. Handles the
@@ -40,6 +46,10 @@ public class ShareIntentPlugin extends Plugin {
 
     private static final String TAG = "ShareIntentPlugin";
 
+    /** The largest page file the app imports (PAGE_FILE_CAPS.cbz); the JS import applies each format's own cap. */
+    static final long MAX_FILE_BYTES = 1536L * 1024 * 1024;
+    static final int MAX_FILES = 20;
+
     // Tracks the last Intent object we forwarded to JS so that load() and
     // onNewIntent() never both process the same logical share. Android can
     // deliver the same Intent reference through both paths (e.g. when the
@@ -48,6 +58,7 @@ public class ShareIntentPlugin extends Plugin {
 
     @Override
     public void load() {
+        clearOldCopies();
         Intent intent = getActivity().getIntent();
         // A cold-start intent arrives before any JS listener is attached.
         // notifyListeners with retain=true caches the event so the listener
@@ -68,15 +79,26 @@ public class ShareIntentPlugin extends Plugin {
         if (Intent.ACTION_SEND.equals(action)) {
             String type = intent.getType();
             Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            // text/html and text/markdown shares are file-shaped (EXTRA_STREAM, not
-            // EXTRA_TEXT) on Android — treat them as files so they hit the import pipeline.
-            if (type != null && type.startsWith("text/") && (stream == null || (!"text/html".equals(type) && !"text/markdown".equals(type)))) {
+            // Shared text wins as before; a stream without text is a file, a .txt one included.
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            boolean hasText = text != null && !text.isEmpty();
+            if (stream == null || (hasText && "text/plain".equals(type))) {
                 handleSharedText(intent);
                 return;
             }
-            if (stream != null) {
-                handleSharedFile(stream, type);
-            }
+            List<Uri> one = new ArrayList<>();
+            one.add(stream);
+            handleSharedFiles(one, type);
+            return;
+        }
+
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            // The sender fills the list: a non-Uri element would throw in the copy thread.
+            ArrayList<Parcelable> extras = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (extras == null) return;
+            List<Uri> streams = new ArrayList<>();
+            for (Parcelable extra : extras) streams.add(extra instanceof Uri ? (Uri) extra : null);
+            if (!streams.isEmpty()) handleSharedFiles(streams, intent.getType());
             return;
         }
 
@@ -85,7 +107,9 @@ public class ShareIntentPlugin extends Plugin {
             // https App Links arrive as ACTION_VIEW too; Capacitor's appUrlOpen
             // handles those, so only file-shaped URIs are imports.
             if (data != null && isFileUri(data)) {
-                handleSharedFile(data, intent.getType());
+                List<Uri> one = new ArrayList<>();
+                one.add(data);
+                handleSharedFiles(one, intent.getType());
             }
         }
     }
@@ -93,6 +117,31 @@ public class ShareIntentPlugin extends Plugin {
     private static boolean isFileUri(Uri uri) {
         String scheme = uri.getScheme();
         return "file".equals(scheme) || "content".equals(scheme);
+    }
+
+    /**
+     * Another app may name a URI only this app can read: our own files, or a
+     * provider of ours that would open with our permissions. Neither is a share.
+     */
+    private boolean isOwnUri(Uri uri) {
+        try {
+            if ("file".equals(uri.getScheme())) {
+                String path = uri.getPath();
+                if (path == null) return true;
+                String canonical = new File(path).getCanonicalPath();
+                String own = new File(getContext().getApplicationInfo().dataDir).getCanonicalPath();
+                return canonical.startsWith(own + File.separator)
+                        || canonical.startsWith("/data/data/")
+                        || canonical.startsWith("/data/user/");
+            }
+            String authority = uri.getAuthority();
+            if (authority == null) return true;
+            ProviderInfo provider = getContext().getPackageManager().resolveContentProvider(authority, 0);
+            return provider != null && getContext().getPackageName().equals(provider.packageName);
+        } catch (Exception e) {
+            Log.w(TAG, "could not check " + uri, e);
+            return true;
+        }
     }
 
     private void handleSharedText(Intent intent) {
@@ -109,9 +158,50 @@ public class ShareIntentPlugin extends Plugin {
         notifyListeners("shareReceived", data, true);
     }
 
-    private void handleSharedFile(Uri uri, String declaredMime) {
+    private void handleSharedFiles(List<Uri> uris, String declaredMime) {
+        // A large comic takes seconds to copy; on the main thread that is an ANR.
+        new Thread(() -> {
+            try {
+                copyAndNotify(uris, declaredMime);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "shared files not copied", e);
+            }
+        }, "share-intent-copy").start();
+    }
+
+    private void copyAndNotify(List<Uri> uris, String declaredMime) {
+        JSArray files = new JSArray();
+        int skipped = Math.max(0, uris.size() - MAX_FILES);
+        for (Uri uri : uris.subList(0, Math.min(uris.size(), MAX_FILES))) {
+            if (uri == null || !isFileUri(uri) || isOwnUri(uri)) {
+                skipped++;
+                continue;
+            }
+            JSObject file = copySharedFile(uri, uris.size() == 1 ? declaredMime : null);
+            if (file == null) skipped++;
+            else files.put(file);
+        }
+        if (files.length() == 0 && skipped == 0) return;
+        JSObject data = new JSObject();
+        data.put("kind", "files");
+        data.put("files", files);
+        data.put("skipped", skipped);
+        notifyListeners("shareReceived", data, true);
+    }
+
+    /** Copies a dead process left behind; nothing in this process holds them yet. */
+    private void clearOldCopies() {
+        File[] old = new File(getContext().getCacheDir(), "share-intent").listFiles();
+        if (old == null) return;
+        for (File file : old) {
+            if (!file.delete()) Log.w(TAG, "could not delete " + file);
+        }
+    }
+
+    /** The cache copy's description, or null when the stream cannot be read. */
+    private JSObject copySharedFile(Uri uri, String declaredMime) {
         ContentResolver resolver = getContext().getContentResolver();
-        String mimeType = declaredMime;
+        String mimeType = declaredMime == null || declaredMime.endsWith("/*") ? null : declaredMime;
         if (mimeType == null) mimeType = resolver.getType(uri);
 
         String displayName = queryDisplayName(resolver, uri);
@@ -120,16 +210,17 @@ public class ShareIntentPlugin extends Plugin {
             displayName = "shared" + (extension != null ? "." + extension : "");
         }
 
-        File copied = copyToCache(resolver, uri, extension);
-        if (copied == null) return;
-
         JSObject data = new JSObject();
-        data.put("kind", "file");
-        data.put("path", copied.getAbsolutePath());
         data.put("fileName", displayName);
         if (mimeType != null) data.put("mimeType", mimeType);
-
-        notifyListeners("shareReceived", data, true);
+        long size = copyToCache(resolver, uri, extension, data);
+        if (size == COPY_FAILED) return null;
+        if (size == COPY_TOO_LARGE) {
+            data.put("tooLarge", true);
+            return data;
+        }
+        data.put("size", size);
+        return data;
     }
 
     private String queryDisplayName(ContentResolver resolver, Uri uri) {
@@ -163,6 +254,10 @@ public class ShareIntentPlugin extends Plugin {
             switch (mimeType) {
                 case "application/epub+zip": raw = "epub"; break;
                 case "application/pdf": raw = "pdf"; break;
+                case "application/vnd.comicbook+zip":
+                case "application/x-cbz": raw = "cbz"; break;
+                case "text/plain": raw = "txt"; break;
+                case "text/markdown": raw = "md"; break;
                 case "text/html":
                 case "application/xhtml+xml": raw = "html"; break;
                 default: break;
@@ -176,26 +271,40 @@ public class ShareIntentPlugin extends Plugin {
         return raw;
     }
 
-    private File copyToCache(ContentResolver resolver, Uri uri, String extension) {
+    private static final long COPY_FAILED = -1;
+    private static final long COPY_TOO_LARGE = -2;
+
+    /** Copies at most MAX_FILE_BYTES; puts the copy's path into `data` and returns its size. */
+    private long copyToCache(ContentResolver resolver, Uri uri, String extension, JSObject data) {
         File dir = new File(getContext().getCacheDir(), "share-intent");
         if (!dir.exists() && !dir.mkdirs()) {
             Log.w(TAG, "could not create cache dir");
-            return null;
+            return COPY_FAILED;
         }
         String suffix = extension != null ? "." + extension : "";
         File out = new File(dir, UUID.randomUUID().toString() + suffix);
 
+        long total = 0;
+        boolean keep = false;
         try (InputStream in = resolver.openInputStream(uri);
              OutputStream os = new FileOutputStream(out)) {
-            if (in == null) return null;
-            byte[] buf = new byte[8192];
+            if (in == null) return COPY_FAILED;
+            byte[] buf = new byte[64 * 1024];
             int n;
-            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_FILE_BYTES) return COPY_TOO_LARGE;
+                os.write(buf, 0, n);
+            }
             os.flush();
-            return out;
+            keep = true;
+            data.put("path", out.getAbsolutePath());
+            return total;
         } catch (Exception e) {
             Log.w(TAG, "copyToCache failed for " + uri, e);
-            return null;
+            return COPY_FAILED;
+        } finally {
+            if (!keep && out.exists() && !out.delete()) Log.w(TAG, "could not delete " + out);
         }
     }
 }

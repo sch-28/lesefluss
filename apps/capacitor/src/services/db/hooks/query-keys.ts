@@ -25,10 +25,13 @@ export const collectionKeys = {
 	seriesOfBook: (bookId: string) => ["books", "collections", "series-of-book", bookId] as const,
 	memberships: ["books", "collections", "memberships"] as const,
 	seriesMemberships: ["books", "collections", "series-memberships"] as const,
+	membershipDetails: ["books", "collections", "membership-details"] as const,
 	memberRows: (collectionId: string) =>
 		["books", "collections", "member-rows", collectionId] as const,
+	entries: (collectionId: string) => ["books", "collections", "entries", collectionId] as const,
 	importSeries: (seriesKey: string) =>
 		["books", "collections", "import-series", seriesKey] as const,
+	listPlaces: ["books", "collections", "list-places"] as const,
 };
 
 /** Under `["books"]` like collections, so a sync pull's book invalidation also refreshes shelves. */
@@ -53,11 +56,20 @@ export const bookKeys = {
 	/** Single book metadata. */
 	detail: (id: string) => ["books", id] as const,
 
+	/** Where the book's original file is kept; it lands after the import has committed the row. */
+	filePath: (id: string) => ["books", id, "file-path"] as const,
+
 	/** Single book content (large text + cover + chapters). */
 	content: (id: string) => ["books", id, "content"] as const,
 
+	/** A book's stored chapters alone, without its text. */
+	chapters: (id: string) => ["books", id, "content", "chapters"] as const,
+
 	/** Cover images map (bookId → base64 data URL). */
 	covers: ["book-covers"] as const,
+
+	/** One book's cover. */
+	cover: (id: string) => ["book-covers", id] as const,
 
 	/** Every non-tombstoned book row including series chapters. */
 	allIncludingChapters: ["books", "all-including-chapters"] as const,
@@ -82,10 +94,6 @@ export const bookKeys = {
 
 	/** Body image metadata for a book (no bytes). */
 	images: (id: string) => ["books", id, "images"] as const,
-
-	/** One body image's data URL. A sibling of `images`, not a child: refreshing
-	 *  the metadata list must not refetch every mounted figure's payload. */
-	image: (id: string, key: string) => ["books", id, "image", key] as const,
 };
 
 export const glossaryKeys = {
@@ -96,6 +104,19 @@ export const glossaryKeys = {
 export const settingsKeys = {
 	/** The single settings row. */
 	all: ["settings"] as const,
+};
+
+/** Under `["settings"]`, so a sync pull refreshes it. */
+export const connectorKeys = {
+	all: ["settings", "connectors"] as const,
+};
+
+/** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
+export const storageFileKeys = {
+	size: (bookId: string) => ["storage-file", "size", bookId] as const,
+	/** Whether a copy's file is known to be absent from its place (`isStorageFileMissing`). */
+	copyMissing: (bookId: string, connectorId: string, path: string) =>
+		["storage-file", "copy-missing", bookId, connectorId, path] as const,
 };
 
 export const readingSessionKeys = {
@@ -252,6 +273,14 @@ export const syncKeys = {
 	serverContentIds: ["sync", "server-content-ids"] as const,
 	/** Cloud storage use and the books refused for lack of it. */
 	cloudStorage: ["sync", "cloud-storage"] as const,
+	/** The account's stored original files, from the server; under `cloudStorage`, so whatever refreshes that refreshes this. */
+	syncedFiles: ["sync", "cloud-storage", "synced-files"] as const,
+	/** The size of a book's own file on this device, which `book.size` (the text) is not. */
+	originalBytes: (filePath: string) => ["sync", "original-bytes", filePath] as const,
+	/** Books the server left out of the last pull because this build cannot read them. */
+	withheldBooks: ["sync", "withheld-books"] as const,
+	serverOlder: ["sync", "server-older"] as const,
+	serverSharesConnectors: ["sync", "server-shares-connectors"] as const,
 };
 
 export const socialKeys = {
@@ -283,6 +312,15 @@ export const socialKeys = {
 
 	/** Open shares of one of the user's own books. */
 	sharesForBook: (bookId: string) => ["social", "shares-for-book", bookId] as const,
+
+	/** Collection lists the user shared, and the copies they hold from friends. */
+	collectionShares: ["social", "collection-shares"] as const,
+	collectionReadAll: ["social", "collection-read"] as const,
+	/** Where the two readers of a shared list are, as one of them sees it. */
+	collectionRead: (shareId: string) => ["social", "collection-read", shareId] as const,
+	/** The sender's list behind a held copy, as of the copy's last update. */
+	collectionShareSnapshot: (shareId: string, updatedAt: number) =>
+		["social", "collection-share-snapshot", shareId, updatedAt] as const,
 
 	/** Another user's profile as the viewer may see it; the preview flag is part of the key. */
 	profileView: (userId: string, asFriend: boolean) =>

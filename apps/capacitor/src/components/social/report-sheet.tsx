@@ -27,7 +27,7 @@ export type ReportTarget = {
 	userId: string;
 	/** The person's display name, for the title. */
 	name: string;
-	/** Per type: the share id for `shared_book`, the comment or shared-highlight id for buddy-read items. */
+	/** The id of the reported item, where the type has one beside the person. */
 	subjectId?: string;
 	/** Hide "Also block" when it makes no sense (already blocked). */
 	canBlock?: boolean;

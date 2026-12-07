@@ -29,6 +29,12 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 	const inPage = () => isFree() && readerMode !== "rsvp" && paginationStyle === "page";
 	const inScroll = () => isFree() && readerMode !== "rsvp" && paginationStyle !== "page";
 	const rsvp = () => rsvpViewRef.current;
+	const turnTowards = (side: 1 | -1) => {
+		const view = scrollViewRef.current;
+		if (view?.goTowards) view.goTowards(side);
+		else if (side === 1) view?.goNext?.();
+		else view?.goPrev?.();
+	};
 	const scrollBy = (sign: 1 | -1) =>
 		scrollViewRef.current?.scrollBy?.(sign * window.innerHeight * SCROLL_FRACTION);
 
@@ -125,15 +131,33 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 			id: "page.next",
 			title: "Next page",
 			scope: "page",
-			keys: ["ArrowRight", "Space", "PageDown"],
+			keys: ["Space", "PageDown"],
 			when: inPage,
 			run: () => scrollViewRef.current?.goNext?.(),
+		},
+		{
+			id: "page.right",
+			title: "Page to the right",
+			scope: "page",
+			keys: ["ArrowRight"],
+			when: inPage,
+			isHiddenInPalette: true,
+			run: () => turnTowards(1),
+		},
+		{
+			id: "page.left",
+			title: "Page to the left",
+			scope: "page",
+			keys: ["ArrowLeft"],
+			when: inPage,
+			isHiddenInPalette: true,
+			run: () => turnTowards(-1),
 		},
 		{
 			id: "page.prev",
 			title: "Previous page",
 			scope: "page",
-			keys: ["ArrowLeft", "PageUp"],
+			keys: ["PageUp"],
 			when: inPage,
 			run: () => scrollViewRef.current?.goPrev?.(),
 		},
@@ -185,11 +209,23 @@ export type ReaderActionInput = {
 		list: readonly { id: string; word: number; name: string }[];
 	};
 	openBookDetails: () => void;
-	/** Null where the platform has no fullscreen (the Android app). */
+	/** Null where the platform has no fullscreen. */
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	/** Null in the Android app and where no window can open. */
 	openMini: (() => void) | null;
 };
+
+/** The palette's Quick RSVP: run from its key press or click, which the window needs. */
+export function miniCommand(openMini: () => void, hasContent: () => boolean): Command {
+	return {
+		id: "reader.mini",
+		title: "Quick RSVP",
+		keywords: ["pop-up", "picture in picture", "rsvp", "always on top", "player", "mini", "burst"],
+		scope: "reader",
+		when: hasContent,
+		run: openMini,
+	};
+}
 
 /** Reader actions for the palette; most have no key of their own. */
 export function readerActionCommands(input: ReaderActionInput): Command[] {
@@ -297,26 +333,7 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			},
 		);
 	}
-	const openMini = input.openMini;
-	if (openMini) {
-		commands.push({
-			id: "reader.mini",
-			title: "Quick RSVP",
-			keywords: [
-				"pop-up",
-				"picture in picture",
-				"rsvp",
-				"always on top",
-				"player",
-				"mini",
-				"burst",
-			],
-			scope: "reader",
-			when: hasContent,
-			// Run from the palette's key press or click: the window needs one.
-			run: openMini,
-		});
-	}
+	if (input.openMini) commands.push(miniCommand(input.openMini, hasContent));
 	const readAloud = input.readAloud;
 	if (readAloud) {
 		const { backToVoice } = readAloud;

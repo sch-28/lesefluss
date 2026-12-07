@@ -211,6 +211,7 @@ async function renderReply(
 		.select({
 			body: buddyReadComment.body,
 			startWord: buddyReadComment.startWord,
+			anchorKind: buddyReadComment.anchorKind,
 		})
 		.from(buddyReadComment)
 		.where(
@@ -227,7 +228,7 @@ async function renderReply(
 		exec,
 		parent.buddyReadId,
 		row.recipientId,
-		{ authorId: actorId, startWord: reply.startWord },
+		{ authorId: actorId, startWord: reply.startWord, isPage: reply.anchorKind === "page" },
 		now,
 	);
 	return isUnlocked ? { ...fallback, body: clip(reply.body, PUSH_PREVIEW_MAX_CHARS) } : fallback;

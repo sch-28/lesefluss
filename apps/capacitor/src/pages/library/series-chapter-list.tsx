@@ -10,7 +10,7 @@
  * page.
  */
 
-import { readingProgress } from "@lesefluss/core";
+import { isFinished, readingProgress } from "@lesefluss/core";
 import { cn } from "@lesefluss/ui/utils";
 import { useRouter } from "@tanstack/react-router";
 import { AlertCircle, CheckCircle2, Circle, CircleDashed, Loader2, Lock } from "lucide-react";
@@ -22,7 +22,6 @@ import { SectionHeader } from "@/components/section-header";
 import { formatPercent } from "@/utils/format-percent";
 import { queryHooks } from "../../services/db/hooks";
 import type { Book } from "../../services/db/schema";
-import { isBookFinished } from "./sort-filter";
 
 type RowState =
 	| { kind: "unread" }
@@ -38,8 +37,8 @@ function chapterRowState(book: Book): RowState {
 	if (book.chapterStatus === "error") return { kind: "error" };
 
 	// chapterStatus === 'fetched'
+	if (isFinished(book)) return { kind: "finished" };
 	if (book.lastRead == null) return { kind: "unread" };
-	if (isBookFinished(book)) return { kind: "finished" };
 
 	return { kind: "in-progress", pct: readingProgress(book) };
 }

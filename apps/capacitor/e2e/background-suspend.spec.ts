@@ -57,7 +57,11 @@ test("a scroll not yet settled is saved when the tab is hidden", async ({ page }
 	expect(await reader.saveRequestCount(page)).toBeGreaterThan(requests);
 	const hidden = await reader.savedRow(page, id);
 	expect(hidden?.wordPosition).toBeGreaterThan(before?.wordPosition ?? 0);
-	expect((await relaunch(page, id))?.wordPosition).toBe(hidden?.wordPosition);
+	// The wheel can still be scrolling after the hide; its settle then saves where it came to rest.
+	await reader.waitFramesIdle(page);
+	await waitSavesDrained(page);
+	const atRest = await reader.savedRow(page, id);
+	expect((await relaunch(page, id))?.wordPosition).toBe(atRest?.wordPosition);
 });
 
 test("a page turned in page mode survives the tab being hidden", async ({ page }) => {
@@ -66,7 +70,7 @@ test("a page turned in page mode survives the tab being hidden", async ({ page }
 	await reader.waitFramesIdle(page);
 	const before = await reader.savedRow(page, id);
 
-	for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+	await reader.turnPages(page, 3);
 	await setVisibility(page, "hidden");
 	await waitSavesDrained(page);
 

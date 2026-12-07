@@ -2,11 +2,13 @@ import { inclusiveDays } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { newGoalPlanFields, planReadingGoal } from "../../../../services/stats/reading-goal";
 import {
+	canHaveGoal,
 	canStartGoal,
 	daysMetWithToday,
 	daysToSlider,
 	finishAtMinutes,
 	goalAmountLabel,
+	goalCandidates,
 	goalSpec,
 	goalTone,
 	liveToday,
@@ -97,11 +99,25 @@ describe("setup conversions", () => {
 		expect(seedFromGoal(makeGoal(), plan)).toEqual({ lock: "date", days: 10 });
 	});
 
-	it("offers a new goal only for a book with a length and something left to read", () => {
-		expect(canStartGoal({ seriesId: null, wordCount: WORDS, wordPosition: 0 })).toBe(true);
-		expect(canStartGoal({ seriesId: "s", wordCount: WORDS, wordPosition: 0 })).toBe(false);
-		expect(canStartGoal({ seriesId: null, wordCount: 0, wordPosition: 0 })).toBe(false);
-		expect(canStartGoal({ seriesId: null, wordCount: WORDS, wordPosition: 950 })).toBe(false);
+	it("offers a new goal only for a book with a length that is not finished", () => {
+		const book = { seriesId: null, wordCount: WORDS, wordPosition: 0, finishedAt: null };
+		expect(canStartGoal(book)).toBe(true);
+		expect(canStartGoal({ ...book, seriesId: "s" })).toBe(false);
+		expect(canStartGoal({ ...book, wordCount: 0 })).toBe(false);
+		expect(canStartGoal({ ...book, wordPosition: WORDS - 1 })).toBe(true);
+		expect(canStartGoal({ ...book, finishedAt: 1 })).toBe(false);
+	});
+
+	it("never offers a goal for a page book, which has no words to plan", () => {
+		const comic = {
+			seriesId: null,
+			positionUnit: "page",
+			wordCount: 200_000,
+			wordPosition: 0,
+			finishedAt: null,
+		};
+		expect(canHaveGoal(comic)).toBe(false);
+		expect(goalCandidates([{ id: "c", ...comic }], [])).toEqual([]);
 	});
 });
 
@@ -246,10 +262,41 @@ describe("minute goals", () => {
 		expect(todayFigure(today)).toEqual({ done: "12", target: "20 min" });
 	});
 
-	it("keeps a percent goal's figure in percent, clamped at the target once met", () => {
+	it("shows a minute goal's figure in hours once it reaches an hour", () => {
+		const goal = makeGoal({ mode: "pace", dailyPercent: 20, dailyMinutes: 90 });
+		const plan = makePlan({
+			goal,
+			position: 10,
+			sessions: [{ ...session(1, 0, 10), durationMs: 45 * 60_000 }],
+			now: at(1, 21),
+		});
+		expect(todayFigure(liveToday(plan, 10, WORDS))).toEqual({ done: "45 min", target: "1h 30m" });
+	});
+
+	it("keeps a percent goal's figure in percent, past the target once met, the fill full", () => {
 		const plan = makePlan({ position: 50, sessions: [session(1, 0, 50)], now: at(1, 21) });
 		expect(todayFigure(liveToday(plan, 50, WORDS))).toEqual({ done: "5%", target: "10%" });
-		expect(todayFigure(liveToday(plan, 130, WORDS))).toEqual({ done: "10%", target: "10%" });
+		const past = liveToday(plan, 130, WORDS);
+		expect(todayFigure(past)).toEqual({ done: "13%", target: "10%" });
+		expect(past.fraction).toBe(1);
+	});
+
+	it("shows a minute goal's full minutes past the goal, the fill full", () => {
+		const goal = makeGoal({ mode: "pace", dailyPercent: 20, dailyMinutes: 30 });
+		const sitting = (minutes: number) =>
+			makePlan({
+				goal,
+				position: 10,
+				sessions: [{ ...session(1, 0, 10), durationMs: minutes * 60_000 }],
+				now: at(1, 21),
+			});
+		const today = liveToday(sitting(40), 10, WORDS);
+		expect(todayFigure(today)).toEqual({ done: "40", target: "30 min" });
+		expect(today.fraction).toBe(1);
+		expect(todayFigure(liveToday(sitting(75), 10, WORDS))).toEqual({
+			done: "1h 15m",
+			target: "30 min",
+		});
 	});
 });
 
@@ -285,6 +332,9 @@ describe("goalAmountLabel", () => {
 		const minuteGoal = makeGoal({ mode: "pace", dailyMinutes: 20, dailyPercent: 5 });
 		const minutePlan = { ...makePlan({ position: 0 }), dailyMinutes: 20 };
 		expect(goalAmountLabel(minuteGoal, minutePlan)).toMatch(/^20 min a day · /);
+		expect(goalAmountLabel(minuteGoal, { ...minutePlan, dailyMinutes: 90 })).toMatch(
+			/^1h 30m a day · /,
+		);
 		const percentGoal = makeGoal({ mode: "pace", dailyPercent: 5, dailyMinutes: null });
 		const percentPlan = { ...makePlan({ position: 0 }), dailyMinutes: null };
 		expect(goalAmountLabel(percentGoal, percentPlan)).toMatch(/^5(\.0)?% a day · /);

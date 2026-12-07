@@ -23,7 +23,11 @@ import {
 import { useBuddyRead } from "@/services/social/buddy-reads";
 import { useIsOnline } from "@/services/social/cache";
 import { CommentTargetPicker } from "./comment-target-picker";
-import { chapterAnchorOptions, discussionChapterIndex } from "./discussion-chapters";
+import {
+	chapterAnchorOptions,
+	discussionChapterIndex,
+	discussionPageTitle,
+} from "./discussion-chapters";
 import { OfflineNotice, Spinner, StaleNotice } from "./social-gate";
 
 type Confirm = { title: string; description: string; confirmLabel: string; run: () => void };
@@ -33,8 +37,8 @@ export function DiscussionPanel({ id }: { id: string }) {
 	const isOnline = useIsOnline();
 	const isOffline = !isOnline;
 	const read = useBuddyRead(id);
-	const discussion = useDiscussion(id);
 	const { data: myBook } = queryHooks.useBook(read.data?.myBookId ?? "");
+	const discussion = useDiscussion(id, { contentRev: myBook?.contentRev });
 	const { chapters } = useBookChapters(read.data?.myBookId ?? "");
 	const post = usePostComment(id);
 	const settings = useDiscussionSettings(id);
@@ -53,9 +57,10 @@ export function DiscussionPanel({ id }: { id: string }) {
 		const out: { title: string | null; items: DiscussionItem[] }[] = [];
 		for (const item of discussion.data?.items ?? []) {
 			const title =
-				chapters.length > 0
+				discussionPageTitle(item) ??
+				(chapters.length > 0
 					? (chapters[discussionChapterIndex(item, chapters)]?.title ?? null)
-					: null;
+					: null);
 			const last = out[out.length - 1];
 			if (last && last.title === title) last.items.push(item);
 			else out.push({ title, items: [item] });
@@ -137,9 +142,9 @@ export function DiscussionPanel({ id }: { id: string }) {
 						onCancel={() => setIsComposing(false)}
 						onSubmit={(body, done) => {
 							const anchor = anchorFor();
-							if (!anchor) return;
+							if (!anchor || !myBook) return;
 							post.mutate(
-								{ buddyReadId: id, anchor, body },
+								{ buddyReadId: id, anchor, body, contentRev: myBook.contentRev },
 								{
 									onSuccess: () => {
 										done();

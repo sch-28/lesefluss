@@ -1,17 +1,20 @@
+import type { PageOptions } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
-import type { StagedImport } from "../../book-import";
+import type { PickedFileOptions, StagedImport } from "../../book-import";
 import {
-	parseBookFromBlob,
 	parseBookFromClipboard,
 	parseBookFromFile,
 	parseBookFromText,
 	parseBookFromUrl,
+	parsePickedFile,
 	removeBook,
 } from "../../book-import";
+import type { PickedFile } from "../../book-import/sources/file-picker";
 import { importSerialFromUrl, normalizeSeriesUrl } from "../../serial-scrapers";
 import { scheduleSyncPush } from "../../sync";
 import { queries } from "../queries";
+import { setPageOptions } from "../queries/page-books";
 import type { Book, Series } from "../schema";
 import {
 	bookImportMutationKey,
@@ -32,9 +35,10 @@ import {
  * Combined into one hook because they're always rendered together in the
  * library grid - avoids two separate loading states.
  */
-function useBooks() {
+function useBooks({ enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: bookKeys.all,
+		enabled,
 		queryFn: async () => {
 			const [books, covers] = await Promise.all([queries.getBooks(), queries.getBookCovers()]);
 			return { books, covers };
@@ -65,6 +69,23 @@ function useBookContent(id: string) {
 		queryKey: bookKeys.content(id),
 		queryFn: () => queries.getBookContent(id),
 		enabled: !!id,
+	});
+}
+
+/** One book's stored cover, without the library's covers map. Under `covers`, so a cover change refreshes it. */
+function useBookCover(id: string) {
+	return useQuery({
+		queryKey: bookKeys.cover(id),
+		queryFn: () => queries.getStoredCover({ table: "book", id }),
+		enabled: !!id,
+	});
+}
+
+function useStoredChapters(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+	return useQuery({
+		queryKey: bookKeys.chapters(id),
+		queryFn: () => queries.getBookChapters(id),
+		enabled: !!id && enabled,
 	});
 }
 
@@ -100,21 +121,6 @@ function useBookImages(id: string) {
 	});
 }
 
-/** How long an unmounted figure's base64 stays cached: long enough to scroll
- *  back, short enough that an illustrated book does not pin its whole image
- *  budget in memory. */
-const IMAGE_DATA_GC_MS = 60_000;
-
-/** One body image as a data URL; null when the bytes are not stored on this device. */
-function useBookImageData(bookId: string, key: string) {
-	return useQuery({
-		queryKey: bookKeys.image(bookId, key),
-		queryFn: () => queries.getBookImageData(bookId, key),
-		staleTime: Number.POSITIVE_INFINITY,
-		gcTime: IMAGE_DATA_GC_MS,
-	});
-}
-
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
 /**
@@ -141,13 +147,11 @@ function useBookImportMutation<TVars = void, TResult = StagedImport>(
  * Parse a file from the picker. Nothing is written: the caller stages the
  * result for confirmation. `onProgress` is plumbed through so the caller can
  * drive a progress bar during EPUB spine processing.
- * `parseBookFromFile` throws `Error("CANCELLED")` on picker dismissal, which
- * callers treat as a silent no-op.
+ * `parseBookFromFile` throws `Error("CANCELLED")` on picker dismissal or an
+ * aborted `signal`, which callers treat as a silent no-op.
  */
 function useImportBook() {
-	return useBookImportMutation(({ onProgress }: { onProgress?: (pct: number) => void }) =>
-		parseBookFromFile(onProgress),
-	);
+	return useBookImportMutation((options: PickedFileOptions) => parseBookFromFile(options));
 }
 
 /**
@@ -201,14 +205,9 @@ function useImportBookFromText() {
 	);
 }
 
-/**
- * Import from an in-memory Blob (e.g. a file received via "Open with" /
- * share-sheet that the native plugin copied to app cache).
- */
-function useImportBookFromBlob() {
-	return useBookImportMutation(({ blob, fileName }: { blob: Blob; fileName: string }) =>
-		parseBookFromBlob(blob, fileName),
-	);
+/** Import a file another app shared or opened with the app, with the picker's limits. */
+function useImportSharedFile() {
+	return useBookImportMutation((file: PickedFile) => parsePickedFile(file));
 }
 
 /**
@@ -238,6 +237,20 @@ function useUpdateBook() {
 	});
 }
 
+/** A page book's synced page options; never its position. */
+function useSetPageOptions() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, options }: { id: string; options: PageOptions }) =>
+			setPageOptions(id, options),
+		onSuccess: (_data, { id }) => {
+			qc.invalidateQueries({ queryKey: bookKeys.detail(id), exact: true });
+			scheduleSyncPush();
+		},
+		onError: () => toast.error("Couldn't save your changes"),
+	});
+}
+
 /** Reset a book to its first word and Automatic status, off Currently reading. */
 function useResetBookProgress() {
 	const qc = useQueryClient();
@@ -250,6 +263,24 @@ function useResetBookProgress() {
 			scheduleSyncPush();
 		},
 		onError: () => toast.error("Couldn't reset your progress"),
+	});
+}
+
+/** Mark as finished / Mark as not finished; each undoes the other. */
+function useSetBookFinished() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ id, isFinished }: { id: string; isFinished: boolean }) => {
+			if (isFinished) await queries.markBookFinished(id);
+			else await queries.markBookNotFinished(id);
+		},
+		onSuccess: (_data, { id }) => {
+			qc.invalidateQueries({ queryKey: bookKeys.detail(id), exact: true });
+			qc.invalidateQueries({ queryKey: bookKeys.all });
+			qc.invalidateQueries({ queryKey: statsKeys.all });
+			scheduleSyncPush();
+		},
+		onError: () => toast.error("Couldn't save your changes"),
 	});
 }
 
@@ -291,8 +322,9 @@ export const bookHooks = {
 	useBooks,
 	useBook,
 	useBookContent,
+	useBookCover,
+	useStoredChapters,
 	useBookImages,
-	useBookImageData,
 	useBookWordIndex,
 	useLibraryCatalogIds,
 	useImportBook,
@@ -300,8 +332,10 @@ export const bookHooks = {
 	useImportBookFromUrl,
 	useImportSerialFromUrl,
 	useImportBookFromText,
-	useImportBookFromBlob,
+	useImportSharedFile,
 	useUpdateBook,
+	useSetPageOptions,
 	useDeleteBook,
 	useResetBookProgress,
+	useSetBookFinished,
 };

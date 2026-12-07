@@ -12,6 +12,27 @@ export type AuthedFetchOptions = Omit<RequestInit, "headers"> & {
 	headers?: Record<string, string>;
 };
 
+/** A request to the sync server that has not answered by then has hung; it counts as a broken connection. */
+export const REQUEST_TIMEOUT_MS = 60_000;
+
+/** Aborts with the first of `signals` to abort. `AbortSignal.any` needs WebView 116, so older ones forward by hand. */
+export function anySignal(signals: AbortSignal[]): AbortSignal {
+	if (typeof AbortSignal.any === "function") return AbortSignal.any(signals);
+	const merged = new AbortController();
+	for (const signal of signals) {
+		if (signal.aborted) {
+			merged.abort(signal.reason);
+			break;
+		}
+		signal.addEventListener("abort", () => merged.abort(signal.reason), { once: true });
+	}
+	return merged.signal;
+}
+
+/** `signal`, plus an abort with a `TimeoutError` once `ms` have passed. */
+export const withDeadline = (signal: AbortSignal | undefined, ms: number) =>
+	signal ? anySignal([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+
 /** A non-2xx response. `body` is the parsed JSON when the server sent any. */
 export class AuthedFetchError extends Error {
 	constructor(

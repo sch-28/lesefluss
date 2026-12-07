@@ -7,9 +7,10 @@ import { formatCount } from "@/utils/format-number";
 import { EntryDialog } from "../../../components/entry-dialog";
 import { queryHooks } from "../../../services/db/hooks";
 import type { Book, ReadingSession } from "../../../services/db/schema";
-import { formatClock, formatDate } from "../../../utils/date-utils";
-import { formatPercent } from "../../../utils/format-percent";
+import { isReadInPages } from "../../../services/page-books";
+import { formatClock, formatDate, shownDurationMs } from "../../../utils/date-utils";
 import { MODE_BADGE_LABELS } from "./session-list";
+import { useSessionRange } from "./session-range";
 
 const MAX_EDIT_MINUTES = 24 * 60;
 
@@ -65,21 +66,17 @@ function SessionDetailForm({
 }: Omit<Props, "session"> & { session: ReadingSession }) {
 	const update = queryHooks.useUpdateReadingSession();
 	const durationId = useId();
-	const [minutesText, setMinutesText] = useState(
-		String(Math.max(1, Math.round(session.durationMs / 60_000))),
-	);
+	// Floored like the list's "1 min", so the field shows the figure the row does (LESE-310).
+	const shownMinutes = Math.max(1, shownDurationMs(session.durationMs) / 60_000);
+	const [minutesText, setMinutesText] = useState(String(shownMinutes));
 	const [mode, setMode] = useState<ReadingMode>(session.mode);
 	const minutes = parseEditMinutes(minutesText);
 	const durationMs = minutes === null ? null : minutes * 60_000;
-	const durationChanged =
-		durationMs !== null && Math.round(session.durationMs / 60_000) * 60_000 !== durationMs;
+	const durationChanged = minutes !== null && minutes !== shownMinutes;
 	const isDirty = durationChanged || mode !== session.mode;
 
-	const wordCount = book?.wordCount ?? 0;
-	const range =
-		wordCount > 0
-			? `${formatPercent((session.startWord / wordCount) * 100)} → ${formatPercent((session.endWord / wordCount) * 100)}`
-			: null;
+	const isPages = book !== null && isReadInPages(book, session);
+	const range = useSessionRange(book, session);
 	const date = formatDate(session.startedAt);
 
 	function save() {
@@ -94,8 +91,8 @@ function SessionDetailForm({
 		<>
 			<dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
 				<Fact label="Time" value={`${date}, ${formatClock(session.startedAt)}`} />
-				<Fact label="Words" value={formatCount(session.wordsRead)} />
-				<Fact label="Speed" value={sessionSpeedText(session, isSkimmed)} />
+				{!isPages && <Fact label="Words" value={formatCount(session.wordsRead)} />}
+				{!isPages && <Fact label="Speed" value={sessionSpeedText(session, isSkimmed)} />}
 				{range && <Fact label="Position" value={range} />}
 			</dl>
 
@@ -114,15 +111,18 @@ function SessionDetailForm({
 				</InputHitArea>
 			</div>
 
-			<fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
-				<legend className="mb-1 font-medium">Mode</legend>
-				<SegmentedControl
-					aria-label="Mode"
-					value={mode}
-					onValueChange={setMode}
-					options={READING_MODES.map((m) => ({ value: m, label: MODE_BADGE_LABELS[m] }))}
-				/>
-			</fieldset>
+			{/* A sitting read in pages has no other mode to correct it to. */}
+			{!isPages && (
+				<fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
+					<legend className="mb-1 font-medium">Mode</legend>
+					<SegmentedControl
+						aria-label="Mode"
+						value={mode}
+						onValueChange={setMode}
+						options={READING_MODES.map((m) => ({ value: m, label: MODE_BADGE_LABELS[m] }))}
+					/>
+				</fieldset>
+			)}
 
 			<div className="flex gap-2 pt-1">
 				<Button

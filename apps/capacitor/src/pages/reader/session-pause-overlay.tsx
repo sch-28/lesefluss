@@ -1,8 +1,8 @@
 /**
  * Full-area overlay shown while the reading session is manually paused
- * (two-finger tap). Rendered as the last child of the reader view container
- * (`absolute inset-0`, DOM-order layering) so it covers the active view and
- * the progress bar; the header above the container stays usable.
+ * (two-finger tap). It covers the active view and the progress bar, which in
+ * the reader lies over the text after it in the DOM, hence the z-index;
+ * the header above the container stays usable.
  *
  * Activation is ignored for a grace period after mount: the browser may
  * synthesize a trailing click from the very touch sequence that opened the
@@ -22,7 +22,7 @@ export function SessionPauseOverlay({ onResume }: Props) {
 
 	return (
 		<div
-			className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 text-center backdrop-blur-sm"
+			className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 text-center backdrop-blur-sm"
 			data-testid="session-pause-overlay"
 			onPointerDownCapture={(e) => e.stopPropagation()}
 			onClickCapture={(e) => {

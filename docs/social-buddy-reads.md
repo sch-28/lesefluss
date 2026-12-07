@@ -2,7 +2,9 @@
 
 Read one book together and see where everyone is. Built on book sharing (`social-sharing.md`):
 a buddy read is bound to a content origin, so every member reads the same word stream and word
-positions compare exactly (ADR-0002, ADR-0004).
+positions compare exactly (ADR-0002, ADR-0004). A page book (comic, PDF) is the exception: its
+members read the same file, matched by `source_sha256`, and compare page positions
+(`page * 1000 + permille`) as they are.
 
 ## Tables (`apps/web/drizzle/0027_buddy_reads.sql`)
 
@@ -31,10 +33,36 @@ so sign-out clears it.
   is not a member. Members plus seat-holding invites (pending, under 30 days, inviter still a
   member) stay at or below 8. `isInviteVoid` is the single voiding rule used by accept and the
   inbox. `buddy-read-hooks.ts` cancels pending invites on unfriend and block.
-- Join: a live copy of the origin in the joiner's library is linked; otherwise the inviter must
-  not be suspended and the copy comes from the host's row, else any member's still-shareable row
-  (`copyBookForUser`, `via: "buddy_read"`). `finish_armed` starts true unless the linked book is
-  already past the finished threshold, so only a finish after joining counts.
+- Join: a live copy of the origin in the joiner's library is linked; in a page read, else the
+  joiner's own newest live page book with the same `source_sha256` (no copy). Otherwise the inviter
+  must not be suspended and the copy comes from the host's row, else any member's still-shareable
+  row (`copyBookForUser`, `via: "buddy_read"`). A page copy is made only from a member whose book
+  is the read's origin while the owner shares its synced file or its storage place
+  (`pageCopySourceOf`); without either the join fails with `needs_same_file`. `finish_armed`
+  starts true unless the linked book is already finished (its stored `finished_at`), so only a
+  finish after joining counts. A `finished_at` from after joining finishes a member, armed or
+  not. For a book finished before joining (a re-read, which keeps its finish) the end is its
+  position by the old rule (`isLegacyFinishedPosition`), and it counts once armed: a re-reader is
+  armed when a push shows them away from the end, so they never have to mark the book not
+  finished. A re-read done between two pushes (offline, or faster than the push debounce) shows
+  the server no position away from the end; such a re-reader finishes only by Mark as not
+  finished and then Mark as finished (an accepted limit).
+- Page files (`page-book-copy.ts`): a synced original is its owner's. A buddy-read copy may
+  download it (`originalReadableByCopy`) only while its holder is an active member with that copy
+  in a read on that origin, neither side blocks the other, the owner still keeps a live book of
+  the file (the origin, or the book a Keep one merged it into), none of the owner's books of the
+  file is taken down, and the owner is neither banned nor restricted from sharing. A copy never
+  stores the file in its own account. A member's Keep one merge moves the membership to the kept
+  book (`recordMergedInto` in `sync-book-upsert.ts`).
+- Storage copies: a page copy of an origin whose owner's kept book has a storage place
+  (`source_connector_id`, `source_path`). The copy row stores no place: a push never writes one
+  on a row the user does not originate. Each pull resolves it from the owner's kept book under the
+  same sharing rules as the file, plus no block either way (`storageCopyPlaces`), and sends
+  `sourceConnectorId`, `sourcePath`, `sourceOwnerId` (whose connection the place belongs to) and
+  `sourceConnectorLabel` (the owner's live connection label while the holder is an active member
+  of a read on that origin with the copy, else null; never the connection's address).
+  Such a copy needs the `storage-copies` capability: an older app gets `update_required` on
+  accept and the copy withheld from its pull.
 - Reads: `listBuddyReads`, `getBuddyRead` (participants filtered by ban and blocks toward the
   viewer, relationship per participant, `approximate` when word counts differ, pending invites for
   the host), `getBuddyReadProgress` (read-only marker payload, other members only).
@@ -54,7 +82,7 @@ Routes: `POST /api/social/buddy-read`, `buddy-read-invite`, `buddy-read-invite-c
 - `services/social/buddy-reads.ts`: queries and mutations. Progress polls every 60 s only while
   the app is in the foreground and online; it never refetches on mount inside that window.
 - Book detail: "Start buddy read" (a sign-in explanation when signed out) and a card for the read
-  whose `originKey` matches the book.
+  whose `originKey` matches the book, or whose member book is this book (a same-file page book).
 - `pages/social/buddy-reads.tsx`, `buddy-read.tsx`: list and detail. The viewer's own row uses the
   local position; chapter titles come from the viewer's own chapters.
 - Inbox: invite rows with the visibility statement, Join and Decline; join triggers a sync so a
@@ -87,3 +115,57 @@ Routes: `POST /api/social/buddy-read`, `buddy-read-invite`, `buddy-read-invite-c
   page mode, ticks under the progress bar in every mode, a thread sheet, "Comment" in the selection
   toolbar and "Share to the buddy read" in the highlight modal. The discussion polls every 60 s while
   the reader is in the foreground and online.
+
+## Page comments (LESE-268.10)
+
+- A page book's discussion pins a comment to a spot on a page: anchor `{kind: "page", page, x, y}`
+  with x and y in 0..1 of the unturned page, so a member who turned her copy sees it on the same
+  spot. Stored without a migration: `anchor_kind` `page`, `start_word` = `end_word` = `page * 1000`,
+  x and y in 1/10000ths in `start_char_in_word` / `end_char_in_word`. The page must be one of the
+  book's pages; page anchors skip revision translation. Replies copy the spot.
+- Gate in pages: a page comment unlocks at its own page, with no lookahead. A double page counts as
+  both its pages: the reader sends `through=<last shown page>` with the GET, heeded only for a page
+  book and clamped to one page past the synced position (never past it from the member's own
+  `furthest_word`, so repeated asks cannot walk forward); what it unlocks is kept in `furthest_word`.
+- A comment on an unreached page is never sent; the answer carries `hiddenAhead` and `ahead` (the
+  members ahead, with their furthest position), which the reader shows as a card: "N comments on
+  later pages", then "Anna is on page 18. Comments show on each page once you reach it."
+- Capability `page-comments:v1`: an app without it is sent no page comment at all, not even in
+  `hiddenAhead`, so an older build never shows one as a text comment.
+- App: a Comment button in the page reader's header arms the next tap on a page as the spot ("Tap a
+  spot on the page to comment · Cancel", Escape cancels); while armed, each page also offers a
+  "Comment on the middle of page N" button for the keyboard and screen readers. Pins are buttons
+  over the page in fractions, so they stay on their spot under zoom, double page, rtl and the
+  webtoon strip, and take a tap as page links do; outside the mode no input changes. The thread and
+  the composer are the reader's discussion sheets; the Discussion screen groups pins by page.
+- Left out on page books: highlights and reactions (the server refuses a reaction on a page comment).
+
+## Collection reads (LESE-268.11)
+
+Two friends read a shared list (`social-sharing.md`, Collection shares) together, place by place.
+
+- State on the share row: `read_together_by` asks, `read_together_at` is set when the other agrees
+  (`setCollectionRead`: `invite`, `join`, `leave`). Only an open share counts (`isOpen`: accepted,
+  friends, no block, neither side restricted from sharing); every other case answers `not_found`.
+  The two read the version the friend applied, never one they have not taken in.
+- Each place is read in a plain per-book buddy read, tied to the list by
+  `social_collection_read_entry` (share, buddy read, the place's match key, who started it), so a
+  re-share that moves a place keeps its read. `startCollectionReadEntry` joins or re-asks for a
+  running read of the place, else starts one with the caller's own book of that match key and
+  invites the other. It never waits for the other and holds nobody back.
+- The track (`getCollectionRead`, `collectionReadTrack` in core): each side's state per place
+  (`missing`, `unread`, `reading`, `finished`), the furthest place both finished, the next place
+  either has, and the places neither has (skipped). A place's buddy read decides its state: finished
+  once the member finished that read (all of it once the read finished), so a book read in a copy
+  counts. Without one, an own book counts as finished only from a finish stored since the two began
+  the list (`read_together_at`).
+- Ends: leaving the list read, the friend leaving the shared list, a revoke, unfriending, a block,
+  a takedown of the share (`closeCollectionRead`) or a moderation suspension of either member's
+  sharing (`closeCollectionReadsOf`; lifting it does not bring the read back). Pending invites
+  between the two are cancelled; a leaver also leaves the places' reads they did not start; reads
+  they started stay as plain buddy reads, and without a leaver every place's read stays.
+- A book finished before the list read began: its place is not finished on the track, so a list
+  both read before starts again at its first place, and the place's buddy read takes it like any
+  finished book (see Join: a re-read finishes it, no unmarking). Re-read alone, outside the place's
+  buddy read, it stays unfinished on the track: its stored finish predates the list read (an
+  accepted limit).

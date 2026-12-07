@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, type Rendered, render } from "../../../test/render";
 import type { ExploreSearch } from "../explore-search";
@@ -110,8 +111,13 @@ describe("scroll arrows", () => {
 		vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
 		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(500);
 		await renderRow({});
-		expect((view?.getButton("Scroll filters left") as HTMLButtonElement).disabled).toBe(true);
-		expect((view?.getButton("Scroll filters right") as HTMLButtonElement).disabled).toBe(false);
+		expect(view?.queryButton("Scroll filters left")).toBeNull();
+		expect(view?.getButton("Scroll filters right")).toBeTruthy();
+		vi.spyOn(HTMLElement.prototype, "scrollLeft", "get").mockReturnValue(400);
+		const row = view?.container.querySelector("[class*=overflow-x]") as HTMLElement;
+		await act(async () => row.dispatchEvent(new Event("scroll")));
+		expect(view?.getButton("Scroll filters left")).toBeTruthy();
+		expect(view?.queryButton("Scroll filters right")).toBeNull();
 	});
 
 	it("leaves them out when the chips fit, and on touch", async () => {

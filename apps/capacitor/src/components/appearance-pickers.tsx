@@ -24,6 +24,7 @@ export function ThemeCards({
 	disabled = false,
 	compact = false,
 }: {
+	/** The theme in use: while it follows the system, the one the system picks. */
 	value: AppTheme;
 	onChange: (theme: AppTheme) => void;
 	disabled?: boolean;

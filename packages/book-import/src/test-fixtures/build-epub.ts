@@ -14,6 +14,12 @@ export type FixtureChapter = {
 	href: string;
 	title?: string;
 	body: string;
+	/** Raw `<head>` children after the title, e.g. a stylesheet link. */
+	head?: string;
+	/** The chapter's whole file, replacing the generated XHTML wrapper. */
+	raw?: string;
+	/** OPF itemref `properties`, e.g. `rendition:layout-pre-paginated`. */
+	spineProperties?: string;
 };
 
 export type FixtureNavPoint = {
@@ -51,6 +57,18 @@ export type EpubFixture = {
 	images?: FixtureImage[];
 	/** The folder the OPF and its files sit in, e.g. "OEBPS"; the zip root when unset. */
 	opfDir?: string;
+	/** Text files next to the OPF (stylesheets, fonts), each declared in the manifest. */
+	files?: { href: string; text: string; mediaType: string }[];
+	/** Files at a path from the zip root, not declared in the manifest (`META-INF/…`). */
+	rootFiles?: { path: string; text: string }[];
+	/** Raw children of the EPUB 3 nav body after the toc, e.g. a page-list nav. */
+	navExtra?: string;
+	/** Raw NCX children after the navMap, e.g. a `pageList`. */
+	ncxExtra?: string;
+	/** Raw NCX prolog between the XML declaration and the root, e.g. a DOCTYPE. */
+	ncxProlog?: string;
+	/** Raw `<spine>` attributes, e.g. `page-progression-direction="rtl"`. */
+	spineAttributes?: string;
 };
 
 /** Solid 1200x100 PNG: a wide, short figure. Short on purpose: the reader specs
@@ -65,10 +83,10 @@ export const PORTRAIT_PNG_BASE64 =
 const TINY_PNG_BASE64 =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-function xhtml(title: string, body: string): string {
+function xhtml(title: string, body: string, head = ""): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${xmlEscape(title)}</title></head><body>${body}</body></html>`;
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${xmlEscape(title)}</title>${head}</head><body>${body}</body></html>`;
 }
 
 function ncxNavPoints(points: FixtureNavPoint[], counter = { n: 0 }): string {
@@ -137,8 +155,10 @@ function buildZip(fixture: EpubFixture): JSZip {
 	);
 
 	for (const c of fixture.chapters) {
-		zip.file(root + c.href, xhtml(c.title ?? c.id, c.body));
+		zip.file(root + c.href, c.raw ?? xhtml(c.title ?? c.id, c.body, c.head));
 	}
+	for (const f of fixture.files ?? []) zip.file(root + f.href, f.text);
+	for (const f of fixture.rootFiles ?? []) zip.file(f.path, f.text);
 	for (const img of fixture.images ?? []) {
 		zip.file(root + img.href, img.base64, { base64: true });
 	}
@@ -165,19 +185,29 @@ function buildZip(fixture: EpubFixture): JSZip {
 			(img, i) =>
 				`<item id="img${i}" href="${xmlEscape(img.href)}" media-type="${xmlEscape(img.mediaType)}"/>`,
 		),
+		...(fixture.files ?? []).map(
+			(f, i) =>
+				`<item id="file${i}" href="${xmlEscape(f.href)}" media-type="${xmlEscape(f.mediaType)}"/>`,
+		),
 	]
 		.filter(Boolean)
 		.join("\n");
 
 	const spineIds = fixture.spineIds ?? fixture.chapters.map((c) => c.id);
-	const spine = spineIds.map((id) => `<itemref idref="${xmlEscape(id)}"/>`).join("\n");
-	const spineAttr = useNav ? "" : ' toc="ncx"';
+	const spineProps = new Map(fixture.chapters.map((c) => [c.id, c.spineProperties]));
+	const spine = spineIds
+		.map((id) => {
+			const props = spineProps.get(id);
+			return `<itemref idref="${xmlEscape(id)}"${props ? ` properties="${xmlEscape(props)}"` : ""}/>`;
+		})
+		.join("\n");
+	const spineAttr = `${useNav ? "" : ' toc="ncx"'}${fixture.spineAttributes ? ` ${fixture.spineAttributes}` : ""}`;
 
 	zip.file(
 		`${root}content.opf`,
 		`<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="${useNav ? "3.0" : "2.0"}">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
 <dc:identifier id="bookid">urn:test:fixture</dc:identifier>
 <dc:title>${xmlEscape(fixture.title ?? "Test")}</dc:title>
 <dc:creator>${xmlEscape(fixture.creator ?? "Tester")}</dc:creator>
@@ -198,16 +228,16 @@ ${cover.guide}
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>TOC</title></head>
-<body><nav epub:type="toc" id="toc"><ol>${navOlItems(navPoints)}</ol></nav></body></html>`,
+<body><nav epub:type="toc" id="toc"><ol>${navOlItems(navPoints)}</ol></nav>${fixture.navExtra ?? ""}</body></html>`,
 		);
 	} else {
 		zip.file(
 			`${root}toc.ncx`,
-			`<?xml version="1.0" encoding="utf-8"?>
+			`<?xml version="1.0" encoding="utf-8"?>${fixture.ncxProlog ?? ""}
 <ncx version="2005-1" xmlns="http://www.daisy.org/z3986/2005/ncx/">
 <head><meta content="urn:test" name="dtb:uid"/></head>
 <docTitle><text>${xmlEscape(fixture.title ?? "Test")}</text></docTitle>
-<navMap>${ncxNavPoints(navPoints)}</navMap>
+<navMap>${ncxNavPoints(navPoints)}</navMap>${fixture.ncxExtra ?? ""}
 </ncx>`,
 		);
 	}

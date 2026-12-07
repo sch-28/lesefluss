@@ -1,12 +1,28 @@
 import { normalizeCoverDataUrl } from "@lesefluss/book-import";
-import { WordIndex } from "@lesefluss/core";
+import { CHAPTER_TOKENIZER_VERSION, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import type { StoredText } from "../book-upgrade/match";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
-import { recordOwnRevision } from "../position-revisions";
 import { scheduleSyncPush } from "../sync";
-import { serverNow } from "../sync/server-clock";
 import type { ChapterFetchResult, ChapterRef, SeriesMetadata } from "./types";
+
+/** How long a fetch waits for the chapter's styling, so it usually opens styled; a later one lands for the next open. */
+const STYLE_WAIT_MS = 1_000;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Styling is this device's own and never synced, so it is never worth failing a fetch for. */
+async function styleChapter(chapterId: string, html: string, stored: StoredText): Promise<void> {
+	try {
+		// The converter loads only once a fetched chapter is styled.
+		const { deriveChapterMarkup } = await import("./chapter-markup");
+		const markup = await deriveChapterMarkup(html, stored);
+		if (markup) await queries.setChapterMarkup(chapterId, markup, stored.content);
+	} catch (err) {
+		log.warn("serial-scrapers", `chapter ${chapterId} styling failed:`, err);
+	}
+}
 
 /**
  * Single ID writer for the serial-scrapers module. Mirrors `generateBookId`
@@ -63,6 +79,7 @@ function buildChapterRow(
 		chapterIndex: ch.index,
 		chapterSourceUrl: ch.sourceUrl,
 		chapterStatus: "pending",
+		tokenizerVersion: CHAPTER_TOKENIZER_VERSION,
 	};
 }
 
@@ -97,15 +114,18 @@ export async function commitSeries(meta: SeriesMetadata, chapters: ChapterRef[])
  */
 export async function commitChapter(chapterId: string, result: ChapterFetchResult): Promise<void> {
 	const now = Date.now();
-	const revision = serverNow();
-	// lastRead moves the position's revision; this device made it, so the open
-	// chapter must not take it for a position from another device.
-	recordOwnRevision(chapterId, revision);
+	// lastRead here only sorts the library; stamping the position revision would
+	// outrank a reader's unsaved word on this chapter (part 2 §11.4, D6).
+	const deviceLocal = { isDeviceLocal: true };
 
 	switch (result.status) {
 		case "fetched": {
 			const size = new TextEncoder().encode(result.content).byteLength;
-			const wi = WordIndex.build(result.content);
+			// The server keeps no chapter text, so its row's version never follows a
+			// refetch: every device counts the chapter by the version already on it.
+			const chapter = await queries.getBook(chapterId);
+			const version = tokenizerVersionOf(chapter?.tokenizerVersion);
+			const wi = WordIndex.build(result.content, version);
 			await queries.updateBook(
 				chapterId,
 				{
@@ -115,12 +135,21 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					wordCount: wi.wordCount,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			await queries.setChapterContent(chapterId, result.content, {
 				wordIndexSerialized: JSON.stringify(wi.serialize()),
 			});
 			scheduleSyncPush();
+			if (result.html) {
+				const styled = styleChapter(chapterId, result.html, {
+					content: result.content,
+					tokenizerVersion: version,
+					wordIndex: wi,
+				});
+				await Promise.race([styled, delay(STYLE_WAIT_MS)]);
+			}
 			return;
 		}
 		case "locked": {
@@ -131,7 +160,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					chapterError: null,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			scheduleSyncPush();
 			return;
@@ -145,7 +175,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					chapterError: result.reason,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			return;
 		}

@@ -45,14 +45,19 @@ describe.skipIf(!hasDb)("live board (integration)", () => {
 	const report = (position: number) => ({ position, mode: "scroll" as const, dialWpm: null });
 
 	async function viewer(userId: string) {
-		const { visibleTo, loadState } = await import("./buddy-reads");
+		const { visibleTo, loadState, toViewerRevision } = await import("./buddy-reads");
 		const [read] = await db
 			.select()
 			.from(buddyRead)
 			.where(inArray(buddyRead.id, [readId]));
 		if (!read) throw new Error("no read");
 		const state = await loadState(db, read, new Date());
-		return { userId, isLive: true, visible: await visibleTo(db, userId, state.users, new Date()) };
+		return {
+			userId,
+			isLive: true,
+			visible: await visibleTo(db, userId, state.users, new Date()),
+			toViewer: await toViewerRevision(db, state, userId),
+		};
 	}
 
 	beforeAll(async () => {

@@ -6,6 +6,7 @@ import {
 	BookOpen,
 	BookText,
 	CheckSquare,
+	FileDown,
 	FolderPlus,
 	Layers,
 	type LucideIcon,
@@ -17,17 +18,21 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
+import { activeCollectionId } from "@/components/app-shell/nav-items";
 import {
 	CollectionPickerSheet,
 	type PickerKind,
 } from "../../../components/collections/collection-picker-sheet";
 import { ConfirmDialog } from "../../../components/confirm-dialog";
 import { ShareSheet } from "../../../components/social/share-sheet";
+import { toast } from "../../../components/toast";
 import { useSyncContext } from "../../../contexts/sync-context";
 import { queryHooks } from "../../../services/db/hooks";
 import { syncKeys } from "../../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../../services/db/hooks/use-cloud-storage";
 import type { Book } from "../../../services/db/schema";
+import { exportOriginal } from "../../../services/export/original";
+import { isPageBook } from "../../../services/page-books";
 import { SYNC_ENABLED } from "../../../services/sync";
 import { getServerContentIds } from "../../../services/sync/server-content-cache";
 import { shareBlockerFor } from "../book-buddy-read";
@@ -95,6 +100,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 	const { isLoggedIn } = useSyncContext();
 	const canShare = isLoggedIn && SYNC_ENABLED;
 	const update = queryHooks.useUpdateBook();
+	const setFinished = queryHooks.useSetBookFinished();
 	const reset = queryHooks.useResetBookProgress();
 	const remove = queryHooks.useDeleteBook();
 	const [menuBook, setMenuBook] = useState<Book | null>(null);
@@ -136,7 +142,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 						id: "open",
 						label: "Details",
 						icon: BookText,
-						onSelect: () => go(`/tabs/library/book/${book.id}`),
+						onSelect: () => go(bookDetailHref(book.id, router.state.location)),
 					};
 		const surfaceExtras = extras?.(book) ?? [];
 		const ids = bookActionIds({
@@ -161,7 +167,11 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 							icon: BookMarked,
 							stored: isBookStatus(book.status) ? book.status : null,
 							automatic: bookStatus({ ...book, status: null }),
-							onPick: (status) => update.mutate({ id: book.id, values: { status } }),
+							// Finished is the stored finish, so it counts for goals, feed and stats too.
+							onPick: (status) =>
+								status === "finished"
+									? setFinished.mutate({ id: book.id, isFinished: true })
+									: update.mutate({ id: book.id, values: { status } }),
 						},
 					];
 				case "rate":
@@ -190,7 +200,11 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 				case "edit":
 					return [item(id, "Edit", Pencil, () => go(`/tabs/library/book/${book.id}/edit`))];
 				case "share":
+					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];
+				case "export":
+					if (!isPageBook(book)) return [];
+					return [item(id, "Export file", FileDown, () => void exportFileOf(book))];
 				case "reset":
 					return [item(id, "Reset progress", RotateCcw, () => setResetBook(book))];
 				case "extras":
@@ -284,6 +298,14 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 	};
 }
 
+async function exportFileOf(book: Book): Promise<void> {
+	try {
+		if ((await exportOriginal(book)) === "missing") toast.info("This file isn't on this device");
+	} catch {
+		toast.error("Couldn't export the file");
+	}
+}
+
 function item(id: string, label: string, icon: LucideIcon, onSelect: () => void): BookActionItem {
 	return { kind: "item", id, label, icon, onSelect };
 }
@@ -292,4 +314,18 @@ function item(id: string, label: string, icon: LucideIcon, onSelect: () => void)
 export function menuOpenLabel(book: Pick<Book, "wordPosition" | "wordCount" | "finishedAt">) {
 	const { label } = openReaderLabel(book, [], null);
 	return label === "Continue" ? "Continue reading" : label;
+}
+
+/**
+ * Details opened inside a collection carries it, so Back without history (a reload)
+ * returns to the collection and not the whole library (LESE-350).
+ */
+export function bookDetailHref(
+	bookId: string,
+	from: { pathname: string; searchStr: string },
+): string {
+	const search = Object.fromEntries(new URLSearchParams(from.searchStr));
+	const collection = activeCollectionId(from.pathname.replace(/(.)\/+$/, "$1"), search);
+	const href = `/tabs/library/book/${bookId}`;
+	return collection ? `${href}?collection=${encodeURIComponent(collection)}` : href;
 }

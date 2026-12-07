@@ -1,5 +1,19 @@
 export type ImageDimensions = { width: number; height: number };
 
+/** Images larger than this are left out: one such row would dominate the
+ *  book's storage and the SQLite bridge round-trip. */
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+/**
+ * Per-book ceilings. Every loaded image is held as a data URL until commit and
+ * then becomes a SQLite row, so a zip full of highly compressible 4 MB images
+ * must stop somewhere short of the WebView's heap. An illustrated novel has
+ * tens of images; a comic or art book hits these limits and keeps its first N.
+ */
+export const MAX_IMAGES_PER_BOOK = 500;
+export const MAX_IMAGE_BYTES_PER_BOOK = 64 * 1024 * 1024;
+/** Anchor rows become one JSON column and one `<figure>` each. */
+export const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
+
 /**
  * Read intrinsic pixel size from the file header without decoding the image.
  * Covers PNG, JPEG, GIF, WebP and SVG (width/height or viewBox). Null when the
@@ -9,6 +23,32 @@ export function sniffImageDimensions(bytes: Uint8Array): ImageDimensions | null 
 	return (
 		sniffPng(bytes) ?? sniffGif(bytes) ?? sniffJpeg(bytes) ?? sniffWebp(bytes) ?? sniffSvg(bytes)
 	);
+}
+
+const SNIFF_BY_TYPE: Record<string, (b: Uint8Array) => ImageDimensions | null> = {
+	"image/png": (b) => sniffPng(b),
+	"image/gif": (b) => sniffGif(b),
+	"image/jpeg": (b) => sniffJpeg(b),
+	"image/webp": (b) => sniffWebp(b),
+};
+
+/** The size read only by the header of the given raster type, never another format's. */
+export function sniffRasterDimensions(type: string, bytes: Uint8Array): ImageDimensions | null {
+	return SNIFF_BY_TYPE[type]?.(bytes) ?? null;
+}
+
+/**
+ * The image type the file's own bytes declare, whatever its name or manifest
+ * entry says. Null for anything that is not PNG, JPEG, GIF, WebP or SVG.
+ */
+export function sniffImageType(bytes: Uint8Array): string | null {
+	if (bytes[0] === 0x89 && ascii(bytes, 1, 3) === "PNG") return "image/png";
+	if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+	if (ascii(bytes, 0, 4) === "GIF8") return "image/gif";
+	if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "image/webp";
+	if (/<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, SVG_HEAD_BYTES))))
+		return "image/svg+xml";
+	return null;
 }
 
 function u16be(b: Uint8Array, i: number): number {
@@ -183,7 +223,52 @@ export type PreparedImage = {
 	width: number;
 	height: number;
 	isLineArt: boolean;
+	/** Still over `ImageLimits.maxBytes` after every quality and size step. */
+	overLimit?: boolean;
 };
+
+export type ImageLimits = { maxSide: number; maxBytes: number };
+
+/** What the book format's content-addressed image store keeps (LESE-85.10). */
+export const BLOB_IMAGE_LIMITS: ImageLimits = { maxSide: 2048, maxBytes: 1024 * 1024 };
+
+const QUALITY_STEPS = [JPEG_QUALITY, 0.72, 0.62, 0.52];
+const SIZE_STEP = 0.8;
+/** Below this long edge a figure no longer reads; the image is reported instead. */
+const MIN_BUDGET_SIDE = 480;
+
+export type EncodeImage = (size: ImageDimensions, quality: number | undefined) => Promise<Blob>;
+
+/**
+ * Encode at `size`, stepping JPEG quality down first and then the size, until
+ * the result fits `maxBytes`. PNG has no quality, so only its size steps.
+ */
+export async function encodeWithinBudget(
+	size: ImageDimensions,
+	type: "image/png" | "image/jpeg",
+	maxBytes: number,
+	encode: EncodeImage,
+): Promise<{ blob: Blob; width: number; height: number; overLimit: boolean }> {
+	const qualities = type === "image/jpeg" ? QUALITY_STEPS : [undefined];
+	let blob: Blob | null = null;
+	for (const quality of qualities) {
+		blob = await encode(size, quality);
+		if (blob.size <= maxBytes) return { blob, ...size, overLimit: false };
+	}
+	const quality = qualities[qualities.length - 1];
+	let current = size;
+	for (;;) {
+		const next = fitWithin(
+			current,
+			Math.floor(Math.max(current.width, current.height) * SIZE_STEP),
+		);
+		if (Math.max(next.width, next.height) < MIN_BUDGET_SIDE || next.width === current.width)
+			return { blob: blob as Blob, ...current, overLimit: true };
+		current = next;
+		blob = await encode(current, quality);
+		if (blob.size <= maxBytes) return { blob, ...current, overLimit: false };
+	}
+}
 
 /** Target bitmap size: fit the longest side into `MAX_STORED_SIDE`, never upscale. */
 export function fitWithin(size: ImageDimensions, maxSide = MAX_STORED_SIDE): ImageDimensions {
@@ -222,12 +307,18 @@ function hasTransparentPixel(rgba: Uint8ClampedArray): boolean {
 export async function prepareImage(
 	blob: Blob,
 	size: ImageDimensions | null,
+	limits?: ImageLimits,
 ): Promise<PreparedImage> {
 	const original: PreparedImage = {
 		blob,
 		width: size?.width ?? 0,
 		height: size?.height ?? 0,
 		isLineArt: false,
+		...(limits && {
+			overLimit:
+				blob.size > limits.maxBytes ||
+				Math.max(size?.width ?? 0, size?.height ?? 0) > limits.maxSide,
+		}),
 	};
 	if (!size || size.width * size.height > MAX_DECODE_PIXELS) return original;
 	if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") {
@@ -241,7 +332,7 @@ export async function prepareImage(
 		bitmap = await createImageBitmap(blob);
 		const decoded = { width: bitmap.width, height: bitmap.height };
 		if (decoded.width === 0 || decoded.height === 0) return original;
-		const target = fitWithin(decoded);
+		const target = fitWithin(decoded, limits?.maxSide);
 		const needsDownscale = target.width !== decoded.width || target.height !== decoded.height;
 
 		const sample = new OffscreenCanvas(SAMPLE_GRID, SAMPLE_GRID).getContext("2d", {
@@ -252,17 +343,23 @@ export async function prepareImage(
 		const pixels = sample.getImageData(0, 0, SAMPLE_GRID, SAMPLE_GRID).data;
 		const isLineArt = classifyLineArt(pixels, SAMPLE_GRID, SAMPLE_GRID);
 
-		if (!needsDownscale && blob.size <= RECOMPRESS_ABOVE_BYTES) {
-			return { blob, ...decoded, isLineArt };
+		if (!needsDownscale && blob.size <= (limits?.maxBytes ?? RECOMPRESS_ABOVE_BYTES)) {
+			return { blob, ...decoded, isLineArt, ...(limits && { overLimit: false }) };
 		}
-		const canvas = new OffscreenCanvas(target.width, target.height);
-		const ctx = canvas.getContext("2d");
-		if (!ctx) return { ...original, ...decoded, isLineArt };
-		ctx.drawImage(bitmap, 0, 0, target.width, target.height);
 		const type = storedImageType(blob.type, hasTransparentPixel(pixels), isLineArt);
-		const encoded = await canvas.convertToBlob(
-			type === "image/jpeg" ? { type, quality: JPEG_QUALITY } : { type },
-		);
+		const source = bitmap;
+		const encode: EncodeImage = async (at, quality) => {
+			const canvas = new OffscreenCanvas(at.width, at.height);
+			const ctx = canvas.getContext("2d");
+			if (!ctx) throw new Error("no 2d context");
+			ctx.drawImage(source, 0, 0, at.width, at.height);
+			return canvas.convertToBlob(quality === undefined ? { type } : { type, quality });
+		};
+		if (limits) {
+			const fitted = await encodeWithinBudget(target, type, limits.maxBytes, encode);
+			return { ...fitted, isLineArt };
+		}
+		const encoded = await encode(target, type === "image/jpeg" ? JPEG_QUALITY : undefined);
 		// A re-encode that saves nothing is not worth a second generation of loss.
 		if (!needsDownscale && encoded.size >= blob.size) return { blob, ...decoded, isLineArt };
 		return { blob: encoded, ...target, isLineArt };

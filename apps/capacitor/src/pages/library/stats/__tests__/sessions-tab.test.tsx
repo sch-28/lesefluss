@@ -269,6 +269,26 @@ describe("SessionsTab", () => {
 		);
 	});
 
+	it("shows a sitting's minutes in its details as the row does, and keeps them on a mode-only save (LESE-310)", async () => {
+		state.rows = [{ ...session("a", "mm", at(7, 9)), durationMs: 100_000 }];
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const v = await show();
+		expect(v.text()).toContain("1 min");
+		const row = v.container.querySelector<HTMLElement>("li > button:first-child");
+		if (!row) throw new Error("no row");
+		await click(row);
+		const input = document.body.querySelector<HTMLInputElement>("input[inputmode=numeric]");
+		expect(input?.value).toBe("1");
+		const button = (label: string) =>
+			[...document.body.querySelectorAll("button")].find((b) => b.textContent === label);
+		await click(button("RSVP") as HTMLElement);
+		await click(button("Save") as HTMLElement);
+		expect(state.update).toHaveBeenCalledWith(
+			{ id: "a", edit: { mode: "rsvp" } },
+			expect.anything(),
+		);
+	});
+
 	it("adds no top space of its own under the tab bar, so every Stats tab starts 12 below it", async () => {
 		state.rows = [session("a", "mm", at(7, 9))];
 		const v = await show();

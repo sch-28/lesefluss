@@ -4,7 +4,11 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@lesefluss/ui/dropdown-menu";
-import { consumeBackPress } from "@lesefluss/ui/overlay-back";
+import {
+	consumeBackPress,
+	hasOpenOverlay,
+	pushLastResortBackHandler,
+} from "@lesefluss/ui/overlay-back";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import {
 	Select,
@@ -162,6 +166,22 @@ describe("Android back on the shared overlays", () => {
 				</DropdownMenu>
 			</>,
 		);
+		expect(back()).toBe(false);
+	});
+});
+
+describe("last-resort back handlers (LESE-372)", () => {
+	it("take back only once every overlay is closed, and do not count as an open overlay", async () => {
+		const lastResort = vi.fn(() => true);
+		const release = pushLastResortBackHandler(lastResort);
+		view = await render(<MenuWithConfirm />);
+		expect(back()).toBe(true);
+		expect(back()).toBe(true);
+		expect(lastResort).not.toHaveBeenCalled();
+		expect(hasOpenOverlay()).toBe(false);
+		expect(back()).toBe(true);
+		expect(lastResort).toHaveBeenCalledTimes(1);
+		release();
 		expect(back()).toBe(false);
 	});
 });

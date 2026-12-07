@@ -27,4 +27,6 @@ COPY --from=build /app/apps/catalog/dist ./apps/catalog/dist
 COPY --from=build /app/apps/catalog/drizzle ./apps/catalog/drizzle
 WORKDIR /app/apps/catalog
 EXPOSE 2999
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+	CMD wget -qO /dev/null http://127.0.0.1:${PORT:-2999}/health || exit 1
 CMD ["node", "dist/index.js"]

@@ -7,8 +7,10 @@ import {
 	readingProgress,
 	type SpeedModel,
 } from "@lesefluss/core";
+import type { CollectionWithCount } from "../../services/db/queries/collections";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book, Series } from "../../services/db/schema";
+import { hasWords } from "../../services/page-books";
 import { estimateMinutesLeft } from "../../utils/reading-time";
 import { type FacetValues, facetValuesOf, type LibraryFilter, matchesFilter } from "./filter-model";
 import type { SeriesMemberships } from "./group-by";
@@ -92,13 +94,6 @@ export function sortDirection(sortBy: SortBy, reversed: boolean): SortDir {
 export const isSortBy = (value: string): value is SortBy =>
 	(SORT_OPTIONS as readonly string[]).includes(value);
 
-const FINISHED_TAIL_WORDS = 5;
-
-export function isBookFinished(book: Book): boolean {
-	if (book.wordCount <= 0) return false;
-	return book.wordPosition >= book.wordCount - FINISHED_TAIL_WORDS;
-}
-
 /**
  * Series progress as a 0..100 number, parallel to `readingProgress` for books.
  * Series with no chapters yet (placeholder after import before the first poll)
@@ -160,7 +155,25 @@ export type LibraryItem =
 			activity: SeriesActivity | undefined;
 			sortKey: SortKey;
 			facets: FacetValues;
+	  }
+	| {
+			kind: "collection";
+			collection: CollectionWithCount;
+			/** Its books in the library, in no particular order. */
+			books: readonly Book[];
+			finished: number;
+			sortKey: SortKey;
+			facets: FacetValues;
 	  };
+
+/** A library item's own id: a book's, a serial's or a card collection's. */
+export function itemId(item: LibraryItem): string {
+	return item.kind === "book"
+		? item.book.id
+		: item.kind === "series"
+			? item.series.id
+			: item.collection.id;
+}
 
 function bookSortKey(b: Book, model: SpeedModel | undefined): SortKey {
 	return {
@@ -174,7 +187,7 @@ function bookSortKey(b: Book, model: SpeedModel | undefined): SortKey {
 		rating: b.rating,
 		tags: parseBookTags(b.tags),
 		minutesLeft: estimateMinutesLeft(b, bookPace(model, b.id).wpm),
-		words: b.wordCount > 0 ? b.wordCount : null,
+		words: hasWords(b) && b.wordCount > 0 ? b.wordCount : null,
 		added: b.addedAt,
 		lastRead: b.lastRead,
 		series: null,
@@ -372,7 +385,8 @@ export function buildLibraryItems(
 					...sortKey,
 					seriesId: null,
 					collectionIds,
-					wordCount: book.wordCount,
+					// A page book's count is pages, so the length filter treats its words as unknown.
+					wordCount: hasWords(book) ? book.wordCount : 0,
 					addedAt: book.addedAt,
 					lastRead: book.lastRead,
 				},
@@ -423,4 +437,57 @@ export function filterAndSortLibrary(
 	collectionsOf?: ReadonlyMap<string, readonly string[]>,
 ): LibraryItem[] {
 	return applyLibraryView(buildLibraryItems(books, series, activity, now, collectionsOf), view);
+}
+
+/**
+ * One library card per card collection, sorted like a serial: by its name and
+ * what its books have done. No author, so a search matches the name only.
+ */
+export function buildCollectionCards(
+	cards: readonly CollectionWithCount[],
+	members: ReadonlyMap<string, readonly Book[]>,
+	now = Date.now(),
+): LibraryItem[] {
+	return cards.map<LibraryItem>((collection) => {
+		const books = members.get(collection.id) ?? [];
+		let latestRead: number | null = null;
+		for (const b of books) {
+			if (b.lastRead != null && (latestRead === null || b.lastRead > latestRead))
+				latestRead = b.lastRead;
+		}
+		const activity: SeriesActivity = {
+			total: books.length,
+			finished: books.filter((b) => bookStatus(b) === "finished").length,
+			started: books.filter((b) => b.firstSittingAt != null).length,
+			latestRead,
+		};
+		const sortKey: SortKey = {
+			title: collection.name,
+			author: "",
+			recency: latestRead ?? collection.createdAt,
+			progress: seriesProgress(activity),
+			status: seriesStatus(activity),
+			rating: null,
+			tags: [],
+			minutesLeft: null,
+			words: null,
+			added: collection.createdAt,
+			lastRead: latestRead,
+			series: null,
+			collections: null,
+			highlights: null,
+		};
+		const facets = facetValuesOf(
+			{
+				...sortKey,
+				seriesId: null,
+				collectionIds: [collection.id],
+				wordCount: 0,
+				addedAt: collection.createdAt,
+				lastRead: latestRead,
+			},
+			now,
+		);
+		return { kind: "collection", collection, books, finished: activity.finished, sortKey, facets };
+	});
 }

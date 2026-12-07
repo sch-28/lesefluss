@@ -1,4 +1,9 @@
-import { type SyncPayload, type SyncResponse, wordPos } from "@lesefluss/core";
+import {
+	SERVER_SYNC_CAPABILITIES,
+	type SyncPayload,
+	type SyncResponse,
+	wordPos,
+} from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Book, ReadingGoal, SpeedTestRow } from "../../db/schema";
 
@@ -21,6 +26,8 @@ vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.app", syncAuthCl
 vi.mock("../session", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../session")>()),
 	isSyncReady: vi.fn(async () => true),
+	// Push behaviour under test, past the gate that waits for this sign-in's first pull.
+	hasCompletedPull: () => true,
 }));
 
 const goal: ReadingGoal = {
@@ -88,6 +95,8 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => [goal]),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
+		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -107,6 +116,7 @@ const pullResponse: SyncResponse = {
 	glossaryEntries: [],
 	series: [],
 	readingSessions: [],
+	serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	contentBookIds: [],
 };
 vi.mock("../../authed-fetch", async (importOriginal) => ({
@@ -125,6 +135,9 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { goalToSync, pullSync, pushSync } = await import("../index");
+const { recordServerTime } = await import("../server-clock");
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 const { speedTestToSync } = await import("../speed-test-sync");
 
 beforeEach(() => {

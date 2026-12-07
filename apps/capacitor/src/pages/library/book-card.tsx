@@ -9,6 +9,8 @@ import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
 import { CARD_TITLE } from "@/components/card";
+import { CopyAccessBadge } from "@/components/connectors/copy-access";
+import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
@@ -19,6 +21,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -42,6 +45,8 @@ type BookCardProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the grid, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -60,9 +65,11 @@ const BookCard: React.FC<BookCardProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.grid,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -88,7 +95,7 @@ const BookCard: React.FC<BookCardProps> = ({
 				data-testid="library-card"
 				data-book-title={book.title}
 				data-selected={selectable && selected ? "true" : undefined}
-				aria-label={book.title}
+				aria-label={bookTitle(book)}
 				aria-describedby={[seriesNumber !== null && seriesId, deviceId, detailsId]
 					.filter(Boolean)
 					.join(" ")}
@@ -127,21 +134,29 @@ const BookCard: React.FC<BookCardProps> = ({
 				</div>
 
 				<div className="px-0.5 pt-2">
-					<div className={CARD_TITLE}>{book.title}</div>
+					<div className={CARD_TITLE}>{bookTitle(book)}</div>
 					<div id={detailsId}>
 						<BookFieldLines
 							surface="grid"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<SyncExcludedBadge book={book} className="mt-1" />
+						<CopyAccessBadge book={book} className="mt-1" />
 					</div>
 				</div>
 			</button>
 			{!selectable && (
-				<CardMoreButton title={book.title} onMenu={onMenu} className="absolute top-1.5 right-1.5" />
+				<CardMoreButton
+					title={bookTitle(book)}
+					onMenu={onMenu}
+					className="absolute top-1.5 right-1.5"
+				/>
 			)}
 		</div>
 	);

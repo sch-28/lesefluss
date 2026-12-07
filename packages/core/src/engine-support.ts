@@ -3,6 +3,12 @@ export const MIN_CHROMIUM = 111;
 
 export const ENGINE_UNSUPPORTED_CLASS = "engine-unsupported";
 
+/**
+ * Set on <html> for an unsupported engine: "android" in the Android app's WebView,
+ * "web" anywhere else (a browser or the desktop app), whatever the build was for.
+ */
+export const ENGINE_PLATFORM_ATTR = "data-engine-platform";
+
 /** Elements whose text becomes the engine version found. */
 export const ENGINE_VERSION_ATTR = "data-engine-version";
 
@@ -39,6 +45,7 @@ export function engineCheckScript({
 		if ((" " + html.className + " ").indexOf(${JSON.stringify(` ${ENGINE_UNSUPPORTED_CLASS} `)}) < 0) {
 			html.className += ${JSON.stringify(` ${ENGINE_UNSUPPORTED_CLASS}`)};
 		}
+		html.setAttribute(${JSON.stringify(ENGINE_PLATFORM_ATTR)}, window.androidBridge ? "android" : "web");
 		var match = /Chrome\\/(\\d+)/.exec(navigator.userAgent);
 		var version = match ? match[1] : "unknown";
 		var onReady = function () {

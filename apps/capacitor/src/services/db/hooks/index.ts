@@ -30,6 +30,7 @@ import { bookmarkHooks } from "./use-bookmarks";
 import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
+import { connectorHooks } from "./use-connectors";
 import { dangerZoneHooks } from "./use-danger-zone";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
@@ -63,11 +64,14 @@ export const queryHooks = {
 
 	/** Single book content (large text, cover base64, chapters). */
 	useBookContent: bookHooks.useBookContent,
+	/** One book's stored cover, for a screen without the library's covers map. */
+	useBookCover: bookHooks.useBookCover,
+	/** The stored chapters alone, for a view that never loads the text. */
+	useStoredChapters: bookHooks.useStoredChapters,
 
 	/** Deserialized WordIndex for the book (ADR-0002). */
 	useBookWordIndex: bookHooks.useBookWordIndex,
 	useBookImages: bookHooks.useBookImages,
-	useBookImageData: bookHooks.useBookImageData,
 
 	/** catalogId → local book id for every catalog book in the library. */
 	useLibraryCatalogIds: bookHooks.useLibraryCatalogIds,
@@ -87,15 +91,18 @@ export const queryHooks = {
 	/** Mutation: import a book from a plain-text string (share intent). */
 	useImportBookFromText: bookHooks.useImportBookFromText,
 
-	/** Mutation: import a book from an in-memory Blob ("Open with" / share-sheet). */
-	useImportBookFromBlob: bookHooks.useImportBookFromBlob,
+	/** Mutation: import a file handed to the app ("Open with" / share-sheet), with the picker's limits. */
+	useImportSharedFile: bookHooks.useImportSharedFile,
 
 	/** Mutation: save reader-edited book metadata. */
 	useUpdateBook: bookHooks.useUpdateBook,
+	useSetPageOptions: bookHooks.useSetPageOptions,
 
 	/** Mutation: delete a book (disk + DB). */
 	useDeleteBook: bookHooks.useDeleteBook,
 	useResetBookProgress: bookHooks.useResetBookProgress,
+	/** Mutation: Mark as finished / Mark as not finished. */
+	useSetBookFinished: bookHooks.useSetBookFinished,
 
 	/** Delete, restatus, or retag many books, invalidating once at the end. */
 	useBulkBookActions: bulkBookHooks.useBulkBookActions,
@@ -189,9 +196,12 @@ export const queryHooks = {
 	useCollectionBookIds: collectionHooks.useCollectionBookIds,
 	useCollectionIdsForBook: collectionHooks.useCollectionIdsForBook,
 	useCollectionMemberships: collectionHooks.useCollectionMemberships,
+	useMembershipDetails: collectionHooks.useMembershipDetails,
 	/** Book id → its series collections with #N, in sidebar order. */
 	useSeriesMemberships: collectionHooks.useSeriesMemberships,
 	useCollectionMembers: collectionHooks.useCollectionMembers,
+	useCollectionEntries: collectionHooks.useCollectionEntries,
+	useRemoveCollectionEntry: collectionHooks.useRemoveCollectionEntry,
 	/** Mutation: books into a collection or a new series, with their #N. */
 	useAddNumberedBooks: collectionHooks.useAddNumberedBooks,
 	useCreateCollection: collectionHooks.useCreateCollection,
@@ -201,6 +211,8 @@ export const queryHooks = {
 	useEditCollection: collectionHooks.useEditCollection,
 	useRenameCollection: collectionHooks.useRenameCollection,
 	useSetCollectionView: collectionHooks.useSetCollectionView,
+	useSetCollectionDisplay: collectionHooks.useSetCollectionDisplay,
+	useImportReadingList: collectionHooks.useImportReadingList,
 	useMoveCollection: collectionHooks.useMoveCollection,
 	useDeleteCollection: collectionHooks.useDeleteCollection,
 	useAddBooksToCollection: collectionHooks.useAddBooksToCollection,
@@ -222,6 +234,12 @@ export const queryHooks = {
 	useWishlist: wishlistHooks.useWishlist,
 	useWishlistEntry: wishlistHooks.useWishlistEntry,
 	useToggleWishlist: wishlistHooks.useToggleWishlist,
+
+	// ── Your storage ──────────────────────────────────────────────────────
+	useConnections: connectorHooks.useConnections,
+	useSaveConnection: connectorHooks.useSaveConnection,
+	useRemoveConnection: connectorHooks.useRemoveConnection,
+	useForgetConnectionKeys: connectorHooks.useForgetConnectionKeys,
 
 	// ── Smart shelves ─────────────────────────────────────────────────────
 	useSmartShelfRows: smartShelfHooks.useSmartShelfRows,

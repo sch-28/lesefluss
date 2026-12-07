@@ -5,6 +5,7 @@
  * mocked db could not answer.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LONG_TEXT_CHUNK } from "../long-text";
 import { createTestDb } from "./test-db";
 
 const { db, raw, close } = createTestDb();
@@ -160,5 +161,74 @@ describe("addBookWithContent images", () => {
 
 		await setBookImageAnchors("b1", [], WordIndex.build(CONTENT));
 		expect((await getBookContent("b1"))?.imageAnchors).toBe("[]");
+	});
+});
+
+describe("addBookWithContent markup", () => {
+	it("stores markup with the text, and leaves it null for a legacy import", async () => {
+		await addBookWithContent(book("b1"), CONTENT, null, null, null, [], '{"formatVersion":1}');
+		await addBookWithContent(book("b2"), CONTENT, null, null, null, []);
+		expect((await getBookContent("b1"))?.markup).toBe('{"formatVersion":1}');
+		expect((await getBookContent("b2"))?.markup).toBeNull();
+	});
+
+	it("writes markup past one bridge chunk in pieces, whole", async () => {
+		const long = "x ".repeat(LONG_TEXT_CHUNK);
+		const markup = `{"pad":"${"m".repeat(LONG_TEXT_CHUNK + 10)}"}`;
+		await addBookWithContent(
+			{ ...book("b3"), size: long.length },
+			long,
+			null,
+			null,
+			null,
+			[],
+			markup,
+		);
+		const stored = await getBookContent("b3");
+		expect(stored?.markup).toBe(markup);
+		expect(stored?.content).toBe(long);
+	});
+});
+
+describe("addBookWithContent import report", () => {
+	it("stores the report beside short and long text, and null without one", async () => {
+		const report = '{"linksDropped":1}';
+		await addBookWithContent(book("r1"), CONTENT, null, null, null, [], null, report);
+		const long = "x ".repeat(LONG_TEXT_CHUNK);
+		await addBookWithContent(
+			{ ...book("r2"), size: long.length },
+			long,
+			null,
+			null,
+			null,
+			[],
+			null,
+			report,
+		);
+		await addBookWithContent(book("r3"), CONTENT, null, null, null, []);
+		expect((await getBookContent("r1"))?.importReport).toBe(report);
+		expect((await getBookContent("r2"))?.importReport).toBe(report);
+		expect((await getBookContent("r3"))?.importReport).toBeNull();
+	});
+});
+
+describe("getLiveBookBlobs", () => {
+	it("says which books carry markup, the ones whose images the server takes", async () => {
+		const { addBookBlob, getLiveBookBlobs } = await import("../queries/book-blobs");
+		raw.exec("DELETE FROM book_blobs");
+		await addBookWithContent(book("legacy"), CONTENT);
+		await addBookWithContent(book("styled"), CONTENT);
+		raw.exec("UPDATE book_content SET markup = '<p>x</p>' WHERE book_id = 'styled'");
+		for (const bookId of ["legacy", "styled"])
+			await addBookBlob({ bookId, sha256: "a".repeat(64), mime: "image/png" });
+		const rows = await getLiveBookBlobs();
+		expect(
+			rows
+				.map(({ bookId, styled }) => ({ bookId, styled }))
+				.sort((a, b) => a.bookId.localeCompare(b.bookId)),
+		).toEqual([
+			{ bookId: "legacy", styled: false },
+			{ bookId: "styled", styled: true },
+		]);
 	});
 });

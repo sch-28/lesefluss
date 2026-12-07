@@ -1,7 +1,7 @@
 /**
- * Percent of a book read before it counts as finished. Books rarely end at
- * 100%: back matter, acknowledgements and licence text sit past the last of the
- * prose, so a reader who has finished reading often stops short of the end.
+ * Percent of a book read that counted as finished before the finish was stored
+ * (see `isLegacyFinishedPosition`), and the share that is on pace once a goal's
+ * date has come.
  */
 export const FINISHED_PERCENT_THRESHOLD = 95;
 
@@ -12,13 +12,70 @@ export function readingProgress(work: { wordCount: number; wordPosition: number 
 	return Math.min(100, Math.round((work.wordPosition / work.wordCount) * 100));
 }
 
-/** The finished rule on raw word counts, unrounded. Mirrors `isFinishedSql` in the app's queries. */
-export function isFinishedPosition(wordPosition: number, wordCount: number): boolean {
-	return wordCount > 0 && wordPosition * 100 >= wordCount * FINISHED_PERCENT_THRESHOLD;
+/**
+ * What a book's position counts. A page book has only pages: its position is
+ * `page * POSITIONS_PER_PAGE + permille` and its count `pageCount * POSITIONS_PER_PAGE`.
+ */
+export type PositionUnit = "word" | "page";
+
+export const POSITIONS_PER_PAGE = 1000;
+
+export function isPositionUnit(value: unknown): value is PositionUnit {
+	return value === "word" || value === "page";
 }
 
-export function isFinishedPercent(percent: number): boolean {
-	return percent >= FINISHED_PERCENT_THRESHOLD;
+/**
+ * The one finished rule, for app and server: a book is finished when it holds a
+ * finish time. That time is set once, by reaching the real end while reading or
+ * by Mark as finished, and only Mark as not finished clears it; a position never
+ * decides it, so a book at 96 % is not finished and a reread does not un-finish one.
+ */
+export function isFinished(book: { finishedAt?: number | Date | null }): boolean {
+	return book.finishedAt != null;
+}
+
+/**
+ * The finished rule before LESE-327, by position alone: 95 % of the words, or a
+ * page book's last page. For books whose finish was never stored (the one-time
+ * backfill, a client too old to send a finish of its own), and as the end of a
+ * buddy-read re-read, whose stored finish predates joining.
+ */
+export function isLegacyFinishedPosition(
+	wordPosition: number,
+	wordCount: number,
+	unit: PositionUnit = "word",
+): boolean {
+	if (wordCount <= 0) return false;
+	if (unit === "page") return isOnLastPage(wordPosition, wordCount);
+	return wordPosition * 100 >= wordCount * FINISHED_PERCENT_THRESHOLD;
+}
+
+/** A page book's position on its last page (a one-page book's only page included). */
+export function isOnLastPage(position: number, count: number): boolean {
+	return count > 0 && position >= count - POSITIONS_PER_PAGE;
+}
+
+export function unitOf(book: { positionUnit?: string | null }): PositionUnit {
+	return book.positionUnit === "page" ? "page" : "word";
+}
+
+/** Only a book with words has the word features: listening, RSVP, search, highlights, word stats. */
+export function hasWords(book: { positionUnit?: string | null }): boolean {
+	return unitOf(book) === "word";
+}
+
+/**
+ * Percent read in the book's own unit. A page book's position is the page and
+ * the spot on it; on its last page it reads 100, where plain division would
+ * leave a 10-page comic at 90.
+ */
+export function progressPercent(book: {
+	wordPosition: number;
+	wordCount: number;
+	positionUnit?: string | null;
+}): number {
+	if (unitOf(book) === "page" && isOnLastPage(book.wordPosition, book.wordCount)) return 100;
+	return readingProgress(book);
 }
 
 /**
@@ -92,9 +149,8 @@ export function isBookStatus(value: unknown): value is BookStatus {
 }
 
 /**
- * Active reading time that makes a sitting real: it is written as a session,
- * and it is what first puts a book on the Reading shelf. Opening a book and
- * glancing at it stays below it.
+ * Active reading time that makes a sitting real: it is written as a session and
+ * records the book's first sitting. Opening a book and glancing at it stays below it.
  */
 export const REAL_SITTING_MS = 60_000;
 
@@ -103,23 +159,35 @@ export const REAL_SITTING_MS = 60_000;
  * from reading progress otherwise.
  *
  * A stored status holds until the reader changes it or a real sitting moves it
- * on (see `statusAfterRealSitting`). Without one, a book that ever crossed the
- * finished threshold (`finishedAt`) stays finished, so a reread does not
- * un-finish it. Derived "reading" needs a real sitting (`firstSittingAt`): a
- * short scroll saves a position but leaves the book where it was. The position
- * must still be past the start, so Reset progress takes a book off the shelf.
- * `firstSittingAt` is a required key so no caller can forget to load it.
+ * on (see `statusAfterRealSitting`). Without one, a finished book (`isFinished`)
+ * is Finished whatever its position, and a saved place past the start is Reading
+ * with or without a real sitting; Reset progress takes a book off the shelf.
  */
 export function bookStatus(book: {
 	wordCount: number;
 	wordPosition: number;
+	positionUnit?: string | null;
 	status?: string | null;
 	finishedAt?: number | Date | null;
-	firstSittingAt: number | Date | null | undefined;
+	firstSittingAt?: number | Date | null;
 }): BookStatus {
 	if (isBookStatus(book.status)) return book.status;
-	if (book.finishedAt != null || isFinishedPercent(readingProgress(book))) return "finished";
-	return hasRealProgress(book) ? "reading" : "want";
+	if (isFinished(book)) return "finished";
+	return book.wordPosition > 0 ? "reading" : "want";
+}
+
+/**
+ * The shelf others see a book on (feed, profile, Now reading) and that seeds the
+ * reader's picks: as `bookStatus`, but an automatic Reading needs a real sitting,
+ * so a glance at a book is not news.
+ */
+export function sharedStatus(
+	book: Parameters<typeof bookStatus>[0] & { firstSittingAt: number | Date | null | undefined },
+): BookStatus {
+	const status = bookStatus(book);
+	if (status !== "reading" || isBookStatus(book.status)) return status;
+	const { wordPosition, firstSittingAt } = book;
+	return hasRealProgress({ wordPosition, firstSittingAt }) ? "reading" : "want";
 }
 
 /** Past the start with a real sitting behind it. Mirrors `hasRealProgressSql` in the app's queries. */

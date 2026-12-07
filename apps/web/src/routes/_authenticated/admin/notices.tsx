@@ -43,6 +43,7 @@ const ACTION_LABELS: Record<NoticeActionKind, string> = {
 	remove_avatar: "Remove avatar",
 	reset_handle: "Reset handle",
 	take_down_book: "Take down book",
+	take_down_collection: "Take down shared list",
 	suspend_sharing: "Suspend sharing",
 	ban: "Ban user",
 	remove_comment: "Remove comment",

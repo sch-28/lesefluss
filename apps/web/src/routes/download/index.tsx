@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Bluetooth, BookMarked, BookOpen, Globe, Highlighter, Library, Zap } from "lucide-react";
+import { DesktopSection } from "~/components/desktop-section";
 import { FeatureCard } from "~/components/feature-card";
 import { GooglePlayBadge } from "~/components/google-play-badge";
+import { IphoneSection } from "~/components/iphone-section";
 import { StatCard } from "~/components/stat-card";
 import { seo } from "~/utils/seo";
 
@@ -11,7 +13,7 @@ export const Route = createFileRoute("/download/")({
 		seo({
 			title: "Download - Lesefluss",
 			description:
-				"Get the Lesefluss speed reading app for Android or open the web app. Import EPUB and TXT, read at up to 1000 WPM, fully offline.",
+				"Get the Lesefluss speed reading app for Android, Linux and Windows, or open the web app. Import EPUB and TXT, read at up to 1000 WPM, fully offline.",
 			path: "/download",
 		}),
 });
@@ -101,9 +103,25 @@ function DownloadPage() {
 							</svg>
 							Advanced: sideload APK from GitHub
 						</a>
+						<a
+							href="#iphone"
+							className="text-muted-foreground text-sm underline underline-offset-4 hover:text-foreground"
+						>
+							On iPhone?
+						</a>
+						<a
+							href="#desktop"
+							className="text-muted-foreground text-sm underline underline-offset-4 hover:text-foreground"
+						>
+							On Linux or Windows?
+						</a>
 					</div>
 				</div>
 			</section>
+
+			<IphoneSection />
+
+			<DesktopSection />
 
 			{/* ── Feature Grid ─────────────────────────────────────────── */}
 			<section className="bg-muted/30 py-20">

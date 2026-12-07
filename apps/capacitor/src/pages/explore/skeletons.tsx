@@ -94,7 +94,7 @@ export const ShelfStripSkeleton: React.FC<{
 /** Mirrors `Shelf`: title row, then a horizontal strip of fixed-width cards. */
 export const ShelfSkeleton: React.FC = () => (
 	<section className="mb-6">
-		<div className="mb-2 flex min-h-7 items-center">
+		<div className="mb-2 flex min-h-8 items-center">
 			<div className={cn(SKELETON_BLOCK, "h-4 w-32")} />
 		</div>
 		<ShelfStripSkeleton />

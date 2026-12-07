@@ -4,6 +4,7 @@ import {
 	Check,
 	ChevronRight,
 	Clock,
+	Files,
 	Gauge,
 	Hourglass,
 	Target,
@@ -15,9 +16,15 @@ import { CARD_TILE } from "@/components/card";
 import { STAT_CAPTION } from "@/components/stat-tile";
 import { formatCount } from "@/utils/format-number";
 import { goalTone } from "../../pages/library/reading-goal/goal-model";
+import { pageLabel } from "../../services/page-books";
 import type { ReadingGoalPlan } from "../../services/stats/reading-goal";
 import type { SummaryStats } from "../../services/stats/session-summary";
-import { formatDayKey, formatDuration } from "../../utils/date-utils";
+import {
+	formatDayKey,
+	formatDuration,
+	formatMinutes,
+	formatMinutesOf,
+} from "../../utils/date-utils";
 import { formatPercent } from "../../utils/format-percent";
 import { estimatePages } from "../../utils/reading-time";
 import { GoalRing } from "../goal-ring";
@@ -76,16 +83,16 @@ const Caption = ({ children }: { children: ReactNode }) => (
 export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMinutes: number }) {
 	return (
 		<Tile icon={<Clock className="size-3" />} label="Time" testId="summary-time">
-			<Value>{Math.max(1, Math.floor(activeMs / 60_000))} min</Value>
-			<Caption>Today {todayMinutes} min</Caption>
+			<Value>{formatMinutes(Math.max(1, Math.floor(activeMs / 60_000)))}</Value>
+			<Caption>Today {formatMinutes(todayMinutes)}</Caption>
 		</Tile>
 	);
 }
 
-/** "Today 15 / 11 min" for a minute goal, "3.3% / 3.3% today · on track 12 Dec" for a percent goal. */
+/** "Goal 15 / 11 min" for a minute goal, so today's minutes over every book stay the Time tile's; "3.3% / 3.3% today · on track 12 Dec" for a percent goal. */
 export function summaryGoalLine(plan: ReadingGoalPlan): string {
 	if (plan.dailyMinutes !== null) {
-		return `Today ${Math.floor(plan.progressToday.minutes)} / ${plan.dailyMinutes} min`;
+		return `Goal ${formatMinutesOf(Math.floor(plan.progressToday.minutes), plan.dailyMinutes, " / ")}`;
 	}
 	const pace = goalTone(plan) === "behind" ? "behind, finish" : "on track";
 	return `${formatPercent(plan.progressToday.percent, 1)} / ${formatPercent(plan.dailyTarget.percent, 1)} today · ${pace} ${formatDayKey(plan.projectedFinishDate)}`;
@@ -122,6 +129,16 @@ export function WordsTile({ words }: { words: number }) {
 	);
 }
 
+/** A page book's tile in place of Words and Speed: it has no words to count. */
+export function PagesTile({ pages }: { pages: NonNullable<SummaryStats["pages"]> }) {
+	return (
+		<Tile icon={<Files className="size-3" />} label="Pages" testId="summary-pages">
+			<Value>{formatCount(pages.turned)}</Value>
+			<Caption>{pageLabel(pages.pageIndex, pages.of)}</Caption>
+		</Tile>
+	);
+}
+
 export function SpeedTile({
 	stats,
 	trend,
@@ -139,7 +156,11 @@ export function SpeedTile({
 			label={stats.isRsvp ? "RSVP speed" : "Speed"}
 			testId="summary-speed"
 		>
-			<span className="flex items-baseline gap-2">
+			{/* At 360 px the chip takes its own line rather than run over the tile's edge. */}
+			<span
+				className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+				data-testid="summary-speed-line"
+			>
 				<Value>{stats.wpm ?? "–"}</Value>
 				<span className="text-2xs text-muted-foreground">wpm</span>
 				{delta !== null && (

@@ -17,7 +17,102 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	FILE_EMPTY: { msg: "This file has no text to read", color: "warning" },
 	PDF_ENCRYPTED: { msg: "Password-protected PDFs aren't supported", color: "warning" },
 	PDF_NO_TEXT: { msg: "This PDF has no selectable text", color: "warning" },
+	PDF_DAMAGED: { msg: "This PDF is damaged and can't be opened", color: "warning" },
+	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
+	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
+	COMIC_TOO_LARGE: {
+		msg: "This comic is too large to open. Nothing was saved. If it's in your storage, import it with Stream from your storage.",
+		color: "warning",
+	},
+	REMOTE_TOO_LARGE_HERE: {
+		msg: "Files this large import from your storage in the Android and desktop apps only",
+		color: "warning",
+	},
+	COMIC_ENCRYPTED: { msg: "Password-protected comics aren't supported", color: "warning" },
+	COMIC_DAMAGED: { msg: "This comic is damaged and can't be opened", color: "warning" },
+	COMIC_UNSUPPORTED: {
+		msg: "This comic is packed in a way that isn't supported",
+		color: "warning",
+	},
+	COMIC_NO_PAGES: { msg: "This comic has no pages to show", color: "warning" },
+	ZIP_NOT_COMIC: {
+		msg: "Zip files can't be imported. A comic needs the .cbz name",
+		color: "warning",
+	},
+	RAR_NOT_COMIC: {
+		msg: "RAR files can't be imported. A comic needs the .cbr name",
+		color: "warning",
+	},
+	CBR_MULTIVOLUME: {
+		msg: "This comic is split into parts. Only a single-file CBR can be imported",
+		color: "warning",
+	},
+	CBR_UNSUPPORTED: {
+		msg: "This CBR comic can only be imported in the Android app for now. Convert it to CBZ to import it here",
+		color: "warning",
+	},
+	CBR_FILE_ANDROID_ONLY: {
+		msg: "This comic was made from a CBR, which only the Android app can read for now. Open it there",
+		color: "warning",
+	},
+	PAGE_FILES_UNSUPPORTED: { msg: "This browser can't store page files", color: "warning" },
+	STORAGE_FULL: { msg: "Not enough free space for this file", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },
+	EPUB_FIXED_LAYOUT: {
+		msg: "This fixed-layout EPUB has a page that can't be shown",
+		color: "warning",
+	},
+	EPUB_STYLE_FAILED: {
+		msg: "Couldn't lay out this EPUB. Try again",
+		color: "warning",
+	},
+	IMPORT_TOO_LARGE: {
+		msg: "This file unpacks to more than can be imported. Nothing was saved. If it's a comic in your storage, import it with Stream from your storage.",
+		color: "warning",
+	},
+	READING_LIST_NOT_CBL: { msg: "Only .cbl reading lists can be imported", color: "warning" },
+	READING_LIST_BROKEN: {
+		msg: "This reading list is damaged or not a ComicRack list. Nothing was saved",
+		color: "warning",
+	},
+	READING_LIST_TOO_LARGE: {
+		msg: "This reading list is too large to import. Nothing was saved",
+		color: "warning",
+	},
+	READING_LIST_EMPTY: {
+		msg: "This reading list names no issues. Nothing was saved",
+		color: "warning",
+	},
+	COLLECTION_ENTRIES_FULL: {
+		msg: "Your collections hold too many issues to sync another list this long. Nothing was saved",
+		color: "warning",
+	},
+	IMPORT_TIMEOUT: {
+		msg: "Importing this file took too long and was stopped. Nothing was saved",
+		color: "warning",
+	},
+	FORMAT_UNSUPPORTED: { msg: "This format can't be imported", color: "warning" },
+	SOURCE_NOT_SET_UP: {
+		msg: "This connection isn't set up on this device. Add its keys in Settings → Your storage",
+		color: "warning",
+	},
+	SOURCE_UNREACHABLE: { msg: "Couldn't reach your storage. Nothing was saved", color: "warning" },
+	SOURCE_LOGIN_NEEDED: {
+		msg: "Your storage needs a name and password. Add them in Settings → Your storage",
+		color: "warning",
+	},
+	SOURCE_LOGIN_REJECTED: {
+		msg: "Your storage turned down the login. Check it in Settings → Your storage",
+		color: "warning",
+	},
+	SOURCE_NO_PERMISSION: { msg: "This login may not read that file", color: "warning" },
+	SOURCE_NOT_FOUND: { msg: "This file is no longer there", color: "warning" },
+	SOURCE_BAD_ANSWER: { msg: "Your storage sent an answer that can't be read", color: "warning" },
+	SOURCE_ANSWER_TOO_LARGE: {
+		msg: "Your storage sent a list too long to read",
+		color: "warning",
+	},
+	SOURCE_REFUSED: { msg: "This address may not be used", color: "warning" },
 };
 
 /**
@@ -38,6 +133,11 @@ export const ALERT_SUPPRESSED: ReadonlySet<string> = new Set([
 export function importErrorMessage(err: unknown): string {
 	if (!(err instanceof Error)) return "Import failed";
 	return ERROR_TOASTS[err.message]?.msg ?? "Couldn't import this file";
+}
+
+/** Why it failed, without the import's "Nothing was saved" and the advice after it, for flows that save nothing anyway; null for an unknown code. */
+export function importErrorReason(code: string): string | null {
+	return ERROR_TOASTS[code]?.msg.replace(/\. Nothing was saved\b.*$/, "") ?? null;
 }
 
 const URL_ERRORS: Record<string, string> = {

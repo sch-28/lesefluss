@@ -7,12 +7,14 @@ import {
 	type BuddyReadProgress,
 	type BuddyReadSummary,
 	type CreateBuddyReadBody,
-	FINISHED_PERCENT_THRESHOLD,
 	FRIEND_REQUEST_TTL_DAYS,
+	isFinished,
+	isLegacyFinishedPosition,
+	progressPercent,
 	type RelationshipState,
-	readingProgress,
+	unitOf,
 } from "@lesefluss/core";
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	type BuddyRead,
@@ -33,6 +35,8 @@ import { SocialError } from "./errors";
 import { lockUsers } from "./friends";
 import { memberGoalStatuses } from "./goal-status";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
+import { isPageBookRow, pageBookSource, pageCopySourceOf } from "./page-book-copy";
+import { revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import {
 	areFriends,
 	identityOf,
@@ -57,7 +61,15 @@ type Member = {
 	finishArmed: boolean;
 	finishedAt: Date | null;
 	/** Null when the linked book is missing or tombstoned. */
-	book: { wordPosition: number; wordCount: number | null; updatedAt: Date } | null;
+	book: {
+		wordPosition: number;
+		wordCount: number | null;
+		updatedAt: Date;
+		contentRev: number;
+		positionUnit: string;
+		sourceSha256: string | null;
+		finishedAt: Date | null;
+	} | null;
 };
 
 export type ReadState = {
@@ -75,9 +87,11 @@ export type ReadState = {
 	hostId: string | null;
 };
 
-function percentOf(book: { wordPosition: number; wordCount: number | null } | null): number | null {
+type MemberPosition = { wordPosition: number; wordCount: number | null; positionUnit?: string };
+
+function percentOf(book: MemberPosition | null): number | null {
 	if (!book?.wordCount) return null;
-	return readingProgress({ wordCount: book.wordCount, wordPosition: book.wordPosition });
+	return progressPercent({ ...book, wordCount: book.wordCount });
 }
 
 async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> {
@@ -92,6 +106,10 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 			wordPosition: syncBooks.wordPosition,
 			wordCount: syncBooks.wordCount,
 			updatedAt: syncBooks.updatedAt,
+			contentRev: syncBooks.contentRev,
+			positionUnit: syncBooks.positionUnit,
+			sourceSha256: syncBooks.sourceSha256,
+			bookFinishedAt: syncBooks.finishedAt,
 		})
 		.from(buddyReadMember)
 		.leftJoin(
@@ -112,8 +130,19 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 		finishArmed: r.finishArmed,
 		finishedAt: r.finishedAt,
 		book:
-			r.wordPosition !== null && r.updatedAt !== null
-				? { wordPosition: r.wordPosition, wordCount: r.wordCount, updatedAt: r.updatedAt }
+			r.wordPosition !== null &&
+			r.updatedAt !== null &&
+			r.contentRev !== null &&
+			r.positionUnit !== null
+				? {
+						wordPosition: r.wordPosition,
+						wordCount: r.wordCount,
+						updatedAt: r.updatedAt,
+						contentRev: r.contentRev,
+						positionUnit: r.positionUnit,
+						sourceSha256: r.sourceSha256,
+						finishedAt: r.bookFinishedAt,
+					}
 				: null,
 	}));
 }
@@ -154,7 +183,7 @@ export async function loadState(exec: DbExecutor, read: BuddyRead, now: Date): P
 	};
 }
 
-async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
+export async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
 	const [read] = await tx.select().from(buddyRead).where(eq(buddyRead.id, readId)).for("update");
 	return read ?? null;
 }
@@ -164,7 +193,7 @@ async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
  * left, finishes are recorded, an empty read is deleted and a read whose every
  * member finished becomes finished. Returns null when the read is gone.
  */
-async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | null> {
+export async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | null> {
 	let state = await loadState(tx, read, now);
 	if (state.gone.length > 0) {
 		await tx
@@ -186,15 +215,13 @@ async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | n
 	}
 	if (!state.takenDown && read.status === "in_progress") {
 		for (const member of state.current) {
-			if (member.finishedAt) continue;
-			const percent = percentOf(member.book);
-			if (percent === null) continue;
-			if (percent < FINISHED_PERCENT_THRESHOLD) {
+			if (member.finishedAt || !member.book) continue;
+			if (!hasReachedReadEnd(member, member.book)) {
 				if (!member.finishArmed) {
 					await setMember(tx, read.id, member.userId, { finishArmed: true });
 					member.finishArmed = true;
 				}
-			} else if (member.finishArmed) {
+			} else if (member.finishArmed || finishedSinceJoining(member, member.book)) {
 				await setMember(tx, read.id, member.userId, { finishedAt: now });
 				member.finishedAt = now;
 				for (const other of state.current) {
@@ -273,7 +300,7 @@ async function seatHoldingInvites(exec: DbExecutor, state: ReadState, now: Date)
 	return (await pendingInvites(exec, state.read.id, now)).filter((i) => members.has(i.inviterId));
 }
 
-async function inviteWithin(
+export async function inviteWithin(
 	tx: Tx,
 	state: ReadState,
 	inviterId: string,
@@ -327,18 +354,35 @@ async function inviteWithin(
 	}
 }
 
-async function positionOf(tx: Tx, userId: string, bookId: string) {
+async function finishOf(tx: Tx, userId: string, bookId: string) {
 	const [row] = await tx
-		.select({ wordPosition: syncBooks.wordPosition, wordCount: syncBooks.wordCount })
+		.select({ finishedAt: syncBooks.finishedAt })
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	return row ?? null;
 }
 
-/** A member joining with a book they already finished must go below the threshold first. */
-function armedAtJoin(book: { wordPosition: number; wordCount: number | null } | null): boolean {
-	const percent = percentOf(book);
-	return percent === null || percent < FINISHED_PERCENT_THRESHOLD;
+/**
+ * A finish stored before joining is a re-read: the book stays finished, so its end is
+ * the old position rule and the re-reader never has to mark it not finished.
+ */
+function hasReachedReadEnd(member: Member, book: NonNullable<Member["book"]>): boolean {
+	if (!book.finishedAt) return false;
+	if (finishedSinceJoining(member, book)) return true;
+	return isLegacyFinishedPosition(book.wordPosition, book.wordCount ?? 0, unitOf(book));
+}
+
+/**
+ * Counts even while unarmed: a re-reader who unmarks and marks again between two pushes
+ * leaves the server no position away from the end to arm on.
+ */
+function finishedSinceJoining(member: Member, book: NonNullable<Member["book"]>): boolean {
+	return book.finishedAt != null && book.finishedAt >= member.joinedAt;
+}
+
+/** One joining with a book already finished is armed only once they move back from its end. */
+function armedAtJoin(book: { finishedAt: Date | null } | null): boolean {
+	return !book || !isFinished(book);
 }
 
 export async function createBuddyRead(
@@ -346,54 +390,65 @@ export async function createBuddyRead(
 	body: CreateBuddyReadBody,
 	now = new Date(),
 ): Promise<{ buddyReadId: string }> {
-	return db.transaction(async (tx) => {
-		// Serializes a double-tap: the running-read check below has no index behind it.
-		await lockUsers(tx, hostId);
-		if (await isSharingSuspended(hostId, now, tx)) throw new SocialError("suspended");
-		const source = await shareableSource(tx, hostId, body.bookId);
-		if (!source || (await isOriginTakenDown(source.originUserId, source.originBookId, tx))) {
-			throw new SocialError("not_shareable");
-		}
-		const [running] = await tx
-			.select({ id: buddyRead.id })
-			.from(buddyRead)
-			.innerJoin(buddyReadMember, eq(buddyReadMember.buddyReadId, buddyRead.id))
-			.where(
-				and(
-					eq(buddyRead.originUserId, source.originUserId),
-					eq(buddyRead.originBookId, source.originBookId),
-					eq(buddyRead.status, "in_progress"),
-					eq(buddyReadMember.userId, hostId),
-					eq(buddyReadMember.state, "active"),
-				),
-			)
-			.limit(1);
-		if (running) throw new SocialError("already_member");
+	return db.transaction((tx) => createBuddyReadWithin(tx, hostId, body, now));
+}
 
-		const [read] = await tx
-			.insert(buddyRead)
-			.values({
-				originUserId: source.originUserId,
-				originBookId: source.originBookId,
-				hostId,
-				title: source.title,
-				author: source.author,
-				createdAt: now,
-			})
-			.returning();
-		if (!read) throw new Error("buddy read insert returned nothing");
-		const book = await positionOf(tx, hostId, body.bookId);
-		await tx.insert(buddyReadMember).values({
-			buddyReadId: read.id,
-			userId: hostId,
-			bookId: body.bookId,
-			joinedAt: now,
-			finishArmed: armedAtJoin(book),
-		});
-		const state = await loadState(tx, read, now);
-		await inviteWithin(tx, state, hostId, body.inviteeIds, now);
-		return { buddyReadId: read.id };
+export async function createBuddyReadWithin(
+	tx: Tx,
+	hostId: string,
+	body: CreateBuddyReadBody,
+	now: Date,
+): Promise<{ buddyReadId: string }> {
+	// Serializes a double-tap: the running-read check below has no index behind it.
+	await lockUsers(tx, hostId);
+	if (await isSharingSuspended(hostId, now, tx)) throw new SocialError("suspended");
+	// A page book may start without a synced file: friends with the same file join with their own.
+	const source =
+		(await shareableSource(tx, hostId, body.bookId)) ??
+		(await pageBookSource(tx, hostId, body.bookId));
+	if (!source || (await isOriginTakenDown(source.originUserId, source.originBookId, tx))) {
+		throw new SocialError("not_shareable");
+	}
+	const [running] = await tx
+		.select({ id: buddyRead.id })
+		.from(buddyRead)
+		.innerJoin(buddyReadMember, eq(buddyReadMember.buddyReadId, buddyRead.id))
+		.where(
+			and(
+				eq(buddyRead.originUserId, source.originUserId),
+				eq(buddyRead.originBookId, source.originBookId),
+				eq(buddyRead.status, "in_progress"),
+				eq(buddyReadMember.userId, hostId),
+				eq(buddyReadMember.state, "active"),
+			),
+		)
+		.limit(1);
+	if (running) throw new SocialError("already_member");
+
+	const [read] = await tx
+		.insert(buddyRead)
+		.values({
+			originUserId: source.originUserId,
+			originBookId: source.originBookId,
+			hostId,
+			title: source.title,
+			author: source.author,
+			contentRev: source.contentRev,
+			createdAt: now,
+		})
+		.returning();
+	if (!read) throw new Error("buddy read insert returned nothing");
+	const book = await finishOf(tx, hostId, body.bookId);
+	await tx.insert(buddyReadMember).values({
+		buddyReadId: read.id,
+		userId: hostId,
+		bookId: body.bookId,
+		joinedAt: now,
+		finishArmed: armedAtJoin(book),
 	});
+	const state = await loadState(tx, read, now);
+	await inviteWithin(tx, state, hostId, body.inviteeIds, now);
+	return { buddyReadId: read.id };
 }
 
 function refuseChanges(state: ReadState): void {
@@ -455,15 +510,48 @@ export async function isInviteVoid(
 	return !(await areFriends(exec, invite.inviterId, invite.inviteeId, now));
 }
 
-/** The book a joiner without their own copy receives: the host's, else any member's that is still shareable. */
-async function copySource(tx: Tx, state: ReadState) {
+/**
+ * The book a joiner without their own copy receives: the host's, else any
+ * member's that is still shareable. A page book qualifies only with the read's
+ * origin and its owner's file or storage place shared, so a same-file member's own book never
+ * passes for the origin.
+ */
+async function copySource(tx: Tx, state: ReadState, now: Date) {
 	const candidates = [...state.current].sort((a, b) =>
 		a.userId === state.hostId ? -1 : b.userId === state.hostId ? 1 : 0,
 	);
 	for (const member of candidates) {
 		if (await shareableSource(tx, member.userId, member.bookId)) return member;
+		const page = await pageBookSource(tx, member.userId, member.bookId);
+		if (
+			page &&
+			page.originUserId === state.read.originUserId &&
+			page.originBookId === state.read.originBookId &&
+			(await pageCopySourceOf(tx, page, page.sourceSha256, now))
+		) {
+			return member;
+		}
 	}
 	return null;
+}
+
+/** The fingerprint of a page read's file, from any member's book. */
+function pageReadSha256(state: ReadState): string | null {
+	for (const m of state.current) {
+		if (m.book?.positionUnit === "page" && m.book.sourceSha256) return m.book.sourceSha256;
+	}
+	return null;
+}
+
+/** The joiner's own live page book of the read's file, which joins in place of a copy. */
+async function sameFileBook(tx: Tx, userId: string, sha256: string): Promise<string | null> {
+	const [row] = await tx
+		.select({ bookId: syncBooks.bookId })
+		.from(syncBooks)
+		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.sourceSha256, sha256), isPageBookRow()))
+		.orderBy(desc(syncBooks.updatedAt), asc(syncBooks.bookId))
+		.limit(1);
+	return row?.bookId ?? null;
 }
 
 export async function respondToBuddyReadInvite(
@@ -471,6 +559,7 @@ export async function respondToBuddyReadInvite(
 	inviteId: string,
 	action: "accept" | "decline",
 	now = new Date(),
+	capabilities?: ReadonlySet<string>,
 ): Promise<{ buddyReadId: string; bookId: string | null }> {
 	return db.transaction(async (tx) => {
 		const [found] = await tx
@@ -508,23 +597,27 @@ export async function respondToBuddyReadInvite(
 				originUserId: state.read.originUserId,
 				originBookId: state.read.originBookId,
 			};
-			bookId = await liveCopyOf(tx, userId, origin);
+			const pageSha256 = pageReadSha256(state);
+			bookId =
+				(await liveCopyOf(tx, userId, origin)) ??
+				(pageSha256 ? await sameFileBook(tx, userId, pageSha256) : null);
 			if (!bookId) {
 				if (await isSharingSuspended(invite.inviterId, now, tx)) {
 					throw new SocialError("unavailable");
 				}
-				const source = await copySource(tx, state);
-				if (!source) throw new SocialError("unavailable");
+				const source = await copySource(tx, state, now);
+				if (!source) throw new SocialError(pageSha256 ? "needs_same_file" : "unavailable");
 				const copy = await copyBookForUser(tx, {
 					sourceUserId: source.userId,
 					sourceBookId: source.bookId,
 					recipientId: userId,
 					via: "buddy_read",
 					now,
+					capabilities,
 				});
 				bookId = copy.bookId;
 			}
-			const book = await positionOf(tx, userId, bookId);
+			const book = await finishOf(tx, userId, bookId);
 			const joined = {
 				bookId,
 				state: "active" as const,
@@ -562,7 +655,7 @@ export async function respondToBuddyReadInvite(
 	});
 }
 
-async function endMembership(
+export async function endMembership(
 	tx: Tx,
 	state: ReadState,
 	userId: string,
@@ -811,6 +904,45 @@ async function stateForMember(userId: string, readId: string, now: Date): Promis
 	return state;
 }
 
+/** A member's word on their revision, as the word it is on the viewer's (`viewerRevision`). */
+export async function toViewerRevision(
+	exec: DbExecutor,
+	state: ReadState,
+	viewerId: string,
+	clientRev?: number,
+): Promise<(fromRev: number, position: number) => number> {
+	const rowRev = state.current.find((m) => m.userId === viewerId)?.book?.contentRev;
+	if (rowRev === undefined) return (_, position) => position;
+	const viewerRev = viewerRevision(rowRev, clientRev);
+	const shifts = await revisionShiftsFor(
+		exec,
+		{
+			originUserId: state.read.originUserId,
+			originBookId: state.read.originBookId,
+			contentRev: viewerRev,
+		},
+		state.current.flatMap((m) => (m.book ? [m.book.contentRev] : [])),
+	);
+	return (fromRev, position) => shifts(fromRev, viewerRev)(position).position;
+}
+
+/** Each member's position on the viewer's revision, so every viewer sees a marker on the same words. */
+async function positionOnViewerRevision(
+	exec: DbExecutor,
+	state: ReadState,
+	viewerId: string,
+	clientRev: number | undefined,
+): Promise<(m: Member) => number> {
+	const toViewer = await toViewerRevision(exec, state, viewerId, clientRev);
+	// Pages have no revisions to translate between.
+	return (m) =>
+		!m.book
+			? 0
+			: m.book.positionUnit === "page"
+				? m.book.wordPosition
+				: toViewer(m.book.contentRev, m.book.wordPosition);
+}
+
 /** Word counts that differ mean positions were tokenized differently and do not compare exactly. */
 function isApproximate(members: Member[]): boolean {
 	const counts = new Set(members.map((m) => m.book?.wordCount).filter((n) => n != null));
@@ -821,6 +953,7 @@ export async function getBuddyRead(
 	userId: string,
 	readId: string,
 	now = new Date(),
+	clientRev?: number,
 ): Promise<BuddyReadDetail> {
 	const state = await stateForMember(userId, readId, now);
 	const visible = await visibleTo(db, userId, state.users, now);
@@ -842,6 +975,7 @@ export async function getBuddyRead(
 		shown.map((m) => m.userId).filter((id) => id !== userId),
 		now,
 	);
+	const positionOf = await positionOnViewerRevision(db, state, userId, clientRev);
 	const participants: BuddyReadParticipant[] = [];
 	for (const m of shown) {
 		const u = state.users.get(m.userId);
@@ -854,7 +988,7 @@ export async function getBuddyRead(
 			isFriend: relationship === "friends",
 			relationship,
 			percent: percentOf(m.book),
-			wordPosition: m.book?.wordPosition ?? 0,
+			wordPosition: positionOf(m),
 			wordCount: m.book?.wordCount ?? null,
 			// The revision is client-supplied; a device clock ahead of ours must not read as "in the future".
 			lastActiveAt: m.book ? Math.min(m.book.updatedAt.getTime(), now.getTime()) : null,
@@ -894,6 +1028,7 @@ export async function getBuddyReadProgress(
 	userId: string,
 	readId: string,
 	now = new Date(),
+	clientRev?: number,
 ): Promise<BuddyReadProgress> {
 	const [read] = await db.select().from(buddyRead).where(eq(buddyRead.id, readId));
 	const state = read ? await loadState(db, read, now) : null;
@@ -915,6 +1050,7 @@ export async function getBuddyReadProgress(
 		console.warn("buddy-read: goal standings failed", err);
 		return new Map();
 	});
+	const positionOf = await positionOnViewerRevision(db, state, userId, clientRev);
 	return {
 		approximate: isApproximate(shown),
 		participants: shown.flatMap((m) => {
@@ -926,7 +1062,7 @@ export async function getBuddyReadProgress(
 					name: u.name,
 					handle: u.handle ?? "",
 					avatarUrl: identityOf(u).avatarUrl,
-					wordPosition: m.book.wordPosition,
+					wordPosition: positionOf(m),
 					wordCount: m.book.wordCount,
 					percent: percentOf(m.book),
 					goal: goals.get(m.userId) ?? null,

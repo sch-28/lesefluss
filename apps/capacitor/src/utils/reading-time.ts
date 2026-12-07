@@ -1,4 +1,4 @@
-import { estimateMinutes } from "@lesefluss/core";
+import { estimateMinutes, POSITIONS_PER_PAGE, unitOf } from "@lesefluss/core";
 import { formatDuration } from "./date-utils";
 
 /** An estimate in `formatDuration`'s format, rounded rather than floored; "< 1 min" under a minute. */
@@ -30,19 +30,36 @@ export function estimatePages(wordCount: number): number {
  * Page count for a book, or null when one would mislead. Suppressed for serial
  * chapters: a page count per chapter says nothing about the work.
  */
-export function bookPageCount(book: { seriesId: string | null; wordCount: number }): number | null {
+export function bookPageCount(book: {
+	seriesId: string | null;
+	wordCount: number;
+	positionUnit?: string | null;
+}): number | null {
 	if (book.seriesId !== null || book.wordCount <= 0) return null;
+	if (unitOf(book) === "page") return Math.round(book.wordCount / POSITIONS_PER_PAGE);
 	return estimatePages(book.wordCount);
+}
+
+/** The page the reader is on, 1-based; a page book's real page, else an estimate. */
+export function bookPagesIn(book: { wordPosition: number; positionUnit?: string | null }): number {
+	if (unitOf(book) === "page") return Math.floor(book.wordPosition / POSITIONS_PER_PAGE) + 1;
+	return estimatePages(book.wordPosition);
 }
 
 /**
  * Minutes left in a book at a pace, or null when the book is finished or its
- * length is unknown. The one rule book detail, cards and rows use.
+ * length is unknown. The one rule book detail, cards and rows use. A page book
+ * has no words to time.
  */
 export function estimateMinutesLeft(
-	book: { wordCount: number; wordPosition: number; finishedAt: number | null },
+	book: {
+		wordCount: number;
+		wordPosition: number;
+		finishedAt: number | null;
+		positionUnit?: string | null;
+	},
 	wpm: number,
 ): number | null {
-	if (book.finishedAt !== null || book.wordCount <= 0) return null;
+	if (book.finishedAt !== null || book.wordCount <= 0 || unitOf(book) === "page") return null;
 	return estimateMinutes(book.wordCount - book.wordPosition, wpm);
 }

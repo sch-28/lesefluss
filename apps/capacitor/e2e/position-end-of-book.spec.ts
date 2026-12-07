@@ -18,7 +18,7 @@ import { reader } from "./page-objects/reader";
 
 const ONE_PARAGRAPH = "One Paragraph Test";
 // The last paragraph of bigBookFixture() starts "Paragraph 60".
-const LAST_PARAGRAPH_MARKER = "60";
+const LAST_PARAGRAPH_MARKER = "Paragraph 60";
 
 function oneParagraphFixture(): EpubFixture {
 	const sentences = Array.from(
@@ -49,10 +49,7 @@ async function seedAndOpen(page: Page, fixture: EpubFixture, fileName: string): 
 /** Move the reader's scroller by `dy` px without a user gesture, as a layout clamp does. */
 async function shiftScroller(page: Page, dy: number): Promise<void> {
 	await page.evaluate((delta) => {
-		let el =
-			document.querySelector("span[data-word], .reader-figure, .reader-heading")?.parentElement ??
-			null;
-		while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
+		const el = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		if (!el) throw new Error("No scrollable reader container");
 		const before = el.scrollTop;
 		el.scrollTop += delta;
@@ -62,10 +59,7 @@ async function shiftScroller(page: Page, dy: number): Promise<void> {
 
 async function readerScrollerAtEnd(page: Page): Promise<boolean> {
 	return page.evaluate(() => {
-		let el =
-			document.querySelector("span[data-word], .reader-figure, .reader-heading")?.parentElement ??
-			null;
-		while (el && el.scrollHeight <= el.clientHeight) el = el.parentElement;
+		const el = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		return !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
 	});
 }
@@ -98,7 +92,7 @@ async function saveAtLastParagraph(page: Page): Promise<number> {
 	await reader.waitPositionQuiet(page);
 	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
 	const tapSave = reader.waitForNextSave(page);
-	await reader.wordSpan(page, LAST_PARAGRAPH_MARKER).click();
+	await reader.clickWord(page, LAST_PARAGRAPH_MARKER);
 	await tapSave;
 	expect(await reader.lastSavedWord(page)).toBe(word);
 	return word;
@@ -114,18 +108,18 @@ async function leaveReader(page: Page): Promise<number | undefined> {
 async function expectSavedAfterLeaving(page: Page, title: string, word: number): Promise<void> {
 	expect(await leaveReader(page)).toBe(word);
 	await openSettled(page, title);
-	await expect(page.locator(`span[data-word="${word}"]`)).toBeInViewport();
+	await expect.poll(() => reader.isWordInView(page, word), { timeout: 10_000 }).toBe(true);
 }
 
 /**
- * Ends the anchor hold a reopen at the saved word leaves, with real input that
- * cannot move the view (a wheel down at the bottom), so the clamps below reach
- * the settle rule this spec is about instead of being corrected by the hold.
+ * Ends the anchor hold a reopen at the saved word leaves, with real input to the
+ * scroller's bottom, so the clamps below reach the settle rule this spec is about
+ * instead of being corrected by the hold. The reopen stops where the text ends,
+ * above the end block, so the wheel scrolls through the block first.
  */
 async function endHoldAtBottom(page: Page) {
-	expect(await readerScrollerAtEnd(page)).toBe(true);
-	await reader.wheel(page, 1);
-	await reader.waitHoldIdle(page);
+	await wheelToEnd(page);
+	await reader.waitPositionQuiet(page);
 }
 
 /** Runs `clamp`, then checks the settle rule ran for it and decided not to save. */
@@ -135,13 +129,25 @@ test("a page-sized figure after the last paragraph does not move the saved posit
 }) => {
 	const title = await seedAndOpen(page, bigBookFixture({ trailingFigure: true }), "trail.epub");
 	await wheelToEnd(page);
-	await expect(page.locator('.reader-figure img[alt="Endpiece"]')).toBeInViewport();
-	// Back up just enough to tap the last paragraph without an auto-scroll.
-	await reader.wheel(page, -400);
-	await reader.waitPositionQuiet(page);
+	await expect(page.locator('img.lf-image[alt="Endpiece"]')).toBeInViewport();
+	// Back up just enough to tap the last paragraph without an auto-scroll, with
+	// an earlier word at the top so the scroll's own settle doesn't save it. How
+	// far depends on the end block's height, so step until both hold.
 	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
+	await expect
+		.poll(
+			async () => {
+				const inView = await reader.isWordInView(page, word);
+				if (inView && (await reader.scrollModeTopWord(page)) < word) return true;
+				await reader.wheel(page, -200);
+				return false;
+			},
+			{ timeout: 10_000 },
+		)
+		.toBe(true);
+	await reader.waitPositionQuiet(page);
 	const tapSave = reader.waitForNextSave(page);
-	await reader.wordSpan(page, LAST_PARAGRAPH_MARKER).click();
+	await reader.clickWord(page, LAST_PARAGRAPH_MARKER);
 	await tapSave;
 	expect(await reader.lastSavedWord(page)).toBe(word);
 
@@ -193,20 +199,20 @@ test("a 1px clamp followed by the keyboard opening near the end keeps the saved 
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
+// No settle is awaited: the taller view may clamp nothing (a full-page figure's max-height follows
+// the view height), and the reader re-seeks the kept word without one (LESE-313).
 test("the keyboard closing near the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);
 	await leaveReader(page);
 
-	// Reopen with the keyboard "open" (a shorter viewport), then close it: the
-	// taller viewport lowers the maximum scroll and clamps the scroller by far
-	// more than a pixel, so the view really moves, yet stays at the bottom.
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error("No viewport size");
 	await page.setViewportSize({ width: viewport.width, height: viewport.height - 300 });
 	await openSettled(page, title);
 	await endHoldAtBottom(page);
-	await reader.expectSettledWithoutSave(page, () => page.setViewportSize(viewport));
+	await page.setViewportSize(viewport);
+	await reader.waitPositionQuiet(page);
 
 	await expectSavedAfterLeaving(page, title, saved);
 });
@@ -223,7 +229,7 @@ test("scrolling up and straight back to the end keeps the saved position", async
 	// wheels with round trips between can take longer than the debounce.
 	await reader.expectSettledWithoutSave(page, () =>
 		page.evaluate(async () => {
-			const list = document.querySelector(".reader-scroll-content")?.firstElementChild;
+			const list = document.querySelector("[data-testid=reader-text] .lf-scroll");
 			if (!list) throw new Error("No reader scroller");
 			list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -600 }));
 			list.scrollTop -= 600;
@@ -241,13 +247,16 @@ test("leaving mid-scroll in a long paragraph never saves the paragraph start", a
 	expect(settled).toBeGreaterThan(0);
 
 	// A small forward scroll, then leave before it settles. Two frames let the
-	// scroll event reach the reader; the scroll-end save comes later.
+	// scroll event reach the reader; the leave flushes the word it scrolled to,
+	// never the paragraph's start (word 0).
 	await reader.wheel(page, 80);
 	await page.evaluate(
 		() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
 	);
+	const top = await reader.scrollModeTopWord(page);
+	expect(top).toBeGreaterThanOrEqual(settled);
 
-	await expectSavedAfterLeaving(page, title, settled);
+	await expectSavedAfterLeaving(page, title, top);
 });
 
 test("scrolling back saves the earlier position, also when leaving mid-scroll", async ({

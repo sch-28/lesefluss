@@ -4,3 +4,12 @@ node_modules
 .git
 apps/esp32
 resources
+**/.env
+**/.env.*
+!**/.env.example
+**/.auth
+**/google-services.json
+**/local.properties
+**/*.jks
+**/*.keystore
+.claude

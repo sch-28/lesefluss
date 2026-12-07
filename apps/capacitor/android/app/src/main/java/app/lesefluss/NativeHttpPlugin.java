@@ -60,6 +60,7 @@ public class NativeHttpPlugin extends Plugin {
                 // HTTP/2 SETTINGS frames have a distinct fingerprint that Cloudflare rejects. HTTP/1.1 passes.
                 .protocols(Arrays.asList(Protocol.HTTP_1_1))
                 .followRedirects(true)
+                .followSslRedirects(false)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .writeTimeout(15, TimeUnit.SECONDS)
@@ -74,6 +75,10 @@ public class NativeHttpPlugin extends Plugin {
         String url = call.getString("url");
         if (url == null || url.isEmpty()) {
             call.reject("url is required");
+            return;
+        }
+        if (!CleartextGuard.isHttps(url)) {
+            call.reject("FETCH_FAILED: https only");
             return;
         }
 
@@ -132,6 +137,10 @@ public class NativeHttpPlugin extends Plugin {
         String userAgent = call.getString("userAgent");
         if (url == null || url.isEmpty()) {
             call.reject("url is required");
+            return;
+        }
+        if (!CleartextGuard.isHttps(url)) {
+            call.reject("FETCH_FAILED: https only");
             return;
         }
 
@@ -249,8 +258,18 @@ public class NativeHttpPlugin extends Plugin {
                 private volatile boolean resolved = false;
 
                 @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return refuseCleartext(request);
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return !CleartextGuard.isHttps(request.getUrl().toString());
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String loadedUrl) {
-                    if (resolved) return;
+                    if (resolved || !CleartextGuard.isHttps(loadedUrl)) return;
                     String cookies = cookieManager.getCookie(loadedUrl);
 
                     if (cookies != null && cookies.contains("cf_clearance=")) {
@@ -310,6 +329,10 @@ public class NativeHttpPlugin extends Plugin {
             call.reject("url is required");
             return;
         }
+        if (!CleartextGuard.isHttps(url)) {
+            call.reject("FETCH_FAILED: https only");
+            return;
+        }
         call.setKeepAlive(true);
 
         getActivity().runOnUiThread(() -> {
@@ -348,12 +371,30 @@ public class NativeHttpPlugin extends Plugin {
                 private boolean done = false;
 
                 @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return refuseCleartext(request);
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    return !CleartextGuard.isHttps(request.getUrl().toString());
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String loadedUrl) {
                     if (done) return;
                     // Skip intermediate CF challenge redirects.
                     if (loadedUrl != null && loadedUrl.contains("/cdn-cgi/")) return;
                     done = true;
                     mainHandler.removeCallbacks(timeoutTask);
+                    if (!CleartextGuard.isHttps(loadedUrl)) {
+                        mainHandler.post(() -> {
+                            if (!finished.compareAndSet(false, true)) return;
+                            cleanup.run();
+                            rejectKeptAlive(call, "FETCH_FAILED: https only");
+                        });
+                        return;
+                    }
 
                     // evaluateJavascript can stall if the WebView crashes mid-load.
                     // Re-arm a shorter watchdog so the call doesn't leak indefinitely.
@@ -428,6 +469,13 @@ public class NativeHttpPlugin extends Plugin {
 
             webView.loadUrl(url);
         });
+    }
+
+    /** A redirect or a frame of a scraped page must not reach plain http. */
+    private static WebResourceResponse refuseCleartext(WebResourceRequest request) {
+        if (!CleartextGuard.isPlainHttp(request.getUrl().toString())) return null;
+        return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden",
+                java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
     }
 
     private void destroyWebView(WebView webView) {

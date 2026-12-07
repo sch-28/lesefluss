@@ -21,7 +21,8 @@ export type SaveSource =
 	| "read-aloud"
 	| "recovered"
 	| "unmount"
-	| "pagehide";
+	| "pagehide"
+	| "foreign-scroll";
 
 export type E2ESaveEntry = {
 	bookId: string;
@@ -51,10 +52,11 @@ type E2EWindow = {
 	__lesefluss_e2e_saveFinished?: number;
 	__lesefluss_e2e_settles?: number;
 	__lesefluss_e2e_syncPushRequests?: number;
-	__lesefluss_e2e_hold?: E2EHoldPhase;
 	__lesefluss_e2e_session?: E2ESessionHook;
 	__lesefluss_e2e_session_ticks?: number;
 	__lesefluss_e2e_link_open?: E2ELinkOpenHook;
+	__lesefluss_e2e_seeds?: E2EReaderSeed[];
+	__lesefluss_e2e_breakSeed?: boolean;
 };
 
 function w(): E2EWindow {
@@ -92,15 +94,10 @@ export function publishSyncPushRequest(): void {
 
 /** The view reported a settle (a scroll come to rest), whether or not it saves. */
 export function publishSettle(): void {
+	// The position controller also runs in node unit tests.
+	if (typeof window === "undefined") return;
 	const e = w();
 	e.__lesefluss_e2e_settles = (e.__lesefluss_e2e_settles ?? 0) + 1;
-}
-
-export type E2EHoldPhase = "idle" | "settling" | "holding";
-
-/** The scroll reader's anchor hold: while not idle, scroll ends save nothing. */
-export function publishHoldPhase(phase: E2EHoldPhase): void {
-	w().__lesefluss_e2e_hold = phase;
 }
 
 export function publishSessionPersist(bookId: string, kind: "checkpoint" | "flush"): void {
@@ -139,4 +136,24 @@ export function exposeDevicePosition(apply: E2EDevicePosition): () => void {
 	return () => {
 		if (e.__lesefluss_e2e_devicePosition === apply) delete e.__lesefluss_e2e_devicePosition;
 	};
+}
+
+export type E2EReaderSeed = { bookId: string; wordPosition: number; updatedAt: number };
+
+/**
+ * Logs every book row a reader mount hands its session, so the lifecycle lane
+ * sees a stale one arrive. With `__lesefluss_e2e_breakSeed` set, adopts the row
+ * as is and returns true: seed handling broken on purpose, to prove the lane fails then.
+ */
+export function tapReaderSeed(
+	bookId: string,
+	row: { wordPosition: number; updatedAt: number },
+	controller: { adopt(word: number): void },
+): boolean {
+	const e = w();
+	e.__lesefluss_e2e_seeds ??= [];
+	e.__lesefluss_e2e_seeds.push({ bookId, ...row });
+	if (e.__lesefluss_e2e_breakSeed !== true) return false;
+	controller.adopt(row.wordPosition);
+	return true;
 }

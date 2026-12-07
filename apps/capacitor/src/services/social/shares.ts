@@ -1,15 +1,27 @@
 import type { OutgoingShare, ShareBody, ShareRespondBody } from "@lesefluss/core";
-import { SOCIAL_API, shareErrorMessage } from "@lesefluss/core";
+import {
+	formatSyncCapabilities,
+	SOCIAL_API,
+	SYNC_CAPABILITIES_HEADER,
+	shareErrorMessage,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body) });
+async function postJson<T>(
+	path: string,
+	body: unknown,
+	headers?: Record<string, string>,
+): Promise<T> {
+	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body), headers });
 	return res.json();
 }
+
+// Accepting a book this build cannot read is refused, and without it the server assumes a release that reads nothing new.
+const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
 
 export const sharesClient = {
 	forBook: async (bookId: string) => {
@@ -21,7 +33,7 @@ export const sharesClient = {
 	create: (body: ShareBody) => postJson<{ shareId: string }>(SOCIAL_API.share, body),
 	revoke: (shareId: string) => postJson<{ ok: true }>(SOCIAL_API.shareRevoke, { shareId }),
 	respond: (body: ShareRespondBody) =>
-		postJson<{ bookId: string | null }>(SOCIAL_API.shareRespond, body),
+		postJson<{ bookId: string | null }>(SOCIAL_API.shareRespond, body, capabilityHeaders()),
 };
 
 export function shareErrorReason(err: unknown): string | undefined {

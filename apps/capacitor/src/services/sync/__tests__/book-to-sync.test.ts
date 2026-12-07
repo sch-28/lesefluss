@@ -6,7 +6,7 @@ import {
 } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { Book, BookContent } from "../../db/schema";
-import { bookToSync, shouldPushBook } from "../index";
+import { bookToSync, buildBookRowFromServer, shouldPushBook } from "../index";
 
 function makeBook(overrides: Partial<Book> = {}): Book {
 	return {
@@ -40,9 +40,25 @@ const content: BookContent = {
 	wordIndex: null,
 	linkRanges: '[{"href":"https://e.example","startWord":1,"endWord":2}]',
 	imageAnchors: '[{"word":0,"key":"/img/map.png","alt":""}]',
+	markup: null,
+	importReport: null,
 };
 
 describe("bookToSync", () => {
+	it("never sends a copy's place in its owner's storage back (LESE-368.7)", () => {
+		const copy = makeBook({
+			isCopy: true,
+			copyConnectorId: "owen-c1",
+			copyPath: "comics/atlas.pdf",
+			copyOwnerId: "owen",
+			copyConnectorLabel: "Owen's comics",
+		});
+		const out = JSON.stringify(bookToSync(copy, content));
+		expect(out).not.toContain("owen-c1");
+		expect(out).not.toContain("comics/atlas.pdf");
+		expect(out).not.toContain("Owen's comics");
+	});
+
 	it("includes content/coverImage/chapters/linkRanges for standalone books", () => {
 		const out = bookToSync(makeBook(), content);
 		expect(out.content).toBe("body text");
@@ -89,6 +105,17 @@ describe("bookToSync", () => {
 		expect(out.updatedAt).toBe(3000);
 	});
 
+	it("carries the finish with its revision, a cleared one included (LESE-327)", () => {
+		expect(bookToSync(makeBook({ finishedAt: 4000, finishedUpdatedAt: 4100 }))).toMatchObject({
+			finishedAt: 4000,
+			finishedUpdatedAt: 4100,
+		});
+		expect(bookToSync(makeBook({ finishedAt: null, finishedUpdatedAt: 5000 }))).toMatchObject({
+			finishedAt: null,
+			finishedUpdatedAt: 5000,
+		});
+	});
+
 	it("carries the add date, so a restore does not have to invent one", () => {
 		const out = bookToSync(makeBook({ addedAt: 1000, updatedAt: 3000 }));
 		expect(out.addedAt).toBe(1000);
@@ -120,6 +147,28 @@ describe("bookToSync", () => {
 			review: "Not for me",
 			tags: '["scifi"]',
 		});
+	});
+});
+
+describe("the storage place a book came from", () => {
+	it("is pushed only as a whole pair", () => {
+		expect(
+			bookToSync(makeBook({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" })),
+		).toMatchObject({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" });
+		const half = bookToSync(makeBook({ sourceConnectorId: "c0ffee01", sourcePath: null }));
+		expect(half).not.toHaveProperty("sourceConnectorId");
+		expect(half).not.toHaveProperty("sourcePath");
+	});
+
+	it("is taken from the server only as a whole pair", () => {
+		const server = { ...bookToSync(makeBook()), sourceConnectorId: "c0ffee01" };
+		expect(buildBookRowFromServer(server, "fetched")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+		});
+		expect(
+			buildBookRowFromServer({ ...server, sourcePath: "comics/1.cbz" }, "fetched"),
+		).toMatchObject({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" });
 	});
 });
 
@@ -168,5 +217,87 @@ describe("shouldPushBook", () => {
 
 	it("always includes standalone book regardless of chapterStatus", () => {
 		expect(shouldPushBook(makeBook({ seriesId: null, chapterStatus: "pending" }))).toBe(true);
+	});
+});
+
+describe("tokenizer version through sync", () => {
+	it("pushes the book's version with it", () => {
+		expect(bookToSync(makeBook({ tokenizerVersion: 2 }), content).tokenizerVersion).toBe(2);
+	});
+
+	it("stores a pulled book under the server's version, v1 when the server sends none", () => {
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+		};
+		expect(
+			buildBookRowFromServer({ ...server, tokenizerVersion: 2 }, "fetched").tokenizerVersion,
+		).toBe(2);
+		expect(buildBookRowFromServer(server, "fetched").tokenizerVersion).toBe(1);
+	});
+
+	it("carries a series volume both ways, none when the server sends none", () => {
+		const book = makeBook({ seriesName: "Uncanny X-Men", seriesIndex: 1, seriesVolume: "1963" });
+		expect(bookToSync(book, content).seriesVolume).toBe("1963");
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+			seriesName: "Uncanny X-Men",
+			seriesIndex: 1,
+		};
+		expect(
+			buildBookRowFromServer({ ...server, seriesVolume: "1963" }, "fetched").seriesVolume,
+		).toBe("1963");
+		expect(buildBookRowFromServer(server, "fetched").seriesVolume).toBeNull();
+	});
+});
+
+describe("text revision through sync", () => {
+	it("pushes the revision the book's anchors count words in, with its hash past the first", () => {
+		expect(bookToSync(makeBook({ contentRev: 1, contentHash: null }), content)).toMatchObject({
+			contentRev: 1,
+		});
+		expect(
+			bookToSync(makeBook({ contentRev: 1, contentHash: null }), content).contentHash,
+		).toBeUndefined();
+		expect(bookToSync(makeBook({ contentRev: 3, contentHash: "h" }), content)).toMatchObject({
+			contentRev: 3,
+			contentHash: "h",
+		});
+	});
+
+	it("stores a pulled book under the server's revision, the first when it sends none", () => {
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+		};
+		expect(buildBookRowFromServer(server, "fetched")).toMatchObject({
+			contentRev: 1,
+			contentHash: null,
+		});
+		expect(
+			buildBookRowFromServer({ ...server, contentRev: 2, contentHash: "h" }, "fetched"),
+		).toMatchObject({ contentRev: 2, contentHash: "h" });
 	});
 });

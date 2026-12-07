@@ -136,4 +136,22 @@ describe("bookmark queries", () => {
 		await deleteSeries("5e5e5e5e");
 		expect(storedRows()).toEqual([{ id: kept.id, deleted: 0 }]);
 	});
+
+	it("a page book marks the page shown, names it by its page and unmarks it from anywhere on it", async () => {
+		raw
+			.prepare(
+				"INSERT INTO books (id, title, file_format, size, word_position, word_count, is_active, added_at, deleted, position_unit) VALUES ('comic', 'comic', 'cbz', 0, 11400, 200000, 0, 0, 0, 'page')",
+			)
+			.run();
+		const { pageSpan } = await import("../../../reader/shell/use-page-bookmarks");
+		const { pageBookmarkRows } = await import("../../../reader/shell/page-bookmark-rows");
+		const twelfth = pageSpan(11);
+		await marks.toggleBookmarkOnScreen("comic", wordPos(twelfth.from), wordPos(twelfth.to), 10);
+		const stored = await marks.getBookmarksByBook("comic");
+		expect(pageBookmarkRows(stored, [], 200).map((r) => [r.word, r.firstLine])).toEqual([
+			[11_000, "Page 12 of 200"],
+		]);
+		await marks.toggleBookmarkOnScreen("comic", wordPos(twelfth.from), wordPos(twelfth.to), 20);
+		expect(await marks.getBookmarksByBook("comic")).toEqual([]);
+	});
 });

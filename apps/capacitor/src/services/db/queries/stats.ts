@@ -42,7 +42,6 @@ import { type ReadingRecords, summariseRecords } from "../../stats/records";
 import { buildSpeedTabData, type SpeedTabData } from "../../stats/speed-tab";
 import { db } from "../index";
 import { bookContent, books, readingSessions, series } from "../schema";
-import { hasRealProgressSql } from "./books";
 import { getLatestPlausibleSpeedTest, getSpeedTests } from "./speed-tests";
 
 /** Sittings saved under the one-minute bar before it existed stay out of every
@@ -68,7 +67,8 @@ export async function getPeriodTotals(
 ): Promise<PeriodTotals> {
 	const sessionsRow = await db
 		.select({
-			durationMs: sql<number>`COALESCE(SUM(${readingSessions.durationMs}), 0)`.as("duration_ms"),
+			// Each sitting cut to its whole minutes, as Stats › Sessions adds up the minutes it lists.
+			minutes: sql<number>`COALESCE(SUM(${readingSessions.durationMs} / 60000), 0)`.as("minutes"),
 			words: sql<number>`COALESCE(SUM(${readingSessions.wordsRead}), 0)`.as("words"),
 		})
 		.from(readingSessions)
@@ -99,10 +99,8 @@ export async function getPeriodTotals(
 			),
 		);
 
-	const dur = Number(sessionsRow[0]?.durationMs ?? 0);
 	return {
-		// Floored like formatDuration, so Overview and Sessions show the same total.
-		minutes: Math.floor(dur / 60_000),
+		minutes: Number(sessionsRow[0]?.minutes ?? 0),
 		words: Number(sessionsRow[0]?.words ?? 0),
 		booksFinished: Number(finishedRow[0]?.count ?? 0),
 	};
@@ -139,6 +137,8 @@ export interface TopBook {
 	wordCount: number;
 	/** Overall position in the work, independent of the selected period. */
 	wordPosition: number;
+	/** "page" for a page book, whose count and position are in pages, never words. */
+	positionUnit: "word" | "page";
 	coverImage: string | null;
 }
 
@@ -155,6 +155,7 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			author: books.author,
 			wordCount: books.wordCount,
 			wordPosition: books.wordPosition,
+			positionUnit: books.positionUnit,
 			durationMs: sql<number>`SUM(${readingSessions.durationMs})`.as("duration_ms"),
 		})
 		.from(readingSessions)
@@ -169,8 +170,10 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			books.author,
 			books.wordCount,
 			books.wordPosition,
+			books.positionUnit,
 		);
 
+	const pageBookIds = new Set(rows.filter((r) => r.positionUnit === "page").map((r) => r.bookId));
 	const works = rollUpWorks(rows).slice(0, limit);
 	if (works.length === 0) return [];
 
@@ -197,7 +200,13 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 						wordPosition: sql<number>`SUM(${books.wordPosition})`.as("word_position"),
 					})
 					.from(books)
-					.where(and(inArray(books.seriesId, seriesIds), eq(books.deleted, false)))
+					.where(
+						and(
+							inArray(books.seriesId, seriesIds),
+							eq(books.deleted, false),
+							eq(books.positionUnit, "word"),
+						),
+					)
 					.groupBy(books.seriesId)
 			: [],
 		standaloneIds.length > 0
@@ -225,6 +234,7 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			durationMs: w.durationMs,
 			wordCount: w.isSeries ? (chapterWords.get(w.workId) ?? 0) : w.wordCount,
 			wordPosition: w.isSeries ? (chapterRead.get(w.workId) ?? 0) : w.wordPosition,
+			positionUnit: pageBookIds.has(w.workId) ? "page" : "word",
 			coverImage: w.isSeries ? (entry?.coverImage ?? null) : (coverMap.get(w.workId) ?? null),
 		};
 	});
@@ -260,6 +270,7 @@ export async function getCurrentlyReading(): Promise<ShelfBook[]> {
 			author: books.author,
 			wordCount: books.wordCount,
 			wordPosition: books.wordPosition,
+			positionUnit: books.positionUnit,
 			status: books.status,
 			finishedAt: books.finishedAt,
 			firstSittingAt: books.firstSittingAt,
@@ -270,7 +281,7 @@ export async function getCurrentlyReading(): Promise<ShelfBook[]> {
 			and(
 				eq(books.deleted, false),
 				isNull(books.seriesId),
-				or(eq(books.status, "reading"), and(isNull(books.status), hasRealProgressSql())),
+				or(eq(books.status, "reading"), and(isNull(books.status), sql`${books.wordPosition} > 0`)),
 			),
 		)
 		.orderBy(desc(books.lastRead));
@@ -389,7 +400,8 @@ export async function getReadingRecords(): Promise<ReadingRecords> {
 				seriesId: books.seriesId,
 			})
 			.from(books)
-			.where(eq(books.deleted, false))
+			// A page book's count is pages, never a longest book in words.
+			.where(and(eq(books.deleted, false), eq(books.positionUnit, "word")))
 			// Ordered so a tie between two equally long books resolves the same way
 			// on every render rather than however the storage engine returns them.
 			.orderBy(books.addedAt),

@@ -15,6 +15,23 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		author: null,
 		fileFormat: "txt",
 		filePath: null,
+		originalSha256: null,
+		originalFormat: null,
+		positionUnit: "word",
+		sourceSha256: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		mergedInto: null,
+		pageOptions: null,
+		pageOptionsUpdatedAt: 0,
+		importerVersion: null,
+		upgradeImporterVersion: null,
+		isCopy: false,
+		copyConnectorId: null,
+		copyPath: null,
+		copyOwnerId: null,
+		copyConnectorLabel: null,
+		copyPlaceWithheld: false,
 		size: 0,
 		wordPosition: wordPos(0),
 		wordCount: 0,
@@ -22,6 +39,7 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		addedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		source: null,
 		catalogId: null,
@@ -39,11 +57,15 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		review: null,
 		tags: null,
 		hideFromProfile: false,
+		tokenizerVersion: 1,
+		contentRev: 1,
+		contentHash: null,
 		originKey: null,
 		updatedAt: 0,
 		metadataUpdatedAt: 0,
 		seriesName: null,
 		seriesIndex: null,
+		seriesVolume: null,
 		seriesUpdatedAt: 0,
 		...overrides,
 	};
@@ -165,6 +187,18 @@ describe("clipSessionsForPush", () => {
 });
 
 describe("nextSessionWatermark", () => {
+	it("stays at the oldest session of a book the server could not place", () => {
+		const rows = [
+			makeSession({ bookId: "placed", updatedAt: 90 }),
+			makeSession({ bookId: "raised", updatedAt: 40 }),
+			makeSession({ bookId: "raised", updatedAt: 70 }),
+		];
+		const watermark = nextSessionWatermark(rows, 10, 1_000, new Set(["raised"]));
+		expect(watermark).toBe(40);
+		expect(rows.filter((r) => r.updatedAt >= watermark)).toHaveLength(3);
+		expect(nextSessionWatermark(rows, 10, 1_000, new Set())).toBe(90);
+	});
+
 	it("advances to the highest updatedAt in the batch", () => {
 		const rows = [makeSession({ updatedAt: 50 }), makeSession({ updatedAt: 90 })];
 		expect(nextSessionWatermark(rows, 10, 1_000)).toBe(90);

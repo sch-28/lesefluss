@@ -118,6 +118,22 @@ html.eink
 	border-color: #000000 !important;
 }
 
+/* The strip is told apart from the text by its rule. */
+html.eink .reader-browse-strip {
+	border-color: #000000;
+	border-bottom-width: 2px;
+	background: #ffffff;
+}
+
+html.eink .reader-browse-strip--bar {
+	border-top-width: 2px;
+	border-bottom-width: 0;
+}
+
+html.eink .reader-browse-strip button {
+	border-color: #000000;
+}
+
 /* The frozen indeterminate bar spans the track (motion.css); stripes mark it as no amount. */
 html.eink [class*="indeterminate-progress"] {
 	background: repeating-linear-gradient(90deg, #000000 0 6px, #ffffff 6px 12px) !important;

@@ -3,12 +3,14 @@ import { ENGINE_UNSUPPORTED_CLASS } from "@lesefluss/core/engine-support";
 import { RouterProvider } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
 import { bootstrapCapacitor } from "./lib/bootstrap-capacitor";
+import { shortenBridgeLog } from "./lib/bridge-log";
 import { silenceResizeObserverLoop } from "./lib/resize-observer-loop";
 import { installStaleChunkReload } from "./lib/stale-chunk-reload";
 import { bootMiniPopup, isMiniPopupPath } from "./pages/mini/mini-popup";
 import { Providers } from "./providers";
 import { router } from "./router";
 import { registerAppServiceWorker } from "./services/app-update";
+import { removeStoredWebBackups } from "./services/backup/sinks";
 import { activeDriver } from "./services/db";
 import { bookKeys } from "./services/db/hooks/query-keys";
 import { queries } from "./services/db/queries";
@@ -23,7 +25,9 @@ import {
 	exposeDbProbe,
 	exposeRemotePosition,
 } from "./test-hooks/db";
+import { exposeRangeReadTiming } from "./test-hooks/originals";
 import { registerReaderFonts } from "./theme/reader-fonts";
+import { IS_WEB } from "./utils/platform";
 // Legacy CSS (Ionic core + monochrome) must load BEFORE Tailwind so its
 // @layer declarations register first; variables.css then re-declares the same
 // order. See theme/legacy.css for why this file exists.
@@ -31,11 +35,13 @@ import "./theme/legacy.css";
 import "./theme/variables.css";
 
 async function bootstrap() {
+	shortenBridgeLog();
 	silenceResizeObserverLoop();
 	installStaleChunkReload(router);
 	registerReaderFonts();
 	await bootstrapCapacitor();
 	if (import.meta.env.DEV) {
+		exposeRangeReadTiming(async (id) => (await queries.getBook(id))?.filePath ?? null);
 		exposeBookRowRead(async (id) => {
 			const book = await queries.getBook(id);
 			if (!book) return null;
@@ -69,6 +75,7 @@ async function bootstrap() {
 					wordPosition: word as WordPosition,
 					lastRead: Date.now(),
 					baseRev: book.updatedAt,
+					contentRev: book.contentRev,
 				});
 				const ms = performance.now() - start;
 				if (!result.isWritten) throw new Error(`Position save for ${bookId} did not land`);
@@ -108,6 +115,7 @@ async function bootstrap() {
 		</Providers>,
 	);
 
+	if (IS_WEB) void removeStoredWebBackups();
 	if (IS_WEB_BUILD) {
 		void requestPersistentStorage();
 		if (import.meta.env.PROD) void registerAppServiceWorker();
@@ -117,6 +125,8 @@ async function bootstrap() {
 // The inline engine check in index.html found an engine too old to render the
 // app and is showing its notice instead.
 if (!document.documentElement.classList.contains(ENGINE_UNSUPPORTED_CLASS)) {
+	// Gone for good, so no failure of the inline style that hides it can show it beside the app.
+	document.getElementById("engine-notice")?.remove();
 	const root = document.getElementById("root");
 	if (root && isMiniPopupPath(window.location.pathname, import.meta.env.BASE_URL)) {
 		registerReaderFonts();

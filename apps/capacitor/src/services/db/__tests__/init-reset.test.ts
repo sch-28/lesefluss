@@ -9,11 +9,33 @@ const state = vi.hoisted(() => ({
 	letGo: null as (() => Promise<void>) | null,
 	released: 0,
 	claims: [] as boolean[],
+	loadOwnRevisions: vi.fn(async () => {}),
+	restoreMirroredPositions: vi.fn(async () => {}),
+	forgetMirroredPositions: vi.fn(async () => {}),
+	calls: [] as string[],
+	reconcilePendingPositions: vi.fn(async () => {}),
+	clearSecrets: vi.fn(async () => {}),
+	desktop: null as null | object,
+	storedOriginals: [] as string[],
+	removedOriginals: [] as string[],
 }));
 
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+}));
 vi.mock("@capacitor/filesystem", () => ({ Directory: {}, Filesystem: {} }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: { clear: async () => {} } }));
+vi.mock("../../secure-store", () => ({ getSecretStore: () => ({ clear: state.clearSecrets }) }));
+vi.mock("../../desktop", () => ({
+	HAS_DESKTOP_BRIDGE: false,
+	getDesktopBridge: () => state.desktop,
+}));
+vi.mock("../../originals/desktop", () => ({
+	desktopBackend: {
+		list: async () => state.storedOriginals.map((name) => ({ name, modifiedAt: 0 })),
+		remove: async (name: string) => void state.removedOriginals.push(name),
+	},
+}));
 vi.mock("../driver", () => ({
 	createDriver: async () => {
 		const driver = state.drivers.shift();
@@ -36,10 +58,19 @@ vi.mock("../driver/web/ownership", () => ({
 		};
 	},
 }));
+const secureClear = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../connectors/secure-store", () => ({ secureClear }));
 vi.mock("../migrations", () => ({ runMigrations: (d: DbDriver) => state.migrate(d) }));
+vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevisions }));
+vi.mock("../../pending-position", () => ({
+	restoreMirroredPositions: state.restoreMirroredPositions,
+	forgetMirroredPositions: state.forgetMirroredPositions,
+}));
+vi.mock("../reconcile-positions", () => ({
+	reconcilePendingPositions: state.reconcilePendingPositions,
+}));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
-	backfillFinishedAt: async () => {},
 }));
 
 const { db, initDb, onDbMoved, resetAppData } = await import("../index");
@@ -95,6 +126,53 @@ describe("initDb and resetAppData", () => {
 		expect(second.closed).toBe(false);
 	});
 
+	it("takes in the stored own position revisions before the app reads", async () => {
+		state.loadOwnRevisions.mockClear();
+		state.drivers = [fakeDriver()];
+		await initDb();
+		expect(state.loadOwnRevisions).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes in the positions the native mirror kept, even when the own revisions cannot be read", async () => {
+		state.restoreMirroredPositions.mockClear();
+		state.loadOwnRevisions.mockRejectedValueOnce(new Error("no such table"));
+		state.drivers = [fakeDriver()];
+		await initDb();
+		expect(state.restoreMirroredPositions).toHaveBeenCalledTimes(1);
+	});
+
+	it("L19: reconciles the pending positions after the mirror is restored, and starts when that fails", async () => {
+		state.calls = [];
+		state.restoreMirroredPositions.mockImplementationOnce(async () => {
+			state.calls.push("restore");
+		});
+		state.reconcilePendingPositions.mockImplementationOnce(async () => {
+			state.calls.push("reconcile");
+			throw new Error("wedged");
+		});
+		state.drivers = [fakeDriver()];
+		await expect(initDb()).resolves.toBeUndefined();
+		expect(state.calls).toEqual(["restore", "reconcile"]);
+	});
+
+	it("L19e: the start resolves only once the start reconcile has finished", async () => {
+		let finishReconcile = () => {};
+		state.reconcilePendingPositions.mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finishReconcile = resolve)),
+		);
+		state.drivers = [fakeDriver()];
+		let started = false;
+		const starting = initDb().then(() => {
+			started = true;
+		});
+		await vi.waitFor(() => expect(state.reconcilePendingPositions).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(started).toBe(false);
+		finishReconcile();
+		await starting;
+		expect(started).toBe(true);
+	});
+
 	it("refuses queries until the migrations have run", async () => {
 		let finishMigrations = () => {};
 		state.drivers = [fakeDriver()];
@@ -110,6 +188,47 @@ describe("initDb and resetAppData", () => {
 			message: expect.stringContaining("not initialised"),
 		});
 		await expect(db.all(sql`SELECT 1`)).resolves.toEqual([]);
+	});
+
+	it("L19f: a reset clears the native position mirror and the pending entries", async () => {
+		state.forgetMirroredPositions.mockClear();
+		localStorage.setItem("lesefluss:pending-position:b1", "{}");
+		state.drivers = [fakeDriver()];
+		await initDb();
+
+		await resetAppData();
+
+		expect(state.forgetMirroredPositions).toHaveBeenCalledTimes(1);
+		expect(localStorage.length).toBe(0);
+		expect(secureClear).toHaveBeenCalled();
+	});
+
+	it("a reset removes every secret: the sign-in, pending sign-outs, connector passwords", async () => {
+		state.clearSecrets.mockClear();
+		await resetAppData();
+		expect(state.clearSecrets).toHaveBeenCalledTimes(1);
+	});
+
+	it("a secret store that fails to clear does not stop the reset", async () => {
+		state.clearSecrets.mockRejectedValueOnce(new Error("no keyring"));
+		state.forgetMirroredPositions.mockClear();
+		await resetAppData();
+		expect(state.forgetMirroredPositions).toHaveBeenCalledTimes(1);
+	});
+
+	it("removes the desktop's stored originals, which live outside the database", async () => {
+		state.storedOriginals = ["a.cbz", "b.epub"];
+		state.removedOriginals = [];
+		await resetAppData();
+		expect(state.removedOriginals).toEqual([]);
+
+		state.desktop = {};
+		try {
+			await resetAppData();
+		} finally {
+			state.desktop = null;
+		}
+		expect(state.removedOriginals).toEqual(["a.cbz", "b.epub"]);
 	});
 
 	it("resets through the open driver when there is one", async () => {

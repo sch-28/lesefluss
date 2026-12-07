@@ -15,10 +15,10 @@ import { reader } from "./page-objects/reader";
  */
 
 const PORTRAIT = { width: 420, height: 900 };
-// A phone in landscape stays below the 900px spread breakpoint: one page.
+// A phone in landscape stays below Auto's two-column breakpoint: one page.
 const LANDSCAPE = { width: 860, height: 420 };
-// The narrowest window that shows a two-page spread.
-const SPREAD_LANDSCAPE = { width: 900, height: 420 };
+// Just above Auto's two-column threshold (992 px, readerGeometry, LESE-296).
+const SPREAD_LANDSCAPE = { width: 1000, height: 420 };
 const FIGURE_ALT = `Figure ${FULL_PAGE_FIGURE_BEFORE}`;
 
 async function openFivePagesIn(page: Page) {
@@ -29,6 +29,18 @@ async function openFivePagesIn(page: Page) {
 	return reader.pageModeFirstVisibleWord(page);
 }
 
+/** A chunk lays all its pages side by side, so an image is on screen only inside the page clip. */
+function isFigureOnPage(page: Page): Promise<boolean> {
+	return page.evaluate((alt) => {
+		const clip = document.querySelector(".lf-pages-clip")?.getBoundingClientRect();
+		const img = document.querySelector(`[data-testid=reader-text] img[alt="${alt}"]`);
+		if (!clip || !img || img.closest("[hidden]")) return false;
+		const box = img.getBoundingClientRect();
+		const x = box.left + box.width / 2;
+		return box.width > 0 && x > clip.left && x < clip.right;
+	}, FIGURE_ALT);
+}
+
 /**
  * Lands on the page the tall figure owns through a position from another device,
  * instead of turning there one slide at a time. Returns the first word after it.
@@ -37,15 +49,10 @@ async function openOnFigurePage(page: Page) {
 	await page.setViewportSize(PORTRAIT);
 	await openBigBookInPageMode(page);
 	await reader.waitPositionQuiet(page);
-	const afterFigure = await page.evaluate((n) => {
-		const spans = [...document.querySelectorAll<HTMLElement>("span[data-word]")];
-		const start = spans.find(
-			(s, i) =>
-				s.textContent?.trim() === "Paragraph" && spans[i + 1]?.textContent?.trim() === `${n}`,
-		);
-		if (!start) throw new Error(`No rendered Paragraph ${n}`);
-		return Number(start.dataset.word);
-	}, FULL_PAGE_FIGURE_BEFORE);
+	const afterFigure = await reader.wordPositionOf(
+		page,
+		`Paragraph ${FULL_PAGE_FIGURE_BEFORE} contains`,
+	);
 	const id = reader.bookIdFromUrl(page);
 	await page.evaluate(
 		([id, word]) =>
@@ -59,9 +66,8 @@ async function openOnFigurePage(page: Page) {
 	});
 	await reader.waitPositionQuiet(page);
 	await reader.blurFocusedControl(page);
-	const figure = page.locator(`.reader-figure img[alt="${FIGURE_ALT}"]`);
-	if (!(await figure.isVisible())) await page.keyboard.press("ArrowLeft");
-	await expect(figure).toBeVisible();
+	if (!(await isFigureOnPage(page))) await page.keyboard.press("ArrowLeft");
+	await expect.poll(() => isFigureOnPage(page)).toBe(true);
 	await reader.waitPositionQuiet(page);
 	return afterFigure;
 }
@@ -71,7 +77,7 @@ async function expectNotBefore(page: Page, afterFigure: number) {
 	await expect
 		.poll(
 			async () => {
-				if (await page.locator(`.reader-figure img[alt="${FIGURE_ALT}"]`).isVisible()) return true;
+				if (await isFigureOnPage(page)) return true;
 				const words = await reader.pageModeVisibleWords(page);
 				return words.length > 0 && words[0] >= afterFigure;
 			},
@@ -128,6 +134,13 @@ test("on a page-sized figure, a rotation and a font step never land on an earlie
 
 	await reader.expectNoSaveDuring(page, async () => {
 		await page.setViewportSize(SPREAD_LANDSCAPE);
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => document.querySelector<HTMLElement>(".lf-pages-clip .lf-chunk")?.style.columnCount,
+				),
+			)
+			.toBe("2");
 		await expectNotBefore(page, afterFigure);
 		await page.setViewportSize(PORTRAIT);
 		await expectNotBefore(page, afterFigure);

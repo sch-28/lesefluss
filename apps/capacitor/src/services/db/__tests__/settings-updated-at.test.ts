@@ -29,10 +29,24 @@ describe("saveSettings updatedAt", () => {
 			volumeKeyInvert: true,
 			ttsWpm: 220,
 			ttsVoices: '{"de":"de-de-x-deb-local"}',
+			themeMode: "system",
+			readerKeepScreenOn: true,
+			readerOrientation: "landscape",
+			readerFullscreen: true,
+			readerSystemBrightness: false,
+			readerBrightness: 30,
 		});
 
 		const s = await getSettings();
 		expect(s.updatedAt).toBe(1000);
+		expect(s).toMatchObject({
+			themeMode: "system",
+			readerKeepScreenOn: true,
+			readerOrientation: "landscape",
+			readerFullscreen: true,
+			readerSystemBrightness: false,
+			readerBrightness: 30,
+		});
 		expect(s.onboardingCompleted).toBe(true);
 		expect(s.einkMode).toBe(true);
 		expect(s.volumeKeyPageTurn).toBe(false);

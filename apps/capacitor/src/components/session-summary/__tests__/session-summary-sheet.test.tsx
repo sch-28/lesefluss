@@ -20,16 +20,20 @@ let model: SpeedModel | undefined;
 let milestones: Milestones = { reached: [], next: [] };
 const sharedCards: ShareCardData[] = [];
 let goalPlan: { plan: Partial<ReadingGoalPlan> } | null = null;
+let periodMinutes = 52;
 let isTrendPending = false;
 let isMilestonesFetching = false;
 let isBookFetching = false;
+let libraryBooks: { id: string; wordPosition: number }[] = [];
+const WORD_BOOK = { id: "b1", title: "Morning Star", wordCount: 100_000, wordPosition: 41_000 };
+let bookData: Record<string, unknown> = WORD_BOOK;
 const MIN = 60_000;
 const settings = { showSessionSummary: true, speedWindow: "recent" };
 
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useBook: () => ({
-			data: { id: "b1", title: "Morning Star", wordCount: 100_000 },
+			data: bookData,
 			isFetching: isBookFetching,
 		}),
 		useStatsSpeedModelWithout: (ids: string[]) => {
@@ -38,12 +42,14 @@ vi.mock("../../../services/db/hooks", () => ({
 		},
 		useSettings: () => ({ data: settings }),
 		useSaveSettings: () => ({ mutate: saveSettings }),
-		useStatsPeriodTotals: () => ({ data: { minutes: 52, words: 0, booksFinished: 0 } }),
+		useStatsPeriodTotals: () => ({ data: { minutes: periodMinutes, words: 0, booksFinished: 0 } }),
+		useActiveGoalPlans: () => ({ data: [] }),
+		useStatsStreak: () => ({ data: { current: 0 } }),
 		useReadingGoalPlan: () => ({ data: goalPlan }),
 		useStatsWpmTrend: () => ({ data: undefined, isPending: isTrendPending }),
 		useStatsMilestones: () => ({ data: milestones, isFetching: isMilestonesFetching }),
 		useBooks: () => ({
-			data: { books: [], covers: new Map([["b1", "data:image/png;base64,AA"]]) },
+			data: { books: libraryBooks, covers: new Map([["b1", "data:image/png;base64,AA"]]) },
 		}),
 	},
 }));
@@ -92,8 +98,11 @@ vi.mock("@lesefluss/ui/dropdown-menu", () => {
 	};
 });
 vi.mock("../../book-cover", () => ({ default: () => null }));
+vi.mock("../../../hooks/use-continue-reading", () => ({ useContinueReading: () => null }));
+vi.mock("../../../pages/library/reading-goal/goal-sheet-for", () => ({ GoalSheetFor: () => null }));
 
 const { SessionSummarySheet } = await import("../session-summary-sheet");
+const { SidebarGoalCard } = await import("../../app-shell/sidebar-goal-card");
 
 function sitting(durationMs: number, mode: SessionRow["mode"] = "scroll", wpm = 250): SessionRow {
 	return {
@@ -136,9 +145,12 @@ beforeEach(() => {
 	sharedCards.length = 0;
 	settings.showSessionSummary = true;
 	goalPlan = null;
+	periodMinutes = 52;
 	isTrendPending = false;
 	isMilestonesFetching = false;
 	isBookFetching = false;
+	libraryBooks = [];
+	bookData = WORD_BOOK;
 	navigate.mockClear();
 	pathname = "/tabs/library";
 });
@@ -177,6 +189,69 @@ describe("SessionSummarySheet", () => {
 		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
 	});
 
+	it("shows the same today's minutes as the sidebar goal card (LESE-373)", async () => {
+		view = await render(
+			<>
+				<SidebarGoalCard isCollapsed={false} />
+				<SessionSummarySheet />
+			</>,
+		);
+		await readAndClose(34 * MIN);
+		const caption = document.querySelector("[data-testid=summary-time]")?.textContent ?? "";
+		const card = document.querySelector("[data-testid=sidebar-goal-card-streak]")?.textContent;
+		expect(caption).toMatch(/Today 52 min$/);
+		expect(card).toBe("Today 52 min, no streak yet");
+	});
+
+	it("shows a page book's pages and time, never words or a speed (LESE-280)", async () => {
+		bookData = {
+			id: "b1",
+			title: "Saga",
+			wordCount: 200_000,
+			wordPosition: 19_000,
+			positionUnit: "page",
+		};
+		libraryBooks = [{ id: "b1", wordPosition: 19_000 }];
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(14 * MIN, {
+			...sitting(14 * MIN, "page"),
+			wordsRead: 0,
+			wpmAvg: null,
+			startWord: wordPos(12_000),
+			endWord: wordPos(19_000),
+		});
+		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toContain("14 min");
+		expect(document.querySelector("[data-testid=summary-pages]")?.textContent).toBe(
+			"Pages7Page 20 of 200",
+		);
+		expect(document.querySelector("[data-testid=summary-words]")).toBeNull();
+		expect(document.querySelector("[data-testid=summary-speed]")).toBeNull();
+		expect(
+			document.querySelector("[data-testid=summary-book]"),
+			"pages, never a percent",
+		).toBeNull();
+		await click(view.getButton("Share card"));
+		const tiles = sharedCards[0]?.tiles.map((t) => t.label);
+		expect(tiles).toContain("Pages");
+		expect(tiles).not.toContain("Words");
+		expect(tiles).not.toContain("Book");
+		expect(sharedCards[0]).not.toHaveProperty("progress.from");
+		expect(tiles?.some((l) => l.includes("wpm"))).toBe(false);
+	});
+
+	it("shows the book's saved position after a jump the reader stayed at, not the sitting's end (LESE-238)", async () => {
+		libraryBooks = [{ id: "b1", wordPosition: 60_000 }];
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(4 * MIN);
+		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("59 → 60%");
+	});
+
+	it("keeps the sittings' span for a series chapter, which the library list leaves out", async () => {
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(34 * MIN);
+		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
+	});
+
 	it("compares the sitting with the speed from before it", async () => {
 		const now = Date.now();
 		model = computeSpeedModel(
@@ -189,6 +264,10 @@ describe("SessionSummarySheet", () => {
 		expect(document.querySelector("[data-testid=summary-speed-delta]")?.textContent).toBe(
 			"↑50 vs avg",
 		);
+		// The chip wraps under the speed at 360 px instead of running over the tile (LESE-391).
+		expect(
+			document.querySelector("[data-testid=summary-speed-line]")?.className.split(" "),
+		).toContain("flex-wrap");
 	});
 
 	it("shows an RSVP sitting's speed and the time it saved", async () => {
@@ -376,10 +455,40 @@ describe("SessionSummarySheet", () => {
 		view = await render(<SessionSummarySheet />);
 		await readAndClose(15 * MIN);
 		const row = document.querySelector("[data-testid=summary-goal]");
-		expect(row?.textContent).toBe("Today 15 / 11 minMet");
+		expect(row?.textContent).toBe("Goal 15 / 11 minMet");
 		expect(row?.getAttribute("data-met")).toBe("true");
 		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
 			"Time15 minToday 52 min",
+		);
+	});
+
+	it("shows a minute goal's full minutes past the goal, in hours past an hour", async () => {
+		goalPlan = plan({
+			dailyMinutes: 30,
+			isTodayMet: true,
+			progressToday: { words: 0, percent: 0, minutes: 75 },
+		});
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(15 * MIN);
+		expect(document.querySelector("[data-testid=summary-goal]")?.textContent).toBe(
+			"Goal 1h\u00a015m / 30\u00a0minMet",
+		);
+	});
+
+	it("shows the sitting, today and a minute goal in Stats' hours past an hour", async () => {
+		periodMinutes = 80;
+		goalPlan = plan({
+			dailyMinutes: 90,
+			isTodayMet: false,
+			progressToday: { words: 0, percent: 0, minutes: 80 },
+		});
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(75 * MIN);
+		expect(document.querySelector("[data-testid=summary-goal]")?.textContent).toBe(
+			"Goal 1h\u00a020m / 1h\u00a030m",
+		);
+		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
+			"Time1h 15mToday 1h 20m",
 		);
 	});
 

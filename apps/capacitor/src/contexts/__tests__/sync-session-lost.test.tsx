@@ -4,6 +4,7 @@ import { type Rendered, render } from "../../test/render";
 
 const toastError = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Set<() => void>());
+const abandonBackup = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("@capacitor/app", () => ({
 	App: {
@@ -18,13 +19,21 @@ vi.mock("@capacitor/network", () => ({
 vi.mock("../../components/toast", () => ({
 	toast: { error: toastError, success: vi.fn(), warning: vi.fn() },
 }));
+vi.mock("../../services/backup", () => ({ abandonBackup }));
 vi.mock("../../services/book-series-backfill", () => ({ startSeriesBackfill: vi.fn() }));
 vi.mock("../../services/push", () => ({ syncPushRegistration: vi.fn() }));
 vi.mock("../../services/series-collections", () => ({ startSeriesReconcile: vi.fn() }));
-vi.mock("../../services/social/cache", () => ({ invalidateAfterSync: vi.fn() }));
+vi.mock("../../services/social/cache", () => ({
+	invalidateAfterSync: vi.fn(),
+	useIsOnline: () => true,
+}));
+vi.mock("../../services/sync/original-upload", () => ({
+	resumeOriginalUploads: vi.fn(async () => {}),
+}));
 vi.mock("../../services/sync", () => ({
 	adoptSyncIdentity: vi.fn(() => Promise.resolve()),
 	consumeAuthLoginHandoffState: vi.fn(),
+	consumeAuthLoginVerifier: vi.fn(),
 	finalizeVerifiedAuthLoginHandoff: vi.fn(),
 	fullSync: vi.fn(() => Promise.resolve()),
 	getCloudStorage: vi.fn(),
@@ -43,11 +52,13 @@ vi.mock("../../services/sync", () => ({
 	signInWithPassword: vi.fn(),
 	retryPendingSignOut: vi.fn(),
 	SYNC_ENABLED: true,
+	sessionTokenFromCallback: vi.fn(),
 	syncedWithBlockedMessage: vi.fn(),
 	signOut: vi.fn(),
 }));
 
-const { SyncProvider } = await import("../sync-context");
+const { SyncProvider, useSyncContext } = await import("../sync-context");
+const { adoptSyncIdentity, signOut } = await import("../../services/sync");
 
 function serveSession(user: { email: string } | null) {
 	vi.stubGlobal(
@@ -67,6 +78,7 @@ afterEach(() => {
 	view?.unmount();
 	view = null;
 	toastError.mockClear();
+	vi.mocked(adoptSyncIdentity).mockClear();
 	vi.unstubAllGlobals();
 });
 
@@ -87,5 +99,47 @@ describe("SyncProvider when a request answers 401", () => {
 		toastError.mockClear();
 		await loseSession();
 		expect(toastError).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider restoring a web session", () => {
+	it("drops the previous account's state once the site says nobody is signed in", async () => {
+		serveSession(null);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(adoptSyncIdentity).toHaveBeenCalledWith(null);
+	});
+
+	it("keeps it when the session check itself fails", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.resolve(new Response("", { status: 503 }))),
+		);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(adoptSyncIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider signing out", () => {
+	it("cancels a running backup first, so sign-out does not wait behind its sync lock", async () => {
+		serveSession({ email: "a@b.c" });
+		let logout: (() => Promise<void>) | undefined;
+		function Grab() {
+			logout = useSyncContext().logout;
+			return null;
+		}
+		view = await render(
+			<SyncProvider>
+				<Grab />
+			</SyncProvider>,
+		);
+		await act(async () => {
+			await logout?.();
+		});
+		expect(abandonBackup).toHaveBeenCalledOnce();
+		expect(abandonBackup.mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 });

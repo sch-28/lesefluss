@@ -1,0 +1,34 @@
+{
+	"name": "@lesefluss/desktop",
+	"version": "3.1.0",
+	"private": true,
+	"description": "Lesefluss for Linux and Windows: the app in an Electron window.",
+	"homepage": "https://lesefluss.app",
+	"license": "AGPL-3.0-only",
+	"main": "dist-electron/main.cjs",
+	"scripts": {
+		"dev": "bash scripts/dev.sh",
+		"build:app": "bash scripts/build-capacitor-embed.sh",
+		"build:main": "node scripts/build-main.mjs",
+		"build:linux": "pnpm build:main && electron-builder --linux --publish never",
+		"build:win": "pnpm build:main && electron-builder --win nsis --publish never",
+		"check-fuses": "node scripts/check-fuses.mjs",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run && LESEFLUSS_TEST_DB_HOST=\"$PWD/src/main/sqlite-host.ts\" pnpm --dir ../capacitor exec vitest run src/services/db/__tests__",
+		"e2e": "pnpm build:app && pnpm build:main && playwright test -c e2e/playwright.config.ts",
+		"e2e:run": "playwright test -c e2e/playwright.config.ts"
+	},
+	"devDependencies": {
+		"@lesefluss/core": "workspace:*",
+		"@playwright/test": "^1.60.0",
+		"@types/node": "^22.5.4",
+		"electron": "42.11.18",
+		"electron-builder": "^26.0.0",
+		"esbuild": "^0.27.0",
+		"typescript": "^6.0.2",
+		"vitest": "^4.1.5"
+	},
+	"dependencies": {
+		"electron-updater": "^6.6.2"
+	}
+}

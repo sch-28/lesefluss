@@ -1,4 +1,4 @@
-import { bookPace, isFinishedPosition } from "@lesefluss/core";
+import { bookPace, isFinished } from "@lesefluss/core";
 import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { randomHexId } from "../../../utils/random-id";
 import {
@@ -54,7 +54,9 @@ export async function getAllGoalsForSync(): Promise<ReadingGoal[]> {
  * resolve) rather than none.
  */
 export async function createGoal(
-	book: Pick<Book, "id" | "seriesId" | "deleted" | "wordPosition" | "wordCount">,
+	book: Pick<Book, "id" | "seriesId" | "deleted" | "wordPosition" | "wordCount" | "finishedAt"> & {
+		positionUnit?: string | null;
+	},
 	spec: NewGoalSpec,
 	now: number = Date.now(),
 	reminderTime: string | null = null,
@@ -62,7 +64,7 @@ export async function createGoal(
 	if (book.seriesId !== null)
 		throw new Error("Reading goals are not available for serial chapters");
 	if (book.deleted) throw new Error("Cannot set a goal on a deleted book");
-	if (isFinishedPosition(book.wordPosition, book.wordCount)) {
+	if (isFinished(book)) {
 		throw new Error("Cannot set a goal on a finished book");
 	}
 	const goal: ReadingGoal = {
@@ -136,10 +138,9 @@ export async function restoreGoal(goal: ReadingGoal, now: number = Date.now()): 
 }
 
 /**
- * Complete every active goal whose book crossed the finished threshold, the
- * same rule that stamps `books.finished_at`. One statement for the whole
+ * Complete every active goal whose book is finished (core `isFinished`). One statement for the whole
  * library, so it is cheap to run on every goal read and after a sync pull,
- * which together cover positions written by the reader, a BLE device and sync.
+ * which together cover finishes written by the reader, Mark as finished and sync.
  */
 export async function completeFinishedGoals(now: number = Date.now()): Promise<void> {
 	await db
@@ -272,10 +273,7 @@ export async function getReadingGoalPlan(
 	const newest = rows[0];
 	const goal =
 		rows.find((g) => g.status === "active" && !g.deleted) ??
-		(newest &&
-		!newest.deleted &&
-		newest.status === "completed" &&
-		isFinishedPosition(book.wordPosition, book.wordCount)
+		(newest && !newest.deleted && newest.status === "completed" && isFinished(book)
 			? newest
 			: null);
 	if (!goal) return null;

@@ -152,7 +152,7 @@ describe("epubParser", () => {
 		expect(r.chapters?.[1].startByte).toBe(utf8ByteLength("# One\n\nCafé—€") + 2);
 	});
 
-	it("skips sections with no extractable text without breaking chapter offsets", async () => {
+	it("skips sections with no extractable text but keeps their Contents entry, without breaking offsets", async () => {
 		const bytes = await buildEpub({
 			chapters: [
 				{ id: "empty", href: "empty.xhtml", body: "<div></div>" },
@@ -164,9 +164,10 @@ describe("epubParser", () => {
 			],
 		});
 		const r = await parse(bytes);
-		// Empty section dropped from sections[]; its TOC entry has no matching href.
-		expect(r.chapters?.map((c) => c.title)).toEqual(["Real"]);
-		expect(r.chapters?.[0].startByte).toBe(0);
+		expect(r.chapters).toEqual([
+			{ title: "Empty Front", startByte: 0 },
+			{ title: "Real", startByte: 0 },
+		]);
 		expect(r.content).toBe("# Real\n\nBody.");
 	});
 

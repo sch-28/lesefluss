@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { paletteOpen, shortcutSheetOpen } from "../../commands/global";
-import { formatKey, withKey } from "../../commands/keys";
+import { withKey } from "../../commands/keys";
 import { useCommandKey } from "../../commands/registry";
 import { FINE_POINTER_QUERY, useMediaQuery, WIDE_QUERY } from "../../hooks/use-media-query";
 import { NavBadge } from "./nav-badge";
@@ -18,6 +18,9 @@ import { SidebarCollections } from "./sidebar-collections";
 import { SidebarGoalCard } from "./sidebar-goal-card";
 import { SidebarSeries } from "./sidebar-series";
 import { SidebarSmartShelves } from "./sidebar-smart-shelves";
+
+/** The router announces a prefix match as the current page; a link without the highlight must match exactly. */
+const ONLY_ITSELF = { exact: true, includeSearch: true };
 
 const STORAGE_KEY = "sidebar-collapsed";
 
@@ -63,11 +66,12 @@ export function DesktopSidebar() {
 	return (
 		<nav
 			data-desktop-sidebar
-			className="hidden md:fixed md:top-0 md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
+			className="hidden md:fixed md:top-[var(--title-bar-h,0px)] md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
 		>
 			<Link
 				to="/tabs/library"
-				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline hover:text-primary"
+				activeOptions={ONLY_ITSELF}
+				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
 				aria-label="Lesefluss"
 			>
 				<span className="flex w-16 shrink-0 items-center justify-center">
@@ -90,9 +94,11 @@ export function DesktopSidebar() {
 						<li key={item.to}>
 							<Link
 								to={item.to}
+								activeOptions={isActive ? undefined : ONLY_ITSELF}
 								data-active={isActive}
 								title={isCollapsed ? item.label : undefined}
-								className="relative flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline transition-colors hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1.5 data-[active=true]:before:bottom-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
+								// The fill is a pseudo-element inset from the edges, so the icon column stays where the rail has it.
+								className="relative isolate flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline outline-none transition-colors duration-150 before:absolute before:inset-x-2 before:inset-y-0.5 before:-z-10 before:rounded-md before:transition-colors before:duration-150 hover:text-sidebar-foreground hover:before:bg-sidebar-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[active=true]:text-sidebar-foreground data-[active=true]:before:bg-sidebar-foreground/10"
 							>
 								<span className="relative flex w-16 shrink-0 items-center justify-center">
 									<span className="relative">
@@ -107,7 +113,8 @@ export function DesktopSidebar() {
 				})}
 			</ul>
 			{/* Only the lists scroll, so the main nav never leaves the screen; the fade marks the cut.
-			    Each section's list scrolls on its own, so every heading and its + stay in view. */}
+			    Each section's list scrolls on its own, so every heading and its + stay in view; a phone in
+			    landscape has no room for that, so there the lists scroll as one. */}
 			<div
 				data-testid="sidebar-lists"
 				className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pt-3 pb-6 short:pb-3 [mask-image:linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1.5rem),transparent)]"
@@ -116,11 +123,11 @@ export function DesktopSidebar() {
 				<SidebarCollections isCollapsed={isCollapsed} onExpand={() => setIsCollapsed(false)} />
 				<SidebarSeries isCollapsed={isCollapsed} />
 			</div>
-			<SidebarGoalCard isCollapsed={isCollapsed} />
 			<div
-				className={cn("flex flex-col pt-2", !isCollapsed && "short:flex-row short:px-2")}
+				className={cn("flex pt-2", isCollapsed ? "flex-col" : "items-center gap-1 px-3")}
 				data-testid="sidebar-tools"
 			>
+				<SidebarGoalCard isCollapsed={isCollapsed} />
 				{hasKeyboardTools && (
 					<>
 						<SidebarTool
@@ -144,6 +151,7 @@ export function DesktopSidebar() {
 					label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
 					isCollapsed={isCollapsed}
 					onClick={() => setIsCollapsed(!isCollapsed)}
+					className={isCollapsed ? undefined : "ml-auto"}
 				/>
 			</div>
 		</nav>
@@ -156,12 +164,14 @@ function SidebarTool({
 	commandId,
 	isCollapsed,
 	onClick,
+	className,
 }: {
 	icon: LucideIcon;
 	label: string;
 	commandId?: string;
 	isCollapsed: boolean;
 	onClick: () => void;
+	className?: string;
 }) {
 	const shortcut = useCommandKey(commandId ?? "");
 	return (
@@ -171,29 +181,12 @@ function SidebarTool({
 			aria-label={label}
 			title={withKey(label, shortcut)}
 			className={cn(
-				"flex items-center py-2 text-left text-sidebar-foreground/70 text-sm transition-colors hover:text-sidebar-foreground",
-				!isCollapsed &&
-					"short:flex-1 short:justify-center short:rounded-md short:hover:bg-sidebar-accent",
+				"flex shrink-0 items-center justify-center text-sidebar-foreground/70 outline-none transition-colors duration-150 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+				isCollapsed ? "w-16 py-2" : "size-8 rounded-md hover:bg-sidebar-foreground/10",
+				className,
 			)}
 		>
-			<span
-				className={cn(
-					"flex w-16 shrink-0 items-center justify-center",
-					!isCollapsed && "short:w-auto",
-				)}
-			>
-				<Icon className="size-4" />
-			</span>
-			{!isCollapsed && (
-				<>
-					<span className="short:hidden flex-1 whitespace-nowrap">{label}</span>
-					{shortcut && (
-						<kbd className="mr-4 short:hidden font-sans text-sidebar-foreground/60 text-xs">
-							{formatKey(shortcut).join(" ")}
-						</kbd>
-					)}
-				</>
-			)}
+			<Icon className="size-4" />
 		</button>
 	);
 }

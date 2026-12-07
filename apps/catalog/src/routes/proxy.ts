@@ -263,6 +263,7 @@ function isAllowedImageHost(hostname: string): boolean {
 	return IMAGE_HOST_ALLOWLIST.some((allowed) => lower === allowed || lower.endsWith(`.${allowed}`));
 }
 
+/** Mirrored by `serialPostAllowed` in packages/core/src/serial-fetch.ts (the desktop app); change both together. */
 function validateArticlePost(
 	url: URL,
 	body: string | undefined,

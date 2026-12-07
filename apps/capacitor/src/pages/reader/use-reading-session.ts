@@ -56,6 +56,8 @@ type Args = {
 	onFurthestRead?: (sessionId: string, word: number | null) => void;
 	/** Reading goes on in another window (Quick RSVP): it counts while this tab is hidden. */
 	isPlayingElsewhere?: boolean;
+	/** See `TrackerOpts.countsWords`. */
+	countsWords?: boolean;
 };
 
 type Return = {
@@ -105,6 +107,7 @@ export function useReadingSession({
 	fontSize,
 	onFurthestRead,
 	isPlayingElsewhere = false,
+	countsWords = true,
 }: Args): Return {
 	const trackerRef = useRef<SessionTracker | null>(null);
 	const getPositionRef = useRef(getPosition);
@@ -141,12 +144,13 @@ export function useReadingSession({
 			carry: sittingCarries,
 			// RSVP keeps playing under its speed popover; its sittings follow playback instead.
 			isOverlayOpen: mode === "rsvp" ? undefined : hasOpenOverlay,
+			countsWords,
 		});
 		return () => {
 			trackerRef.current?.finalize();
 			trackerRef.current = null;
 		};
-	}, [bookId, mode]);
+	}, [bookId, mode, countsWords]);
 
 	// One visit per reader mount, not per (bookId, mode): switching modes keeps one summary.
 	useEffect(() => {

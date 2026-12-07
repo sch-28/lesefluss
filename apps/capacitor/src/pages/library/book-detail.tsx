@@ -3,6 +3,7 @@ import {
 	BOOK_STATUS_LABELS,
 	bookPace,
 	bookStatus,
+	isFinished as isBookFinished,
 	isSyncEligible,
 	parseBookTags,
 	wordPos,
@@ -11,10 +12,11 @@ import { RatingStars } from "@lesefluss/ui/rating-stars";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
+	BookCheck,
 	BookOpen,
+	BookX,
 	Cpu,
 	Image as ImageIcon,
-	Layers,
 	MoreHorizontal,
 	Pencil,
 	Plus,
@@ -23,7 +25,6 @@ import {
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/components/card";
-import { formatCount } from "@/utils/format-number";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
 import { ReservedCard } from "../../components/reserved-card";
@@ -37,8 +38,10 @@ import { externalSourceUrl, getCatalogBook, getCoverUrl } from "../../services/c
 import { catalogKeys } from "../../services/catalog/query-keys";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
-import { useCloudStorage } from "../../services/db/hooks/use-cloud-storage";
+import { useCloudStorage, useSyncedFiles } from "../../services/db/hooks/use-cloud-storage";
 import { queries } from "../../services/db/queries";
+import { hasWords, isPageBook } from "../../services/page-books";
+import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import { finishedCardData } from "../../services/share-card/card-data";
 import { summariseBookReading } from "../../services/stats/book-summary";
 import { SYNC_ENABLED } from "../../services/sync";
@@ -46,27 +49,38 @@ import { getServerContentIds } from "../../services/sync/server-content-cache";
 import { IS_WEB } from "../../utils/platform";
 import { bookPageCount } from "../../utils/reading-time";
 import { DetailShell } from "../_shared/detail-shell";
+import { writeOutsidePosition } from "../reader/position-write";
 import { useBookActions } from "./book-actions/use-book-actions";
 import {
 	BookBuddyRead,
 	BUDDY_READ_BLOCKER_TEXT,
+	buddyReadBlockerFor,
+	pageBuddyReadNote,
 	StartBuddyReadSheet,
-	shareBlockerFor,
 	useBookBuddyRead,
 } from "./book-buddy-read";
 import { BookChapters } from "./book-chapters";
+import { bookCollectionLinks, CollectionLink, SHOWN_LINKS } from "./book-collection-links";
 import { BookDangerZone } from "./book-danger-zone";
 import { BookFileCard } from "./book-file-card";
 import { BookHighlights } from "./book-highlights";
+import { BookImportReport } from "./book-import-report";
 import { BookJourney } from "./book-journey";
 import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
+import { BookUpgradeCard } from "./book-upgrade-card";
+import { pagesFact } from "./card-fields";
+import { CopyPlaceRow } from "./copy-place-row";
+import { FileLocationRow } from "./file-location-row";
+import { FileSyncRow } from "./file-sync-row";
+import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
+import { isReadFromStorage, StorageReadNote, useStorageReadBlocker } from "./storage-read-note";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
-import { useAuthorSeriesSuggestion, useBookSeries } from "./use-book-series";
+import { useAuthorSeriesSuggestion } from "./use-book-series";
 
 interface Props {
 	id?: string;
@@ -108,7 +122,8 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const [isTransferOpen, setIsTransferOpen] = useState(false);
 	const [isBuddyReadOpen, setIsBuddyReadOpen] = useState(false);
 	const [isCardOpen, setIsCardOpen] = useState(false);
-	const isFinished = book ? bookStatus(book) === "finished" && book.finishedAt !== null : false;
+	const isFinished = book ? isBookFinished(book) : false;
+	const setFinished = queryHooks.useSetBookFinished();
 	const { data: bookSessions } = queryHooks.useBookReadingSessions(isCardOpen ? id : "");
 	const finishedCard = useMemo(() => {
 		if (!isCardOpen || !book || book.finishedAt === null || !bookSessions) return null;
@@ -119,13 +134,16 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				coverImage: allBooks?.covers.get(book.id) ?? null,
 				wordCount: book.wordCount,
 				finishedAt: book.finishedAt,
+				positionUnit: book.positionUnit,
 			},
 			sessions: bookSessions,
 			model: speedModel,
 		});
 	}, [isCardOpen, book, bookSessions, allBooks, speedModel]);
-	const canShare = isLoggedIn && SYNC_ENABLED;
-	const buddyRead = useBookBuddyRead(book ?? { originKey: null }, canShare);
+	// A share copies text, which a page book has none of; a buddy read follows its pages.
+	const canShare = isLoggedIn && SYNC_ENABLED && (!book || hasWords(book));
+	const canBuddyRead = isLoggedIn && SYNC_ENABLED;
+	const buddyRead = useBookBuddyRead(book ?? { id, originKey: null }, canBuddyRead);
 	const hasRunningBuddyRead = buddyRead?.status === "in_progress";
 	const { data: cloudStorage } = useCloudStorage(isLoggedIn && SYNC_ENABLED);
 	// Whether the server holds this book's text: sharing copies server-side, so a
@@ -136,24 +154,41 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		enabled: canShare && isBuddyReadOpen,
 		staleTime: 0,
 	});
+	const syncedFiles = useSyncedFiles(
+		canBuddyRead && isBuddyReadOpen && !!book && !hasWords(book) && !book.isCopy,
+	);
+	const storageReadBlocker = useStorageReadBlocker(book ?? null, canBuddyRead && isBuddyReadOpen);
 
 	// Everything below this line MUST stay above the `if (isPending)` /
 	// `if (!book)` early returns. Hooks called only on the loaded-book path
 	// (e.g. useBookDeviceState, useBookDeviceActions) trigger React error
 	// #310 on the first to second render transition because the hook count
 	// would differ between renders.
-	const series = useBookSeries(id);
+	const links = bookCollectionLinks(queryHooks.useMembershipDetails().data?.get(id));
+	const [isShowingAllLinks, setShowingAllLinks] = useState(false);
+	const pdfPages = usePdfPages(book);
 	const seriesSuggestion = useAuthorSeriesSuggestion(id, book?.author ?? null);
 	const addNumbered = queryHooks.useAddNumberedBooks();
 	const bookActions = useBookActions({
 		surface: "detail",
 		onDeleted: () => router.navigate({ to: "/tabs/library", replace: true }),
-		extras: () => [
+		extras: (b) => [
+			isBookFinished(b)
+				? {
+						label: "Mark as not finished",
+						icon: BookX,
+						onSelect: () => setFinished.mutate({ id: b.id, isFinished: false }),
+					}
+				: {
+						label: "Mark as finished",
+						icon: BookCheck,
+						onSelect: () => setFinished.mutate({ id: b.id, isFinished: true }),
+					},
 			...(isFinished
 				? [{ label: "Share card", icon: ImageIcon, onSelect: () => setIsCardOpen(true) }]
 				: []),
 			// Shown signed out too: the sheet explains that reading together needs an account.
-			...(SYNC_ENABLED && !hasRunningBuddyRead
+			...(SYNC_ENABLED && !hasRunningBuddyRead && book
 				? [{ label: "Start buddy read", icon: Users, onSelect: () => setIsBuddyReadOpen(true) }]
 				: []),
 		],
@@ -182,7 +217,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	);
 	const deviceState = useBookDeviceState(book?.id ?? null);
 	const deviceActions = useBookDeviceActions({
-		bookId: book?.id ?? null,
+		bookId: book && hasWords(book) ? book.id : null,
 		bookTitle: book?.title,
 		onUpload: () => setIsTransferOpen(true),
 	});
@@ -255,27 +290,22 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 
 	// Pages, not time: time measures the reader, so two books at nine and four
 	// hours say nothing comparable about the books.
-	const pages = bookPageCount(book);
+	const pages = pdfPages && book.seriesId === null ? pdfPages.pageCount : bookPageCount(book);
 	const notBackedUpIds = new Set(cloudStorage?.notBackedUp.map((b) => b.id));
 	const isNotBackedUp = notBackedUpIds.has(book.id);
-	const shareBlocker = shareBlockerFor(book, serverContentIds, notBackedUpIds);
+	const buddyReadBlocker = buddyReadBlockerFor(book, serverContentIds, notBackedUpIds);
+	const buddyReadNote = pageBuddyReadNote(
+		book,
+		syncedFiles.data ? new Set(syncedFiles.data.files.map((f) => f.sha256)) : undefined,
+	);
 
 	// Same two steps the reader takes for an in-book jump: persist the position,
 	// then let the seed effect resume from it.
-	//
-	// `finishedAt` is passed through deliberately. `updateBook` stamps it whenever
-	// a written position crosses the finished threshold, so jumping to a trailing
-	// chapter (an epilogue, acknowledgements) would mark an unread book finished,
-	// permanently: the column is never cleared. Supplying the current value skips
-	// that branch entirely.
 	const handleChapterJump = async (startWord: number) => {
 		if (jumpInFlightRef.current) return;
 		jumpInFlightRef.current = true;
 		try {
-			await queries.updateBook(book.id, {
-				wordPosition: wordPos(startWord),
-				finishedAt: book.finishedAt,
-			});
+			await writeOutsidePosition(queryClient, book.id, wordPos(startWord));
 			// `exact` matters: bookKeys.detail is a prefix of the content and
 			// word-index keys, so a broad invalidation re-reads the whole book text
 			// before navigating.
@@ -287,24 +317,38 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		}
 	};
 
+	const openCollection = (collectionId: string) =>
+		router.navigate({ to: "/tabs/library/collections/$id", params: { id: collectionId } });
 	const tags = parseBookTags(book.tags);
 	const facts = [
 		// The shelf leads: it is the one fact the reader chose rather than earned.
 		BOOK_STATUS_LABELS[bookStatus(book)],
-		series ? (
+		...(isShowingAllLinks ? links.ordered : links.ordered.slice(0, SHOWN_LINKS)).map(
+			(detail, i) => (
+				<CollectionLink
+					key={detail.collectionId}
+					detail={detail}
+					testId={i === 0 ? "book-series-chip" : "book-collection-link"}
+					onOpen={openCollection}
+				/>
+			),
+		),
+		!isShowingAllLinks && links.ordered.length > SHOWN_LINKS ? (
 			<button
-				key="series"
+				key="more-collections"
 				type="button"
-				data-testid="book-series-chip"
-				onClick={() =>
-					router.navigate({ to: "/tabs/library", search: { collection: series.collectionId } })
-				}
-				className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+				onClick={() => setShowingAllLinks(true)}
+				className="text-primary underline-offset-2 hover:underline"
 			>
-				<Layers className="size-3" />
-				{series.index === null ? series.name : `${series.name} ${formatSeriesNumber(series.index)}`}
+				{`+${links.ordered.length - SHOWN_LINKS} more`}
 			</button>
-		) : seriesSuggestion ? (
+		) : null,
+		links.card ? (
+			<span key="card-note" data-testid="book-card-note">
+				{`Listed inside the ${links.card.name} card`}
+			</span>
+		) : null,
+		links.ordered.some((l) => l.isSeries) ? null : seriesSuggestion ? (
 			<button
 				key="series-suggestion"
 				type="button"
@@ -323,13 +367,17 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			</button>
 		) : null,
 		book.rating !== null ? <RatingStars key="rating" rating={book.rating} /> : null,
-		pages !== null ? `${formatCount(pages)} ${pages === 1 ? "page" : "pages"}` : null,
+		pagesFact(book, pages, pdfPages ?? null),
 		deviceState.isReachable && deviceState.isOnDevice ? (
 			<DeviceBadge key="device" bookId={book.id} style="text" />
 		) : null,
 	].filter((fact) => fact !== null);
 
-	const { minutesLeft } = summariseBookReading(book, bookPace(speedModel, book.id));
+	const { minutesLeft } = summariseBookReading(
+		book,
+		bookPace(speedModel, book.id),
+		pdfPages ?? null,
+	);
 	const openLabel = openReaderLabel(book, chapters, minutesLeft);
 
 	const secondaryActions = !IS_WEB
@@ -378,6 +426,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 						Not backed up: not enough cloud storage, so this book stays on this device only.
 					</div>
 				)}
+				<BookUpgradeCard book={book} />
 				{tags.length > 0 && (
 					<div className="flex flex-wrap gap-2">
 						{tags.map((tag) => (
@@ -400,9 +449,13 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				<GoalCard book={book} />
 				<BookStatsCard book={book} />
 				{canShare && <BookShares bookId={book.id} enabled={!book.seriesId} />}
-				{canShare && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
+				{canBuddyRead && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
 				<BookJourney book={book} />
 				<BookFileCard book={book} />
+				<KeepOfflineRow book={book} />
+				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
+				<FileLocationRow book={book} isLoggedIn={isLoggedIn} />
+				<CopyPlaceRow book={book} />
 				<BookChapters
 					chapters={chapters}
 					wordCount={book.wordCount}
@@ -412,6 +465,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				/>
 				<BookHighlights bookId={book.id} highlights={highlights} />
 				<BookSessions book={book} />
+				<BookImportReport json={content?.importReport} isPageBook={isPageBook(book)} />
 				<BookDangerZone
 					book={book}
 					onResetProgress={() => bookActions.requestReset(book)}
@@ -441,7 +495,17 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				isLoggedIn={isLoggedIn}
 				bookId={book.id}
 				bookTitle={book.title}
-				blocker={shareBlocker ? BUDDY_READ_BLOCKER_TEXT[shareBlocker] : null}
+				blocker={
+					storageReadBlocker ??
+					(buddyReadBlocker ? BUDDY_READ_BLOCKER_TEXT[buddyReadBlocker] : null)
+				}
+				note={
+					isReadFromStorage(book) ? (
+						<StorageReadNote book={book} fallback={buddyReadNote} />
+					) : (
+						buddyReadNote
+					)
+				}
 			/>
 			{bookActions.overlays}
 		</>

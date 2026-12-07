@@ -107,17 +107,17 @@ test("RSVP paused on a saved word, then backgrounded and left, rewrites nothing"
 	await reader.rsvpTogglePlay(page);
 	await expect.poll(() => reader.rsvpCurrentWord(page)).not.toBe(startWord);
 	const saves = await reader.saveCount(page);
+	const pushes = await syncPushRequestCount(page);
 	await reader.rsvpTogglePlay(page);
 	await reader.waitForSaveAbove(page, saves, 5000);
+	// The pause's save asks for the push itself.
+	await expect.poll(() => syncPushRequestCount(page)).toBeGreaterThan(pushes);
 	const paused = await reader.savedRow(page, id);
 	const requests = await reader.saveRequestCount(page);
 
 	await backgroundRepeatedly(page);
-	const pushes = await syncPushRequestCount(page);
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display")).toHaveCount(0);
-	// The pause saved without a push; leaving RSVP is what sends it.
-	await expect.poll(() => syncPushRequestCount(page)).toBeGreaterThan(pushes);
 	await waitSavesDrained(page);
 
 	expect(await reader.saveRequestCount(page)).toBe(requests);

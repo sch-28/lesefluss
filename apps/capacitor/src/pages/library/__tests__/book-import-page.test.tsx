@@ -22,8 +22,15 @@ let suggestion: { collectionId: string; name: string; index: number } | null = n
 vi.mock("../../../services/book-import", () => ({
 	commitStagedImport: (staged: { payload: { title: string } }, patch: unknown, series?: unknown) =>
 		commitStagedImport(staged, patch, series),
-	attachOriginalToBook: vi.fn(),
-	findAttachCandidate: async () => null,
+}));
+vi.mock("../../../services/book-upgrade", () => ({
+	findUpgradeTarget: async () => null,
+	upgradeFromReimport: vi.fn(),
+}));
+let copyOf: ReturnType<typeof makeBook> | null = null;
+vi.mock("../../../services/book-import/page-book-link", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	findCopyForImport: async () => copyOf,
 }));
 vi.mock("../../../services/sync", () => ({ scheduleSyncPush: () => {} }));
 vi.mock("../../../components/toast", () => ({ toast: { success: () => {}, error: () => {} } }));
@@ -109,6 +116,7 @@ async function settle() {
 beforeEach(async () => {
 	commitStagedImport.mockClear();
 	suggestion = null;
+	copyOf = null;
 	isEditing = false;
 	router = makeRouter();
 	rendered = await render(<RouterProvider router={router} />);
@@ -203,5 +211,19 @@ describe("BookImportPage", () => {
 			collectionId: "red",
 			index: 3,
 		});
+	});
+
+	it("warns with an icon when the picked file is already in the library, and still adds it (LESE-310)", async () => {
+		copyOf = makeBook({ title: "text30", fileFormat: "pdf" });
+		const entry = staged("text30");
+		await act(async () => stage(entry));
+		await settle();
+		const notice = document.body.querySelector("[data-testid=import-copy-notice]");
+		expect(notice?.getAttribute("role")).toBe("status");
+		expect(notice?.textContent).toContain('Already in your library as "text30"');
+		expect(notice?.querySelector("svg")).not.toBeNull();
+		await click(button("Add to library"));
+		await settle();
+		expect(commitStagedImport).toHaveBeenCalledOnce();
 	});
 });

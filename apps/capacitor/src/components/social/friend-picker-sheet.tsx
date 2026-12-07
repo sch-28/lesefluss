@@ -36,7 +36,7 @@ export function FriendPickerSheet({
 	onClose: () => void;
 	title: string;
 	intro: React.ReactNode;
-	blocker?: string | null;
+	blocker?: React.ReactNode;
 	excludeIds?: readonly string[];
 	maxSelected: number;
 	allowEmpty?: boolean;
@@ -46,7 +46,8 @@ export function FriendPickerSheet({
 	error: string | null;
 	onSubmit: (userIds: string[]) => void;
 }) {
-	const relationships = useRelationships(isOpen && !blocker);
+	// A text blocker stays; a node is the storage read under way, so the friends load meanwhile.
+	const relationships = useRelationships(isOpen && typeof blocker !== "string");
 	const [selected, setSelected] = useState<string[]>([]);
 	useEffect(() => {
 		if (isOpen) setSelected([]);
@@ -76,7 +77,11 @@ export function FriendPickerSheet({
 				</DrawerHeader>
 				<div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto px-4 pb-2">
 					{blocker ? (
-						<p className="m-0 text-muted-foreground text-sm">{blocker}</p>
+						typeof blocker === "string" ? (
+							<p className="m-0 text-muted-foreground text-sm">{blocker}</p>
+						) : (
+							blocker
+						)
 					) : relationships.isPending ? (
 						<p className="m-0 text-muted-foreground text-sm">Loading your friends…</p>
 					) : relationships.isError ? (

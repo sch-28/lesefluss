@@ -1,9 +1,20 @@
-import { DEFAULT_SETTINGS, type PaginationStyle, SETTING_CONSTRAINTS } from "@lesefluss/core";
+import {
+	DEFAULT_SETTINGS,
+	type PaginationStyle,
+	READER_COLUMNS,
+	READER_TEXT_WIDTHS,
+	type ReaderColumns,
+	type ReaderTextWidth,
+	SETTING_CONSTRAINTS,
+} from "@lesefluss/core";
 import { usePrefersReducedMotion } from "@lesefluss/ui/use-prefers-reduced-motion";
 import type React from "react";
 import { type AppTheme, useTheme } from "../contexts/theme-context";
 import { queryHooks } from "../services/db/hooks";
 import type { Settings } from "../services/db/schema";
+import { FONT_FAMILIES } from "../theme/reader-fonts";
+
+export { FONT_FAMILIES };
 
 /** Light to dark, the order a reader scans for "lighter" or "darker". */
 export const THEMES: { value: AppTheme; label: string }[] = [
@@ -11,45 +22,6 @@ export const THEMES: { value: AppTheme; label: string }[] = [
 	{ value: "sepia", label: "Sepia" },
 	{ value: "dark", label: "Dark" },
 	{ value: "high-contrast", label: "High contrast" },
-];
-
-const SERIF_STACK = "Georgia, 'Times New Roman', serif";
-
-type FontFamily = {
-	value: string;
-	label: string;
-	/** The full name, for assistive tech where `label` is short. */
-	name: string;
-	/** CSS font-family; undefined inherits the app's sans. */
-	stack?: string;
-	/** The bundled face (theme/reader-fonts.ts) to load before laying text out in it. */
-	face?: string;
-};
-
-export const FONT_FAMILIES: FontFamily[] = [
-	{ value: "sans", label: "Sans", name: "Sans" },
-	{ value: "serif", label: "Serif", name: "Serif", stack: SERIF_STACK },
-	{
-		value: "atkinson",
-		label: "Atkinson",
-		name: "Atkinson Hyperlegible",
-		stack: "'Atkinson Hyperlegible', sans-serif",
-		face: "Atkinson Hyperlegible",
-	},
-	{
-		value: "opendyslexic",
-		label: "OpenDyslexic",
-		name: "OpenDyslexic",
-		stack: "OpenDyslexic, sans-serif",
-		face: "OpenDyslexic",
-	},
-	{
-		value: "literata",
-		label: "Literata",
-		name: "Literata",
-		stack: `Literata, ${SERIF_STACK}`,
-		face: "Literata",
-	},
 ];
 
 const fontFamilyOf = (family: string) => FONT_FAMILIES.find((f) => f.value === family);
@@ -222,10 +194,6 @@ export function textAlignVars(align: TextAlign): React.CSSProperties {
 /** Added spacing in em, shown as a share of the font size. */
 export const percentOfFont = (em: number) => `${Math.round(em * 100)}%`;
 
-/** Part of every layout key: a spacing change re-lays out the text like a font size change. */
-export const textSpacingKey = (spacing: TextSpacing) =>
-	`${spacing.letter}|${spacing.word}|${spacing.paragraph}`;
-
 /** Why the page animation control is off and disabled under OS reduce motion. */
 export const PAGE_TURN_REDUCE_MOTION_HINT = "Off while system reduce motion is on";
 
@@ -256,6 +224,22 @@ export function readerLayoutFor(
 		paginationStyle,
 		pageTurnAnimation: settings?.pageTurnAnimation ?? DEFAULT_SETTINGS.PAGE_TURN_ANIMATION,
 		pageTurnAnimationOffBy: null,
+	};
+}
+
+/** Narrows the stored column and width settings; an unknown value (a newer client's) reads as the default. */
+export function readerColumnsFor(
+	settings: Pick<Settings, "readerColumns" | "readerTextWidth"> | undefined,
+): {
+	columns: ReaderColumns;
+	textWidth: ReaderTextWidth;
+} {
+	return {
+		columns:
+			READER_COLUMNS.find((c) => c === settings?.readerColumns) ?? DEFAULT_SETTINGS.READER_COLUMNS,
+		textWidth:
+			READER_TEXT_WIDTHS.find((w) => w === settings?.readerTextWidth) ??
+			DEFAULT_SETTINGS.READER_TEXT_WIDTH,
 	};
 }
 
@@ -326,6 +310,7 @@ export function useAppearanceSettings() {
 		isMotionReduced,
 	);
 	const volumeKeys = volumeKeysFor(settings, isEinkMode);
+	const { columns, textWidth } = readerColumnsFor(settings);
 
 	const adjustFontSize = (delta: number) => {
 		mutate({
@@ -465,6 +450,14 @@ export function useAppearanceSettings() {
 		mutate({ pageTurnAnimation: v });
 	};
 
+	const setColumns = (v: ReaderColumns) => {
+		if (v !== columns) mutate({ readerColumns: v });
+	};
+
+	const setTextWidth = (v: ReaderTextWidth) => {
+		if (v !== textWidth) mutate({ readerTextWidth: v });
+	};
+
 	const setEinkMode = (v: boolean) => {
 		mutate({ einkMode: v });
 	};
@@ -490,6 +483,8 @@ export function useAppearanceSettings() {
 		wordSpacing,
 		paragraphSpacing,
 		paginationStyle,
+		columns,
+		textWidth,
 		showReadingTime,
 		showLiveWpm,
 		showActiveWordUnderline,
@@ -519,6 +514,8 @@ export function useAppearanceSettings() {
 		setShowActiveWordUnderline,
 		setShowGlossaryUnderline,
 		setPageTurnAnimation,
+		setColumns,
+		setTextWidth,
 		setEinkMode,
 		setVolumeKeyPageTurn,
 		setVolumeKeyInvert,

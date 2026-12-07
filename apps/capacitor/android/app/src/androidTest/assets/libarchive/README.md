@@ -1,0 +1,1 @@
+Test archives from libarchive v3.8.1 (`libarchive/test/test_read_format_*.rar.uu`, decoded), BSD-2-Clause, Copyright (c) 2003-2018 Tim Kientzle and the libarchive contributors. Used by `LibarchiveRarTest` only; not packaged in the app.

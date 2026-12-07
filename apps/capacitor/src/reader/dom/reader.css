@@ -1,0 +1,497 @@
+.lf-reader {
+	position: relative;
+	/* Android Chrome reads only the unprefixed property; without it a landscape page's wide column gets boosted text. */
+	text-size-adjust: 100%;
+	-webkit-text-size-adjust: 100%;
+	line-height: var(--reader-line-height, 1.6);
+	font-weight: var(--reader-font-weight, normal);
+	letter-spacing: var(--reader-letter-spacing, normal);
+	word-spacing: var(--reader-word-spacing, normal);
+	text-align: var(--reader-text-align, start);
+	hyphens: var(--reader-hyphens, manual);
+	overflow-wrap: break-word;
+	color: var(--reader-text, var(--foreground));
+	/* The reader draws its own selection; the system's callout would follow a long press. */
+	-webkit-touch-callout: none;
+}
+
+.lf-section p {
+	margin: 0 0 var(--reader-paragraph-spacing, 0.9em);
+}
+
+.lf-section [data-cut] {
+	margin-bottom: 0;
+	padding-bottom: 0;
+}
+
+.lf-section [data-cont] {
+	margin-top: 0;
+	padding-top: 0;
+}
+
+.lf-section h1,
+.lf-section h2,
+.lf-section h3,
+.lf-section h4,
+.lf-section h5,
+.lf-section h6,
+.lf-heading {
+	font-weight: 600;
+	line-height: 1.3;
+	margin: 1.2em 0 0.6em;
+	color: var(--reader-heading, inherit);
+	/* Page mode's columns: a heading goes over with its picture or first line, as long as they fit. */
+	break-after: avoid;
+	break-inside: avoid;
+}
+
+.lf-section h1 {
+	font-size: 1.6em;
+}
+
+.lf-section h2 {
+	font-size: 1.4em;
+}
+
+.lf-section h3 {
+	font-size: 1.2em;
+}
+
+.lf-heading {
+	display: block;
+}
+
+.lf-section blockquote,
+.lf-epigraph {
+	margin: 0 0 0.9em 1.5em;
+}
+
+.lf-epigraph {
+	font-style: italic;
+}
+
+.lf-section ul,
+.lf-section ol {
+	margin: 0 0 0.9em;
+	padding-inline-start: 1.5em;
+}
+
+.lf-section ul {
+	list-style-type: disc;
+}
+
+.lf-section ol {
+	list-style-type: decimal;
+}
+
+.lf-section pre {
+	white-space: pre-wrap;
+	font-family: ui-monospace, monospace;
+	font-size: 0.9em;
+}
+
+.lf-verse {
+	margin: 0 0 0.9em;
+}
+
+.lf-line {
+	padding-inline-start: 2em;
+	text-indent: -2em;
+}
+
+.lf-line[data-indent="1"] {
+	margin-inline-start: 1.5em;
+}
+
+.lf-line[data-indent="2"] {
+	margin-inline-start: 3em;
+}
+
+.lf-line[data-indent="3"] {
+	margin-inline-start: 4.5em;
+}
+
+.lf-drama-speaker {
+	font-variant: small-caps;
+	margin-top: 0.6em;
+}
+
+.lf-drama-direction {
+	font-style: italic;
+}
+
+.lf-scene-break {
+	text-align: center;
+	margin: 1.2em 0;
+}
+
+.lf-scene-break:empty::before {
+	content: "\2042";
+}
+
+.lf-section table {
+	border-collapse: collapse;
+	margin: 0 0 0.9em;
+}
+
+.lf-section th,
+.lf-section td {
+	border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+	padding: 0.2em 0.5em;
+	vertical-align: top;
+}
+
+/* A table that only places a title beside its picture reads as plain blocks, without a grid. */
+.lf-section .lf-layout-table,
+.lf-section .lf-layout-table > tr,
+.lf-section .lf-layout-table > tr > td {
+	display: block;
+	border: 0;
+	padding: 0;
+}
+
+.lf-section figure {
+	margin: 0 0 0.9em;
+	text-align: center;
+}
+
+/* In page mode the chunk sets --lf-page-height; a figure taller than the page would be cut off. */
+.lf-image {
+	display: block;
+	max-width: 100%;
+	max-height: calc(var(--lf-page-height, 100vh) - 3em);
+	height: auto;
+	margin: 0 auto 0.9em;
+	object-fit: contain;
+	break-inside: avoid;
+}
+
+.lf-footnote {
+	font-size: 0.9em;
+	margin: 0 0 0.6em;
+}
+
+.lf-footnote-label {
+	margin-inline-end: 0.4em;
+}
+
+.lf-small-caps {
+	font-variant: small-caps;
+}
+
+.lf-tcy {
+	text-combine-upright: all;
+}
+
+.lf-link,
+.lf-footnote-ref {
+	text-decoration: underline;
+	color: inherit;
+}
+
+.lf-math {
+	margin: 0 0 0.9em;
+	overflow-x: auto;
+}
+
+/* The alt text stays in the DOM for word lookup while the MathML shows. */
+.lf-alt-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.lf-math-inline {
+	position: relative;
+}
+
+/* An image without a known size holds a box until it decodes and takes its own size. */
+.lf-image:not([height]) {
+	width: 100%;
+	aspect-ratio: 3 / 2;
+	object-fit: contain;
+}
+
+.lf-scroll {
+	height: 100%;
+	overflow-y: auto;
+	overflow-anchor: none;
+	overscroll-behavior: contain;
+	outline: none;
+	scrollbar-width: none;
+}
+
+.lf-scroll::-webkit-scrollbar,
+.lf-rsvp .rsvp-display::-webkit-scrollbar {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+.lf-rsvp .rsvp-display {
+	scrollbar-width: none;
+}
+
+/* The classic overlay subtracts the progress bar it sits over; here the bar is below the area. */
+.lf-rsvp .rsvp-overlay-root {
+	height: 100%;
+}
+
+.lf-scroll > .lf-reader {
+	box-sizing: border-box;
+	max-width: var(--lf-column, 40rem);
+	margin: 0 auto;
+	padding: 1.5rem var(--lf-margin, 1rem);
+}
+
+.lf-pages {
+	box-sizing: border-box;
+	height: 100%;
+	margin: 0 auto;
+	padding-block: 1.5rem;
+	outline: none;
+	/* A horizontal drag is a swipe turn, never the browser's own pan; a pinch zooms nothing (LESE-348). */
+	touch-action: pan-y;
+}
+
+.lf-scroll[data-tab-focus],
+.lf-pages[data-tab-focus] {
+	outline: 2px solid var(--ring, currentColor);
+	outline-offset: -2px;
+}
+
+.reader-theme-high-contrast :is(.lf-scroll, .lf-pages)[data-tab-focus] {
+	outline-color: #ffd60a;
+}
+
+.lf-pages-clip {
+	position: relative;
+	height: 100%;
+	overflow: clip;
+}
+
+/* What follows the book: after the last line in scroll, as the page after the last one in pages. */
+.lf-scroll-end:empty {
+	display: none;
+}
+
+.lf-scroll-end {
+	box-sizing: border-box;
+	max-width: var(--lf-column, 40rem);
+	margin: 0 auto;
+	padding: 0 var(--lf-margin, 1rem) 3rem;
+}
+
+.lf-pages-end {
+	position: absolute;
+	inset: 0;
+	/* The clip takes a right-to-left section's direction; the page after the book is the app's. */
+	direction: ltr;
+	background: var(--reader-bg);
+}
+
+.lf-pages-end:not([hidden]) {
+	display: flex;
+}
+
+.lf-pages .lf-section {
+	display: contents;
+}
+
+/* Its own stacking context: the image blend modes need the page colour inside it. */
+.lf-pages .lf-reader {
+	will-change: transform;
+	background: var(--reader-bg);
+}
+
+/* Placed from the words' boxes once per layout, outside every section. */
+.lf-overlays,
+.lf-discussion-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	user-select: none;
+}
+
+.lf-overlays .lf-badge {
+	position: absolute;
+	transform: translate(-40%, -55%);
+}
+
+.lf-overlays .lf-badge.lf-badge-low {
+	transform: translate(-40%, 0);
+}
+
+.lf-overlays .lf-badge.lf-badge-start {
+	transform: translate(0, -55%);
+}
+
+.lf-overlays .lf-badge.lf-badge-low.lf-badge-start {
+	transform: none;
+}
+
+.lf-overlays .lf-badge::before {
+	content: attr(data-initial);
+}
+
+/* Its shadow dims the rest of the view; the scroll viewport or the page clip bounds it. */
+.lf-ruler {
+	position: absolute;
+	pointer-events: none;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--reader-text, currentColor) 6%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--reader-text, currentColor) 25%, transparent);
+	box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--reader-bg, Canvas) 55%, transparent);
+}
+
+/* A spread dims only the page holding the band: the shadow is cut to the band's width, plus room for its outline. */
+.lf-ruler.lf-ruler-spread {
+	clip-path: inset(-200vmax -4px);
+}
+
+.lf-ruler[hidden] {
+	display: none;
+}
+
+.lf-ruler.lf-ruler-away {
+	visibility: hidden;
+}
+
+.reader-theme-high-contrast .lf-ruler {
+	background: none;
+	outline: 2px solid #ffd60a;
+}
+
+/* A grey wash ghosts on e-ink, and moving it repaints the panel: outline only. */
+html.eink .lf-ruler {
+	background: none;
+	box-shadow: none;
+	outline: 2px solid #000000;
+}
+
+.lf-overlays .lf-goal {
+	position: absolute;
+	right: auto;
+}
+
+.lf-section .lf-discussion-room {
+	padding-bottom: var(--lf-discussion-room);
+}
+
+/* Placed by its own box: the classic marker's inline margin would push it off its column. */
+.lf-discussion-layer .lf-discussion {
+	position: absolute;
+	margin: 0;
+	white-space: nowrap;
+}
+
+/* Book formatting: reduced drops the book's alignment and small caps, off also its indents and styling. */
+:is([data-formatting="reduced"], [data-formatting="off"]) .lf-section [style*="text-align"] {
+	text-align: inherit !important;
+}
+
+:is([data-formatting="reduced"], [data-formatting="off"]) :is(.lf-small-caps, .lf-drama-speaker) {
+	font-variant: normal;
+}
+
+[data-formatting="off"] :is(.lf-section blockquote, .lf-epigraph, .lf-line[data-indent]) {
+	margin-inline-start: 0;
+}
+
+[data-formatting="off"] :is(.lf-epigraph, .lf-drama-direction) {
+	font-style: normal;
+}
+
+::highlight(lf-highlight-yellow) {
+	background-color: rgba(255, 235, 59, 0.35);
+}
+
+::highlight(lf-highlight-blue) {
+	background-color: rgba(100, 181, 246, 0.35);
+}
+
+::highlight(lf-highlight-orange) {
+	background-color: rgba(255, 183, 77, 0.35);
+}
+
+::highlight(lf-highlight-pink) {
+	background-color: rgba(240, 98, 146, 0.35);
+}
+
+/* A fill is faint on black and grey on e-ink, so each colour also gets an underline whose
+ * style tells the four apart. Dotted stays the glossary's, solid 2px the active word's. */
+.reader-theme-high-contrast ::highlight(lf-highlight-yellow) {
+	text-decoration: underline solid 1px #ffeb3b;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-blue) {
+	text-decoration: underline double 2px #64b5f6;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-orange) {
+	text-decoration: underline dashed 2px #ffb74d;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-pink) {
+	text-decoration: underline wavy 1px #f06292;
+}
+
+html.eink ::highlight(lf-highlight-yellow) {
+	text-decoration: underline solid 1px #000000;
+}
+
+html.eink ::highlight(lf-highlight-blue) {
+	text-decoration: underline double 2px #000000;
+}
+
+html.eink ::highlight(lf-highlight-orange) {
+	text-decoration: underline dashed 2px #000000;
+}
+
+html.eink ::highlight(lf-highlight-pink) {
+	text-decoration: underline wavy 1px #000000;
+}
+
+/* The selection tint: the text keeps its own colour, so it reads in every theme. */
+::highlight(lf-selection) {
+	background-color: color-mix(in srgb, var(--reader-text, var(--foreground)) 16%, transparent);
+}
+
+::highlight(lf-search) {
+	background-color: color-mix(in srgb, var(--primary, #c94b2a) 30%, transparent);
+}
+
+::highlight(lf-glossary) {
+	text-decoration: underline dotted 1px;
+}
+
+::highlight(lf-active) {
+	text-decoration: underline 2px;
+	text-underline-offset: 3px;
+}
+
+/* The "underline active word" setting; the spoken word then keeps the voice's tint. */
+[data-active-underline="off"] ::highlight(lf-active) {
+	text-decoration: none;
+}
+[data-active-underline="off"][data-voice] ::highlight(lf-active) {
+	background-color: color-mix(in srgb, var(--reader-text) 32%, transparent);
+}
+html.eink [data-active-underline="off"][data-voice] ::highlight(lf-active) {
+	background-color: transparent;
+	text-decoration: underline 3px var(--reader-text);
+}
+
+.reader-theme-high-contrast ::highlight(lf-active) {
+	text-decoration-style: dotted;
+	text-decoration-color: var(--reader-text);
+}
+
+/* A tint ghosts on e-ink; underlines refresh cleanly. */
+html.eink ::highlight(lf-search) {
+	background-color: transparent;
+	text-decoration: underline 3px #000000;
+}

@@ -43,6 +43,32 @@ export function formatDuration(ms: number): string {
 	return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** Whole minutes in the same format: "42 min", "1h 15m". */
+export function formatMinutes(minutes: number): string {
+	return formatDuration(minutes * 60_000);
+}
+
+/**
+ * Whole minutes against a need: "19 of 30 min", in hours once either reaches an hour. Each
+ * figure keeps its parts on one line (no-break space), so a wrap never reads "of 1h" / "30m".
+ */
+export function formatMinutesOf(read: number, needed: number, separator: string): string {
+	if (Math.max(read, needed) < 60) return `${read}${separator}${needed} min`;
+	const unbroken = (minutes: number) => formatMinutes(minutes).replace(" ", "\u00a0");
+	return `${unbroken(read)}${separator}${unbroken(needed)}`;
+}
+
+/** A countdown as "m:ss": "4:59", "0:07". Never below "0:00". */
+export function formatCountdown(ms: number): string {
+	const left = Math.max(0, Math.ceil(ms / 1000));
+	return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
+/** `ms` cut to the whole minutes `formatDuration` shows, so a total of shown rows adds up to their sum. */
+export function shownDurationMs(ms: number): number {
+	return Math.max(0, Math.floor(ms / 60_000)) * 60_000;
+}
+
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const DATE_WITH_YEAR_FORMAT = new Intl.DateTimeFormat("en-US", {
 	month: "short",
@@ -119,4 +145,9 @@ export function localDateOfKey(key: string, hours = 0, minutes = 0, seconds = 0)
 export function formatDayKey(key: string, now: number = Date.now()): string {
 	const date = localDateOfKey(key);
 	return date ? formatDate(date.getTime(), now) : key;
+}
+
+/** A span in whole days, in the app's one spelling: "1d", "23d". */
+export function formatDayCount(days: number): string {
+	return `${Math.max(0, Math.round(days))}d`;
 }

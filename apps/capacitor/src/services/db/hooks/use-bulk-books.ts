@@ -82,6 +82,10 @@ export function runFor(action: BulkAction): (book: Book) => Promise<unknown> {
 			// stamp `metadataUpdatedAt`, and sync merges the whole reader-editable
 			// group behind that one stamp, so a no-op restatus here would overwrite a
 			// rating or review another device edited more recently.
+			if (action.status === "finished") {
+				await queries.markBookFinished(book.id);
+				return;
+			}
 			if (fresh.status === action.status) return;
 			await queries.updateBook(book.id, { status: action.status });
 		};

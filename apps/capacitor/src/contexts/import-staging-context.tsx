@@ -9,12 +9,20 @@ import {
 	editValuesToPatch,
 } from "../pages/library/book-edit-form";
 import {
-	attachOriginalToBook,
 	commitStagedImport,
-	findAttachCandidate,
 	type ImportSeriesChoice,
 	type StagedImport,
 } from "../services/book-import";
+import {
+	attachImportToPageBook,
+	findCopyForImport,
+	findPageBookForImport,
+} from "../services/book-import/page-book-link";
+import {
+	findUpgradeTarget,
+	type UpgradeTarget,
+	upgradeFromReimport,
+} from "../services/book-upgrade";
 import { bookKeys, collectionKeys } from "../services/db/hooks/query-keys";
 import { appendBooksToCollection } from "../services/db/queries/collections";
 import type { Book } from "../services/db/schema";
@@ -37,6 +45,8 @@ export type ImportQueue = {
 	isCheckingAttach: boolean;
 	attachCandidate: Book | null;
 	attachHint: string | null;
+	/** Set when the picked file is already a book here: saving adds a second copy. */
+	copyHint: string | null;
 	isCommitting: boolean;
 	isAttaching: boolean;
 	isBusy: boolean;
@@ -104,7 +114,9 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			values: BookEditValues;
 			series?: ImportSeriesChoice;
 		}) => {
-			const book = await commitStagedImport(staged, editValuesToPatch(values), series);
+			const book = await commitStagedImport(staged, editValuesToPatch(values), series, (title) =>
+				toast.warning(`Added "${title}", but its file couldn't be kept.`),
+			);
 			return { book, joined: await joinTarget(staged, book) };
 		},
 		onSuccess: ({ book, joined }, { staged }) => {
@@ -126,35 +138,75 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	// before the lookup effect reruns must not pair the next file with this
 	// book. Until the lookup settles the page shows "checking" and saving is
 	// off, since a save meanwhile would create the duplicate the offer prevents.
-	const [lookup, setLookup] = useState<{ staged: StagedImport; book: Book | null } | null>(null);
+	const [lookup, setLookup] = useState<{
+		staged: StagedImport;
+		target: LookupTarget | null;
+	} | null>(null);
+	// A synced page book without its file takes the file it was made from at once: there is
+	// nothing to choose, so no offer shows. A failed link falls back to the offer.
+	const link = useMutation({
+		mutationFn: async ({ staged, target }: { staged: StagedImport; target: PageBookTarget }) => {
+			const outcome = await attachImportToPageBook(target.book, staged);
+			if (outcome !== "attached") return outcome;
+			if ((await joinTarget(staged, target.book)) === false) {
+				toast.error(`"${target.book.title}" couldn't be added to the collection`);
+			}
+			return outcome;
+		},
+		onSuccess: (outcome, { staged, target }) => {
+			if (outcome !== "attached") {
+				// The book took another file or went away meanwhile: this import is a book of its own.
+				setLookup({ staged, target: null });
+				return;
+			}
+			qc.invalidateQueries({ queryKey: bookKeys.all, exact: true });
+			qc.invalidateQueries({ queryKey: bookKeys.detail(target.book.id), exact: true });
+			dropEntry(staged);
+			toast.success(`Attached to "${target.book.title}"`);
+		},
+		onError: (error, { staged, target }) => {
+			log.warn("book-import", "page book link failed:", error);
+			setLookup({ staged, target });
+		},
+	});
+	const { mutate: linkPageBook } = link;
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
-		findAttachCandidate(current.payload).then(
-			(book) => {
-				if (!stale) setLookup({ staged: current, book });
+		findLibraryMatch(current).then(
+			(target) => {
+				if (stale) return;
+				if (target?.kind === "page-book") linkPageBook({ staged: current, target });
+				else setLookup({ staged: current, target });
 			},
 			(error) => {
 				log.warn("book-import", "attach lookup failed:", error);
-				if (!stale) setLookup({ staged: current, book: null });
+				if (!stale) setLookup({ staged: current, target: null });
 			},
 		);
 		return () => {
 			stale = true;
 		};
-	}, [current]);
+	}, [current, linkPageBook]);
 	const isCheckingAttach = !!current && lookup?.staged !== current;
-	const attachCandidate = isCheckingAttach ? null : (lookup?.book ?? null);
+	const found = isCheckingAttach ? null : (lookup?.target ?? null);
+	const attachTarget = found?.kind === "copy" ? null : found;
+	const copyOf = found?.kind === "copy" ? found.book : null;
+	const attachCandidate = attachTarget?.book ?? null;
 
 	const attach = useMutation({
-		mutationFn: async ({ staged, book }: { staged: StagedImport; book: Book }) => {
-			const result = await attachOriginalToBook(book, staged.payload);
-			if ((await joinTarget(staged, book)) === false) {
-				toast.error(`"${book.title}" couldn't be added to the collection`);
+		mutationFn: async ({ staged, target }: { staged: StagedImport; target: AttachTarget }) => {
+			const result =
+				target.kind === "page-book"
+					? await attachPageBookImport(target.book, staged)
+					: await upgradeFromReimport(target, staged.payload, { stored: staged.stored });
+			if (result.outcome !== "upgraded") throw new Error(`attach ${result.outcome}`);
+			if ((await joinTarget(staged, target.book)) === false) {
+				toast.error(`"${target.book.title}" couldn't be added to the collection`);
 			}
 			return result;
 		},
-		onSuccess: ({ fileCopyFailed }, { staged, book }) => {
+		onSuccess: ({ fileCopyFailed }, { staged, target: { book } }) => {
 			// Exact keys: the book's content is unchanged and its anchors are already
 			// patched, so the open reader must not re-read the whole text.
 			qc.invalidateQueries({ queryKey: bookKeys.all, exact: true });
@@ -172,19 +224,21 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		},
 	});
 
-	const isBusy = commit.isPending || attach.isPending;
+	const isBusy = commit.isPending || attach.isPending || link.isPending;
 
 	// The mutations keep their variables, and those hold the whole book text
 	// plus the original file bytes. Resetting once the queue drains releases them.
 	const { reset: resetCommit } = commit;
 	const { reset: resetAttach } = attach;
+	const { reset: resetLink } = link;
 	useEffect(() => {
 		if (queue.length === 0) {
 			resetCommit();
 			resetAttach();
+			resetLink();
 			setHandled(0);
 		}
-	}, [queue.length, resetCommit, resetAttach]);
+	}, [queue.length, resetCommit, resetAttach, resetLink]);
 
 	const discard = useCallback(() => {
 		if (current) dropEntry(current);
@@ -251,6 +305,9 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		attachCandidate,
 		attachHint:
 			current && attachCandidate ? attachHint(attachCandidate.title, current.payload) : null,
+		copyHint: copyOf
+			? `Already in your library as "${copyOf.title}". Saving adds a second copy.`
+			: null,
 		isCommitting: commit.isPending,
 		isAttaching: attach.isPending,
 		isBusy,
@@ -258,7 +315,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			if (current) commit.mutate({ staged: current, values, series });
 		},
 		attach: () => {
-			if (current && attachCandidate) attach.mutate({ staged: current, book: attachCandidate });
+			if (current && attachTarget) attach.mutate({ staged: current, target: attachTarget });
 		},
 		discard,
 		discardAll,
@@ -271,7 +328,30 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	);
 };
 
+type PageBookTarget = { kind: "page-book"; book: Book };
+type AttachTarget = (UpgradeTarget & { kind?: undefined }) | PageBookTarget;
+/** A book that already has this very file: nothing to attach, only a copy to warn about. */
+type CopyTarget = { kind: "copy"; book: Book };
+type LookupTarget = AttachTarget | CopyTarget;
+
+/** What the picked file already is here: a page book's file by its fingerprint, a copy of a book, or an EPUB by its text. */
+async function findLibraryMatch(staged: StagedImport): Promise<LookupTarget | null> {
+	const pageBook = await findPageBookForImport(staged);
+	if (pageBook) return { kind: "page-book", book: pageBook };
+	const copy = await findCopyForImport(staged);
+	if (copy) return { kind: "copy", book: copy };
+	return findUpgradeTarget(staged.payload);
+}
+
+async function attachPageBookImport(book: Book, staged: StagedImport) {
+	const outcome = await attachImportToPageBook(book, staged);
+	return { outcome: outcome === "attached" ? "upgraded" : outcome, fileCopyFailed: false };
+}
+
 function attachHint(title: string, payload: StagedImport["payload"]): string {
+	if (payload.pageCount) {
+		return `Already in your library as "${title}"; attach this file to open its pages at your place.`;
+	}
 	const gain = payload.images?.length
 		? "add its images and keep your progress"
 		: "keep your progress instead of adding a copy";

@@ -5,9 +5,10 @@ import { describeBulkError, runFor } from "../use-bulk-books";
 const removeBook = vi.hoisted(() => vi.fn());
 const updateBook = vi.hoisted(() => vi.fn());
 const getBook = vi.hoisted(() => vi.fn());
+const markBookFinished = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../book-import", () => ({ removeBook }));
-vi.mock("../../queries", () => ({ queries: { updateBook, getBook } }));
+vi.mock("../../queries", () => ({ queries: { updateBook, getBook, markBookFinished } }));
 
 function book(over: Partial<Book> = {}): Book {
 	return { id: "b1", title: "Dune", filePath: "books/b1.epub", status: null, ...over } as Book;
@@ -16,6 +17,7 @@ function book(over: Partial<Book> = {}): Book {
 beforeEach(() => {
 	removeBook.mockReset();
 	updateBook.mockReset();
+	markBookFinished.mockReset();
 	// Default: the row on disk matches the one the selection was built from.
 	getBook.mockReset();
 	getBook.mockImplementation(async () => undefined);
@@ -30,8 +32,14 @@ describe("runFor delete", () => {
 
 describe("runFor status", () => {
 	it("writes the new status", async () => {
+		await runFor({ kind: "status", status: "dropped" })(book({ status: "reading" }));
+		expect(updateBook).toHaveBeenCalledWith("b1", { status: "dropped" });
+	});
+
+	it("Finished is the stored finish, not a status of its own (LESE-327)", async () => {
 		await runFor({ kind: "status", status: "finished" })(book({ status: "reading" }));
-		expect(updateBook).toHaveBeenCalledWith("b1", { status: "finished" });
+		expect(markBookFinished).toHaveBeenCalledWith("b1");
+		expect(updateBook).not.toHaveBeenCalled();
 	});
 
 	it("clears a status", async () => {
@@ -43,7 +51,7 @@ describe("runFor status", () => {
 	// group behind that one stamp — so a pointless write here would push a stale
 	// rating or review over a newer edit made on another device.
 	it("skips a book already at that status", async () => {
-		await runFor({ kind: "status", status: "finished" })(book({ status: "finished" }));
+		await runFor({ kind: "status", status: "dropped" })(book({ status: "dropped" }));
 		expect(updateBook).not.toHaveBeenCalled();
 	});
 
@@ -58,15 +66,15 @@ describe("runFor reads the row before patching", () => {
 	// from would overwrite what the pull just brought in, and re-stamp it, so the
 	// remote edit would lose on the next push.
 	it("skips a book the pull already moved to the target status", async () => {
-		getBook.mockResolvedValue(book({ status: "finished" }));
-		await runFor({ kind: "status", status: "finished" })(book({ status: "reading" }));
+		getBook.mockResolvedValue(book({ status: "dropped" }));
+		await runFor({ kind: "status", status: "dropped" })(book({ status: "reading" }));
 		expect(updateBook).not.toHaveBeenCalled();
 	});
 
 	it("writes a book the pull moved away from the target status", async () => {
 		getBook.mockResolvedValue(book({ status: "reading" }));
-		await runFor({ kind: "status", status: "finished" })(book({ status: "finished" }));
-		expect(updateBook).toHaveBeenCalledWith("b1", { status: "finished" });
+		await runFor({ kind: "status", status: "dropped" })(book({ status: "dropped" }));
+		expect(updateBook).toHaveBeenCalledWith("b1", { status: "dropped" });
 	});
 
 	it("patches tags from the freshly read row", async () => {
@@ -85,8 +93,8 @@ describe("runFor reads the row before patching", () => {
 	// A book deleted between building the selection and reaching it.
 	it("falls back to the captured row when the book is gone", async () => {
 		getBook.mockResolvedValue(undefined);
-		await runFor({ kind: "status", status: "finished" })(book({ status: "reading" }));
-		expect(updateBook).toHaveBeenCalledWith("b1", { status: "finished" });
+		await runFor({ kind: "status", status: "dropped" })(book({ status: "reading" }));
+		expect(updateBook).toHaveBeenCalledWith("b1", { status: "dropped" });
 	});
 });
 

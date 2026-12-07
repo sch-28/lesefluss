@@ -1,10 +1,11 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
+import { formatBytes } from "@/utils/format-bytes";
 import BookCover from "../../../components/book-cover";
 import type { Book } from "../../../services/db/schema";
 import type { DeviceCategory } from "../../../services/devices/hash";
-import { DEVICE_TOTAL_BYTES, ESTIMATED_BPS, formatBytes, formatSeconds } from "./utils";
+import { DEVICE_TOTAL_BYTES, ESTIMATED_BPS, formatSeconds } from "./utils";
 
 type Props = {
 	book: Book;

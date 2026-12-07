@@ -1,4 +1,4 @@
-import { and, count, eq, gt, gte, isNull, or } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
 import { type SocialRestriction, socialNotice, socialRestriction } from "~/db/schema";
 
@@ -20,13 +20,16 @@ export function suspensionUntil(duration: SuspensionDuration, now: Date): Date |
 	return new Date(now.getTime() + days * DAY_MS);
 }
 
-function activeRestriction(userId: string, kind: SocialRestriction["kind"], now: Date) {
+function activeOfKind(kind: SocialRestriction["kind"], now: Date) {
 	return and(
-		eq(socialRestriction.userId, userId),
 		eq(socialRestriction.kind, kind),
 		isNull(socialRestriction.liftedAt),
 		or(isNull(socialRestriction.until), gt(socialRestriction.until, now)),
 	);
+}
+
+function activeRestriction(userId: string, kind: SocialRestriction["kind"], now: Date) {
+	return and(eq(socialRestriction.userId, userId), activeOfKind(kind, now));
 }
 
 /** Expiry is a comparison at read time: no job lifts a timed suspension. */
@@ -41,6 +44,22 @@ export async function isSharingSuspended(
 		.where(activeRestriction(userId, "sharing_suspended", now))
 		.limit(1);
 	return rows.length > 0;
+}
+
+/** Which of `userIds` are suspended from sharing, in one query. */
+export async function sharingSuspendedAmong(
+	exec: DbExecutor,
+	userIds: readonly string[],
+	now = new Date(),
+): Promise<Set<string>> {
+	if (userIds.length === 0) return new Set();
+	const rows = await exec
+		.selectDistinct({ userId: socialRestriction.userId })
+		.from(socialRestriction)
+		.where(
+			and(inArray(socialRestriction.userId, [...userIds]), activeOfKind("sharing_suspended", now)),
+		);
+	return new Set(rows.map((r) => r.userId));
 }
 
 export async function activeSharingSuspension(

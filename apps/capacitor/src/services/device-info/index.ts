@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-type DeviceInfo = { manufacturer: string; brand: string; model: string };
+/** `sdkInt` is absent on native shells built before it was added. */
+type DeviceInfo = { manufacturer: string; brand: string; model: string; sdkInt?: number };
 
 type DeviceInfoPlugin = { getInfo(): Promise<DeviceInfo> };
 
@@ -17,6 +18,11 @@ export function getDeviceInfo(): Promise<DeviceInfo | null> {
 				: Promise.resolve(null);
 	}
 	return cached;
+}
+
+/** Android 13 (API 33) on shows its own clipboard chip on every copy; a toast of ours would sit over it. */
+export async function systemAnnouncesCopy(): Promise<boolean> {
+	return ((await getDeviceInfo())?.sdkInt ?? 0) >= 33;
 }
 
 /**

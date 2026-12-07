@@ -85,10 +85,15 @@ describe.skipIf(!hasDb)("buddy-read goal status (integration)", () => {
 		});
 	}
 
-	async function setPosition(userId: string, bookId: string, wordPosition: number) {
+	async function setPosition(
+		userId: string,
+		bookId: string,
+		wordPosition: number,
+		finishedAt: Date | null = null,
+	) {
 		await db
 			.update(syncBooks)
-			.set({ wordPosition })
+			.set({ wordPosition, finishedAt })
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	}
 
@@ -196,6 +201,8 @@ describe.skipIf(!hasDb)("buddy-read goal status (integration)", () => {
 
 	test("a member who finished the book shows nothing, even before their goal syncs as completed", async () => {
 		await setPosition(bob, bobBook, 96);
+		expect(await bobStatus(), "96 % with the end unread is not finished").not.toBeNull();
+		await setPosition(bob, bobBook, 99, new Date());
 		expect(await bobStatus()).toBeNull();
 		await setPosition(bob, bobBook, 30);
 		expect(await bobStatus()).not.toBeNull();

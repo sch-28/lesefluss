@@ -35,9 +35,37 @@ describe("writeReaderPosition", () => {
 			wordPosition: wordPos(150),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(result.isWritten).toBe(true);
 		expect(row()).toEqual({ word_position: 150, updated_at: 2000 });
+	});
+
+	it("never lands on a row whose text moved to another revision", async () => {
+		raw.prepare("UPDATE books SET content_rev = 2 WHERE id = 'b1'").run();
+		const result = await writeReaderPosition("b1", {
+			wordPosition: wordPos(150),
+			lastRead: 2000,
+			baseRev: 1000,
+			contentRev: 1,
+		});
+		expect(result.isWritten).toBe(false);
+		expect(row()).toEqual({ word_position: 100, updated_at: 1000 });
+	});
+
+	it("lands on a row a revision that kept the text moved on, and only then", async () => {
+		const { recordSameTextRevision, forgetSameTextRevisions } = await import(
+			"../same-text-revisions"
+		);
+		forgetSameTextRevisions("b1");
+		recordSameTextRevision("b1", 1, 2);
+		raw.prepare("UPDATE books SET content_rev = 3 WHERE id = 'b1'").run();
+		const write = { wordPosition: wordPos(150), lastRead: 2000, baseRev: 1000, contentRev: 1 };
+		expect((await writeReaderPosition("b1", write)).isWritten).toBe(false);
+		raw.prepare("UPDATE books SET content_rev = 2 WHERE id = 'b1'").run();
+		expect((await writeReaderPosition("b1", write)).isWritten).toBe(true);
+		expect(row()).toEqual({ word_position: 150, updated_at: 2000 });
+		forgetSameTextRevisions("b1");
 	});
 
 	it("never replaces a newer position written meanwhile, and reports it", async () => {
@@ -52,6 +80,7 @@ describe("writeReaderPosition", () => {
 			wordPosition: wordPos(150),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 
 		expect(result.isWritten).toBe(false);
@@ -70,6 +99,7 @@ describe("writeReaderPosition", () => {
 			wordPosition: wordPos(150),
 			lastRead: 2000,
 			baseRev: 1500,
+			contentRev: 1,
 		});
 
 		expect(result.isWritten).toBe(true);
@@ -81,6 +111,7 @@ describe("writeReaderPosition", () => {
 			wordPosition: wordPos(150),
 			lastRead: 900,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 
 		expect(result).toMatchObject({ isWritten: true, stamp: 1001 });
@@ -93,20 +124,31 @@ describe("writeReaderPosition", () => {
 			wordPosition: wordPos(150),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(result).toMatchObject({ isWritten: false, row: null });
 	});
 
-	it("marks the book finished the first time the position crosses the end", async () => {
-		await writeReaderPosition("b1", { wordPosition: wordPos(999), lastRead: 2000, baseRev: 1000 });
+	it("never finishes the book on its own, even on the last word", async () => {
+		await writeReaderPosition("b1", {
+			wordPosition: wordPos(999),
+			lastRead: 2000,
+			baseRev: 1000,
+			contentRev: 1,
+		});
 		const { finished_at } = raw.prepare("SELECT finished_at FROM books WHERE id = 'b1'").get() as {
 			finished_at: number | null;
 		};
-		expect(finished_at).toBe(2000);
+		expect(finished_at).toBeNull();
 	});
 
 	it("a pull and a reader write in either order end with the newest revision", async () => {
-		await writeReaderPosition("b1", { wordPosition: wordPos(150), lastRead: 2000, baseRev: 1000 });
+		await writeReaderPosition("b1", {
+			wordPosition: wordPos(150),
+			lastRead: 2000,
+			baseRev: 1000,
+			contentRev: 1,
+		});
 		await applyBookMerge(
 			"b1",
 			{ wordPosition: wordPos(400), updatedAt: 1500, lastRead: 1500 },
@@ -120,14 +162,24 @@ describe("writeReaderPosition", () => {
 			{ wordPosition: wordPos(400), updatedAt: 2500, lastRead: 2500 },
 			2500,
 		);
-		await writeReaderPosition("b1", { wordPosition: wordPos(150), lastRead: 2000, baseRev: 1000 });
+		await writeReaderPosition("b1", {
+			wordPosition: wordPos(150),
+			lastRead: 2000,
+			baseRev: 1000,
+			contentRev: 1,
+		});
 		expect(row()).toEqual({ word_position: 400, updated_at: 2500 });
 	});
 });
 
 describe("applyBookMerge", () => {
 	it("hands back a position it skipped because the reader saved a newer one", async () => {
-		await writeReaderPosition("b1", { wordPosition: wordPos(150), lastRead: 2000, baseRev: 1000 });
+		await writeReaderPosition("b1", {
+			wordPosition: wordPos(150),
+			lastRead: 2000,
+			baseRev: 1000,
+			contentRev: 1,
+		});
 
 		const { skippedPosition } = await applyBookMerge(
 			"b1",

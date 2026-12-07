@@ -6,12 +6,17 @@ import { queries } from "../../services/db/queries";
 import { nextPositionRevision, type PositionRow } from "../../services/db/queries/books";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book } from "../../services/db/schema";
+import { clearOwnPendingPosition, writePendingPosition } from "../../services/pending-position";
+import { registerPositionFlush } from "../../services/position-flush";
 import { recordOwnRevision } from "../../services/position-revisions";
 import { scheduleSyncPush } from "../../services/sync";
 import { reportEvent } from "../../services/telemetry";
-import { publishSaveRequest, publishSyncPushRequest } from "../../test-hooks/reader";
+import {
+	publishSaveFinished,
+	publishSaveRequest,
+	publishSyncPushRequest,
+} from "../../test-hooks/reader";
 import { setJustRead } from "../library/just-read-pin";
-import { clearOwnPendingPosition, writePendingPosition } from "./pending-position";
 
 // A write that hasn't settled in this long is treated as wedged and reported.
 const POSITION_WRITE_TIMEOUT_MS = 8000;
@@ -28,6 +33,10 @@ function notifyLocalSaveFailure() {
 		duration: 6000,
 	});
 }
+
+const writesInFlight = new Set<Promise<PositionWriteOutcome>>();
+// A reader that unmounted just before sign-out leaves its last write in flight.
+registerPositionFlush(() => Promise.allSettled([...writesInFlight]));
 
 export const SYNC_PUSH_DELAY_MS = 5000;
 
@@ -55,6 +64,14 @@ export type PositionWriteInput = {
 	word: number;
 	/** The newest row revision the writer has seen; the write lands only while the row is no newer. */
 	baseRev: number;
+	/** The content revision whose words `word` counts; the write lands only while the row holds that text. */
+	contentRev: number;
+	/** When the reader was at `word`, for a save written later (a recovered one); now by default. */
+	readAt?: number;
+	/** The revision the reader's own save stamped at `readAt`, when it is known. */
+	readStamp?: number;
+	/** A word a connected device read: the open reader has to follow it, not take it for its own save. */
+	fromDevice?: boolean;
 };
 
 /**
@@ -65,13 +82,25 @@ export type PositionWriteInput = {
  */
 export function writeBookPosition(
 	qc: QueryClient,
-	{ bookId, seriesId, word, baseRev }: PositionWriteInput,
+	{
+		bookId,
+		seriesId,
+		word,
+		baseRev,
+		contentRev,
+		readAt,
+		readStamp,
+		fromDevice,
+	}: PositionWriteInput,
 ): PositionWrite {
-	const now = Date.now();
+	const now = readAt ?? Date.now();
 	const wordPosition = wordPos(word);
+	// From the moment of reading, not of the write: a save that lands late must
+	// not outrank a position another device stored meanwhile.
+	const stamp = Math.max(readStamp ?? nextPositionRevision(now, baseRev), baseRev + 1);
 
 	// Stamped with the `now` that becomes the row's lastRead, so recovery compares like with like.
-	writePendingPosition(bookId, word, now);
+	writePendingPosition(bookId, word, now, contentRev, stamp);
 	if (import.meta.env.DEV) publishSaveRequest();
 
 	// The library lands already sorted on the way back instead of shifting after the refetch.
@@ -100,8 +129,7 @@ export function writeBookPosition(
 	}
 	setJustRead(seriesId ? `series:${seriesId}` : `book:${bookId}`);
 
-	const stamp = nextPositionRevision(now, baseRev);
-	recordOwnRevision(bookId, stamp);
+	if (!fromDevice) void recordOwnRevision(bookId, stamp);
 
 	const outcome = (async (): Promise<PositionWriteOutcome> => {
 		// A wedged write queue or a stalled native bridge hangs without rejecting,
@@ -119,6 +147,8 @@ export function writeBookPosition(
 				wordPosition,
 				lastRead: now,
 				baseRev,
+				contentRev,
+				stamp,
 			});
 		} catch {
 			// The adapter already reported db_write_error; the user learns it didn't save.
@@ -129,13 +159,50 @@ export function writeBookPosition(
 			clearTimeout(watchdog);
 		}
 		// The row is no longer this write's to recover over, either way.
-		clearOwnPendingPosition(bookId, { word, at: now });
+		clearOwnPendingPosition(bookId, { word, at: now, rev: contentRev });
 		if (!result.isWritten) {
 			void qc.invalidateQueries({ queryKey: bookKeys.all });
 			return { kind: "stale", row: result.row };
 		}
 		return { kind: "written" };
 	})();
+	writesInFlight.add(outcome);
+	void outcome.finally(() => writesInFlight.delete(outcome));
 
 	return { stamp, outcome };
+}
+
+export type OutsidePositionWrite =
+	| { kind: "written"; stamp: number; readAt: number }
+	| { kind: "unchanged" | "stale" | "failed" | "missing" };
+
+/**
+ * A position the user chose outside the reader (a chapter in book detail, a BLE
+ * device) through the reader's own writer: nothing when the row already holds
+ * the word, otherwise guarded by the row's revision and text as read just now.
+ */
+export async function writeOutsidePosition(
+	qc: QueryClient,
+	bookId: string,
+	word: number,
+	{ fromDevice }: Pick<PositionWriteInput, "fromDevice"> = {},
+): Promise<OutsidePositionWrite> {
+	const book = await queries.getBook(bookId);
+	if (!book) return { kind: "missing" };
+	if (book.wordPosition === word) return { kind: "unchanged" };
+	const readAt = Date.now();
+	const { stamp, outcome } = writeBookPosition(qc, {
+		bookId,
+		seriesId: book.seriesId,
+		word,
+		baseRev: book.updatedAt,
+		contentRev: book.contentRev,
+		readAt,
+		fromDevice,
+	});
+	const result = await outcome;
+	if (import.meta.env.DEV) publishSaveFinished();
+	if (result.kind !== "written") return { kind: result.kind };
+	requestSyncPush();
+	return { kind: "written", stamp, readAt };
 }

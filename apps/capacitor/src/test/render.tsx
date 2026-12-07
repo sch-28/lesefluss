@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach } from "vitest";
 
 // Tells React this environment flushes effects inside act(); without it every
 // update logs a "not wrapped in act" warning.
@@ -23,6 +24,14 @@ function matches(el: Element, name: string | RegExp): boolean {
 	return typeof name === "string" ? label === name : name.test(label);
 }
 
+const mounted = new Set<() => void>();
+
+// A root no test unmounted keeps its timers and observers past the file's end,
+// where they throw "window is not defined" once the environment is torn down (LESE-336).
+afterEach(() => {
+	for (const unmount of mounted) unmount();
+});
+
 /**
  * Minimal render for component tests, without pulling in a testing library.
  * Each render gets its own QueryClient with retries off, so a failing query
@@ -40,8 +49,18 @@ export async function render(ui: React.ReactElement): Promise<Rendered> {
 		root.render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 	});
 
+	const unmount = () => {
+		if (!mounted.delete(unmount)) return;
+		act(() => root?.unmount());
+		container.remove();
+		queryClient.clear();
+	};
+	mounted.add(unmount);
+
 	const queryButton = (name: string | RegExp) =>
-		[...container.querySelectorAll("button")].find((b) => matches(b, name)) ?? null;
+		[...container.querySelectorAll("button")].find(
+			(b) => !b.closest("[inert]") && matches(b, name),
+		) ?? null;
 
 	return {
 		container,
@@ -51,11 +70,7 @@ export async function render(ui: React.ReactElement): Promise<Rendered> {
 				root?.render(<QueryClientProvider client={queryClient}>{next}</QueryClientProvider>);
 			});
 		},
-		unmount: () => {
-			act(() => root?.unmount());
-			container.remove();
-			queryClient.clear();
-		},
+		unmount,
 		text: () => (container.textContent ?? "").replace(/\s+/g, " ").trim(),
 		queryButton,
 		getButton: (name) => {

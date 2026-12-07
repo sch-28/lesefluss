@@ -3,7 +3,9 @@ import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { formatDate } from "../../utils/date-utils";
+import { bookTitle } from "../../utils/entry-title";
 import { formatReadingTime } from "../../utils/reading-time";
+import { bookCount } from "./bulk-summary";
 import type { SeriesMemberships } from "./group-by";
 import type { LibraryItem, SortBy, SortState } from "./sort-filter";
 
@@ -45,20 +47,26 @@ const bookOnly =
 	(item: LibraryItem, ctx: CellContext) =>
 		item.kind === "book" ? text(item, ctx) : "";
 
+export const itemTitle = (item: LibraryItem) =>
+	item.kind === "book" ? bookTitle(item.book) : item.sortKey.title;
+
 export const TABLE_COLUMNS: readonly TableColumn[] = [
 	{
 		id: "title",
 		label: "Title",
 		width: "minmax(9rem, 3fr)",
 		sortBy: "title",
-		text: (item) => item.sortKey.title,
+		text: itemTitle,
 	},
 	{
 		id: "author",
 		label: "Author",
 		width: "minmax(5.5rem, 2fr)",
 		sortBy: "author",
-		text: (item) => displayAuthor(item.sortKey.author),
+		text: (item) =>
+			item.kind === "collection"
+				? bookCount(item.books.length)
+				: displayAuthor(item.sortKey.author),
 	},
 	{
 		id: "series",
@@ -89,7 +97,10 @@ export const TABLE_COLUMNS: readonly TableColumn[] = [
 		width: "4.5rem",
 		align: "end",
 		sortBy: "progress",
-		text: (item) => formatPercent(item.sortKey.progress),
+		text: (item) =>
+			item.kind === "collection"
+				? `${item.finished} / ${item.books.length}`
+				: formatPercent(item.sortKey.progress),
 	},
 	{
 		id: "rating",

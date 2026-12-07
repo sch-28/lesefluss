@@ -8,6 +8,7 @@ import { DefaultCatchBoundary } from "~/components/DefaultCatchBoundary";
 import { Header } from "~/components/header";
 import { NotFound } from "~/components/NotFound";
 import { getSession } from "~/lib/get-session";
+import { isAnalyticsOff } from "~/lib/secret-fragment";
 import appCss from "~/styles/app.css?url";
 import { buildVerificationMeta, seo } from "~/utils/seo";
 import { buildOrganizationSchema, webSiteSchema } from "~/utils/structured-data";
@@ -17,13 +18,15 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 0 
 export const Route = createRootRoute({
 	beforeLoad: async () => ({ session: await getSession() }),
 	loader: () => ({}),
-	head: () => {
+	head: ({ matches }) => {
 		const { meta } = seo({
 			title: "Lesefluss - Speed Reading App & Device",
 			description:
 				"Speed reading app for Android. Import EPUB and TXT books, read at up to 1000 WPM, and optionally sync to a pocket-sized ESP32 device.",
 		});
-		const umamiUrl = process.env.UMAMI_URL;
+		const umamiUrl = isAnalyticsOff(matches.map((match) => match.routeId as string))
+			? undefined
+			: process.env.UMAMI_URL;
 		const umamiWebsiteId = process.env.UMAMI_WEBSITE_ID;
 		return {
 			meta: [
@@ -51,6 +54,7 @@ export const Route = createRootRoute({
 								src: `${umamiUrl}/script.js`,
 								defer: true,
 								"data-website-id": umamiWebsiteId,
+								"data-exclude-hash": "true",
 							},
 						]
 					: []),

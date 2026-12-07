@@ -13,6 +13,7 @@ import {
 	formatDuration,
 	localDateKey,
 	previousLocalDayStart,
+	shownDurationMs,
 	startOfLocalDay,
 } from "../../../utils/date-utils";
 
@@ -20,6 +21,7 @@ export type ModeFilter = ReadingMode | "all";
 
 export interface SessionTotals {
 	count: number;
+	/** The rows' whole minutes added up, so the total is the sum the list shows (LESE-310). */
 	totalMs: number;
 	/** Over the sittings that measure the reader's own speed, skims left out; null when none do. */
 	wpm: number | null;
@@ -65,7 +67,7 @@ export function totalsOf(
 	let measuredMs = 0;
 	let measuredWords = 0;
 	for (const row of rows) {
-		totalMs += row.durationMs;
+		totalMs += shownDurationMs(row.durationMs);
 		if (isMeasurableSitting(row) && !isSkimmedSitting(row, skimCutoff)) {
 			measuredMs += row.durationMs;
 			measuredWords += row.wordsRead;
@@ -104,7 +106,7 @@ export function groupByDay(rows: readonly ReadingSession[], now: number): Sessio
 			day = { key, label: dayLabel(key, now), totalMs: 0, sessions: [] };
 			days.push(day);
 		}
-		day.totalMs += row.durationMs;
+		day.totalMs += shownDurationMs(row.durationMs);
 		day.sessions.push(row);
 	}
 	return days;
@@ -138,7 +140,7 @@ export function deleteConfirmCopy(
 ): { title: string; description: string; confirmLabel: string } {
 	const count = doomed.length;
 	const noun = count === 1 ? "session" : "sessions";
-	const { totalMs } = totalsOf(doomed);
+	const totalMs = doomed.reduce((ms, row) => ms + shownDurationMs(row.durationMs), 0);
 	const recalculated = bookTitle ? `${bookTitle}'s speed, time` : "Speed, time";
 	const kept = bookTitle
 		? "The book, your position and highlights stay."

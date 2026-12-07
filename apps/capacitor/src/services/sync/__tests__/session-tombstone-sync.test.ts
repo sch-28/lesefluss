@@ -1,4 +1,5 @@
 import type { SyncReadingSession, SyncResponse, SyncSpeedTest } from "@lesefluss/core";
+import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReadingSession, SpeedTestRow } from "../../db/schema";
 
@@ -136,6 +137,7 @@ beforeEach(() => {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [live],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		deletedSessionIds: ["gone-1", "gone-2"],
 		deletedSessionIdsAsOf: 90_000,
 		contentBookIds: [],

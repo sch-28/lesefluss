@@ -1,11 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import { BIG_BOOK_TITLE, bigBookFixture, FULL_PAGE_FIGURE_BEFORE } from "./helpers/big-book";
+import { installFakeSpeech } from "./helpers/fake-speech";
 import { openBookFromLibrary, seedFixture } from "./helpers/seed";
+import { touchSwipe } from "./helpers/touch";
 import { reader } from "./page-objects/reader";
 
 /**
- * From a 900px wide reader, page mode shows a two-page spread: a turn moves by
- * the whole spread, and crossing the breakpoint repaginates like a rotation.
+ * From a 992px wide reader, page mode's Auto columns show two pages side by
+ * side: a turn moves by the whole spread, and crossing the breakpoint
+ * repaginates like a rotation.
  *
  * A spread turns about 400 words of this fixture. Quick turns past 2000 words
  * are browsing by design (browse-detector.ts), after which settles stop saving,
@@ -17,11 +20,7 @@ const NARROW = { width: 800, height: 800 };
 
 /** Several 2000-word chunks, so turns also cross chunk boundaries. */
 async function openLongBookInPageMode(page: Page, { fakeTts = false } = {}) {
-	if (fakeTts) {
-		await page.addInitScript(() => {
-			window.__lesefluss_e2e_fakeTts = true;
-		});
-	}
+	if (fakeTts) await installFakeSpeech(page);
 	await page.setViewportSize(WIDE);
 	await seedFixture(page, bigBookFixture({ paragraphCount: 200 }), "big.epub");
 	await openBookFromLibrary(page, BIG_BOOK_TITLE);
@@ -31,15 +30,16 @@ async function openLongBookInPageMode(page: Page, { fakeTts = false } = {}) {
 	await reader.blurFocusedControl(page);
 }
 
-const chunkOfWord = (page: Page, word: number) =>
-	page.evaluate(
-		(w) =>
-			document
-				.querySelector(`.page-view span[data-word="${w}"]`)
-				?.closest("[data-chunk-index]")
-				?.getAttribute("data-chunk-index") ?? null,
-		word,
-	);
+/** The first word of the placed chunk that holds `word`: the chunk's identity. */
+async function chunkOfWord(page: Page, word: number): Promise<number | null> {
+	const chunks = page.locator(".lf-pages-clip .lf-chunk");
+	let holder: number | null = null;
+	for (let k = 0; k < (await chunks.count()); k++) {
+		const start = await reader.firstWordPositionIn(chunks.nth(k));
+		if (start <= word) holder = start;
+	}
+	return holder;
+}
 
 /** Runs `move` and waits for the page turn it causes to settle. */
 async function settled(page: Page, move: () => Promise<void>) {
@@ -52,46 +52,24 @@ const pressKey = (page: Page, key: "ArrowRight" | "ArrowLeft") =>
 	settled(page, () => page.keyboard.press(key));
 
 async function pageViewBox(page: Page) {
-	const box = await page.locator(".page-view").boundingBox();
+	const box = await page.locator(".lf-pages").boundingBox();
 	if (!box) throw new Error("No page view");
 	return box;
 }
 
-/** A quick horizontal touch swipe; a mouse drag over text selects it instead. */
-async function touchSwipe(page: Page, fromX: number, toX: number, y: number) {
-	const cdp = await page.context().newCDPSession(page);
-	try {
-		await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-		await cdp.send("Input.dispatchTouchEvent", {
-			type: "touchStart",
-			touchPoints: [{ x: fromX, y }],
-		});
-		for (let i = 1; i <= 6; i++) {
-			await cdp.send("Input.dispatchTouchEvent", {
-				type: "touchMove",
-				touchPoints: [{ x: fromX + ((toX - fromX) * i) / 6, y }],
-			});
-		}
-		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-	} finally {
-		await cdp.detach();
-	}
-}
-
 /** Visible words on the left and on the right page, in DOM order. */
 async function wordsPerPage(page: Page): Promise<{ left: number[]; right: number[] }> {
+	await reader.pageModeVisibleWords(page);
 	return page.evaluate(() => {
-		const view = document.querySelector<HTMLElement>(".page-view");
+		const clip = document.querySelector<HTMLElement>(".lf-pages-clip");
+		const words = window.__e2eWords;
 		const pages = { left: [] as number[], right: [] as number[] };
-		if (!view) return pages;
-		const box = view.getBoundingClientRect();
+		if (!clip || !words) return pages;
+		const box = clip.getBoundingClientRect();
 		const mid = box.left + box.width / 2;
-		for (const span of view.querySelectorAll<HTMLElement>("span[data-word]")) {
-			const r = span.getClientRects()[0];
-			if (!r) continue;
-			const x = r.left + r.width / 2;
-			if (x < box.left || x > box.right) continue;
-			pages[x < mid ? "left" : "right"].push(Number(span.dataset.word));
+		for (const word of words.pageWords()) {
+			const r = words.box(word);
+			if (r) pages[r.x + r.width / 2 < mid ? "left" : "right"].push(word);
 		}
 		return pages;
 	});
@@ -101,8 +79,7 @@ async function wordsPerPage(page: Page): Promise<{ left: number[]; right: number
  *  line break would pull the page along a whole column. */
 async function wordWithTwoMoreOnItsLine(page: Page, words: number[]): Promise<number> {
 	const word = await page.evaluate((candidates) => {
-		const top = (w: number) =>
-			document.querySelector(`.page-view span[data-word="${w}"]`)?.getBoundingClientRect().top;
+		const top = (w: number) => window.__e2eWords?.box(w)?.y;
 		return candidates.find((w) => top(w) !== undefined && top(w) === top(w + 2));
 	}, words);
 	if (word === undefined) throw new Error("No word with two more on its line");
@@ -116,15 +93,8 @@ async function isSpreadShown(page: Page): Promise<boolean> {
 	return left.length > 0 && right.length > 0 && Math.min(...right) > Math.max(...left);
 }
 
-/** The word read-aloud marks as spoken (a CSS custom highlight), or null. */
-const spokenWord = (page: Page) =>
-	page.evaluate(() => {
-		const range = CSS.highlights.get("tts-word")?.values().next().value as Range | undefined;
-		const node = range?.startContainer;
-		const el = node instanceof Element ? node : node?.parentElement;
-		const span = el?.closest<HTMLElement>("span[data-word]");
-		return span ? Number(span.dataset.word) : null;
-	});
+/** The word read-aloud marks as spoken (the active word), or null. */
+const spokenWord = async (page: Page) => (await reader.decoratedWords(page, "active"))[0] ?? null;
 
 /** Speaks until the spoken word reaches `word`. */
 async function speakTo(page: Page, word: number) {
@@ -133,7 +103,7 @@ async function speakTo(page: Page, word: number) {
 			async () => {
 				const spoken = (await spokenWord(page)) ?? -1;
 				if (spoken < word) {
-					await page.evaluate((n) => window.__lesefluss_e2e_tts?.speak(n), word - spoken);
+					await page.evaluate((n) => window.__e2e_speech?.speak(n), word - spoken);
 				}
 				return spokenWord(page);
 			},
@@ -289,7 +259,7 @@ test("a highlight made on the right page sticks to its word", async ({ page }) =
 	await openLongBookInPageMode(page);
 	const before = await reader.pageModeFirstVisibleWord(page);
 	const word = await wordWithTwoMoreOnItsLine(page, (await wordsPerPage(page)).right.slice(20));
-	const start = await page.locator(`span[data-word="${word}"]`).boundingBox();
+	const start = await reader.boxOfWord(page, word);
 	if (!start) throw new Error("No word box");
 
 	const y = start.y + start.height / 2;
@@ -299,7 +269,7 @@ test("a highlight made on the right page sticks to its word", async ({ page }) =
 	// The first spread rubber-bands under a mouse drag, so word+2 moves as the
 	// pointer does: chase it until it stays under the pointer.
 	for (let i = 0; i < 6; i++) {
-		const end = await page.locator(`span[data-word="${word + 2}"]`).boundingBox();
+		const end = await reader.boxOfWord(page, word + 2);
 		if (!end) throw new Error("No end word box");
 		await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 3 });
 	}
@@ -317,8 +287,8 @@ test("read-aloud follows onto the right page without a turn, and turns the sprea
 	page,
 }) => {
 	await openLongBookInPageMode(page, { fakeTts: true });
-	await page.getByRole("button", { name: "Listen", exact: true }).click();
-	await expect.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0)).toBe(1);
+	await reader.startListening(page);
+	await expect.poll(() => page.evaluate(() => window.__e2e_speech?.utterances() ?? 0)).toBe(1);
 	const { left, right } = await wordsPerPage(page);
 
 	await speakTo(page, right[0]);
@@ -332,6 +302,7 @@ test("a full-page figure takes one page of a spread", async ({ page }) => {
 	await openLongBookInPageMode(page);
 	const figure = page.locator(`img[alt="Figure ${FULL_PAGE_FIGURE_BEFORE}"]`);
 	const isOnSpread = async () => {
+		await reader.pageModeVisibleWords(page);
 		const box = await figure.boundingBox();
 		const view = await pageViewBox(page);
 		return !!box && box.x >= view.x && box.x + box.width <= view.x + view.width;

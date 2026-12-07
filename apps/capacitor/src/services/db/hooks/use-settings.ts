@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { scheduleSyncPush } from "../../sync";
+import { forgetTurnedOffLists } from "../../sync/merged-lists";
 import { queries } from "../queries";
 import type { Settings } from "../schema";
 import { settingsKeys } from "./query-keys";
@@ -43,7 +44,10 @@ function useSettings() {
 function useSaveSettings() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (patch: Partial<Omit<Settings, "id" | "updatedAt">>) => queries.saveSettings(patch),
+		mutationFn: async (patch: Partial<Omit<Settings, "id" | "updatedAt">>) => {
+			await queries.saveSettings(patch);
+			await forgetTurnedOffLists(patch);
+		},
 		onSuccess: () => {
 			qc.invalidateQueries({ queryKey: settingsKeys.all });
 			scheduleSyncPush(5000);

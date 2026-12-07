@@ -22,7 +22,9 @@ services:
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
     restart: unless-stopped
     ports:
-      - "${PORT:-3000}:3000"
+      # Loopback only: whoever reaches the app port directly sets their own
+      # x-forwarded-for and picks their rate-limit bucket (LESE-230).
+      - "127.0.0.1:${PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgres://lesefluss:${POSTGRES_PASSWORD}@db:5432/lesefluss
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}

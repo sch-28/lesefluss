@@ -20,6 +20,8 @@ vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.app", syncAuthCl
 vi.mock("../session", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../session")>()),
 	isSyncReady: vi.fn(async () => true),
+	// Push behaviour under test, past the gate that waits for this sign-in's first pull.
+	hasCompletedPull: () => true,
 }));
 
 vi.mock("../../db/queries", () => ({
@@ -38,6 +40,8 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => []),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
+		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -59,12 +63,16 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 import { localDateKey } from "../../../utils/date-utils";
 import { sittingCarries } from "../../reading-sessions/carry";
 import { pushSync } from "../index";
+import { recordServerTime } from "../server-clock";
 import {
 	clearAccountScopedState,
 	hasAdoptedServerSettings,
 	LAST_SYNCED_KEY,
 	markServerSettingsAdopted,
 } from "../session";
+
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 beforeEach(() => {
 	preferenceStore.clear();

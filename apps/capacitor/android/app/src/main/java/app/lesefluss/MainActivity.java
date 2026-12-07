@@ -30,6 +30,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceInfoPlugin.class);
         registerPlugin(TtsPlugin.class);
         registerPlugin(VolumeKeysPlugin.class);
+        registerPlugin(PositionMirrorPlugin.class);
+        registerPlugin(SelectionMenuPlugin.class);
+        registerPlugin(OriginalImportPlugin.class);
+        registerPlugin(RendererRecoveryPlugin.class);
+        registerPlugin(ReaderWindowPlugin.class);
+        registerPlugin(AuthTabPlugin.class);
+        registerPlugin(SecureStorePlugin.class);
+        registerPlugin(ConnectorHttpPlugin.class);
+        registerPlugin(DisabledCapacitorHttp.class);
+        PairIntent.restoreFragment(getIntent());
         super.onCreate(savedInstanceState);
         // Edge-to-edge on Android 14 and below too (15+ enforces it). Not
         // EdgeToEdge.enable or the status-bar plugin: both call the bar colour
@@ -40,9 +50,16 @@ public class MainActivity extends BridgeActivity {
         // unhandled that crashes the app. Recreating the activity leaked the dead
         // WebView, so the process restarts instead.
         getBridge().addWebViewListener(new WebViewListener() {
+            // A reload drops the page's count of mounted readers without a call to show the menu again.
+            @Override
+            public void onPageStarted(WebView webView) {
+                ReaderWebView.setSelectionMenuHidden(false);
+            }
+
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 Log.w(TAG, "WebView renderer gone (crashed: " + detail.didCrash() + ")");
+                RendererRecovery.mark(MainActivity.this, detail.didCrash(), webView.getUrl());
                 // Not in front (a picker, camera or sign-in tab of ours is on top, or the
                 // app is in the background): relaunching would tear that down or pop the
                 // app forward. Dying quietly lets Android start us fresh on return.
@@ -84,6 +101,8 @@ public class MainActivity extends BridgeActivity {
         prefs.edit().putLong("last_restart", now).commit();
         if (isRepeat) {
             Log.w(TAG, "WebView renderer died again within " + RESTART_LOOP_WINDOW_MS + " ms, closing");
+            // Reopening the same book on the next launch could bring the same death back.
+            RendererRecovery.clear(this);
         } else {
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (launch != null) {
@@ -106,6 +125,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
+        PairIntent.restoreFragment(intent);
         super.onNewIntent(intent);
         setIntent(intent);
 

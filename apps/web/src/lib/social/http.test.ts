@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { SocialError } from "./errors";
 import { FEED_DELETE_LIMIT, FEED_READ_LIMIT } from "./feed";
-import { socialAction, socialGetById, socialPost } from "./http";
+import { requestClientRev, socialAction, socialGetById, socialPost } from "./http";
 
 const Body = z.object({ name: z.string() });
 
@@ -132,5 +132,30 @@ describe("social route handlers", () => {
 		for (let i = 0; i < FEED_DELETE_LIMIT.max; i++) await call(del, post({}), userId);
 		expect((await call(del, post({}), userId)).status).toBe(429);
 		expect((await call(read, post({}), userId)).status).toBe(200);
+	});
+});
+
+describe("requestClientRev", () => {
+	const withCapabilities = (capabilities?: string) =>
+		new Request("https://lesefluss.test/api", {
+			headers: capabilities ? { "X-Sync-Capabilities": capabilities } : {},
+		});
+
+	test("a client that does not declare book-revisions holds the first revision whatever it states", () => {
+		expect(requestClientRev(withCapabilities(), 3)).toBe(1);
+		expect(requestClientRev(withCapabilities("tokenizer:v2"), "3")).toBe(1);
+	});
+
+	test("a capable client is taken at its stated revision", () => {
+		const capable = withCapabilities("book-revisions");
+		expect(requestClientRev(capable, 3)).toBe(3);
+		expect(requestClientRev(capable, "2")).toBe(2);
+	});
+
+	test("a capable client that states none or a bad one gets no revision", () => {
+		const capable = withCapabilities("book-revisions");
+		for (const stated of [undefined, null, 0, -1, 1.5, "1e3", "abc", 10_001, "123456"]) {
+			expect(requestClientRev(capable, stated)).toBeUndefined();
+		}
 	});
 });

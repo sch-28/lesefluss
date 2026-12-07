@@ -10,6 +10,7 @@ import { user } from "~/db/auth-schema";
 import {
 	type NewSyncBookmark,
 	type NewSyncWishlistItem,
+	syncBookCopy,
 	syncBookmarks,
 	syncBooks,
 	syncHighlights,
@@ -26,6 +27,7 @@ describe.skipIf(!hasDb)("purgeBookTombstones (integration)", () => {
 	const users = [alice, bob];
 
 	async function clear() {
+		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, users));
 		await db.delete(syncBookmarks).where(inArray(syncBookmarks.userId, users));
 		await db.delete(syncWishlist).where(inArray(syncWishlist.userId, users));
 		await db.delete(syncHighlights).where(inArray(syncHighlights.userId, users));
@@ -196,5 +198,47 @@ describe.skipIf(!hasDb)("purgeBookTombstones (integration)", () => {
 			wishlistRemoved: 1,
 		});
 		expect(await countPurgeableTombstones(db, alice)).toEqual([]);
+	});
+
+	test("keeps the copy record of a purged copy, so its book comes back as the copy it was", async () => {
+		const at = new Date(1_000);
+		const copy = (bookId: string, originBookId: string, deleted: boolean) => ({
+			userId: alice,
+			bookId,
+			title: bookId,
+			originUserId: bob,
+			originBookId,
+			deleted,
+			updatedAt: at,
+		});
+		await db
+			.insert(syncBooks)
+			.values([copy("gone0003", "bob00001", true), copy("live0003", "bob00002", false)]);
+		await db.insert(syncBookCopy).values([
+			{
+				userId: alice,
+				bookId: "gone0003",
+				originUserId: bob,
+				originBookId: "bob00001",
+				via: "share",
+				createdAt: at,
+			},
+			{
+				userId: alice,
+				bookId: "live0003",
+				originUserId: bob,
+				originBookId: "bob00002",
+				via: "share",
+				createdAt: at,
+			},
+		]);
+
+		await db.transaction((tx) => purgeBookTombstones(tx, alice));
+
+		const records = await db
+			.select({ bookId: syncBookCopy.bookId })
+			.from(syncBookCopy)
+			.where(inArray(syncBookCopy.userId, users));
+		expect(records.map((r) => r.bookId).sort()).toEqual(["gone0003", "live0003"]);
 	});
 });

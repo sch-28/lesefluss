@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	isWeb: true,
+	isDesktop: false,
 	writeFile: vi.fn(),
 	getUri: vi.fn(),
 	share: vi.fn(),
@@ -10,6 +11,9 @@ const state = vi.hoisted(() => ({
 vi.mock("../../../utils/platform", () => ({
 	get IS_WEB() {
 		return state.isWeb;
+	},
+	get IS_DESKTOP() {
+		return state.isDesktop;
 	},
 }));
 vi.mock("@capacitor/filesystem", () => ({
@@ -25,6 +29,7 @@ const nav = navigator as Navigator & { canShare?: unknown; share?: unknown };
 
 beforeEach(() => {
 	state.isWeb = true;
+	state.isDesktop = false;
 	state.writeFile.mockReset().mockResolvedValue({});
 	state.getUri.mockReset().mockResolvedValue({ uri: "file:///cache/card.png" });
 	state.share.mockReset().mockResolvedValue({});
@@ -65,6 +70,17 @@ describe("shareCardImage", () => {
 	it("downloads the card in a browser without file sharing", async () => {
 		const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 		expect(await shareCardImage(blob, "card.png")).toBe("saved");
+		expect(click).toHaveBeenCalled();
+		click.mockRestore();
+	});
+
+	it("saves the card in the desktop app, even where Chromium offers a share sheet", async () => {
+		state.isDesktop = true;
+		const share = vi.fn().mockResolvedValue(undefined);
+		Object.assign(nav, { canShare: () => true, share });
+		const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+		expect(await shareCardImage(blob, "card.png")).toBe("saved");
+		expect(share).not.toHaveBeenCalled();
 		expect(click).toHaveBeenCalled();
 		click.mockRestore();
 	});

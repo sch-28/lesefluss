@@ -26,36 +26,41 @@ export async function pickOrCancel<T>(pick: () => Promise<T>): Promise<T> {
  *
  * Cancellation is detected two ways because neither alone is sufficient: the
  * `cancel` event is exact but only exists on recent engines, while the focus
- * heuristic (window regains focus with nothing picked) covers older ones and can
- * misfire when the browser interposes its own confirmation step. Whichever fires
- * first wins; a later `resolve` on a settled promise is a no-op.
+ * heuristic (window regains focus with nothing picked) covers older ones. Firefox
+ * returns focus before it fires `change`, so the heuristic waits
+ * `FOCUS_CANCEL_GRACE_MS` and checks `input.files` itself before calling it a cancel.
+ * The input sits hidden in the document while open: a detached input can be
+ * garbage-collected while the dialog is up, and then `change` never fires.
  *
  * Rejects with `Error("CANCELLED")`.
  */
+export const FOCUS_CANCEL_GRACE_MS = 1500;
+
 export function openWebFilePicker(configure: (input: HTMLInputElement) => void): Promise<File[]> {
-	return new Promise((resolve, reject) => {
+	return new Promise<File[]>((resolve, reject) => {
 		const input = document.createElement("input");
 		input.type = "file";
+		input.hidden = true;
 		configure(input);
 
-		let hasPicked = false;
-		input.onchange = () => {
-			hasPicked = true;
-			const files = Array.from(input.files ?? []);
-			if (files.length === 0) return reject(new Error("CANCELLED"));
-			resolve(files);
+		const picked = () => Array.from(input.files ?? []);
+		let settled = false;
+		const settle = (files: File[]) => {
+			if (settled) return;
+			settled = true;
+			input.remove();
+			if (files.length === 0) reject(new Error("CANCELLED"));
+			else resolve(files);
 		};
-		input.addEventListener("cancel", () => reject(new Error("CANCELLED")), { once: true });
+		input.addEventListener("change", () => settle(picked()), { once: true });
+		input.addEventListener("cancel", () => settle([]), { once: true });
 		window.addEventListener(
 			"focus",
-			() => {
-				setTimeout(() => {
-					if (!hasPicked) reject(new Error("CANCELLED"));
-				}, 300);
-			},
+			() => setTimeout(() => settle(picked()), FOCUS_CANCEL_GRACE_MS),
 			{ once: true },
 		);
 
+		document.body.append(input);
 		input.click();
 	});
 }

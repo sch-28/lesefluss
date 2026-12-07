@@ -103,6 +103,14 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 		await settleBuddyReads(userId, [bookId]);
 	}
+	/** Reading to the end or Mark as finished, and Mark as not finished. */
+	async function setFinished(userId: string, bookId: string, isFinished: boolean) {
+		await db
+			.update(syncBooks)
+			.set({ finishedAt: isFinished ? new Date() : null })
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+		await settleBuddyReads(userId, [bookId]);
+	}
 	async function member(readId: string, userId: string) {
 		const [row] = await db
 			.select()
@@ -160,6 +168,7 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 				originUserId: alice,
 				originBookId: "aaaa1111",
 				wordPosition: 100,
+				finishedAt: new Date(now.getTime() - DAY_MS),
 			}),
 			// Erin imported the same text herself: a different origin.
 			bookRow(erin, "eeee1111", {}),
@@ -355,11 +364,11 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		expect((await getBuddyRead(bob, r1)).targetDate).toBeNull();
 	});
 
-	test("a book finished before joining does not count; a finish after joining sticks and notifies", async () => {
+	test("a book finished before joining counts once it is read to its end again, without unmarking", async () => {
 		await settleBuddyReads(dave, ["dddd1111"]);
-		expect((await member(r1, dave))?.finishedAt).toBeNull();
+		expect(await member(r1, dave)).toMatchObject({ finishArmed: false, finishedAt: null });
 		await setPosition(dave, "dddd1111", 50);
-		expect((await member(r1, dave))?.finishArmed).toBe(true);
+		expect(await member(r1, dave)).toMatchObject({ finishArmed: true, finishedAt: null });
 		await setPosition(dave, "dddd1111", 97);
 		const finishedAt = (await member(r1, dave))?.finishedAt;
 		expect(finishedAt).not.toBeNull();
@@ -411,7 +420,7 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 
 	test("the host removes a member, who can come back only through a new invite", async () => {
 		const { bookId } = await joinByInvite(r1, frank);
-		await setPosition(frank, bookId ?? "", 97);
+		await setFinished(frank, bookId ?? "", true);
 		expect((await member(r1, frank))?.finishedAt).not.toBeNull();
 		await expect(removeBuddyReadMember(bob, r1, frank)).rejects.toMatchObject({ code: "not_host" });
 		await removeBuddyReadMember(alice, r1, frank);
@@ -420,13 +429,18 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		expect(await inviteFor(r1, frank)).toBeUndefined();
 		await inviteToBuddyRead(alice, r1, [frank]);
 		await joinByInvite(r1, frank);
-		// A rejoin starts over: the earlier finish is gone, and a book already past
-		// the threshold must dip below it before it can count again.
+		// A rejoin starts over: the earlier finish is gone and does not count again.
 		expect(await member(r1, frank)).toMatchObject({
 			state: "active",
 			finishedAt: null,
 			finishArmed: false,
 		});
+		await setPosition(frank, bookId ?? "", 99);
+		expect(await member(r1, frank)).toMatchObject({ finishArmed: false, finishedAt: null });
+		// Unmarked and marked again within one push: the server never sees him away from the end.
+		await setFinished(frank, bookId ?? "", true);
+		expect(await member(r1, frank)).toMatchObject({ finishArmed: false });
+		expect((await member(r1, frank))?.finishedAt).not.toBeNull();
 	});
 
 	test("the host cannot act on a member hidden by a block", async () => {
@@ -485,7 +499,7 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 
 	test("a read finishes when every member has, then accepts nothing new", async () => {
 		const judys = (await booksOf(judy))[0]?.bookId ?? "";
-		await setPosition(judy, judys, 100);
+		await setFinished(judy, judys, true);
 		const [summary] = await listBuddyReads(judy);
 		expect(summary).toMatchObject({ id: r2, status: "finished" });
 		expect(summary?.finishedAt).not.toBeNull();
@@ -586,9 +600,8 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		});
 		const [after] = await db.select().from(buddyRead).where(eq(buddyRead.id, r3));
 		expect(after).toBeDefined();
-		expect(others).toContain(
-			(await getBuddyRead(others[0] ?? "", r3)).participants.find((p) => p.isHost)?.identity.userId,
-		);
+		// Not through one member's view: the new host is any active member, maybe one that member cannot see.
+		expect(others).toContain(after?.hostId);
 		const invites = await db
 			.select()
 			.from(buddyReadInvite)

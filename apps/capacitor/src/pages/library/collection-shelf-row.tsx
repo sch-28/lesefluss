@@ -18,6 +18,7 @@ import { CollectionActions } from "../../components/collections/collection-actio
 import { openShelf, ShelfActions } from "../../components/smart-shelves/shelf-actions";
 import { queryHooks } from "../../services/db/hooks";
 import type { CollectionWithCount } from "../../services/db/queries/collections";
+import { useSharedCopyOwners } from "../../services/social/collection-shares";
 import { type SeriesEntry, seriesEntryKey } from "./series-nav";
 import { useLongPress } from "./use-long-press";
 import {
@@ -33,6 +34,8 @@ export const INLINE_CHIP_LIMIT = 10;
 
 type ChipProps = {
 	name: string;
+	/** "from Anna" on a copy of a friend's list. */
+	owner?: string;
 	count: number;
 	icon?: LucideIcon;
 	testId: string;
@@ -44,6 +47,7 @@ type ChipProps = {
 
 const CollectionChip: React.FC<ChipProps> = ({
 	name,
+	owner,
 	count,
 	icon: Icon,
 	testId,
@@ -55,7 +59,10 @@ const CollectionChip: React.FC<ChipProps> = ({
 	return (
 		<FilterChip {...handlers} selected={active} count={count} data-testid={testId}>
 			{Icon && <Icon aria-hidden className="shrink-0 opacity-70" />}
-			<span className="max-w-[12rem] truncate">{name}</span>
+			<span className="max-w-[12rem] truncate">
+				{name}
+				{owner && <span className="opacity-70"> {owner}</span>}
+			</span>
 		</FilterChip>
 	);
 };
@@ -153,6 +160,9 @@ const CollectionShelfRow: React.FC<{
 	const [menuFor, setMenuFor] = useState<CollectionWithCount | null>(null);
 	const [isMoreOpen, setIsMoreOpen] = useState(false);
 	const [isNewOpen, setIsNewOpen] = useState(false);
+	const copyOwners = useSharedCopyOwners();
+	const ownerOf = (c: RowChip) =>
+		c.kind === "collection" ? copyOwners.get(c.collection.id) : undefined;
 
 	const open = (id: string | undefined) =>
 		navigate({ to: "/tabs/library", search: id ? { collection: id } : {} });
@@ -240,6 +250,7 @@ const CollectionShelfRow: React.FC<{
 						<CollectionChip
 							key={c.key}
 							name={chipName(c)}
+							owner={ownerOf(c)}
 							count={countOf(c)}
 							icon={c.kind === "series" ? SERIES_ICON[c.entry.kind] : undefined}
 							testId={c.kind === "series" ? "shelf-series" : "shelf-collection"}
@@ -275,7 +286,12 @@ const CollectionShelfRow: React.FC<{
 									className="flex h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base hover:bg-muted"
 								>
 									{Icon && <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
-									<span className="min-w-0 flex-1 truncate">{chipName(c)}</span>
+									<span className="min-w-0 flex-1 truncate">
+										{chipName(c)}
+										{ownerOf(c) && (
+											<span className="text-muted-foreground text-sm"> {ownerOf(c)}</span>
+										)}
+									</span>
 									<span className="text-muted-foreground text-sm tabular-nums">{countOf(c)}</span>
 								</button>
 							);

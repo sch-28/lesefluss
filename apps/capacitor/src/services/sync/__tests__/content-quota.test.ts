@@ -21,6 +21,8 @@ vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.app", syncAuthCl
 vi.mock("../session", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../session")>()),
 	isSyncReady: vi.fn(async () => true),
+	// Push behaviour under test, past the gate that waits for this sign-in's first pull.
+	hasCompletedPull: () => true,
 }));
 
 const books: Book[] = [];
@@ -39,6 +41,8 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => []),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
+		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -50,6 +54,7 @@ vi.mock("../../db/queries", () => ({
 			coverImage: null,
 			chapters: null,
 			linkRanges: null,
+			markup: null,
 		})),
 	},
 }));
@@ -79,8 +84,12 @@ import {
 	reconcileQuotaBlock,
 } from "../content-quota";
 import { type NotBackedUpBook, onBooksNotBackedUp, pushSync } from "../index";
+import { recordServerTime } from "../server-clock";
 import { getServerContentIds } from "../server-content-cache";
 import { LAST_SYNCED_KEY } from "../session";
+
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 function makeBook(id: string): Book {
 	return {
@@ -89,6 +98,23 @@ function makeBook(id: string): Book {
 		author: null,
 		fileFormat: "txt",
 		filePath: null,
+		originalSha256: null,
+		originalFormat: null,
+		positionUnit: "word",
+		sourceSha256: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		mergedInto: null,
+		pageOptions: null,
+		pageOptionsUpdatedAt: 0,
+		importerVersion: null,
+		upgradeImporterVersion: null,
+		isCopy: false,
+		copyConnectorId: null,
+		copyPath: null,
+		copyOwnerId: null,
+		copyConnectorLabel: null,
+		copyPlaceWithheld: false,
 		size: 10,
 		wordPosition: wordPos(5),
 		wordCount: 0,
@@ -96,6 +122,7 @@ function makeBook(id: string): Book {
 		addedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		source: null,
 		catalogId: null,
@@ -113,11 +140,15 @@ function makeBook(id: string): Book {
 		review: null,
 		tags: null,
 		hideFromProfile: false,
+		tokenizerVersion: 1,
+		contentRev: 1,
+		contentHash: null,
 		originKey: null,
 		updatedAt: 0,
 		metadataUpdatedAt: 0,
 		seriesName: null,
 		seriesIndex: null,
+		seriesVolume: null,
 		seriesUpdatedAt: 0,
 	};
 }

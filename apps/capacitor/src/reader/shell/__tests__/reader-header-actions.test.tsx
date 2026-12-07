@@ -1,0 +1,86 @@
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Book } from "@/services/db/schema";
+import { type Rendered, render } from "../../../test/render";
+
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: () => {} }) }));
+vi.mock("@/pages/reader/appearance-popover", () => ({
+	default: (props: { viewRow: ReactNode; pageOptions: ReactNode }) => (
+		<div>
+			{props.viewRow}
+			{props.pageOptions}
+		</div>
+	),
+}));
+vi.mock("@/pages/reader/bookmark-ribbon", () => ({ default: () => null }));
+vi.mock("../view-row", () => ({ useViewRow: () => null }));
+vi.mock("../page-look-rows", () => ({ usePageLookEntry: () => null }));
+vi.mock("../fit-row", () => ({ FitRow: () => <div data-appearance-row="fit" /> }));
+vi.mock("../rotation-row", () => ({ RotationRow: () => <div data-appearance-row="rotation" /> }));
+vi.mock("../page-option-rows", () => ({
+	LayoutRow: () => <div data-appearance-row="page-layout" />,
+	DirectionRow: () => <div data-appearance-row="direction" />,
+}));
+vi.mock("../spread-option-rows", () => ({
+	SpreadRows: () => <div data-appearance-row="spreads" />,
+}));
+
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: false }) }));
+vi.mock("@/services/db/hooks", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/services/db/hooks")>();
+	return {
+		...actual,
+		queryHooks: {
+			...actual.queryHooks,
+			useSettings: () => ({ data: { paginationStyle: "page" } }),
+		},
+	};
+});
+
+const { ReaderHeaderActions } = await import("../reader-header-actions");
+const { setPageLayout } = await import("@/services/page-layout");
+type HeaderProps = Parameters<typeof ReaderHeaderActions>[0];
+
+const textPdf = {
+	id: "pdf",
+	fileFormat: "pdf",
+	positionUnit: "word",
+	filePath: "originals/pdf.pdf",
+} as unknown as Book;
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	localStorage.clear();
+});
+
+async function rowsOf(book: Book) {
+	const props = {
+		book,
+		isReady: true,
+		words: null,
+		pageBookmark: null,
+		pageComment: null,
+		appearance: { isOpen: true, setOpen: () => {} },
+		fold: false,
+	} as unknown as HeaderProps;
+	view = await render(<ReaderHeaderActions {...props} />);
+	return [...view.container.querySelectorAll("[data-appearance-row]")].map((row) =>
+		row.getAttribute("data-appearance-row"),
+	);
+}
+
+describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
+	it("shows Layout and Direction, as for an image PDF", async () => {
+		expect(await rowsOf(textPdf)).toEqual(["fit", "page-layout", "direction", "rotation"]);
+	});
+
+	it("in Double adds the spread rows; in Scroll drops Fit", async () => {
+		setPageLayout(textPdf.id, "double");
+		expect(await rowsOf(textPdf)).toContain("spreads");
+		view?.unmount();
+		setPageLayout(textPdf.id, "scroll");
+		expect(await rowsOf(textPdf)).toEqual(["page-layout", "direction", "rotation"]);
+	});
+});

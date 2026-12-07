@@ -117,7 +117,7 @@ describe("normalizeCover", () => {
 		bytesPerPixel = 2;
 		const out = await normalizeCover(pngBlob(1600, 2400, 5_000_000));
 		const calls = finalEncodes();
-		expect(calls.at(-1)).toMatchObject({ width: 267, height: 400 });
+		expect(calls[calls.length - 1]).toMatchObject({ width: 267, height: 400 });
 		expect(out.size).toBe(
 			Math.min(...calls.map((c) => Math.round(c.width * c.height * 2 * (c.quality ?? 1)))),
 		);

@@ -133,6 +133,22 @@ describe("SignInOptions", () => {
 		expect(view.getButton("Continue in your browser").disabled).toBe(false);
 	});
 
+	it("tells the user to install a keyring when the computer has none", async () => {
+		const { SecretStorageUnavailableError, KEYRING_MISSING_MESSAGE } = await import(
+			"@/services/secure-store"
+		);
+		openBrowserSignIn.mockRejectedValueOnce(new SecretStorageUnavailableError());
+		view = await render(<SignInOptions />);
+
+		await act(async () => {
+			view?.getButton("Continue in your browser").click();
+		});
+		await flush();
+
+		expect(view.text()).toContain(KEYRING_MISSING_MESSAGE);
+		expect(view.text()).not.toContain("Couldn't open a browser");
+	});
+
 	it("keeps the email form collapsed until asked for", async () => {
 		view = await render(<SignInOptions />);
 		const toggle = view.getButton(/^Sign in with email and password/);

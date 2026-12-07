@@ -1,7 +1,7 @@
-import type { SyncCollection, SyncCollectionBook } from "@lesefluss/core";
-import { type SQL, sql } from "drizzle-orm";
+import type { SyncCollection, SyncCollectionBook, SyncCollectionEntry } from "@lesefluss/core";
+import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { syncCollectionBooks, syncCollections } from "~/db/schema";
+import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
 
 // Keeps each statement well under Postgres's 65535 bind parameters.
 const CHUNK = 1000;
@@ -12,23 +12,122 @@ const CHUNK = 1000;
  * push resends every row, so a clamped fast clock would win on each push.
  *
  * A client from before series collections omits `ordered` and `seriesKey`, and
- * one from before shelf views omits `view`; its rows win by stamp but leave the
- * stored values of those fields alone.
+ * one from before shelf views omits `view`, one from before card collections
+ * omits `display` and `description`, one from before collection pictures
+ * omits `coverBookId` and `coverImage`, one from before folder watches (or
+ * pointed at a server without them) omits `sourceConnectorId`, `sourcePath`
+ * and `watched`; its rows win by stamp but leave the stored values of those
+ * fields alone.
+ *
+ * Returns the collections whose new picture did not fit `coverRoomBytes`.
  */
 export async function upsertSyncCollections(
 	exec: DbExecutor,
 	userId: string,
 	collections: SyncCollection[],
-): Promise<void> {
-	const newest = newestPerKey(collections, (c) => c.collectionId);
-	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view"]);
+	coverRoomBytes = Number.POSITIVE_INFINITY,
+): Promise<string[]> {
+	const pushed = newestPerKey(collections, (c) => c.collectionId);
+	const { admitted: newest, refused } = admitCoverImages(
+		pushed,
+		coverRoomBytes,
+		Number.isFinite(coverRoomBytes) ? await storedCoverBytes(exec, userId, pushed) : new Map(),
+	);
+	const groups = groupByPresent(newest, [
+		"ordered",
+		"seriesKey",
+		"view",
+		"display",
+		"description",
+		"coverBookId",
+		"coverImage",
+		"sourceConnectorId",
+		"sourcePath",
+		"watched",
+	]);
 	for (const [present, group] of groups) {
 		const optional: Record<string, SQL> = {};
 		if (present.has("ordered")) optional.ordered = sql`excluded.ordered`;
 		if (present.has("seriesKey")) optional.seriesKey = sql`excluded.series_key`;
 		if (present.has("view")) optional.view = sql`excluded.view`;
+		if (present.has("display")) optional.display = sql`excluded.display`;
+		if (present.has("description")) optional.description = sql`excluded.description`;
+		if (present.has("coverBookId")) optional.coverBookId = sql`excluded.cover_book_id`;
+		if (present.has("sourceConnectorId") || present.has("sourcePath")) {
+			optional.sourceConnectorId = sql`excluded.source_connector_id`;
+			optional.sourcePath = sql`excluded.source_path`;
+		}
+		if (present.has("watched")) optional.watched = sql`excluded.watched`;
+		// A deleted collection keeps no picture, whichever client deleted it.
+		optional.coverImage = present.has("coverImage")
+			? sql`CASE WHEN excluded.deleted THEN NULL ELSE excluded.cover_image END`
+			: sql`CASE WHEN excluded.deleted THEN NULL ELSE sync_collections.cover_image END`;
 		for (const rows of chunks(group)) await upsertCollectionRows(exec, userId, rows, optional);
 	}
+	return refused;
+}
+
+async function storedCoverBytes(
+	exec: DbExecutor,
+	userId: string,
+	collections: readonly SyncCollection[],
+): Promise<Map<string, number>> {
+	const ids = collections.filter((c) => c.coverImage && !c.deleted).map((c) => c.collectionId);
+	const stored = new Map<string, number>();
+	for (const part of chunks(ids)) {
+		const rows = await exec
+			.select({
+				collectionId: syncCollections.collectionId,
+				bytes: sql<number>`octet_length(${syncCollections.coverImage})`,
+			})
+			.from(syncCollections)
+			.where(
+				and(
+					eq(syncCollections.userId, userId),
+					inArray(syncCollections.collectionId, part),
+					isNotNull(syncCollections.coverImage),
+				),
+			);
+		for (const row of rows) stored.set(row.collectionId, Number(row.bytes));
+	}
+	return stored;
+}
+
+/**
+ * Custom pictures in push order while their growth over the stored picture
+ * (`storedBytes`) fits `roomBytes` of the content quota, which already counts
+ * the stored one. One that does not fit is left out of the push (undefined),
+ * so the stored picture stays, and is named in `refused`.
+ */
+export function admitCoverImages(
+	collections: readonly SyncCollection[],
+	roomBytes: number,
+	storedBytes: ReadonlyMap<string, number> = new Map(),
+): { admitted: SyncCollection[]; refused: string[] } {
+	let room = roomBytes;
+	const refused: string[] = [];
+	const admitted = collections.map((c) => {
+		if (!c.coverImage || c.deleted) return c;
+		const growth = c.coverImage.length - (storedBytes.get(c.collectionId) ?? 0);
+		if (growth > room) {
+			refused.push(c.collectionId);
+			return { ...c, coverImage: undefined };
+		}
+		room -= Math.max(0, growth);
+		return c;
+	});
+	return { admitted, refused };
+}
+
+/** A path means nothing without its connection: stored as a pair, or neither. */
+function folderOf(c: SyncCollection) {
+	const paired = !!c.sourceConnectorId && !!c.sourcePath;
+	const sent = c.sourceConnectorId !== undefined || c.sourcePath !== undefined;
+	return {
+		sourceConnectorId: sent ? (paired ? c.sourceConnectorId : null) : undefined,
+		sourcePath: sent ? (paired ? c.sourcePath : null) : undefined,
+		watched: c.watched === undefined ? undefined : paired && c.watched,
+	};
 }
 
 async function upsertCollectionRows(
@@ -48,6 +147,11 @@ async function upsertCollectionRows(
 				ordered: c.ordered,
 				seriesKey: c.seriesKey,
 				view: c.view,
+				display: c.display,
+				description: c.description,
+				coverBookId: c.coverBookId,
+				coverImage: c.deleted ? null : c.coverImage,
+				...folderOf(c),
 				deleted: c.deleted,
 				createdAt: new Date(c.createdAt),
 				updatedAt: new Date(c.updatedAt),
@@ -113,6 +217,56 @@ async function upsertMembershipRows(
 			},
 			setWhere: sql`excluded.updated_at > sync_collection_books.updated_at`,
 		});
+}
+
+/** Every field is sent by every client that sends entries, so the whole row is replaced. */
+export async function upsertSyncCollectionEntries(
+	exec: DbExecutor,
+	userId: string,
+	entries: SyncCollectionEntry[],
+): Promise<void> {
+	for (const rows of chunks(newestPerKey(entries, (e) => e.entryId))) {
+		await exec
+			.insert(syncCollectionEntries)
+			.values(
+				rows.map((e) => ({
+					userId,
+					entryId: e.entryId,
+					collectionId: e.collectionId,
+					title: e.title,
+					author: e.author ?? null,
+					bookSeriesName: e.bookSeriesName ?? null,
+					bookSeriesNumber: e.bookSeriesNumber ?? null,
+					bookSeriesVolume: e.bookSeriesVolume ?? null,
+					seriesIndex: e.seriesIndex ?? null,
+					position: e.position ?? null,
+					sourceSha256: e.sourceSha256 ?? null,
+					linkedBookId: e.linkedBookId ?? null,
+					deleted: e.deleted,
+					createdAt: new Date(e.createdAt),
+					updatedAt: new Date(e.updatedAt),
+				})),
+			)
+			.onConflictDoUpdate({
+				target: [syncCollectionEntries.userId, syncCollectionEntries.entryId],
+				set: {
+					collectionId: sql`excluded.collection_id`,
+					title: sql`excluded.title`,
+					author: sql`excluded.author`,
+					bookSeriesName: sql`excluded.book_series_name`,
+					bookSeriesNumber: sql`excluded.book_series_number`,
+					bookSeriesVolume: sql`excluded.book_series_volume`,
+					seriesIndex: sql`excluded.series_index`,
+					position: sql`excluded.position`,
+					sourceSha256: sql`excluded.source_sha256`,
+					linkedBookId: sql`excluded.linked_book_id`,
+					deleted: sql`excluded.deleted`,
+					createdAt: sql`excluded.created_at`,
+					updatedAt: sql`excluded.updated_at`,
+				},
+				setWhere: sql`excluded.updated_at > sync_collection_entries.updated_at`,
+			});
+	}
 }
 
 /** One statement may not upsert the same key twice, so duplicates in a push collapse to the newest. */

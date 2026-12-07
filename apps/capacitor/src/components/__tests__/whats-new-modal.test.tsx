@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	isWide: true,
 	settings: { onboardingCompleted: true, lastSeenChangelogDate: "2026-11-01" },
 	lastReadBookId: "book-1" as string | null,
+	toastInfo: vi.fn(),
 }));
 
 vi.mock("@lesefluss/core", async (importOriginal) => {
@@ -35,8 +36,8 @@ vi.mock("@lesefluss/core", async (importOriginal) => {
 			}),
 			entry("RSVP tile", "2026-11-15", { highlight: true, icon: "volume-2", link: "rsvp" }),
 			entry("Same day one", "2026-11-15", { icon: "monitor" }),
-			entry("Same day two", "2026-11-15"),
-			entry("Same day three", "2026-11-15", { icon: "check" }),
+			entry("Same day two", "2026-11-15", { icon: "hard-drive" }),
+			entry("Same day three", "2026-11-15", { icon: "users" }),
 			entry("Website only", "2026-11-15", { tags: ["Website"] }),
 			entry("Older release", "2026-10-29"),
 		],
@@ -45,7 +46,8 @@ vi.mock("@lesefluss/core", async (importOriginal) => {
 vi.mock("@tanstack/react-router", () => ({
 	useRouter: () => ({ navigate: mocks.navigate }),
 }));
-vi.mock("../../hooks/use-media-query", () => ({ useMediaQuery: () => mocks.isWide }));
+vi.mock("../../hooks/use-media-query", () => ({ useDesktopOverlay: () => mocks.isWide }));
+vi.mock("../toast", () => ({ toast: { info: mocks.toastInfo } }));
 vi.mock("../../services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: mocks.settings }),
@@ -103,6 +105,9 @@ describe("WhatsNewModal", () => {
 		expect(list).toContain("Same day one");
 		expect(list).toContain("Same day three");
 		expect(list).not.toContain("Website only");
+		const listEl = document.querySelector("[data-testid=whats-new-also-new]");
+		expect(listEl?.querySelector("svg.lucide-hard-drive")).not.toBeNull();
+		expect(listEl?.querySelector("svg.lucide-users")).not.toBeNull();
 		expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
 	});
 
@@ -115,7 +120,7 @@ describe("WhatsNewModal", () => {
 		expect(mocks.navigate).toHaveBeenCalledWith({ href: "/tabs/stats?tab=speed" });
 	});
 
-	it("Show me on RSVP opens the last book in RSVP, or the library with none", async () => {
+	it("Show me on RSVP opens the last book in RSVP, or the library with a toast when there is none", async () => {
 		view = await render(<WhatsNewModal />);
 		await click(button("Show me: RSVP tile"));
 		expect(mocks.navigate).toHaveBeenCalledWith({
@@ -123,12 +128,22 @@ describe("WhatsNewModal", () => {
 			params: { id: "book-1" },
 			search: { mode: "rsvp" },
 		});
+		expect(mocks.toastInfo).not.toHaveBeenCalled();
 		view.unmount();
 
 		mocks.lastReadBookId = null;
 		view = await render(<WhatsNewModal />);
 		await click(button("Show me: RSVP tile"));
 		expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/tabs/library" });
+		expect(mocks.toastInfo).toHaveBeenCalledWith(
+			"No book to open yet. Start one from your library.",
+		);
+	});
+
+	it("opens on its own without moving focus onto a Show me", async () => {
+		view = await render(<WhatsNewModal />);
+		await flush();
+		expect(document.activeElement).toBe(popup());
 	});
 
 	it("Got it marks the changelog seen", async () => {
@@ -155,6 +170,7 @@ describe("WhatsNewModal", () => {
 		expect(popup()?.querySelectorAll("ul li").length).toBe(appChanges.length);
 		expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
 		expect(button("Close")).toBeTruthy();
+		expect(document.activeElement).not.toBe(popup());
 	});
 
 	it("Full changelog switches the popup to the full list", async () => {
@@ -162,6 +178,16 @@ describe("WhatsNewModal", () => {
 		await click(button("Full changelog"));
 		expect(tileTitles()).toEqual([]);
 		expect(popup()?.textContent).toContain("Older release");
+	});
+
+	it("Full changelog starts at the top even after Also new scrolled the sheet", async () => {
+		view = await render(<WhatsNewModal />);
+		const scroll = () => document.querySelector<HTMLElement>("[data-testid=whats-new-scroll]");
+		const recent = scroll();
+		if (recent) recent.scrollTop = 228;
+		await click(button("Full changelog"));
+		expect(scroll()).not.toBe(recent);
+		expect(scroll()?.scrollTop).toBe(0);
 	});
 
 	it("is a bottom sheet on a phone", async () => {

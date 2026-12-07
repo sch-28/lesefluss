@@ -24,7 +24,7 @@ export function adoptState({
 	deadline,
 	today,
 }: {
-	book: Pick<Book, "seriesId" | "wordCount" | "wordPosition"> | null | undefined;
+	book: Pick<Book, "seriesId" | "wordCount" | "wordPosition" | "finishedAt"> | null | undefined;
 	goal: Pick<ReadingGoal, "status" | "mode" | "targetDate"> | null | undefined;
 	goalLoaded: boolean;
 	deadline: string;

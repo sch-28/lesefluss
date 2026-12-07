@@ -18,7 +18,10 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { MoreHorizontal, Share2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STAT_CAPTION } from "@/components/stat-tile";
+import { useTodayTotals } from "../../hooks/use-today-totals";
 import { queryHooks } from "../../services/db/hooks";
+import { isPageBook, isReadInPages, pageCountOf } from "../../services/page-books";
+import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import {
 	dismissSummary,
 	type SessionSummary,
@@ -26,14 +29,21 @@ import {
 } from "../../services/reading-sessions/summary-store";
 import { sessionCardData } from "../../services/share-card/card-data";
 import type { ShareCardData } from "../../services/share-card/render";
-import { summarize, todayMinutes } from "../../services/stats/session-summary";
-import { formatClock, startOfLocalDay } from "../../utils/date-utils";
+import { summarize } from "../../services/stats/session-summary";
+import { todayMinutes } from "../../services/stats/today-minutes";
+import { formatClock } from "../../utils/date-utils";
 import BookCover from "../book-cover";
 import { MedalGrid } from "../milestones/milestone-medals";
 import { ShareCardSheet } from "../share-card/share-card-sheet";
-import { BookTile, GoalRow, SpeedTile, TimeSavedTile, TimeTile, WordsTile } from "./summary-tiles";
-
-const DAY_MS = 86_400_000;
+import {
+	BookTile,
+	GoalRow,
+	PagesTile,
+	SpeedTile,
+	TimeSavedTile,
+	TimeTile,
+	WordsTile,
+} from "./summary-tiles";
 
 const isReaderPath = (pathname: string) => pathname.startsWith("/tabs/reader/");
 
@@ -53,13 +63,33 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	const { data: settings } = queryHooks.useSettings();
 	const { mutate: saveSettings } = queryHooks.useSaveSettings();
 	const [now] = useState(() => Date.now());
-	const dayStart = startOfLocalDay(now);
-	const today = queryHooks.useStatsPeriodTotals(dayStart, dayStart + DAY_MS);
+	const today = useTodayTotals(now);
 	const goal = queryHooks.useReadingGoalPlan(summary.bookId);
 	const milestones = queryHooks.useStatsMilestones();
-	const { data: library } = queryHooks.useBooks();
+	const { data: library, isPending: isLibraryPending } = queryHooks.useBooks();
 	const [card, setCard] = useState<ShareCardData | null>(null);
-	const stats = summarize(summary.sittings, book.data?.wordCount ?? 0, model.data);
+	// The library list, not the book's own query, which still holds the open-time position:
+	// every position save updates the list in place. A series chapter is not in it, so its
+	// summary keeps the sittings' own span.
+	const position = library?.books.find((b) => b.id === summary.bookId)?.wordPosition ?? null;
+	const pdfPages = usePdfPages(book.data);
+	const bookData = book.data;
+	const isPdfInPages =
+		!!pdfPages && !!bookData && summary.sittings.every((s) => isReadInPages(bookData, s));
+	const pageCount =
+		book.data && isPageBook(book.data)
+			? pageCountOf(book.data)
+			: isPdfInPages
+				? pdfPages.pageCount
+				: null;
+	const stats = summarize(
+		summary.sittings,
+		book.data?.wordCount ?? 0,
+		model.data,
+		position,
+		pageCount,
+		isPdfInPages ? pdfPages.pageOf : undefined,
+	);
 	const trend = queryHooks.useStatsWpmTrend(
 		settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW,
 		stats.isRsvp ? "rsvp" : "reading",
@@ -70,6 +100,8 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	// its title or cover. Latched, so a later refetch never closes the open sheet.
 	const isSettled =
 		!book.isPending &&
+		!isLibraryPending &&
+		pdfPages !== undefined &&
 		![model, today, goal, milestones, trend].some((q) => q.isPending || q.isFetching);
 	// The summary is about leaving the book, so once the user has moved on from the screen
 	// the reader closed to, it would land on a screen it has nothing to do with.
@@ -86,7 +118,7 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 
 	const plan =
 		goal.data?.plan.kind === "plan" && !goal.data.plan.isComplete ? goal.data.plan : null;
-	const minutes = todayMinutes((today.data?.minutes ?? 0) * 60_000, stats.activeMs);
+	const minutesToday = todayMinutes(today.data?.minutes ?? 0, stats.activeMs);
 	const startedAt = summary.sittings[0]?.startedAt ?? now;
 	const earned = milestones.data
 		? milestonesReachedBetween(milestones.data, startedAt, now + 1)
@@ -149,16 +181,24 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 
 				<div className="grid grid-cols-2 gap-2 overflow-y-auto px-4" data-testid="session-summary">
 					{plan && <GoalRow plan={plan} />}
-					<TimeTile activeMs={stats.activeMs} todayMinutes={minutes.total} />
-					<WordsTile words={stats.words} />
-					<SpeedTile
-						stats={stats}
-						trend={(trend.data?.measured ?? []).filter((b) => b.avgWpm > 0).map((b) => b.avgWpm)}
-						onOpen={() => {
-							onClose();
-							void navigate({ to: "/tabs/stats", search: { tab: "speed" } });
-						}}
-					/>
+					<TimeTile activeMs={stats.activeMs} todayMinutes={minutesToday} />
+					{stats.pages !== null ? (
+						<PagesTile pages={stats.pages} />
+					) : (
+						<>
+							<WordsTile words={stats.words} />
+							<SpeedTile
+								stats={stats}
+								trend={(trend.data?.measured ?? [])
+									.filter((b) => b.avgWpm > 0)
+									.map((b) => b.avgWpm)}
+								onOpen={() => {
+									onClose();
+									void navigate({ to: "/tabs/stats", search: { tab: "speed" } });
+								}}
+							/>
+						</>
+					)}
 					{stats.fromPercent !== null && stats.toPercent !== null && (
 						<BookTile from={stats.fromPercent} to={stats.toPercent} />
 					)}

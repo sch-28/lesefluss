@@ -30,9 +30,11 @@ interface Props {
 	onWpmChange: (wpm: number) => void;
 	onOpenSleepTimer: () => void;
 	onOpenVoice: () => void;
-	onStop: () => void;
+	/** The close button; without it the reader's own Listen button closes read-aloud. */
+	onStop?: () => void;
 	onBackToVoice: () => void;
 	onReadFromView: () => void;
+	className?: string;
 }
 
 const stopPropagation = (e: React.PointerEvent) => e.stopPropagation();
@@ -51,12 +53,17 @@ export function ReadAloudControls({
 	onStop,
 	onBackToVoice,
 	onReadFromView,
+	className,
 }: Props) {
 	const isPlaying = status === "playing";
 	const sleepLabel = useSleepLabel(sleepTimer);
 	return (
 		// No onClick: React would give the div a native onclick, a fake clickable node.
-		<div className="read-aloud-controls" data-toast-clear onPointerDown={stopPropagation}>
+		<div
+			className={cn("read-aloud-controls", className)}
+			data-toast-clear
+			onPointerDown={stopPropagation}
+		>
 			{!isFollowing && (
 				<fieldset className="read-aloud-detached" aria-label="Not following the voice">
 					<button type="button" onClick={onBackToVoice}>
@@ -124,9 +131,11 @@ export function ReadAloudControls({
 				<Button variant="ghost" size="icon" onClick={onOpenVoice} aria-label="Voice">
 					<AudioLines />
 				</Button>
-				<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
-					<X />
-				</Button>
+				{onStop && (
+					<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
+						<X />
+					</Button>
+				)}
 			</div>
 		</div>
 	);

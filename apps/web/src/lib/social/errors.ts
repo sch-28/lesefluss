@@ -17,13 +17,16 @@ export type SocialErrorCode =
 	| "unavailable"
 	| "full"
 	| "already_member"
+	| "partner_busy"
 	| "not_host"
 	| "invalid_anchor"
 	| "highlight_not_synced"
 	| "highlight_no_text"
 	| "highlight_removed"
 	| "share_all_on"
-	| "quota_exceeded";
+	| "quota_exceeded"
+	| "update_required"
+	| "needs_same_file";
 
 const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	invalid: 400,
@@ -44,6 +47,7 @@ const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	unavailable: 410,
 	full: 409,
 	already_member: 409,
+	partner_busy: 409,
 	not_host: 403,
 	invalid_anchor: 400,
 	highlight_not_synced: 409,
@@ -51,6 +55,8 @@ const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	highlight_removed: 409,
 	share_all_on: 409,
 	quota_exceeded: 413,
+	update_required: 409,
+	needs_same_file: 409,
 };
 
 export class SocialError extends Error {

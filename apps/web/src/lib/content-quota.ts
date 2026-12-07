@@ -5,16 +5,21 @@ import {
 	type SyncBook,
 	type SyncPushStamps,
 } from "@lesefluss/core";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, is, SQL, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
-import { syncBooks } from "~/db/schema";
+import { syncBookRevisions, syncBooks, syncCollections } from "~/db/schema";
+import { blobUsage } from "~/lib/blobs/access";
+import { withoutContent } from "~/lib/book-revisions";
+import { originalUsage } from "~/lib/originals/usage";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
  * columns (content, cover, chapters, link ranges), measured server-side with
  * `octet_length`. `file_size` is not used: the client sends it and could claim
  * 0 for anything. Tombstoned rows hold no content and do not count. Shared
- * copies (ADR-0004) count against the recipient.
+ * copies (ADR-0004) count against the recipient. Synced book images
+ * (`blobUsage`), original files with their open reservations
+ * (`originalUsage`) and live collections' custom pictures count too.
  *
  * 500 MB is a few hundred novels with covers; override with
  * `SYNC_CONTENT_QUOTA_BYTES`.
@@ -50,9 +55,14 @@ export function contentQuotaExceededResponse(
 }
 
 const bytesOf = (column: unknown) => sql<number>`COALESCE(octet_length(${column}), 0)`;
+/** jsonb as its text, the form it is served in. */
+export const markupBytesOf = (column: unknown) => bytesOf(sql`${column}::text`);
+
+/** `markupBytesOf(syncBooks.markup)`, from the column the trigger keeps. */
+const storedMarkupBytes = sql<number>`COALESCE(${syncBooks.markupBytes}, octet_length(${syncBooks.markup}::text), 0)`;
 
 /** What one `sync_books` row counts against the quota. */
-export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)})`;
+export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes})`;
 
 /**
  * Serialises every write that can grow one account's usage, so two concurrent
@@ -73,6 +83,29 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.deleted, false)));
+	return (
+		Number(row?.used ?? 0) +
+		(await revisionMapBytes(exec, userId)) +
+		(await collectionCoverBytes(exec, userId)) +
+		(await blobUsage(exec, userId)) +
+		(await originalUsage(exec, userId))
+	);
+}
+
+async function collectionCoverBytes(exec: DbExecutor, userId: string): Promise<number> {
+	const [row] = await exec
+		.select({ used: sql<string>`COALESCE(SUM(${bytesOf(syncCollections.coverImage)}), 0)` })
+		.from(syncCollections)
+		.where(and(eq(syncCollections.userId, userId), eq(syncCollections.deleted, false)));
+	return Number(row?.used ?? 0);
+}
+
+/** Maps of the account's own origins: they outlive the text they were pushed with. */
+async function revisionMapBytes(exec: DbExecutor, userId: string): Promise<number> {
+	const [row] = await exec
+		.select({ used: sql<string>`COALESCE(SUM(octet_length(${syncBookRevisions.runs}::text)), 0)` })
+		.from(syncBookRevisions)
+		.where(eq(syncBookRevisions.originUserId, userId));
 	return Number(row?.used ?? 0);
 }
 
@@ -97,13 +130,33 @@ export function utf8Bytes(value: string | null | undefined): number {
 	return value ? Buffer.byteLength(value, "utf8") : 0;
 }
 
+/**
+ * What `markupBytesOf` will count once compact JSON is stored as jsonb: its
+ * text form puts a space after every `:` and `,` outside strings.
+ */
+export function jsonbTextBytes(json: string | null | undefined): number {
+	if (!json) return 0;
+	let separators = 0;
+	let inString = false;
+	for (let i = 0; i < json.length; i++) {
+		const c = json[i];
+		if (inString) {
+			if (c === "\\") i++;
+			else if (c === '"') inString = false;
+		} else if (c === '"') inString = true;
+		else if (c === ":" || c === ",") separators++;
+	}
+	return utf8Bytes(json) + separators;
+}
+
 /** `rowBlobBytes` for a row not yet written. */
 export function newRowBlobBytes(row: typeof syncBooks.$inferInsert): number {
 	return (
 		utf8Bytes(row.content) +
 		utf8Bytes(row.coverImage) +
 		utf8Bytes(row.chapters) +
-		utf8Bytes(row.linkRanges)
+		utf8Bytes(row.linkRanges) +
+		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0)
 	);
 }
 
@@ -113,9 +166,11 @@ export type StoredBlobBytes = {
 	coverImage: number;
 	chapters: number;
 	linkRanges: number;
+	markup: number;
 };
 
-const storedTotal = (s: StoredBlobBytes) => s.content + s.coverImage + s.chapters + s.linkRanges;
+const storedTotal = (s: StoredBlobBytes) =>
+	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup;
 
 function carriesBlobs(book: SyncBook): boolean {
 	return book.content != null || book.coverImage != null || book.chapters != null;
@@ -124,7 +179,7 @@ function carriesBlobs(book: SyncBook): boolean {
 /**
  * The row's blob bytes once this push is merged, mirroring `bookUpsertSet`: a
  * tombstone on either side clears the row, a chapter row stores no body, and an
- * absent field keeps the stored value. Pushed link ranges are not stored.
+ * absent field keeps the stored value. Pushed link ranges and markup land only with content.
  *
  * Repeated entries for one book can land in separate upsert statements (one per
  * merge-rule group), so each column is charged its largest candidate rather than
@@ -133,19 +188,25 @@ function carriesBlobs(book: SyncBook): boolean {
 function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefined): number {
 	const live = entries.filter((book) => !book.deleted);
 	if (live.length === 0 || stored?.deleted) return 0;
-	const largest = (field: "content" | "coverImage" | "chapters", kept: number) =>
+	const largest = (
+		field: "content" | "coverImage" | "chapters" | "linkRanges" | "markup",
+		kept: number,
+	) =>
 		Math.max(
 			...live.map((book) => {
 				if (book.seriesId) return 0;
-				const pushed = book[field];
-				return pushed != null ? utf8Bytes(pushed) : kept;
+				const withContentOnly = field === "linkRanges" || field === "markup";
+				const pushed = withContentOnly && book.content == null ? null : book[field];
+				if (pushed == null) return kept;
+				return field === "markup" ? jsonbTextBytes(pushed) : utf8Bytes(pushed);
 			}),
 		);
 	return (
 		largest("content", stored?.content ?? 0) +
 		largest("coverImage", stored?.coverImage ?? 0) +
 		largest("chapters", stored?.chapters ?? 0) +
-		(stored?.linkRanges ?? 0)
+		largest("linkRanges", stored?.linkRanges ?? 0) +
+		largest("markup", stored?.markup ?? 0)
 	);
 }
 
@@ -161,6 +222,7 @@ export function planContentQuota(
 	stored: ReadonlyMap<string, StoredBlobBytes>,
 	usedBytes: number,
 	quotaBytes: number,
+	addedBytes: ReadonlyMap<string, number> = new Map(),
 ): { rejected: Map<string, number>; usedBytes: number } {
 	const entriesById = Map.groupBy(books, (book) => book.bookId);
 	let projected = usedBytes;
@@ -168,7 +230,9 @@ export function planContentQuota(
 	for (const [bookId, entries] of entriesById) {
 		const before = stored.get(bookId);
 		const delta =
-			bytesAfterMerge(entries, before) - (before && !before.deleted ? storedTotal(before) : 0);
+			bytesAfterMerge(entries, before) -
+			(before && !before.deleted ? storedTotal(before) : 0) +
+			(addedBytes.get(bookId) ?? 0);
 		if (delta <= 0) projected += delta;
 		else growing.push({ bookId, delta });
 	}
@@ -180,9 +244,17 @@ export function planContentQuota(
 	return { rejected, usedBytes: projected };
 }
 
+/** A refused book keeps none of its blobs, nor what describes the refused text. */
+function withoutRejectedContent(book: SyncBook): SyncBook {
+	return { ...withoutContent(book), coverImage: undefined };
+}
+
 /**
  * Applies the quota to a sync push. The caller must hold `lockContentQuota`
  * for the whole push transaction, so the upsert writes under the same check.
+ *
+ * `addedBytes` is what else a book's content brings along when it lands (the
+ * map of a revision it introduces), charged to that book.
  *
  * A rejected book is still upserted, minus its content, so its position,
  * metadata and highlights keep syncing. A server row without content is skipped
@@ -192,6 +264,7 @@ export async function fitPushToContentQuota(
 	tx: Tx,
 	userId: string,
 	books: SyncBook[],
+	addedBytes: ReadonlyMap<string, number> = new Map(),
 	quotaBytes = contentQuotaBytes(),
 ): Promise<{ books: SyncBook[]; rejected: Map<string, number>; quota: ContentQuota }> {
 	const usedBytes = await contentUsage(tx, userId);
@@ -208,6 +281,7 @@ export async function fitPushToContentQuota(
 			coverImage: bytesOf(syncBooks.coverImage),
 			chapters: bytesOf(syncBooks.chapters),
 			linkRanges: bytesOf(syncBooks.linkRanges),
+			markup: storedMarkupBytes,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, relevantIds)));
@@ -220,6 +294,7 @@ export async function fitPushToContentQuota(
 				coverImage: Number(r.coverImage),
 				chapters: Number(r.chapters),
 				linkRanges: Number(r.linkRanges),
+				markup: Number(r.markup),
 			},
 		]),
 	);
@@ -229,12 +304,11 @@ export async function fitPushToContentQuota(
 		stored,
 		usedBytes,
 		quotaBytes,
+		addedBytes,
 	);
 	return {
 		books: books.map((book) =>
-			plan.rejected.has(book.bookId)
-				? { ...book, content: undefined, coverImage: undefined, chapters: undefined }
-				: book,
+			plan.rejected.has(book.bookId) ? withoutRejectedContent(book) : book,
 		),
 		rejected: plan.rejected,
 		quota: { usedBytes: plan.usedBytes, quotaBytes },

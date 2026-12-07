@@ -31,15 +31,30 @@ const settlesInTheKeysOwnTask = (page: Page) =>
 /** Delivers a BLE device position a screen further on, which the reader follows with a smooth jump. */
 async function followDevicePositionScrolls(page: Page): Promise<number[]> {
 	await reader.waitPastJumpGuard(page);
-	const word = await page.evaluate(() => {
-		const below = [...document.querySelectorAll<HTMLElement>("span[data-word]")].find(
-			(span) => span.getBoundingClientRect().top > window.innerHeight * 0.7,
-		);
-		return Number(below?.dataset.word);
-	});
+	const top = await reader.scrollModeTopWord(page);
+	const word = await page.evaluate((top) => {
+		for (let w = top; w < top + 2000; w++) {
+			const box = window.__e2eWords?.box(w);
+			if (box && box.y > window.innerHeight * 0.7) return w;
+		}
+		return Number.NaN;
+	}, top);
 	expect(Number.isInteger(word)).toBe(true);
 	await reader.recordScrolls(page);
 	await page.evaluate((word) => window.__lesefluss_e2e_devicePosition?.(word), word);
+	await expect.poll(async () => (await reader.recordedScrolls(page)).length).toBeGreaterThan(0);
+	await page.waitForTimeout(600);
+	return reader.recordedScrolls(page);
+}
+
+/** A screen on through the app's own PageDown; a focused view would leave the key to the browser's scroll. */
+async function screenScrollScrolls(page: Page): Promise<number[]> {
+	await reader.waitPastJumpGuard(page);
+	await reader.recordScrolls(page);
+	await page.evaluate(() => {
+		(document.activeElement as HTMLElement | null)?.blur();
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+	});
 	await expect.poll(async () => (await reader.recordedScrolls(page)).length).toBeGreaterThan(0);
 	await page.waitForTimeout(600);
 	return reader.recordedScrolls(page);
@@ -74,7 +89,7 @@ test.describe("prefers-reduced-motion: reduce", () => {
 		await seedAndOpen(page);
 		await reader.setPaginationStyle(page, "page");
 		await reader.blurFocusedControl(page);
-		const wrapper = page.locator(".page-view [style*='translateX']");
+		const wrapper = page.locator(".lf-pages-clip > .lf-reader");
 
 		let visible = await reader.pageModeVisibleWords(page);
 		for (let i = 0; i < 3; i++) {
@@ -101,14 +116,22 @@ test.describe("prefers-reduced-motion: reduce", () => {
 		const scrolls = await followDevicePositionScrolls(page);
 		expect(scrolls[0], "the first scroll already landed").toBe(scrolls.at(-1));
 	});
+
+	test("a screen scroll (PageDown) lands at once", async ({ page }) => {
+		await seedAndOpen(page);
+		const scrolls = await screenScrollScrolls(page);
+		expect(scrolls[0], "the first scroll already landed").toBe(scrolls.at(-1));
+	});
 });
 
 test.describe("prefers-reduced-motion: no-preference", () => {
 	test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-	test("a smooth jump (a BLE device's position) glides", async ({ page }) => {
+	// A device's position lands in one step whatever the preference (LESE-313), so the
+	// recorder's control is the one scroll that still glides: a screen on (LESE-392).
+	test("a screen scroll (PageDown) glides", async ({ page }) => {
 		await seedAndOpen(page);
-		const scrolls = await followDevicePositionScrolls(page);
+		const scrolls = await screenScrollScrolls(page);
 		expect(scrolls[0], "the first frame is only part of the way").not.toBe(scrolls.at(-1));
 	});
 });

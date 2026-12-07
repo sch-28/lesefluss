@@ -7,29 +7,54 @@
  */
 
 import type { BookPayload, ImportPipelineOptions, RawInput } from "@lesefluss/book-import";
-import { runImportPipeline } from "@lesefluss/book-import";
+import { createFrameSectionHost, runImportPipeline } from "@lesefluss/book-import";
 import type { Book } from "../db/schema";
 import { commitBook } from "./commit";
 import { prepareImageOffThread } from "./image-prepare";
+import { pdfAssetUrls } from "./pdf-assets";
+import { loadPdfjs } from "./pdfjs";
 import type { ImportExtras, StagedImport } from "./types";
 
 export const pipelineOptions: ImportPipelineOptions = {
 	loadPdfjs,
+	pdfAssets: pdfAssetUrls(),
 	prepareImage: prepareImageOffThread,
 };
+
+/**
+ * What a new import runs with. A local file (EPUB, TXT, Markdown, HTML, PDF)
+ * goes through the book-format importer, an EPUB styled in a sandboxed frame,
+ * and an article fetched by URL through its article importer, the one the
+ * extension's server import runs. Pasted text goes through the legacy importer.
+ */
+export function importOptions(extras: ImportExtras = {}): ImportPipelineOptions {
+	if (extras.source === "url") return { ...pipelineOptions, bookFormat: { article: true } };
+	return {
+		...pipelineOptions,
+		bookFormat: { createSectionHost: () => createFrameSectionHost(document) },
+	};
+}
 
 export async function parse(
 	input: RawInput,
 	extras: ImportExtras = {},
 	onProgress?: (pct: number) => void,
+	{ pageBookOnly, streamed }: Pick<ImportPipelineOptions, "pageBookOnly" | "streamed"> = {},
 ): Promise<StagedImport> {
-	const payload = await runImportPipeline(input, pipelineOptions, onProgress);
+	const payload = await runImportPipeline(
+		input,
+		{ ...importOptions(extras), pageBookOnly, streamed },
+		onProgress,
+	);
 	assertReadable(payload);
 	return { payload, extras };
 }
 
-/** A book with neither text nor images leaves the reader on its skeleton for good. */
-export function assertReadable(payload: Pick<BookPayload, "content" | "images">): void {
+/** A book with neither text, images nor pages leaves the reader on its skeleton for good. */
+export function assertReadable(
+	payload: Pick<BookPayload, "content" | "images" | "pageCount">,
+): void {
+	if (payload.pageCount) return;
 	if (!payload.content.trim() && !payload.images?.length) throw new Error("FILE_EMPTY");
 }
 
@@ -40,15 +65,4 @@ export async function parseAndCommit(
 ): Promise<Book> {
 	const staged = await parse(input, extras, onProgress);
 	return commitBook(staged.payload, staged.extras, undefined, { awaitBackgroundWork: true });
-}
-
-/**
- * Dynamically import pdfjs so it stays out of the main chunk, configuring the
- * bundler's worker before the module is handed to the parser.
- */
-async function loadPdfjs() {
-	const mod = await import("pdfjs-dist/legacy/build/pdf.mjs");
-	const { default: Worker } = await import("pdfjs-dist/legacy/build/pdf.worker.mjs?worker");
-	mod.GlobalWorkerOptions.workerPort = new Worker();
-	return mod;
 }

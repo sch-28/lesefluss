@@ -14,4 +14,19 @@ describe("ReservedCard", () => {
 		const spinner = view.container.querySelector('[data-testid="reserved-card"] svg');
 		expect(spinner?.getAttribute("class")).toContain("size-8");
 	});
+
+	it("with a shape, holds the loaded card's own box hidden under the spinner (LESE-367)", async () => {
+		view = await render(<ReservedCard isPending shape={<p>Loaded card text</p>} />);
+		const shape = view.container.querySelector(
+			'[data-testid="reserved-card"] > [aria-hidden="true"]',
+		);
+		expect(shape?.className).toContain("invisible");
+		expect(shape?.textContent).toBe("Loaded card text");
+		await view.rerender(
+			<ReservedCard isPending={false} shape={<p>Loaded card text</p>}>
+				<p>Real</p>
+			</ReservedCard>,
+		);
+		expect(view.container.innerHTML).toBe("<p>Real</p>");
+	});
 });

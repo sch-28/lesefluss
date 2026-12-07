@@ -278,7 +278,7 @@ export const scribblehubScraper: SerialScraper = {
 			stripHidden(root);
 			const content = extractParagraphs(root);
 			if (!content.trim()) return { status: "error", reason: "EMPTY_CONTENT" };
-			return { status: "fetched", content };
+			return { status: "fetched", content, html: root.innerHTML };
 		} catch (err) {
 			return { status: "error", reason: err instanceof Error ? err.message : String(err) };
 		}

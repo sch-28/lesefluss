@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	contentQuotaBytes,
 	DEFAULT_CONTENT_QUOTA_BYTES,
+	jsonbTextBytes,
 	planContentQuota,
 	type StoredBlobBytes,
 } from "./content-quota";
@@ -23,7 +24,15 @@ function book(bookId: string, overrides: Partial<SyncBook> = {}): SyncBook {
 }
 
 function stored(content: number, overrides: Partial<StoredBlobBytes> = {}): StoredBlobBytes {
-	return { deleted: false, content, coverImage: 0, chapters: 0, linkRanges: 0, ...overrides };
+	return {
+		deleted: false,
+		content,
+		coverImage: 0,
+		chapters: 0,
+		linkRanges: 0,
+		markup: 0,
+		...overrides,
+	};
 }
 
 const none = new Map<string, StoredBlobBytes>();
@@ -54,6 +63,44 @@ describe("planContentQuota", () => {
 			100,
 		);
 		expect(plan.rejected.size).toBe(1);
+	});
+
+	it("counts pushed link ranges that land with content, and keeps the stored ones otherwise", () => {
+		const links = "l".repeat(20);
+		const withText = planContentQuota(
+			[book("aaaaaaaa", { content: "x".repeat(5), linkRanges: links })],
+			none,
+			80,
+			100,
+		);
+		expect([...withText.rejected]).toEqual([["aaaaaaaa", 25]]);
+
+		const alone = planContentQuota(
+			[book("aaaaaaaa", { linkRanges: links })],
+			new Map([["aaaaaaaa", stored(10, { linkRanges: 4 })]]),
+			14,
+			100,
+		);
+		expect(alone.usedBytes).toBe(14);
+	});
+
+	it("counts pushed markup that lands with content, and keeps the stored markup otherwise", () => {
+		const markup = "m".repeat(20);
+		const withText = planContentQuota(
+			[book("aaaaaaaa", { content: "x".repeat(5), markup })],
+			none,
+			80,
+			100,
+		);
+		expect([...withText.rejected]).toEqual([["aaaaaaaa", 25]]);
+
+		const alone = planContentQuota(
+			[book("aaaaaaaa", { markup })],
+			new Map([["aaaaaaaa", stored(10, { markup: 4 })]]),
+			14,
+			100,
+		);
+		expect(alone.usedBytes).toBe(14);
 	});
 
 	it("counts only the difference when a stored book's content is replaced", () => {
@@ -150,5 +197,13 @@ describe("contentQuotaBytes", () => {
 	it("ignores a malformed override", () => {
 		vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "lots");
 		expect(contentQuotaBytes()).toBe(DEFAULT_CONTENT_QUOTA_BYTES);
+	});
+});
+
+describe("jsonbTextBytes", () => {
+	it("counts compact JSON as Postgres prints it back from jsonb", () => {
+		// octet_length(json::jsonb::text) is 46 for this input.
+		expect(jsonbTextBytes('{"a":1,"b":["x:,\\"y",2],"c":{"d":null}}')).toBe(46);
+		expect(jsonbTextBytes(null)).toBe(0);
 	});
 });

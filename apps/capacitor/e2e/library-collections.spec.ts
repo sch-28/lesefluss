@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bookCard, openTable, seedLibrary, tableTitles } from "./helpers/library-books";
+import {
+	bookCard,
+	expectSidebarRow,
+	openTable,
+	seedLibrary,
+	tableTitles,
+} from "./helpers/library-books";
 import { resetStorage } from "./helpers/seed";
 
 const BOOKS = [
@@ -13,7 +19,10 @@ test.beforeEach(async ({ page }) => {
 	await seedLibrary(page, BOOKS);
 });
 
-/** Desktop: makes "Holiday" from Riverkeep and Tidewater and opens it from the sidebar. */
+/**
+ * Desktop: makes "Holiday" from Riverkeep and Tidewater, opens its page from
+ * the sidebar and shows it in the library.
+ */
 async function openHolidayCollection(page: Page) {
 	const sidebar = page.getByRole("region", { name: "Collections" });
 	await sidebar.getByRole("button", { name: "New collection" }).first().click();
@@ -25,9 +34,11 @@ async function openHolidayCollection(page: Page) {
 	await page.getByRole("button", { name: "Create with 2 books" }).click();
 
 	// Every row keeps its book count and its options button.
-	await expect(sidebar.getByRole("link", { name: "Holiday 2", exact: true })).toBeVisible();
+	await expectSidebarRow(sidebar, "Holiday", 2);
 	await expect(sidebar.getByRole("button", { name: "Holiday options" })).toBeVisible();
-	await sidebar.getByRole("link", { name: "Holiday 2", exact: true }).click();
+	await sidebar.getByRole("link", { name: "Holiday", exact: true }).click();
+	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
+	await page.getByRole("button", { name: "Show in library" }).click();
 	await expect(page).toHaveURL(/collection=/);
 	await expect(page.locator("[data-book-title]")).toHaveCount(2);
 }
@@ -42,6 +53,43 @@ test.describe("on desktop", () => {
 		// The open collection lives in the URL, so it survives a reload.
 		await page.reload();
 		await expect(page.locator("[data-book-title]")).toHaveCount(2);
+	});
+
+	test("on a collection page the collection is current, and Back from a book's details returns to it (LESE-350)", async ({
+		page,
+	}) => {
+		await openHolidayCollection(page);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
+		const nav = page.locator("[data-desktop-sidebar]");
+		await expect(nav.getByRole("link", { name: "Library", exact: true })).not.toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(nav.getByRole("link", { name: "Holiday", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+
+		await page.goForward();
+		await expect(page).toHaveURL(/collection=/);
+		// The library filtered to the collection marks the same row current.
+		await expect(nav.getByRole("link", { name: "Holiday", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		const libraryUrl = page.url();
+		await page.getByRole("button", { name: "More for Riverkeep" }).first().click();
+		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await expect(page).toHaveURL(/\/tabs\/library\/book\//);
+		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(page).toHaveURL(libraryUrl);
+		// A reload drops the history: Back then still goes to the collection, not the whole library.
+		await page.getByRole("button", { name: "More for Riverkeep" }).first().click();
+		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await page.reload();
+		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(page).toHaveURL(libraryUrl);
 	});
 
 	test("search, the table view and its sort work inside a collection", async ({ page }) => {
@@ -64,8 +112,8 @@ test.describe("on desktop", () => {
 
 	test("two books of one series form an ordered series collection", async ({ page }) => {
 		const series = page.getByRole("region", { name: "Series" });
-		await expect(series.getByRole("link", { name: "Tide 2" })).toBeVisible();
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await expectSidebarRow(series, "Tide", 2);
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 
 		await expect(page.getByRole("heading", { name: "Tide", level: 1 })).toBeVisible();
 		const first = page.getByRole("button", { name: "Northlight", exact: true });
@@ -114,7 +162,7 @@ test.describe("on desktop", () => {
 				.evaluateAll((els) => els.map((e) => e.getAttribute("data-book-title")));
 		const sortRow = (name: string) =>
 			page.getByRole("button", { name, exact: true }).and(page.locator("[data-selected]"));
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 		await expect(page.getByRole("heading", { name: "Tide", level: 1 })).toBeVisible();
 		for (const name of ["Filter", "Sort", "View"])
 			await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
@@ -136,7 +184,7 @@ test.describe("on desktop", () => {
 		await expect(sortRow("Title")).toHaveCount(0);
 		await page.keyboard.press("Escape");
 
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 		await page.getByRole("button", { name: "Sort", exact: true }).click();
 		await expect(sortRow("Series order")).toBeVisible();
 	});

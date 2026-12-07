@@ -12,8 +12,8 @@ import { queryHooks } from "../../../services/db/hooks";
 import type { Book, ReadingSession } from "../../../services/db/schema";
 import { lostReadingDays } from "../../../services/stats/session-delete-impact";
 import { formatClock, formatDuration } from "../../../utils/date-utils";
-import { formatPercent } from "../../../utils/format-percent";
 import { useLongPress } from "../use-long-press";
+import { useSessionRange } from "./session-range";
 import {
 	CONFIRM_DELETE_FROM,
 	deleteConfirmCopy,
@@ -310,11 +310,8 @@ function SessionItem({
 		isMeasurableSitting(session) && !isSkimmed
 			? wpmFrom(session.wordsRead, session.durationMs)
 			: null;
-	const wordCount = book?.wordCount ?? 0;
-	const title =
-		isBookView && wordCount > 0
-			? `${formatPercent((session.startWord / wordCount) * 100)} → ${formatPercent((session.endWord / wordCount) * 100)}`
-			: (book?.title ?? "Unknown book");
+	const range = useSessionRange(isBookView ? book : null, session);
+	const title = range ?? book?.title ?? "Unknown book";
 
 	return (
 		<li className="flex items-center gap-2">

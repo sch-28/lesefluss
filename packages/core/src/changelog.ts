@@ -1,7 +1,18 @@
 export type ChangelogTag = "App" | "ESP32" | "Website";
 
 /** The lucide icons the app's What's new popup maps these names to. */
-export type ChangelogIcon = "library-big" | "gauge" | "volume-2" | "monitor" | "bookmark" | "check";
+export type ChangelogIcon =
+	| "library-big"
+	| "gauge"
+	| "volume-2"
+	| "monitor"
+	| "bookmark"
+	| "check"
+	| "type"
+	| "archive-restore"
+	| "refresh-cw"
+	| "hard-drive"
+	| "users";
 
 /** Show me target: an app route with its search, or `rsvp` for RSVP in the last book read. */
 export type ChangelogLink = `/${string}` | "rsvp";
@@ -23,6 +34,136 @@ export type ChangelogEntry = {
 export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${entry.title}`;
 
 export const changelog: ChangelogEntry[] = [
+	{
+		date: "2026-12-07",
+		title: "Lesefluss on your computer",
+		tags: ["App"],
+		highlight: true,
+		icon: "monitor",
+		summary: "A desktop app for Linux and Windows, synced with your phone.",
+		changes: ["Lesefluss runs on Linux and Windows in its own window, synced with your phone"],
+	},
+	{
+		date: "2026-12-07",
+		title: "Read from your own storage",
+		tags: ["App"],
+		highlight: true,
+		icon: "hard-drive",
+		summary: "Read comics and PDFs straight from your S3 bucket or OPDS server.",
+		link: "/tabs/settings/storage",
+		changes: [
+			"Read comics and PDFs straight from your S3 bucket or OPDS server, and watch its folders for new books",
+			"Move your connections to another device with a QR code",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Collections with their own page",
+		tags: ["App"],
+		highlight: true,
+		icon: "library-big",
+		summary: "Every collection has its own page, and the reader offers the next book in it.",
+		link: "/tabs/library",
+		changes: [
+			"Every collection has its own page with progress and Continue, and the reader offers the next book in it",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Reading together",
+		tags: ["App"],
+		icon: "users",
+		changes: [
+			"Buddy reads and page comments work on comics and PDFs",
+			"Share a collection or your storage with a friend and read it together",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Comics and PDFs on your other devices",
+		tags: ["App"],
+		icon: "refresh-cw",
+		changes: [
+			"Turn on Sync this file in Book details to open a comic or PDF on your other devices",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Fixes",
+		tags: ["App"],
+		icon: "check",
+		changes: [
+			"Goals count everything you read, also past your target",
+			"Smoother scroll flings, plain web addresses as links, line breaks kept in newly imported TXT books and true fullscreen on Android",
+			"Your reading position is saved more safely: when the app is closed or swiped away, at the end of an RSVP run, and when two devices read the same book",
+			"The web app runs under a stricter security policy",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Books in clean typography",
+		tags: ["App"],
+		highlight: true,
+		icon: "type",
+		summary:
+			"Every book shows in Lesefluss's own clean typography, in the font and spacing you pick.",
+		link: "/tabs/settings/reader",
+		changes: [
+			"Every book shows in Lesefluss's own clean typography, set in the font, size and spacing you pick, the way an e-reader reflows a book. A book that looks different from its original file is not broken",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Backup and restore",
+		tags: ["App"],
+		highlight: true,
+		icon: "archive-restore",
+		summary: "Your whole library in one zip file, and back again on any device.",
+		link: "/tabs/settings/export",
+		changes: [
+			"Export a full backup: every book, highlight, note, bookmark, reading position, stat and setting in one zip file",
+			"Restore it on any device. A restore adds to your library and never wipes it, and anything newer on the device is kept",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Books that get updates",
+		tags: ["App", "ESP32"],
+		highlight: true,
+		icon: "refresh-cw",
+		summary: "When a book's text is updated, your place and highlights stay on the same words.",
+		changes: [
+			"A book in your library can get an updated text from the cloud. Your place and highlights stay on the same words, on every device and on the ESP32",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "The new reader",
+		tags: ["App"],
+		icon: "type",
+		changes: [
+			"Every book opens in the new reader. It keeps a book's headings, italics, footnotes, links and images: a footnote opens in a popup, a link takes you to its place in the book, and a tap on an image zooms it",
+			"EPUB, Markdown and HTML files import with their headings, italics and images",
+			"Search hits are marked in the text. After a jump, a strip under the header takes you back to your place or keeps the new one",
+			"Page view for PDFs, comics (CBZ, and CBR on Android) and fixed-layout EPUBs: zoom, double pages, vertical scroll for webtoons and right to left for manga",
+			"Copy from the selection bar, keep the screen on, a theme that follows your system, orientation lock, go to a percent, fullscreen and a brightness control",
+			"On Android, open a book file with Lesefluss from your file manager, or share it to Lesefluss from any app",
+			"Read aloud has its own controls with the sleep timer, RSVP keeps its sound, and in a buddy read, marks on the progress bar open the comments at their place",
+			"Update Lesefluss on every device you read on, so your books and your place keep syncing between them",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "PDFs as pages",
+		tags: ["App"],
+		icon: "library-big",
+		changes: [
+			"A scanned PDF without text imports as its own pages, to read page by page",
+			"A PDF can switch between its text and its original pages under Show in Aa, on the same place in the book",
+			"The PDF stays on your device. On another device, add the same file and it opens at the page you reached",
+			"A backup also carries your page books' files, so a restore opens them right away",
+		],
+	},
 	{
 		date: "2026-11-15",
 		title: "Organize your library",

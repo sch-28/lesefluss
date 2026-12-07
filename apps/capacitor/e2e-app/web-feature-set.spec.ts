@@ -5,11 +5,19 @@ test.beforeEach(async ({ page }) => {
 	await page.route(/catalog\.lesefluss\.app/, (route) => route.abort());
 });
 
+/**
+ * The trace recorder injects its script into every frame, so the importer's
+ * script-less sandboxed section frames log a block that only exists under tracing.
+ */
+const TRACE_IN_SANDBOXED_FRAME =
+	/^Blocked script execution in 'blob:[^']+' because the document's frame is sandboxed/;
+
 function collectErrors(page: Page): string[] {
 	const errors: string[] = [];
 	page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
 	page.on("console", (msg) => {
-		if (msg.type() === "error") errors.push(`console: ${msg.text()}`);
+		if (msg.type() !== "error" || TRACE_IN_SANDBOXED_FRAME.test(msg.text())) return;
+		errors.push(`console: ${msg.text()}`);
 	});
 	return errors;
 }
@@ -41,7 +49,10 @@ test("the web app hides native-only features and keeps browser read aloud", asyn
 
 	await page.goto("/app/tabs/library");
 	await openBook(page, title);
-	await expect(page.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
+	// At phone width the reader header folds Listen into its overflow menu.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await expect(page.getByRole("menuitem", { name: "Listen", exact: true })).toBeVisible();
+	await page.keyboard.press("Escape");
 
 	await page.goto("/app/tabs/social");
 	await expect(page.getByRole("button", { name: "Sign in to get started" })).toBeVisible();
@@ -80,6 +91,9 @@ test("the app manifest is installable and the website links it", async ({ page, 
 test("See what's different scrolls the On the web card into view", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/app/tabs/library");
+	// Signed out, the local-storage warning holds the library's one notice slot until dismissed.
+	await expect(page.getByText("Your books are stored locally")).toBeVisible();
+	await page.getByRole("button", { name: "Dismiss" }).click();
 	await page.getByRole("button", { name: "See what's different" }).click();
 	await page.waitForURL(/\/app\/tabs\/settings$/);
 	await expect(page.getByRole("button", { name: "Get the Android app" })).toBeInViewport();

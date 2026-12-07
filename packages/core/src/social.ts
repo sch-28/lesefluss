@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
 import { FINISHED_PERCENT_THRESHOLD } from "./books";
+import type { CollectionShareItemState } from "./collection-share";
 import type { Milestones } from "./milestones";
 
 export const HANDLE_MIN_LENGTH = 3;
@@ -315,6 +317,12 @@ export const SOCIAL_API = {
 	shareRevoke: "/api/social/share-revoke",
 	shareRespond: "/api/social/share-respond",
 	sharesForBook: "/api/social/shares-for-book",
+	collectionShare: "/api/social/collection-share",
+	collectionShares: "/api/social/collection-shares",
+	collectionShareRespond: "/api/social/collection-share-respond",
+	collectionShareRevoke: "/api/social/collection-share-revoke",
+	collectionRead: "/api/social/collection-read",
+	collectionReadStart: "/api/social/collection-read-start",
 	buddyReadCreate: "/api/social/buddy-read",
 	buddyReadInvite: "/api/social/buddy-read-invite",
 	buddyReadInviteCancel: "/api/social/buddy-read-invite-cancel",
@@ -354,6 +362,8 @@ export function socialActionErrorMessage(reason: string | undefined): string {
 			return "Pick a handle first.";
 		case "quota_exceeded":
 			return "Your cloud library is full. Delete some synced books to make room.";
+		case "update_required":
+			return "Update the app to read this book.";
 		default:
 			return "Something went wrong. Please try again.";
 	}
@@ -390,6 +400,8 @@ export const NOTIFICATION_TYPES = [
 	"buddy_read_finished",
 	"buddy_read_reply",
 	"buddy_read_reaction",
+	"collection_share_received",
+	"collection_share_updated",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -425,7 +437,20 @@ export type InboxSubject =
 			host: SocialIdentity | null;
 			participants: SocialIdentity[];
 	  }
-	| { kind: "buddy_read_discussion"; buddyReadId: string; title: string };
+	| { kind: "buddy_read_discussion"; buddyReadId: string; title: string }
+	| {
+			kind: "collection_share";
+			shareId: string;
+			state: CollectionShareItemState;
+			name: string;
+			entryCount: number;
+			/** The recipient's own collection holding the list, once accepted. */
+			copyCollectionId?: string | null;
+			/** The sender also asked to read the list together. */
+			readTogether?: true;
+			/** The list says where some of its books are in the sender's storage. */
+			storagePlaces?: true;
+	  };
 
 export type InboxItem = {
 	id: string;
@@ -567,6 +592,7 @@ export const NOTICE_TARGET_TYPES = [
 	"shared_book",
 	"buddy_read_comment",
 	"buddy_read_highlight",
+	"shared_collection",
 ] as const;
 export type NoticeTargetType = (typeof NOTICE_TARGET_TYPES)[number];
 
@@ -583,7 +609,8 @@ export const ReportBodySchema = z.object({
 	targetUserId: z.string().min(1).max(100),
 	/**
 	 * Per target type: for `shared_book`, the id of the share the reporter received;
-	 * for `buddy_read_comment` the comment id, for `buddy_read_highlight` the shared-highlight id.
+	 * for `buddy_read_comment` the comment id, for `buddy_read_highlight` the shared-highlight id,
+	 * for `shared_collection` the id of the collection share the reporter received.
 	 */
 	subjectId: z.string().min(1).max(100).optional(),
 	reason: z.enum(NOTICE_REASONS),
@@ -807,6 +834,8 @@ export function buddyReadErrorMessage(reason: string | undefined): string {
 			return "This invite is no longer available.";
 		case "suspended":
 			return "Sharing is suspended for your account. Check your inbox for details.";
+		case "needs_same_file":
+			return "This book's file isn't synced, so there's no copy to get. Add the same file to your library to join.";
 		default:
 			return socialActionErrorMessage(reason);
 	}
@@ -820,6 +849,10 @@ export type BuddyReaction = (typeof BUDDY_REACTIONS)[number];
 
 const wordField = z.number().int().nonnegative();
 const charField = z.number().int().nonnegative().max(10_000);
+/** A spot on a page as a fraction of its width or height, never pixels. */
+const pinField = z.number().finite().min(0).max(1);
+/** Far above any real book; keeps `page * POSITIONS_PER_PAGE` an int column value. */
+const MAX_PAGE_INDEX = 1_000_000;
 
 export const DiscussionAnchorSchema = z.discriminatedUnion("kind", [
 	z.object({
@@ -830,6 +863,12 @@ export const DiscussionAnchorSchema = z.discriminatedUnion("kind", [
 		endCharInWord: charField.default(0),
 	}),
 	z.object({ kind: z.literal("chapter"), startWord: wordField }),
+	z.object({
+		kind: z.literal("page"),
+		page: z.number().int().nonnegative().max(MAX_PAGE_INDEX),
+		x: pinField,
+		y: pinField,
+	}),
 ]);
 export type DiscussionAnchor = z.infer<typeof DiscussionAnchorSchema>;
 
@@ -847,6 +886,9 @@ export const PostCommentBodySchema = z.object({
 	buddyReadId: uuidField,
 	anchor: DiscussionAnchorSchema,
 	body: commentBody,
+	// The revision the anchor is counted in; heeded only from a client that
+	// declares book-revisions (the rest only ever hold the first).
+	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
 });
 export const ReplyCommentBodySchema = z.object({ parentId: uuidField, body: commentBody });
 export const EditCommentBodySchema = z.object({ commentId: uuidField, body: commentBody });
@@ -890,7 +932,7 @@ export type DiscussionReply = DiscussionItemBase & {
 
 export type DiscussionComment = DiscussionItemBase & {
 	kind: "comment";
-	anchorKind: "range" | "chapter";
+	anchorKind: "range" | "chapter" | "page";
 	startCharInWord: number;
 	endCharInWord: number;
 	body: string | null;
@@ -898,7 +940,11 @@ export type DiscussionComment = DiscussionItemBase & {
 	/** Deleted by its author or taken down, kept because it has replies. */
 	removed: boolean;
 	replies: DiscussionReply[];
+	/** Where a page comment sits; only for `anchorKind` "page". */
+	pin?: DiscussionPin;
 };
+
+export type DiscussionPin = { page: number; x: number; y: number };
 
 export type DiscussionHighlight = DiscussionItemBase & {
 	kind: "highlight";
@@ -918,6 +964,8 @@ export type DiscussionPage = {
 	furthestWord: number;
 	showEverything: boolean;
 	shareAllHighlights: boolean;
+	/** Authors of the hidden items with how far each has read (a page book: the page each is on), furthest first; absent from older servers. */
+	ahead?: { author: SocialIdentity; furthestWord: number }[];
 };
 
 export function discussionErrorMessage(reason: string | undefined): string {

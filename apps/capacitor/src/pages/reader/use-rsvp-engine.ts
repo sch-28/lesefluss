@@ -11,6 +11,7 @@ import {
 	calcDelay,
 	type RsvpSettings,
 	splitLongWord,
+	type TokenizerVersion,
 	type WordEntry,
 	type WordIndex,
 } from "@lesefluss/core";
@@ -55,7 +56,8 @@ interface Options {
 	content: string;
 	initialWord: number;
 	settings: RsvpSettings;
-	onPositionChange: (word: number) => void;
+	/** `isPlaying` is false for the word a stop, jump or teardown leaves on screen. */
+	onPositionChange: (word: number, isPlaying: boolean) => void;
 	onFinished: () => void;
 	onLookup: (word: string) => void;
 	onWpmChange: (wpm: number) => void;
@@ -65,6 +67,8 @@ interface Options {
 	 * `content`.
 	 */
 	bookWordIndex?: WordIndex | null;
+	/** The book's tokenizer, for that rebuild. */
+	tokenizerVersion?: TokenizerVersion;
 	/** The document whose hiding pauses playback: a pop-up's own, which stays visible over a hidden tab. */
 	visibilityDocument?: Document;
 	/** The window whose clock and frames drive playback: a pop-up's own, which a hidden tab doesn't throttle. */
@@ -80,6 +84,7 @@ export function useRsvpEngine({
 	onLookup,
 	onWpmChange,
 	bookWordIndex,
+	tokenizerVersion = 1,
 	visibilityDocument,
 	timerWindow,
 }: Options) {
@@ -149,7 +154,9 @@ export function useRsvpEngine({
 	// Synchronous rebuild on a cache miss keeps the reader functional for
 	// fresh imports whose inline backfill hasn't committed yet.
 	useEffect(() => {
-		const w = bookWordIndex ? bookWordIndex.listEntries().slice() : buildWordIndex(content);
+		const w = bookWordIndex
+			? bookWordIndex.listEntries().slice()
+			: buildWordIndex(content, tokenizerVersion);
 		const previous = wordsRef.current;
 		setWords(w);
 		wordsRef.current = w;
@@ -183,7 +190,7 @@ export function useRsvpEngine({
 		wordIndexRef.current = idx;
 		displayedWordRef.current = w.length > 0 ? idx : null;
 		setCurrentWord(w[idx] ?? null);
-	}, [content, bookWordIndex, cancelPendingSave, stopCatchUp]);
+	}, [content, bookWordIndex, tokenizerVersion, cancelPendingSave, stopCatchUp]);
 
 	// ── Tick ─────────────────────────────────────────────────────────────
 	const tick = useCallback(() => {
@@ -217,7 +224,9 @@ export function useRsvpEngine({
 				cancelPendingSave();
 				cancelPendingSaveRef.current = afterNextPaint(timersRef.current, () => {
 					cancelPendingSaveRef.current = null;
-					onPositionChangeRef.current(idx);
+					// Latest-wins: ticks that ran before this paint moved the word on.
+					const shown = displayedWordRef.current;
+					if (shown !== null) onPositionChangeRef.current(shown, true);
 				});
 			}
 		}
@@ -309,7 +318,7 @@ export function useRsvpEngine({
 		cancelPendingSave();
 		setIsPlaying(false);
 		if (displayedWordRef.current !== null) {
-			onPositionChangeRef.current(displayedWordRef.current);
+			onPositionChangeRef.current(displayedWordRef.current, false);
 		}
 		// Restore the original full word so the focal/context view doesn't
 		// sit on a mid-word chunk. Use currentEntryRef rather than
@@ -332,7 +341,7 @@ export function useRsvpEngine({
 	const jumpToWord = useCallback(
 		(idx: number) => {
 			if (showWord(idx) && displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		},
 		[showWord],
@@ -457,7 +466,7 @@ export function useRsvpEngine({
 			settleCatchUp();
 			cancelPendingSave();
 			if (displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		};
 		window.addEventListener("pagehide", flush);
@@ -474,7 +483,7 @@ export function useRsvpEngine({
 			stopCatchUp();
 			cancelPendingSave();
 			if (displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		};
 	}, [cancelPendingSave, settleCatchUp, stopCatchUp]);

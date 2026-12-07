@@ -51,6 +51,8 @@ let view: Rendered | null = null;
 beforeEach(() => {
 	vi.useFakeTimers({
 		toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+		// Midday, so no test's session crosses midnight into a new reading day.
+		now: new Date(2026, 5, 15, 12, 0, 0),
 	});
 	resetSummaryStore();
 	persistRow.mockClear();

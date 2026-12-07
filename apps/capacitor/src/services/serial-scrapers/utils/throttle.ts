@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { IS_DESKTOP } from "../../../utils/platform";
 
 /**
  * Throttle timing helper for adapters: pick `native` ms when running on a real
@@ -6,9 +7,10 @@ import { Capacitor } from "@capacitor/core";
  * reader) and `catalog` ms on web (every browser funnels through the
  * `/proxy/article` endpoint and shares the catalog server's IP, so we keep
  * the gate conservative to avoid the upstream rate-limiting our backend).
+ * The desktop app fetches from the user's own line, as a phone does.
  */
 export function platformThrottleMs(native: number, catalog: number): number {
-	return Capacitor.isNativePlatform() ? native : catalog;
+	return Capacitor.isNativePlatform() || IS_DESKTOP ? native : catalog;
 }
 
 /**

@@ -1,28 +1,30 @@
-import { App as CapacitorApp, type URLOpenListenerEvent } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import type React from "react";
 import {
-	createContext,
 	type Dispatch,
 	type ReactNode,
 	type SetStateAction,
 	useCallback,
-	useContext,
 	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
 import { toast } from "../components/toast";
+import { authCallbackParams } from "../services/app-variant";
+import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
+import { checkWatchedFoldersOnOpen, watchSummaryToast } from "../services/connectors/folder-watch";
+import { getLaunchUrls, onAppUrlOpen, onResume } from "../services/platform/app-events";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
-import { invalidateAfterSync } from "../services/social/cache";
+import { invalidateAfterSync, useIsOnline } from "../services/social/cache";
 import {
 	adoptSyncIdentity,
 	consumeAuthLoginHandoffState,
+	consumeAuthLoginVerifier,
 	finalizeVerifiedAuthLoginHandoff,
 	fullSync,
 	getCloudStorage,
@@ -38,35 +40,29 @@ import {
 	signInWithPassword as requestPasswordSignIn,
 	retryPendingSignOut,
 	SYNC_ENABLED,
+	sessionTokenFromCallback,
 	syncedWithBlockedMessage,
 	signOut as syncSignOut,
 } from "../services/sync";
+import { AuthTab, type AuthTabResult } from "../services/sync/auth-tab";
+import { onAuthTabResult } from "../services/sync/browser-sign-in";
+import {
+	keptCollectionCoverMessage,
+	onCollectionCoversKept,
+} from "../services/sync/collection-cover-refusal";
+import { resumeOriginalUploads } from "../services/sync/original-upload";
+import { SIGN_IN_FAILED_MESSAGE } from "../services/sync/sign-in-copy";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
+import { SyncContext, type SyncContextType } from "./sync-context-value";
+
+export { useSyncContext } from "./sync-context-value";
 
 function hasEmail(v: unknown): v is { email: string } {
 	return (
 		typeof v === "object" && v !== null && typeof (v as { email?: unknown }).email === "string"
 	);
 }
-
-interface SyncContextType {
-	isLoggedIn: boolean;
-	/** False until the stored session has been checked; `isLoggedIn` is not meaningful before. */
-	isSessionResolved: boolean;
-	userEmail: string | null;
-	isSyncing: boolean;
-	lastSynced: number | null;
-	syncError: string | null;
-	logout: () => Promise<void>;
-	syncNow: () => Promise<void>;
-	/** Native only. Rejects with a `PasswordSignInError`; the caller shows its message. */
-	signInWithPassword: (email: string, password: string) => Promise<void>;
-	/** Native only. Finishes a sign-in whose session token arrived some other way (device link). */
-	signInWithSessionToken: (token: string) => Promise<void>;
-}
-
-const SyncContext = createContext<SyncContextType | null>(null);
 
 // Imported on demand: the router's route tree imports this provider's consumers.
 function openCloudSyncSettings(): void {
@@ -79,20 +75,12 @@ const CLOUD_STORAGE_TOAST = {
 	duration: 10_000,
 };
 
-export function useSyncContext(): SyncContextType {
-	const ctx = useContext(SyncContext);
-	if (!ctx) throw new Error("useSyncContext must be used within SyncProvider");
-	return ctx;
-}
-
-// --- Capacitor App listener hooks -------------------------------------------
-
 /**
- * Shared register/cleanup skeleton for Capacitor listener hooks. `register`
- * must call `CapacitorApp.addListener(...)` internally; the skeleton handles
+ * Shared register/cleanup skeleton for plugin and app-event listener hooks.
+ * `register` adds the listener and resolves to its handle; the skeleton handles
  * ref-based handler freshness, race-free cleanup, and rejection logging.
  */
-function useCapacitorListener<H>(
+function useListenerHandle<H>(
 	register: (invokeLatest: H) => Promise<PluginListenerHandle>,
 	handler: H,
 	enabled: boolean,
@@ -135,27 +123,38 @@ function useNetworkOnlineListener(handler: () => void, enabled: boolean) {
 			}),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "networkStatusChange");
+	useListenerHandle(register, handler, enabled, "networkStatusChange");
 }
 
-function useAppUrlOpenListener(
-	handler: (event: URLOpenListenerEvent) => void | Promise<void>,
+const asHandle = (unsubscribe: () => void): Promise<PluginListenerHandle> =>
+	Promise.resolve({ remove: async () => unsubscribe() });
+
+function useAppUrlOpenListener(handler: (url: string) => void | Promise<void>, enabled: boolean) {
+	const register = useCallback(
+		(invoke: (url: string) => void | Promise<void>) => asHandle(onAppUrlOpen(invoke)),
+		[],
+	);
+	useListenerHandle(register, handler, enabled, "appUrlOpen");
+}
+
+function useAuthTabResultListener(
+	handler: (result: AuthTabResult) => void | Promise<void>,
 	enabled: boolean,
 ) {
 	const register = useCallback(
-		(invoke: (event: URLOpenListenerEvent) => void | Promise<void>) =>
-			CapacitorApp.addListener("appUrlOpen", invoke),
+		(invoke: (result: AuthTabResult) => void | Promise<void>) =>
+			AuthTab ? AuthTab.addListener("result", invoke) : Promise.resolve({ remove: async () => {} }),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "appUrlOpen");
+	useListenerHandle(register, handler, enabled && AuthTab !== null, "authTabResult");
 }
 
 function useAppResumeListener(handler: () => void | Promise<void>, enabled: boolean) {
 	const register = useCallback(
-		(invoke: () => void | Promise<void>) => CapacitorApp.addListener("resume", invoke),
+		(invoke: () => void | Promise<void>) => asHandle(onResume(invoke)),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "resume");
+	useListenerHandle(register, handler, enabled, "resume");
 }
 
 // --- Sync sub-hooks ---------------------------------------------------------
@@ -184,7 +183,13 @@ function useRestoreSession(
 						typeof data === "object" && data !== null
 							? (data as { user?: unknown }).user
 							: undefined;
-					if (!hasEmail(user) || cancelled) return;
+					if (cancelled) return;
+					if (!hasEmail(user)) {
+						// A sign-out from the site header clears nothing in the app, so the
+						// previous account's state (its withheld-book hint) goes here.
+						await adoptSyncIdentity(null);
+						return;
+					}
 					// Before any sync runs: drops caches describing the previous
 					// account's server state if a different user signed in.
 					await adoptSyncIdentity(user.email);
@@ -272,23 +277,15 @@ function useMobileAuthCallback(
 			if (lastHandledUrl.current === url) return;
 			lastHandledUrl.current = url;
 
-			// Prefix match instead of `parsed.host` — older Android WebViews
-			// (e.g. on the Ayn Thor) parse non-special schemes such that
-			// `new URL("lesefluss://auth-callback?…").host` is the empty string
-			// while newer WebViews return "auth-callback". The prefix check
-			// works on both.
-			if (!url.startsWith("lesefluss://auth-callback")) return;
-
-			let parsed: URL;
-			try {
-				parsed = new URL(url);
-			} catch {
-				return;
-			}
+			const params = authCallbackParams(url);
+			if (!params) return;
 
 			const expectedState = await consumeAuthLoginHandoffState();
-			const receivedState = parsed.searchParams.get("state");
+			const receivedState = params.get("state");
 			if (!expectedState || expectedState !== receivedState) {
+				// A forged state spends the pending sign-in, so its verifier goes too. With no
+				// state left, a concurrent delivery is still redeeming and needs the verifier.
+				if (expectedState) await consumeAuthLoginVerifier().catch(() => null);
 				const msg = "Sign-in rejected: invalid state";
 				setSyncError(msg);
 				toast.error(msg);
@@ -296,18 +293,11 @@ function useMobileAuthCallback(
 				return;
 			}
 
-			const token = parsed.searchParams.get("token");
-			if (!token) {
-				const msg = "Sign-in failed: no token returned";
-				setSyncError(msg);
-				toast.error(msg);
-				return;
-			}
-
 			setSyncError(null);
 			await Browser.close().catch(() => {});
 			try {
-				await completeLogin(token);
+				const verifier = await consumeAuthLoginVerifier();
+				await completeLogin(await sessionTokenFromCallback(params, verifier));
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : "Sign-in failed";
 				setSyncError(msg);
@@ -318,7 +308,16 @@ function useMobileAuthCallback(
 		[completeLogin, setSyncError],
 	);
 
-	useAppUrlOpenListener(({ url }) => void handleUrl(url), NATIVE_SYNC_ENABLED);
+	useAppUrlOpenListener((url) => void handleUrl(url), NATIVE_SYNC_ENABLED);
+	useAuthTabResultListener(
+		(result) =>
+			onAuthTabResult(result, (url) => void handleUrl(url)).catch((err) => {
+				setSyncError(SIGN_IN_FAILED_MESSAGE);
+				toast.error(SIGN_IN_FAILED_MESSAGE);
+				log.error("auth", "sign-in restart failed:", err);
+			}),
+		NATIVE_SYNC_ENABLED,
+	);
 
 	// Cold-start case: Android killed the app during the OAuth round-trip and
 	// re-launched it via the deep-link intent. Capacitor doesn't replay the
@@ -326,11 +325,11 @@ function useMobileAuthCallback(
 	// URL ourselves on mount.
 	useEffect(() => {
 		if (!NATIVE_SYNC_ENABLED) return;
-		CapacitorApp.getLaunchUrl()
-			.then((result) => {
-				if (result?.url) void handleUrl(result.url);
+		getLaunchUrls()
+			.then((urls) => {
+				for (const url of urls) void handleUrl(url);
 			})
-			.catch((err) => log.warn("auth", "getLaunchUrl failed:", err));
+			.catch((err) => log.warn("auth", "getLaunchUrls failed:", err));
 	}, [handleUrl]);
 }
 
@@ -356,6 +355,11 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		if (!isSessionResolved || isSyncing) return;
 		startSeriesReconcile();
 		startSeriesBackfill();
+		// After the first sync, so a file another device just added is known by then.
+		checkWatchedFoldersOnOpen((summary) => {
+			const said = watchSummaryToast(summary);
+			if (said) toast[said.kind](said.message);
+		});
 	}, [isSessionResolved, isSyncing]);
 	useResumeSync(setLastSynced);
 	useWebResumeSync(isLoggedIn, setLastSynced);
@@ -373,6 +377,13 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	}, []);
 	useAppResumeListener(handleRetrySignOut, NATIVE_SYNC_ENABLED);
 	useNetworkOnlineListener(handleRetrySignOut, NATIVE_SYNC_ENABLED);
+
+	const isOnline = useIsOnline();
+	useEffect(() => {
+		if (!SYNC_ENABLED || !isLoggedIn || !isOnline) return;
+		resumeOriginalUploads().catch((err) => log.warn("sync", "could not resume file uploads:", err));
+		// lastSynced: a book that had not reached the server may have now.
+	}, [isLoggedIn, isOnline, lastSynced]);
 
 	const isPushSyncEnabled = isLoggedIn && !IS_WEB_BUILD;
 	const handleSyncPush = useCallback(() => {
@@ -445,6 +456,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	);
 
 	const logout = useCallback(async () => {
+		await abandonBackup();
 		await syncSignOut();
 		setIsLoggedIn(false);
 		setUserEmail(null);
@@ -455,6 +467,13 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	useEffect(
 		() =>
 			onBooksNotBackedUp((books) => toast.warning(notBackedUpMessage(books), CLOUD_STORAGE_TOAST)),
+		[],
+	);
+	useEffect(
+		() =>
+			onCollectionCoversKept((kept) =>
+				toast.warning(keptCollectionCoverMessage(kept), CLOUD_STORAGE_TOAST),
+			),
 		[],
 	);
 

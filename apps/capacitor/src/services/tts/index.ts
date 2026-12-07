@@ -36,7 +36,14 @@ export type SpeechOptions = {
 	rewindWords: number;
 };
 
-type WireSegment = { id: number; text: string; chapter: string | null; opensChapter: boolean };
+type WireSegment = {
+	id: number;
+	text: string;
+	chapter: string | null;
+	opensChapter: boolean;
+	words?: number[];
+	charStarts?: number[];
+};
 
 type NativeInterval = {
 	startedAt: number;
@@ -60,6 +67,9 @@ export interface TtsPlugin {
 		options: {
 			segments: WireSegment[];
 			isLast: boolean;
+			/** Lets the native player keep the spoken word when the WebView cannot. */
+			bookId?: string;
+			contentRev?: number;
 			title: string;
 			author?: string;
 			cover?: string;
@@ -119,6 +129,8 @@ function toNative(options: SpeechOptions): NativeSpeechOptions {
 export type SleepTimer = { endsAt: number | null; isAtChapterEnd: boolean };
 
 type ReadAloudOptions = {
+	bookId: string;
+	contentRev: number;
 	content: string;
 	wordIndex: WordIndex;
 	chapters: readonly { title: string; startWord: number }[];
@@ -191,6 +203,8 @@ export class ReadAloud {
 		const batch = this.takeBatch();
 		await TtsNative.start({
 			...batch,
+			bookId: options.bookId,
+			contentRev: options.contentRev,
 			title: options.title,
 			author: options.author ?? undefined,
 			cover: options.cover ?? undefined,
@@ -289,11 +303,13 @@ export class ReadAloud {
 			this.nextWord = last.endWord;
 		}
 		return {
-			segments: built.map(({ id, text, chapter, opensChapter }) => ({
+			segments: built.map(({ id, text, chapter, opensChapter, words, charStarts }) => ({
 				id,
 				text,
 				chapter,
 				opensChapter,
+				words,
+				charStarts,
 			})),
 			isLast: this.nextWord >= wordIndex.wordCount,
 		};

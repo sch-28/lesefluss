@@ -1,0 +1,267 @@
+// @vitest-environment node
+import { wordPos } from "@lesefluss/core";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeBook } from "../../../test/book-fixture";
+import { type Book, books } from "../schema";
+import { createTestDb } from "./test-db";
+
+const { db, raw, close } = createTestDb();
+vi.mock("../index", () => ({
+	get db() {
+		return db;
+	},
+}));
+afterAll(close);
+
+const { getBook } = await import("../queries/books");
+const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
+const {
+	attachPageBookFile,
+	carryPageBookInto,
+	duplicatePageBooks,
+	findPageBookBySource,
+	findBookCopy,
+	keepPageDirectionHint,
+	setPageOptions,
+} = await import("../queries/page-books");
+
+const SHA = "a".repeat(64);
+const file = { filePath: `originals/${SHA}.pdf`, sha256: SHA, format: "pdf" };
+
+const pageBook = (overrides: Partial<Book>) =>
+	makeBook({
+		fileFormat: "pdf",
+		positionUnit: "page",
+		sourceSha256: SHA,
+		wordCount: 120_000,
+		...overrides,
+	});
+
+const insert = (...rows: Book[]) => db.insert(books).values(rows);
+
+beforeEach(() => {
+	raw.exec("DELETE FROM books");
+	raw.exec("DELETE FROM bookmarks");
+});
+
+describe("finding the page book a picked file belongs to", () => {
+	it("matches a live page book with that fingerprint and no file here", async () => {
+		await insert(pageBook({ id: "synced" }));
+		expect((await findPageBookBySource(SHA))?.id).toBe("synced");
+	});
+
+	it("never matches a deleted book, a book with its file, a word book or another file", async () => {
+		await insert(
+			pageBook({ id: "gone", deleted: true }),
+			pageBook({ id: "has-file", filePath: "originals/x.pdf" }),
+			pageBook({ id: "words", positionUnit: "word" }),
+			pageBook({ id: "other", sourceSha256: "b".repeat(64) }),
+		);
+		expect(await findPageBookBySource(SHA)).toBeNull();
+	});
+
+	it("names the live book that already has the file as the copy, never a tombstone or a book without it (LESE-300)", async () => {
+		await insert(
+			pageBook({ id: "gone", deleted: true, filePath: "originals/x.pdf" }),
+			pageBook({ id: "synced" }),
+			pageBook({ id: "other", sourceSha256: "b".repeat(64), filePath: "originals/y.pdf" }),
+		);
+		expect(await findBookCopy(SHA)).toBeNull();
+		await insert(pageBook({ id: "has-file", filePath: "originals/x.pdf" }));
+		expect((await findBookCopy(SHA))?.id).toBe("has-file");
+	});
+
+	it("names a book of words with the file as the copy too, as a text PDF read as text (LESE-310)", async () => {
+		await insert(pageBook({ id: "words", positionUnit: "word", filePath: "originals/z.pdf" }));
+		expect((await findBookCopy(SHA))?.id).toBe("words");
+	});
+});
+
+describe("attaching a file to a page book", () => {
+	it("records the file and leaves the place and its revision alone", async () => {
+		await insert(pageBook({ id: "b1", wordPosition: wordPos(64_250), updatedAt: 777 }));
+		expect(await attachPageBookFile("b1", file, SHA)).toBe(true);
+		const row = await getBook("b1");
+		expect(row).toMatchObject({
+			filePath: file.filePath,
+			originalSha256: SHA,
+			originalFormat: "pdf",
+			wordPosition: 64_250,
+			updatedAt: 777,
+		});
+	});
+
+	it("never replaces an attached file", async () => {
+		await insert(pageBook({ id: "b1", filePath: "originals/mine.pdf" }));
+		expect(await attachPageBookFile("b1", file, SHA)).toBe(false);
+		expect((await getBook("b1"))?.filePath).toBe("originals/mine.pdf");
+	});
+
+	it("refuses a deleted book and a different fingerprint", async () => {
+		await insert(pageBook({ id: "gone", deleted: true }), pageBook({ id: "other" }));
+		expect(await attachPageBookFile("gone", file, SHA)).toBe(false);
+		expect(await attachPageBookFile("other", file, "c".repeat(64))).toBe(false);
+		expect((await getBook("gone"))?.filePath).toBeNull();
+		expect((await getBook("other"))?.filePath).toBeNull();
+	});
+});
+
+describe("two library entries of one file", () => {
+	it("keeps the earlier added book, the same choice on every device", () => {
+		const a = pageBook({ id: "zz", addedAt: 100 });
+		const b = pageBook({ id: "aa", addedAt: 200 });
+		const tie = pageBook({ id: "ab", addedAt: 200 });
+		expect(duplicatePageBooks([b, a]).map((p) => [p.keep.id, p.drop.id])).toEqual([["zz", "aa"]]);
+		expect(duplicatePageBooks([tie, b]).map((p) => [p.keep.id, p.drop.id])).toEqual([["aa", "ab"]]);
+	});
+
+	it("pairs no books of another unit, another page count, no fingerprint or a tombstone", () => {
+		const list = [
+			pageBook({ id: "p1" }),
+			pageBook({ id: "words", positionUnit: "word" }),
+			pageBook({ id: "longer", wordCount: 121_000 }),
+			pageBook({ id: "gone", deleted: true }),
+			pageBook({ id: "n1", sourceSha256: null }),
+			pageBook({ id: "n2", sourceSha256: null }),
+		];
+		expect(duplicatePageBooks(list)).toEqual([]);
+	});
+});
+
+describe("merging two page books of one file", () => {
+	it("moves the further place to the kept book with a revision above both", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, wordPosition: wordPos(10_000), updatedAt: 5_000 }),
+			pageBook({
+				id: "drop",
+				addedAt: 2,
+				wordPosition: wordPos(64_500),
+				updatedAt: 9_000,
+				lastRead: 8_000,
+			}),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const kept = await getBook("keep");
+		expect(kept?.wordPosition).toBe(64_500);
+		expect(kept?.updatedAt).toBeGreaterThan(9_000);
+		expect(kept?.lastRead).toBe(8_000);
+	});
+
+	it("keeps the kept book's place when it is the further one", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, wordPosition: wordPos(90_000), updatedAt: 5_000 }),
+			pageBook({ id: "drop", addedAt: 2, wordPosition: wordPos(64_500), updatedAt: 9_000 }),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getBook("keep")).toMatchObject({ wordPosition: 90_000, updatedAt: 5_000 });
+	});
+
+	it("unions the bookmarks, the same rows when both devices merge", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addBookmark({ bookId: "keep", word: wordPos(3_000) }, 10);
+		await addBookmark({ bookId: "drop", word: wordPos(3_000) }, 10);
+		const own = await addBookmark({ bookId: "drop", word: wordPos(7_000), label: "Map" }, 10);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const marks = await getBookmarksByBook("keep");
+		expect(marks.map((m) => [m.word, m.label])).toEqual([
+			[3_000, null],
+			[7_000, "Map"],
+		]);
+		expect(marks[1].id).toBe(`m-${own.id}`);
+		expect(await getBookmarksByBook("drop")).toHaveLength(2);
+	});
+
+	it("moves the dropped book's file to a kept book without one, and finishes it earliest", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, finishedAt: 9_000 }),
+			pageBook({ id: "drop", addedAt: 2, filePath: file.filePath, finishedAt: 4_000 }),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getBook("keep")).toMatchObject({ filePath: file.filePath, finishedAt: 4_000 });
+	});
+
+	it("refuses across units, page counts, a deleted book or the wrong direction", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1 }),
+			pageBook({ id: "words", addedAt: 2, positionUnit: "word", wordPosition: wordPos(99_000) }),
+			pageBook({ id: "longer", addedAt: 2, wordCount: 200_000, wordPosition: wordPos(99_000) }),
+			pageBook({ id: "gone", addedAt: 2, deleted: true, wordPosition: wordPos(99_000) }),
+			pageBook({ id: "later", addedAt: 2, wordPosition: wordPos(99_000) }),
+		);
+		for (const drop of ["words", "longer", "gone"]) {
+			expect(await carryPageBookInto("keep", drop)).toBe(false);
+		}
+		expect(await carryPageBookInto("later", "keep")).toBe(false);
+		expect((await getBook("keep"))?.wordPosition).toBe(0);
+		expect(raw.prepare("SELECT count(*) AS n FROM bookmarks").get()).toEqual({ n: 0 });
+	});
+});
+
+describe("a page book's page options", () => {
+	const RTL = { direction: "rtl", coverAlone: true } as const;
+	const placeOf = async (id: string) => {
+		const book = await getBook(id);
+		return {
+			wordPosition: book?.wordPosition,
+			updatedAt: book?.updatedAt,
+			lastRead: book?.lastRead,
+		};
+	};
+
+	it("C10b: the reader's change stamps the options above any earlier stamp and writes no position", async () => {
+		await insert(
+			pageBook({ id: "o1", wordPosition: wordPos(64_250), updatedAt: 777, lastRead: 5 }),
+		);
+		const before = await placeOf("o1");
+		await setPageOptions("o1", RTL, 1_000);
+		expect((await getBook("o1"))?.pageOptions).toBe(JSON.stringify(RTL));
+		expect((await getBook("o1"))?.pageOptionsUpdatedAt).toBe(1_000);
+		await setPageOptions("o1", { ...RTL, direction: "ltr" }, 900);
+		expect((await getBook("o1"))?.pageOptionsUpdatedAt).toBe(1_001);
+		expect(await placeOf("o1")).toEqual(before);
+	});
+
+	it("C10c: the file's hint is kept once, unstamped, only where nothing is set", async () => {
+		await insert(
+			pageBook({ id: "unset", wordPosition: wordPos(3_000), updatedAt: 9 }),
+			pageBook({
+				id: "chosen",
+				pageOptions: JSON.stringify({ direction: "ltr", coverAlone: false }),
+				pageOptionsUpdatedAt: 50,
+			}),
+			pageBook({ id: "stamped", pageOptions: null, pageOptionsUpdatedAt: 40 }),
+		);
+		const before = await placeOf("unset");
+		await keepPageDirectionHint("unset", "rtl");
+		await keepPageDirectionHint("chosen", "rtl");
+		await keepPageDirectionHint("stamped", "rtl");
+		const unset = await getBook("unset");
+		expect(unset?.pageOptions).toBe(JSON.stringify(RTL));
+		expect(unset?.pageOptionsUpdatedAt).toBe(0);
+		expect(await placeOf("unset")).toEqual(before);
+		expect((await getBook("chosen"))?.pageOptions).toContain('"ltr"');
+		expect((await getBook("stamped"))?.pageOptions).toBeNull();
+	});
+
+	it("stores Offset only while it is on, so a server that pre-dates it keeps taking the options", async () => {
+		await insert(pageBook({ id: "spread" }));
+		await setPageOptions("spread", { ...RTL, offset: false }, 1_000);
+		expect((await getBook("spread"))?.pageOptions).toBe(JSON.stringify(RTL));
+		await setPageOptions("spread", { ...RTL, offset: true }, 2_000);
+		expect(JSON.parse((await getBook("spread"))?.pageOptions ?? "")).toEqual({
+			...RTL,
+			offset: true,
+		});
+	});
+
+	it("C10c: the reader's own pick outranks the kept hint, so it is the one that syncs", async () => {
+		await insert(pageBook({ id: "manga" }));
+		await keepPageDirectionHint("manga", "rtl");
+		await setPageOptions("manga", { direction: "ltr", coverAlone: false }, 2_000);
+		await keepPageDirectionHint("manga", "rtl");
+		const book = await getBook("manga");
+		expect(book?.pageOptions).toContain('"ltr"');
+		expect(book?.pageOptionsUpdatedAt).toBe(2_000);
+	});
+});

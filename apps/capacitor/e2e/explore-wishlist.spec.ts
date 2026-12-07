@@ -3,7 +3,12 @@ import {
 	strayAnchorFixture,
 } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { MOCK_EMAIL, MOCK_SESSION_TOKEN, mockPasswordSignIn } from "./helpers/auth-mock";
+import {
+	MOCK_EMAIL,
+	MOCK_SESSION_TOKEN,
+	mockPasswordSignIn,
+	serverSyncAnswer,
+} from "./helpers/auth-mock";
 import { resetStorage } from "./helpers/seed";
 
 const CATALOG_HOST = "https://catalog.lesefluss.app";
@@ -88,7 +93,7 @@ test("signed out: a title saved from its page shows on the Explore shelf and See
 	await page.waitForURL((url) => url.pathname === DETAIL_PATH);
 });
 
-test("the card's remove takes the title off, Undo puts it back, and an empty wishlist hides the shelf", async ({
+test("the card's remove takes the title off with no toast, and an empty wishlist hides the shelf", async ({
 	page,
 }) => {
 	await mockCatalog(page);
@@ -99,19 +104,16 @@ test("the card's remove takes the title off, Undo puts it back, and an empty wis
 	const remove = page.getByRole("button", { name: `Remove ${TITLE} from wishlist` });
 	await remove.click();
 	await expect(shelf(page)).toHaveCount(0);
-	await page.getByRole("button", { name: "Undo" }).click();
-	await expect(card(page)).toBeVisible();
+	await expect(
+		page.locator('[data-testid="toast-card"]', { hasText: "from your wishlist" }),
+	).toHaveCount(0);
 
+	await addFromDetail(page);
 	await page.goto("/tabs/explore/wishlist");
 	await expect(card(page)).toBeVisible({ timeout: 10_000 });
 	await remove.click();
 	await expect(page.getByText(/Nothing on your wishlist yet/)).toBeVisible();
-	// A top toast would sit over the first row's remove buttons for its whole 6 seconds.
-	const toastBox = await page
-		.locator('[data-testid="toast-card"]', { hasText: "from your wishlist" })
-		.boundingBox();
-	const viewport = page.viewportSize();
-	expect(toastBox && viewport && toastBox.y > viewport.height / 2).toBe(true);
+	await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("importing from the card adds the book to the library and clears it from the wishlist", async ({
@@ -149,27 +151,25 @@ async function signInWithServerWishlist(page: Page) {
 		if (req.method() === "POST" && new URL(req.url()).pathname === "/api/sync") {
 			pushes.push(req.postDataJSON() as PushBody);
 		}
-		return json(route, {
-			books: [],
-			series: [],
-			highlights: [],
-			glossaryEntries: [],
-			readingSessions: [],
-			contentBookIds: [],
-			wishlist: [
-				{
-					itemId: "remote-item-0001",
-					kind: "catalog",
-					ref: "gutenberg:77002",
-					title: "Saved Elsewhere",
-					author: null,
-					coverUrl: null,
-					deleted: false,
-					createdAt: now,
-					updatedAt: now,
-				},
-			],
-		});
+		return json(
+			route,
+			serverSyncAnswer({
+				serverTime: Date.now(),
+				wishlist: [
+					{
+						itemId: "remote-item-0001",
+						kind: "catalog",
+						ref: "gutenberg:77002",
+						title: "Saved Elsewhere",
+						author: null,
+						coverUrl: null,
+						deleted: false,
+						createdAt: now,
+						updatedAt: now,
+					},
+				],
+			}),
+		);
 	});
 	await mockPasswordSignIn(page);
 

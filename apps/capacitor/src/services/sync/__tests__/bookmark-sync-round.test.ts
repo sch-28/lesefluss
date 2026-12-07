@@ -1,4 +1,9 @@
-import { type SyncPayload, type SyncResponse, wordPos } from "@lesefluss/core";
+import {
+	SERVER_SYNC_CAPABILITIES,
+	type SyncPayload,
+	type SyncResponse,
+	wordPos,
+} from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Book, Bookmark } from "../../db/schema";
 
@@ -68,6 +73,8 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => []),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
+		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => [local]),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -95,6 +102,9 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { pullSync, pushSync } = await import("../index");
+const { recordServerTime } = await import("../server-clock");
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 beforeEach(() => {
 	preferenceStore.clear();
@@ -108,6 +118,7 @@ beforeEach(() => {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		contentBookIds: [],
 	};
 });

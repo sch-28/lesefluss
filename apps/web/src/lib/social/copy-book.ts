@@ -1,7 +1,9 @@
 import { generateBookId } from "@lesefluss/book-import";
+import { canReceiveBook } from "@lesefluss/core";
 import { and, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import type { Tx } from "~/db";
 import { type COPY_SOURCES, syncBookCopy, syncBooks } from "~/db/schema";
+import { copyBlobBytes } from "~/lib/blobs/access";
 import {
 	ContentQuotaExceededError,
 	lockContentQuota,
@@ -11,6 +13,7 @@ import {
 import { isUniqueViolation } from "~/lib/db-errors";
 import type { BookOrigin } from "~/lib/origin";
 import { SocialError } from "./errors";
+import { pageBookSource, pageCopySourceOf } from "./page-book-copy";
 
 export type CopyInput = {
 	sourceUserId: string;
@@ -18,16 +21,22 @@ export type CopyInput = {
 	recipientId: string;
 	via: (typeof COPY_SOURCES)[number];
 	now?: Date;
+	/** What the accepting client reads (`parseSyncCapabilities`); left out, it is not checked. */
+	capabilities?: ReadonlySet<string>;
 };
 
 export type CopyResult = { bookId: string; created: boolean };
 
-/** What makes a row copyable: live, standalone, with content. */
+/**
+ * What makes a row copyable: live, standalone, with content. A page book's
+ * pages are a file on its own devices, never in Postgres, so it has nothing to copy.
+ */
 export function isShareableRow(): SQL {
 	return and(
 		eq(syncBooks.deleted, false),
 		isNotNull(syncBooks.content),
 		isNull(syncBooks.seriesId),
+		eq(syncBooks.positionUnit, "word"),
 	) as SQL;
 }
 
@@ -37,7 +46,15 @@ export async function shareableSource(
 	userId: string,
 	bookId: string,
 ): Promise<
-	(BookOrigin & { title: string; author: string | null; wordCount: number | null }) | null
+	| (BookOrigin & {
+			title: string;
+			author: string | null;
+			wordCount: number | null;
+			contentRev: number;
+			textRev: number;
+			tokenizerVersion: number;
+	  })
+	| null
 > {
 	const [row] = await exec
 		.select({
@@ -46,6 +63,9 @@ export async function shareableSource(
 			title: syncBooks.title,
 			author: syncBooks.author,
 			wordCount: syncBooks.wordCount,
+			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
+			tokenizerVersion: syncBooks.tokenizerVersion,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId), isShareableRow()));
@@ -83,7 +103,9 @@ async function sourceBlobBytes(tx: Tx, userId: string, bookId: string): Promise<
 
 /** A copy counts against the recipient's quota; one that does not fit is refused, not trimmed. */
 async function reserveCopyQuota(tx: Tx, input: CopyInput): Promise<void> {
-	const bytes = await sourceBlobBytes(tx, input.sourceUserId, input.sourceBookId);
+	const bytes =
+		(await sourceBlobBytes(tx, input.sourceUserId, input.sourceBookId)) +
+		(await copyBlobBytes(tx, input.sourceUserId, input.sourceBookId, input.recipientId));
 	try {
 		await reserveContentQuota(tx, input.recipientId, bytes);
 	} catch (err) {
@@ -93,15 +115,40 @@ async function reserveCopyQuota(tx: Tx, input: CopyInput): Promise<void> {
 }
 
 /**
+ * What a copy is made from: a text book, or for a buddy read a page book
+ * whose origin owner shares its file or its storage place (a storage copy).
+ */
+async function copySourceRow(tx: Tx, input: CopyInput, now: Date) {
+	const text = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
+	if (text) return { ...text, positionUnit: "word", hasStoragePlace: false };
+	if (input.via !== "buddy_read") return null;
+	const page = await pageBookSource(tx, input.sourceUserId, input.sourceBookId);
+	if (!page) return null;
+	const readable = await pageCopySourceOf(tx, page, page.sourceSha256, now);
+	if (!readable) return null;
+	return { ...page, hasStoragePlace: readable.storagePlace !== null };
+}
+
+/**
  * Gives `recipientId` the source book as their own row, or links them to the
- * copy they already hold of the same origin. Content never leaves Postgres:
- * the row is written with INSERT ... SELECT. The copy record is what lets a
+ * copy they already hold of the same origin. Text content never leaves
+ * Postgres: the row is written with INSERT ... SELECT. A page copy holds no
+ * content and reads its owner's synced file (`originalReadableByCopy`). The copy record is what lets a
  * push after Clear cloud data keep the origin. Shared by shares and buddy reads.
  */
 export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyResult> {
 	const now = input.now ?? new Date();
-	const source = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
+	const source = await copySourceRow(tx, input, now);
 	if (!source) throw new SocialError("unavailable");
+	// A sync pull would withhold the copy from this client: a row it never sees, on its quota.
+	const recipientView = {
+		viewerId: input.recipientId,
+		originUserId: source.originUserId,
+		hasStoragePlace: source.hasStoragePlace,
+	};
+	if (input.capabilities && !canReceiveBook(source, input.capabilities, recipientView)) {
+		throw new SocialError("update_required");
+	}
 	// Before the live-copy check: the sync push holds the same lock across its own
 	// duplicate-origin check and upsert, so either side sees the other's row.
 	await lockContentQuota(tx, input.recipientId);
@@ -116,20 +163,8 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		try {
 			// A savepoint: a unique violation must not abort the caller's transaction.
 			rowCount = await tx.transaction(async (sp) => {
-				const result = await sp.execute(sql`
-				INSERT INTO ${syncBooks} (
-					user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					word_position, content, cover_image, chapters, link_ranges, source, catalog_id,
-					description, language, deleted, chapter_status, added_at, updated_at, metadata_updated_at
-				)
-				SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					0, content, cover_image, chapters, link_ranges, source, catalog_id,
-					description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
-				FROM ${syncBooks}
-				WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
-				  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL
-				ON CONFLICT (user_id, book_id) DO NOTHING
-			`);
+				const insert = source.positionUnit === "page" ? insertPageCopy : insertTextCopy;
+				const result = await sp.execute(insert(input, bookId, stamp));
 				return result.rowCount ?? 0;
 			});
 		} catch (err) {
@@ -142,7 +177,7 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		}
 		if (rowCount === 0) {
 			// Either the 8-hex id collided (retry) or the source vanished meanwhile.
-			if (!(await shareableSource(tx, input.sourceUserId, input.sourceBookId))) {
+			if (!(await copySourceRow(tx, input, now))) {
 				throw new SocialError("unavailable");
 			}
 			continue;
@@ -158,4 +193,41 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		return { bookId, created: true };
 	}
 	throw new Error("could not allocate a book id");
+}
+
+function insertTextCopy(input: CopyInput, bookId: string, stamp: string): SQL {
+	return sql`
+		INSERT INTO ${syncBooks} (
+			user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			word_position, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
+			description, language, deleted, chapter_status, added_at, updated_at, metadata_updated_at
+		)
+		SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			0, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
+			description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
+		FROM ${syncBooks}
+		WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
+		  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL AND position_unit = 'word'
+		ON CONFLICT (user_id, book_id) DO NOTHING
+	`;
+}
+
+/** A page book's copy: its page count, file fingerprint and page options; it has no text. */
+function insertPageCopy(input: CopyInput, bookId: string, stamp: string): SQL {
+	return sql`
+		INSERT INTO ${syncBooks} (
+			user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			word_position, position_unit, source_sha256, original_format, page_options, tokenizer_version,
+			content_rev, text_rev, cover_image, chapters, source, catalog_id, description, language,
+			deleted, chapter_status, added_at, updated_at, metadata_updated_at
+		)
+		SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			0, 'page', source_sha256, original_format, page_options, tokenizer_version,
+			content_rev, text_rev, cover_image, chapters, source, catalog_id, description, language,
+			false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
+		FROM ${syncBooks}
+		WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
+		  AND NOT deleted AND position_unit = 'page' AND source_sha256 IS NOT NULL AND series_id IS NULL
+		ON CONFLICT (user_id, book_id) DO NOTHING
+	`;
 }

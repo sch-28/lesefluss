@@ -9,56 +9,66 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SpeedTestRouteImport } from './routes/speed-test'
-import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as InstallRouteImport } from './routes/install'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as SpeedTestRouteImport } from './routes/speed-test'
 import { Route as TabsStatsRouteImport } from './routes/tabs/stats'
-import { Route as TabsSocialIndexRouteImport } from './routes/tabs/social/index'
-import { Route as TabsSettingsIndexRouteImport } from './routes/tabs/settings/index'
-import { Route as TabsLibraryIndexRouteImport } from './routes/tabs/library/index'
 import { Route as TabsExploreIndexRouteImport } from './routes/tabs/explore/index'
-import { Route as TabsSocialInviteLinkRouteImport } from './routes/tabs/social/invite-link'
-import { Route as TabsSocialInboxRouteImport } from './routes/tabs/social/inbox'
-import { Route as TabsSocialFriendsRouteImport } from './routes/tabs/social/friends'
-import { Route as TabsSocialBuddyReadsRouteImport } from './routes/tabs/social/buddy-reads'
-import { Route as TabsSocialBlockedRouteImport } from './routes/tabs/social/blocked'
-import { Route as TabsSettingsSyncRouteImport } from './routes/tabs/settings/sync'
-import { Route as TabsSettingsSpeedRouteImport } from './routes/tabs/settings/speed'
-import { Route as TabsSettingsSocialRouteImport } from './routes/tabs/settings/social'
-import { Route as TabsSettingsRsvpRouteImport } from './routes/tabs/settings/rsvp'
-import { Route as TabsSettingsReaderRouteImport } from './routes/tabs/settings/reader'
-import { Route as TabsSettingsReadAloudRouteImport } from './routes/tabs/settings/read-aloud'
-import { Route as TabsSettingsNotificationsRouteImport } from './routes/tabs/settings/notifications'
-import { Route as TabsSettingsLicensesRouteImport } from './routes/tabs/settings/licenses'
-import { Route as TabsSettingsGoalsRouteImport } from './routes/tabs/settings/goals'
-import { Route as TabsSettingsGeneralRouteImport } from './routes/tabs/settings/general'
-import { Route as TabsSettingsExportRouteImport } from './routes/tabs/settings/export'
-import { Route as TabsSettingsDiagnosticsRouteImport } from './routes/tabs/settings/diagnostics'
-import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
-import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
-import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stats'
-import { Route as TabsLibraryImportRouteImport } from './routes/tabs/library/import'
-import { Route as TabsLibraryAllSeriesRouteImport } from './routes/tabs/library/all-series'
-import { Route as TabsExploreWishlistRouteImport } from './routes/tabs/explore/wishlist'
-import { Route as TabsExploreWebNovelsRouteImport } from './routes/tabs/explore/web-novels'
-import { Route as TabsExploreWebNovelPreviewRouteImport } from './routes/tabs/explore/web-novel-preview'
 import { Route as TabsExploreTagsRouteImport } from './routes/tabs/explore/tags'
-import { Route as TabsSocialProfileUserIdRouteImport } from './routes/tabs/social/profile.$userId'
-import { Route as TabsSocialInviteTokenRouteImport } from './routes/tabs/social/invite.$token'
-import { Route as TabsSocialBuddyReadIdRouteImport } from './routes/tabs/social/buddy-read.$id'
-import { Route as TabsSocialBuddyReadDiscussionIdRouteImport } from './routes/tabs/social/buddy-read-discussion.$id'
-import { Route as TabsLibraryShelvesNewRouteImport } from './routes/tabs/library/shelves.new'
-import { Route as TabsLibrarySeriesIdRouteImport } from './routes/tabs/library/series.$id'
-import { Route as TabsLibraryCollectionsNewRouteImport } from './routes/tabs/library/collections.new'
-import { Route as TabsLibraryBookIdRouteImport } from './routes/tabs/library/book.$id'
+import { Route as TabsExploreWebNovelPreviewRouteImport } from './routes/tabs/explore/web-novel-preview'
+import { Route as TabsExploreWebNovelsRouteImport } from './routes/tabs/explore/web-novels'
+import { Route as TabsExploreWishlistRouteImport } from './routes/tabs/explore/wishlist'
+import { Route as TabsLibraryIndexRouteImport } from './routes/tabs/library/index'
+import { Route as TabsLibraryAllSeriesRouteImport } from './routes/tabs/library/all-series'
+import { Route as TabsLibraryImportRouteImport } from './routes/tabs/library/import'
+import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stats'
+import { Route as TabsLibraryStorageRouteImport } from './routes/tabs/library/storage'
+import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
+import { Route as TabsSettingsIndexRouteImport } from './routes/tabs/settings/index'
+import { Route as TabsSettingsDesktopRouteImport } from './routes/tabs/settings/desktop'
+import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
+import { Route as TabsSettingsDiagnosticsRouteImport } from './routes/tabs/settings/diagnostics'
+import { Route as TabsSettingsExportRouteImport } from './routes/tabs/settings/export'
+import { Route as TabsSettingsGeneralRouteImport } from './routes/tabs/settings/general'
+import { Route as TabsSettingsGoalsRouteImport } from './routes/tabs/settings/goals'
+import { Route as TabsSettingsLicensesRouteImport } from './routes/tabs/settings/licenses'
+import { Route as TabsSettingsNotificationsRouteImport } from './routes/tabs/settings/notifications'
+import { Route as TabsSettingsReadAloudRouteImport } from './routes/tabs/settings/read-aloud'
+import { Route as TabsSettingsReaderRouteImport } from './routes/tabs/settings/reader'
+import { Route as TabsSettingsRsvpRouteImport } from './routes/tabs/settings/rsvp'
+import { Route as TabsSettingsSocialRouteImport } from './routes/tabs/settings/social'
+import { Route as TabsSettingsSpeedRouteImport } from './routes/tabs/settings/speed'
+import { Route as TabsSettingsStorageRouteImport } from './routes/tabs/settings/storage'
+import { Route as TabsSettingsSyncRouteImport } from './routes/tabs/settings/sync'
+import { Route as TabsSocialIndexRouteImport } from './routes/tabs/social/index'
+import { Route as TabsSocialBlockedRouteImport } from './routes/tabs/social/blocked'
+import { Route as TabsSocialBuddyReadsRouteImport } from './routes/tabs/social/buddy-reads'
+import { Route as TabsSocialFriendsRouteImport } from './routes/tabs/social/friends'
+import { Route as TabsSocialInboxRouteImport } from './routes/tabs/social/inbox'
+import { Route as TabsSocialInviteLinkRouteImport } from './routes/tabs/social/invite-link'
 import { Route as TabsExploreBookCatalogIdRouteImport } from './routes/tabs/explore/book.$catalogId'
-import { Route as TabsLibraryCollectionsIdEditRouteImport } from './routes/tabs/library/collections.$id.edit'
-import { Route as TabsLibraryCollectionsIdAddRouteImport } from './routes/tabs/library/collections.$id.add'
+import { Route as TabsLibraryBookIdRouteImport } from './routes/tabs/library/book.$id'
+import { Route as TabsLibraryCollectionsNewRouteImport } from './routes/tabs/library/collections.new'
+import { Route as TabsLibrarySeriesIdRouteImport } from './routes/tabs/library/series.$id'
+import { Route as TabsLibraryShelvesNewRouteImport } from './routes/tabs/library/shelves.new'
+import { Route as TabsSocialBuddyReadDiscussionIdRouteImport } from './routes/tabs/social/buddy-read-discussion.$id'
+import { Route as TabsSocialBuddyReadIdRouteImport } from './routes/tabs/social/buddy-read.$id'
+import { Route as TabsSocialInviteTokenRouteImport } from './routes/tabs/social/invite.$token'
+import { Route as TabsSocialProfileUserIdRouteImport } from './routes/tabs/social/profile.$userId'
 import { Route as TabsLibraryBookIdEditRouteImport } from './routes/tabs/library/book.$id_.edit'
+import { Route as TabsLibraryCollectionsIdIndexRouteImport } from './routes/tabs/library/collections.$id.index'
+import { Route as TabsLibraryCollectionsIdAddRouteImport } from './routes/tabs/library/collections.$id.add'
+import { Route as TabsLibraryCollectionsIdEditRouteImport } from './routes/tabs/library/collections.$id.edit'
 
-const SpeedTestRoute = SpeedTestRouteImport.update({
-  id: '/speed-test',
-  path: '/speed-test',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InstallRoute = InstallRouteImport.update({
+  id: '/install',
+  path: '/install',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRoute = OnboardingRouteImport.update({
@@ -66,9 +76,9 @@ const OnboardingRoute = OnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const SpeedTestRoute = SpeedTestRouteImport.update({
+  id: '/speed-test',
+  path: '/speed-test',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsStatsRoute = TabsStatsRouteImport.update({
@@ -76,145 +86,14 @@ const TabsStatsRoute = TabsStatsRouteImport.update({
   path: '/tabs/stats',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialIndexRoute = TabsSocialIndexRouteImport.update({
-  id: '/tabs/social/',
-  path: '/tabs/social/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsIndexRoute = TabsSettingsIndexRouteImport.update({
-  id: '/tabs/settings/',
-  path: '/tabs/settings/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsLibraryIndexRoute = TabsLibraryIndexRouteImport.update({
-  id: '/tabs/library/',
-  path: '/tabs/library/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TabsExploreIndexRoute = TabsExploreIndexRouteImport.update({
   id: '/tabs/explore/',
   path: '/tabs/explore/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialInviteLinkRoute = TabsSocialInviteLinkRouteImport.update({
-  id: '/tabs/social/invite-link',
-  path: '/tabs/social/invite-link',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSocialInboxRoute = TabsSocialInboxRouteImport.update({
-  id: '/tabs/social/inbox',
-  path: '/tabs/social/inbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSocialFriendsRoute = TabsSocialFriendsRouteImport.update({
-  id: '/tabs/social/friends',
-  path: '/tabs/social/friends',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSocialBuddyReadsRoute = TabsSocialBuddyReadsRouteImport.update({
-  id: '/tabs/social/buddy-reads',
-  path: '/tabs/social/buddy-reads',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSocialBlockedRoute = TabsSocialBlockedRouteImport.update({
-  id: '/tabs/social/blocked',
-  path: '/tabs/social/blocked',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsSyncRoute = TabsSettingsSyncRouteImport.update({
-  id: '/tabs/settings/sync',
-  path: '/tabs/settings/sync',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsSpeedRoute = TabsSettingsSpeedRouteImport.update({
-  id: '/tabs/settings/speed',
-  path: '/tabs/settings/speed',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsSocialRoute = TabsSettingsSocialRouteImport.update({
-  id: '/tabs/settings/social',
-  path: '/tabs/settings/social',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsRsvpRoute = TabsSettingsRsvpRouteImport.update({
-  id: '/tabs/settings/rsvp',
-  path: '/tabs/settings/rsvp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsReaderRoute = TabsSettingsReaderRouteImport.update({
-  id: '/tabs/settings/reader',
-  path: '/tabs/settings/reader',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsReadAloudRoute = TabsSettingsReadAloudRouteImport.update({
-  id: '/tabs/settings/read-aloud',
-  path: '/tabs/settings/read-aloud',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsNotificationsRoute =
-  TabsSettingsNotificationsRouteImport.update({
-    id: '/tabs/settings/notifications',
-    path: '/tabs/settings/notifications',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const TabsSettingsLicensesRoute = TabsSettingsLicensesRouteImport.update({
-  id: '/tabs/settings/licenses',
-  path: '/tabs/settings/licenses',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsGoalsRoute = TabsSettingsGoalsRouteImport.update({
-  id: '/tabs/settings/goals',
-  path: '/tabs/settings/goals',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsGeneralRoute = TabsSettingsGeneralRouteImport.update({
-  id: '/tabs/settings/general',
-  path: '/tabs/settings/general',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsExportRoute = TabsSettingsExportRouteImport.update({
-  id: '/tabs/settings/export',
-  path: '/tabs/settings/export',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsDiagnosticsRoute = TabsSettingsDiagnosticsRouteImport.update({
-  id: '/tabs/settings/diagnostics',
-  path: '/tabs/settings/diagnostics',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsSettingsDeviceRoute = TabsSettingsDeviceRouteImport.update({
-  id: '/tabs/settings/device',
-  path: '/tabs/settings/device',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsReaderIdRoute = TabsReaderIdRouteImport.update({
-  id: '/tabs/reader/$id',
-  path: '/tabs/reader/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsLibraryStatsRoute = TabsLibraryStatsRouteImport.update({
-  id: '/tabs/library/stats',
-  path: '/tabs/library/stats',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsLibraryImportRoute = TabsLibraryImportRouteImport.update({
-  id: '/tabs/library/import',
-  path: '/tabs/library/import',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsLibraryAllSeriesRoute = TabsLibraryAllSeriesRouteImport.update({
-  id: '/tabs/library/all-series',
-  path: '/tabs/library/all-series',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsExploreWishlistRoute = TabsExploreWishlistRouteImport.update({
-  id: '/tabs/explore/wishlist',
-  path: '/tabs/explore/wishlist',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TabsExploreWebNovelsRoute = TabsExploreWebNovelsRouteImport.update({
-  id: '/tabs/explore/web-novels',
-  path: '/tabs/explore/web-novels',
+const TabsExploreTagsRoute = TabsExploreTagsRouteImport.update({
+  id: '/tabs/explore/tags',
+  path: '/tabs/explore/tags',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsExploreWebNovelPreviewRoute =
@@ -223,51 +102,155 @@ const TabsExploreWebNovelPreviewRoute =
     path: '/tabs/explore/web-novel-preview',
     getParentRoute: () => rootRouteImport,
   } as any)
-const TabsExploreTagsRoute = TabsExploreTagsRouteImport.update({
-  id: '/tabs/explore/tags',
-  path: '/tabs/explore/tags',
+const TabsExploreWebNovelsRoute = TabsExploreWebNovelsRouteImport.update({
+  id: '/tabs/explore/web-novels',
+  path: '/tabs/explore/web-novels',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialProfileUserIdRoute = TabsSocialProfileUserIdRouteImport.update({
-  id: '/tabs/social/profile/$userId',
-  path: '/tabs/social/profile/$userId',
+const TabsExploreWishlistRoute = TabsExploreWishlistRouteImport.update({
+  id: '/tabs/explore/wishlist',
+  path: '/tabs/explore/wishlist',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialInviteTokenRoute = TabsSocialInviteTokenRouteImport.update({
-  id: '/tabs/social/invite/$token',
-  path: '/tabs/social/invite/$token',
+const TabsLibraryIndexRoute = TabsLibraryIndexRouteImport.update({
+  id: '/tabs/library/',
+  path: '/tabs/library/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialBuddyReadIdRoute = TabsSocialBuddyReadIdRouteImport.update({
-  id: '/tabs/social/buddy-read/$id',
-  path: '/tabs/social/buddy-read/$id',
+const TabsLibraryAllSeriesRoute = TabsLibraryAllSeriesRouteImport.update({
+  id: '/tabs/library/all-series',
+  path: '/tabs/library/all-series',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsSocialBuddyReadDiscussionIdRoute =
-  TabsSocialBuddyReadDiscussionIdRouteImport.update({
-    id: '/tabs/social/buddy-read-discussion/$id',
-    path: '/tabs/social/buddy-read-discussion/$id',
+const TabsLibraryImportRoute = TabsLibraryImportRouteImport.update({
+  id: '/tabs/library/import',
+  path: '/tabs/library/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryStatsRoute = TabsLibraryStatsRouteImport.update({
+  id: '/tabs/library/stats',
+  path: '/tabs/library/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryStorageRoute = TabsLibraryStorageRouteImport.update({
+  id: '/tabs/library/storage',
+  path: '/tabs/library/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsReaderIdRoute = TabsReaderIdRouteImport.update({
+  id: '/tabs/reader/$id',
+  path: '/tabs/reader/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsIndexRoute = TabsSettingsIndexRouteImport.update({
+  id: '/tabs/settings/',
+  path: '/tabs/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsDesktopRoute = TabsSettingsDesktopRouteImport.update({
+  id: '/tabs/settings/desktop',
+  path: '/tabs/settings/desktop',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsDeviceRoute = TabsSettingsDeviceRouteImport.update({
+  id: '/tabs/settings/device',
+  path: '/tabs/settings/device',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsDiagnosticsRoute = TabsSettingsDiagnosticsRouteImport.update({
+  id: '/tabs/settings/diagnostics',
+  path: '/tabs/settings/diagnostics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsExportRoute = TabsSettingsExportRouteImport.update({
+  id: '/tabs/settings/export',
+  path: '/tabs/settings/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsGeneralRoute = TabsSettingsGeneralRouteImport.update({
+  id: '/tabs/settings/general',
+  path: '/tabs/settings/general',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsGoalsRoute = TabsSettingsGoalsRouteImport.update({
+  id: '/tabs/settings/goals',
+  path: '/tabs/settings/goals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsLicensesRoute = TabsSettingsLicensesRouteImport.update({
+  id: '/tabs/settings/licenses',
+  path: '/tabs/settings/licenses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsNotificationsRoute =
+  TabsSettingsNotificationsRouteImport.update({
+    id: '/tabs/settings/notifications',
+    path: '/tabs/settings/notifications',
     getParentRoute: () => rootRouteImport,
   } as any)
-const TabsLibraryShelvesNewRoute = TabsLibraryShelvesNewRouteImport.update({
-  id: '/tabs/library/shelves/new',
-  path: '/tabs/library/shelves/new',
+const TabsSettingsReadAloudRoute = TabsSettingsReadAloudRouteImport.update({
+  id: '/tabs/settings/read-aloud',
+  path: '/tabs/settings/read-aloud',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsLibrarySeriesIdRoute = TabsLibrarySeriesIdRouteImport.update({
-  id: '/tabs/library/series/$id',
-  path: '/tabs/library/series/$id',
+const TabsSettingsReaderRoute = TabsSettingsReaderRouteImport.update({
+  id: '/tabs/settings/reader',
+  path: '/tabs/settings/reader',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TabsLibraryCollectionsNewRoute =
-  TabsLibraryCollectionsNewRouteImport.update({
-    id: '/tabs/library/collections/new',
-    path: '/tabs/library/collections/new',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const TabsLibraryBookIdRoute = TabsLibraryBookIdRouteImport.update({
-  id: '/tabs/library/book/$id',
-  path: '/tabs/library/book/$id',
+const TabsSettingsRsvpRoute = TabsSettingsRsvpRouteImport.update({
+  id: '/tabs/settings/rsvp',
+  path: '/tabs/settings/rsvp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsSocialRoute = TabsSettingsSocialRouteImport.update({
+  id: '/tabs/settings/social',
+  path: '/tabs/settings/social',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsSpeedRoute = TabsSettingsSpeedRouteImport.update({
+  id: '/tabs/settings/speed',
+  path: '/tabs/settings/speed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsStorageRoute = TabsSettingsStorageRouteImport.update({
+  id: '/tabs/settings/storage',
+  path: '/tabs/settings/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsSyncRoute = TabsSettingsSyncRouteImport.update({
+  id: '/tabs/settings/sync',
+  path: '/tabs/settings/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialIndexRoute = TabsSocialIndexRouteImport.update({
+  id: '/tabs/social/',
+  path: '/tabs/social/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialBlockedRoute = TabsSocialBlockedRouteImport.update({
+  id: '/tabs/social/blocked',
+  path: '/tabs/social/blocked',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialBuddyReadsRoute = TabsSocialBuddyReadsRouteImport.update({
+  id: '/tabs/social/buddy-reads',
+  path: '/tabs/social/buddy-reads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialFriendsRoute = TabsSocialFriendsRouteImport.update({
+  id: '/tabs/social/friends',
+  path: '/tabs/social/friends',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialInboxRoute = TabsSocialInboxRouteImport.update({
+  id: '/tabs/social/inbox',
+  path: '/tabs/social/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialInviteLinkRoute = TabsSocialInviteLinkRouteImport.update({
+  id: '/tabs/social/invite-link',
+  path: '/tabs/social/invite-link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsExploreBookCatalogIdRoute =
@@ -276,10 +259,57 @@ const TabsExploreBookCatalogIdRoute =
     path: '/tabs/explore/book/$catalogId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const TabsLibraryCollectionsIdEditRoute =
-  TabsLibraryCollectionsIdEditRouteImport.update({
-    id: '/tabs/library/collections/$id/edit',
-    path: '/tabs/library/collections/$id/edit',
+const TabsLibraryBookIdRoute = TabsLibraryBookIdRouteImport.update({
+  id: '/tabs/library/book/$id',
+  path: '/tabs/library/book/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryCollectionsNewRoute =
+  TabsLibraryCollectionsNewRouteImport.update({
+    id: '/tabs/library/collections/new',
+    path: '/tabs/library/collections/new',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const TabsLibrarySeriesIdRoute = TabsLibrarySeriesIdRouteImport.update({
+  id: '/tabs/library/series/$id',
+  path: '/tabs/library/series/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryShelvesNewRoute = TabsLibraryShelvesNewRouteImport.update({
+  id: '/tabs/library/shelves/new',
+  path: '/tabs/library/shelves/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialBuddyReadDiscussionIdRoute =
+  TabsSocialBuddyReadDiscussionIdRouteImport.update({
+    id: '/tabs/social/buddy-read-discussion/$id',
+    path: '/tabs/social/buddy-read-discussion/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const TabsSocialBuddyReadIdRoute = TabsSocialBuddyReadIdRouteImport.update({
+  id: '/tabs/social/buddy-read/$id',
+  path: '/tabs/social/buddy-read/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialInviteTokenRoute = TabsSocialInviteTokenRouteImport.update({
+  id: '/tabs/social/invite/$token',
+  path: '/tabs/social/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSocialProfileUserIdRoute = TabsSocialProfileUserIdRouteImport.update({
+  id: '/tabs/social/profile/$userId',
+  path: '/tabs/social/profile/$userId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryBookIdEditRoute = TabsLibraryBookIdEditRouteImport.update({
+  id: '/tabs/library/book/$id_/edit',
+  path: '/tabs/library/book/$id/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibraryCollectionsIdIndexRoute =
+  TabsLibraryCollectionsIdIndexRouteImport.update({
+    id: '/tabs/library/collections/$id/',
+    path: '/tabs/library/collections/$id/',
     getParentRoute: () => rootRouteImport,
   } as any)
 const TabsLibraryCollectionsIdAddRoute =
@@ -288,14 +318,16 @@ const TabsLibraryCollectionsIdAddRoute =
     path: '/tabs/library/collections/$id/add',
     getParentRoute: () => rootRouteImport,
   } as any)
-const TabsLibraryBookIdEditRoute = TabsLibraryBookIdEditRouteImport.update({
-  id: '/tabs/library/book/$id_/edit',
-  path: '/tabs/library/book/$id/edit',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const TabsLibraryCollectionsIdEditRoute =
+  TabsLibraryCollectionsIdEditRouteImport.update({
+    id: '/tabs/library/collections/$id/edit',
+    path: '/tabs/library/collections/$id/edit',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -306,7 +338,9 @@ export interface FileRoutesByFullPath {
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
+  '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
@@ -319,6 +353,7 @@ export interface FileRoutesByFullPath {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -341,9 +376,11 @@ export interface FileRoutesByFullPath {
   '/tabs/library/book/$id/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id/': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -354,7 +391,9 @@ export interface FileRoutesByTo {
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
+  '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
@@ -367,6 +406,7 @@ export interface FileRoutesByTo {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -389,10 +429,12 @@ export interface FileRoutesByTo {
   '/tabs/library/book/$id/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -403,7 +445,9 @@ export interface FileRoutesById {
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
+  '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
@@ -416,6 +460,7 @@ export interface FileRoutesById {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -438,11 +483,13 @@ export interface FileRoutesById {
   '/tabs/library/book/$id_/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id/': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -453,7 +500,9 @@ export interface FileRouteTypes {
     | '/tabs/library/all-series'
     | '/tabs/library/import'
     | '/tabs/library/stats'
+    | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
     | '/tabs/settings/export'
@@ -466,6 +515,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -488,9 +538,11 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -501,7 +553,9 @@ export interface FileRouteTypes {
     | '/tabs/library/all-series'
     | '/tabs/library/import'
     | '/tabs/library/stats'
+    | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
     | '/tabs/settings/export'
@@ -514,6 +568,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -536,9 +591,11 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id'
   id:
     | '__root__'
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -549,7 +606,9 @@ export interface FileRouteTypes {
     | '/tabs/library/all-series'
     | '/tabs/library/import'
     | '/tabs/library/stats'
+    | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
     | '/tabs/settings/export'
@@ -562,6 +621,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -584,10 +644,12 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id_/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  InstallRoute: typeof InstallRoute
   OnboardingRoute: typeof OnboardingRoute
   SpeedTestRoute: typeof SpeedTestRoute
   TabsStatsRoute: typeof TabsStatsRoute
@@ -598,7 +660,9 @@ export interface RootRouteChildren {
   TabsLibraryAllSeriesRoute: typeof TabsLibraryAllSeriesRoute
   TabsLibraryImportRoute: typeof TabsLibraryImportRoute
   TabsLibraryStatsRoute: typeof TabsLibraryStatsRoute
+  TabsLibraryStorageRoute: typeof TabsLibraryStorageRoute
   TabsReaderIdRoute: typeof TabsReaderIdRoute
+  TabsSettingsDesktopRoute: typeof TabsSettingsDesktopRoute
   TabsSettingsDeviceRoute: typeof TabsSettingsDeviceRoute
   TabsSettingsDiagnosticsRoute: typeof TabsSettingsDiagnosticsRoute
   TabsSettingsExportRoute: typeof TabsSettingsExportRoute
@@ -611,6 +675,7 @@ export interface RootRouteChildren {
   TabsSettingsRsvpRoute: typeof TabsSettingsRsvpRoute
   TabsSettingsSocialRoute: typeof TabsSettingsSocialRoute
   TabsSettingsSpeedRoute: typeof TabsSettingsSpeedRoute
+  TabsSettingsStorageRoute: typeof TabsSettingsStorageRoute
   TabsSettingsSyncRoute: typeof TabsSettingsSyncRoute
   TabsSocialBlockedRoute: typeof TabsSocialBlockedRoute
   TabsSocialBuddyReadsRoute: typeof TabsSocialBuddyReadsRoute
@@ -633,15 +698,23 @@ export interface RootRouteChildren {
   TabsLibraryBookIdEditRoute: typeof TabsLibraryBookIdEditRoute
   TabsLibraryCollectionsIdAddRoute: typeof TabsLibraryCollectionsIdAddRoute
   TabsLibraryCollectionsIdEditRoute: typeof TabsLibraryCollectionsIdEditRoute
+  TabsLibraryCollectionsIdIndexRoute: typeof TabsLibraryCollectionsIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/speed-test': {
-      id: '/speed-test'
-      path: '/speed-test'
-      fullPath: '/speed-test'
-      preLoaderRoute: typeof SpeedTestRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/install': {
+      id: '/install'
+      path: '/install'
+      fullPath: '/install'
+      preLoaderRoute: typeof InstallRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -651,11 +724,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/speed-test': {
+      id: '/speed-test'
+      path: '/speed-test'
+      fullPath: '/speed-test'
+      preLoaderRoute: typeof SpeedTestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/stats': {
@@ -665,207 +738,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/social/': {
-      id: '/tabs/social/'
-      path: '/tabs/social'
-      fullPath: '/tabs/social/'
-      preLoaderRoute: typeof TabsSocialIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/': {
-      id: '/tabs/settings/'
-      path: '/tabs/settings'
-      fullPath: '/tabs/settings/'
-      preLoaderRoute: typeof TabsSettingsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/library/': {
-      id: '/tabs/library/'
-      path: '/tabs/library'
-      fullPath: '/tabs/library/'
-      preLoaderRoute: typeof TabsLibraryIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/tabs/explore/': {
       id: '/tabs/explore/'
       path: '/tabs/explore'
       fullPath: '/tabs/explore/'
       preLoaderRoute: typeof TabsExploreIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/social/invite-link': {
-      id: '/tabs/social/invite-link'
-      path: '/tabs/social/invite-link'
-      fullPath: '/tabs/social/invite-link'
-      preLoaderRoute: typeof TabsSocialInviteLinkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/social/inbox': {
-      id: '/tabs/social/inbox'
-      path: '/tabs/social/inbox'
-      fullPath: '/tabs/social/inbox'
-      preLoaderRoute: typeof TabsSocialInboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/social/friends': {
-      id: '/tabs/social/friends'
-      path: '/tabs/social/friends'
-      fullPath: '/tabs/social/friends'
-      preLoaderRoute: typeof TabsSocialFriendsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/social/buddy-reads': {
-      id: '/tabs/social/buddy-reads'
-      path: '/tabs/social/buddy-reads'
-      fullPath: '/tabs/social/buddy-reads'
-      preLoaderRoute: typeof TabsSocialBuddyReadsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/social/blocked': {
-      id: '/tabs/social/blocked'
-      path: '/tabs/social/blocked'
-      fullPath: '/tabs/social/blocked'
-      preLoaderRoute: typeof TabsSocialBlockedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/sync': {
-      id: '/tabs/settings/sync'
-      path: '/tabs/settings/sync'
-      fullPath: '/tabs/settings/sync'
-      preLoaderRoute: typeof TabsSettingsSyncRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/speed': {
-      id: '/tabs/settings/speed'
-      path: '/tabs/settings/speed'
-      fullPath: '/tabs/settings/speed'
-      preLoaderRoute: typeof TabsSettingsSpeedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/social': {
-      id: '/tabs/settings/social'
-      path: '/tabs/settings/social'
-      fullPath: '/tabs/settings/social'
-      preLoaderRoute: typeof TabsSettingsSocialRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/rsvp': {
-      id: '/tabs/settings/rsvp'
-      path: '/tabs/settings/rsvp'
-      fullPath: '/tabs/settings/rsvp'
-      preLoaderRoute: typeof TabsSettingsRsvpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/reader': {
-      id: '/tabs/settings/reader'
-      path: '/tabs/settings/reader'
-      fullPath: '/tabs/settings/reader'
-      preLoaderRoute: typeof TabsSettingsReaderRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/read-aloud': {
-      id: '/tabs/settings/read-aloud'
-      path: '/tabs/settings/read-aloud'
-      fullPath: '/tabs/settings/read-aloud'
-      preLoaderRoute: typeof TabsSettingsReadAloudRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/notifications': {
-      id: '/tabs/settings/notifications'
-      path: '/tabs/settings/notifications'
-      fullPath: '/tabs/settings/notifications'
-      preLoaderRoute: typeof TabsSettingsNotificationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/licenses': {
-      id: '/tabs/settings/licenses'
-      path: '/tabs/settings/licenses'
-      fullPath: '/tabs/settings/licenses'
-      preLoaderRoute: typeof TabsSettingsLicensesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/goals': {
-      id: '/tabs/settings/goals'
-      path: '/tabs/settings/goals'
-      fullPath: '/tabs/settings/goals'
-      preLoaderRoute: typeof TabsSettingsGoalsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/general': {
-      id: '/tabs/settings/general'
-      path: '/tabs/settings/general'
-      fullPath: '/tabs/settings/general'
-      preLoaderRoute: typeof TabsSettingsGeneralRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/export': {
-      id: '/tabs/settings/export'
-      path: '/tabs/settings/export'
-      fullPath: '/tabs/settings/export'
-      preLoaderRoute: typeof TabsSettingsExportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/diagnostics': {
-      id: '/tabs/settings/diagnostics'
-      path: '/tabs/settings/diagnostics'
-      fullPath: '/tabs/settings/diagnostics'
-      preLoaderRoute: typeof TabsSettingsDiagnosticsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/settings/device': {
-      id: '/tabs/settings/device'
-      path: '/tabs/settings/device'
-      fullPath: '/tabs/settings/device'
-      preLoaderRoute: typeof TabsSettingsDeviceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/reader/$id': {
-      id: '/tabs/reader/$id'
-      path: '/tabs/reader/$id'
-      fullPath: '/tabs/reader/$id'
-      preLoaderRoute: typeof TabsReaderIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/library/stats': {
-      id: '/tabs/library/stats'
-      path: '/tabs/library/stats'
-      fullPath: '/tabs/library/stats'
-      preLoaderRoute: typeof TabsLibraryStatsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/library/import': {
-      id: '/tabs/library/import'
-      path: '/tabs/library/import'
-      fullPath: '/tabs/library/import'
-      preLoaderRoute: typeof TabsLibraryImportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/library/all-series': {
-      id: '/tabs/library/all-series'
-      path: '/tabs/library/all-series'
-      fullPath: '/tabs/library/all-series'
-      preLoaderRoute: typeof TabsLibraryAllSeriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/explore/wishlist': {
-      id: '/tabs/explore/wishlist'
-      path: '/tabs/explore/wishlist'
-      fullPath: '/tabs/explore/wishlist'
-      preLoaderRoute: typeof TabsExploreWishlistRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/explore/web-novels': {
-      id: '/tabs/explore/web-novels'
-      path: '/tabs/explore/web-novels'
-      fullPath: '/tabs/explore/web-novels'
-      preLoaderRoute: typeof TabsExploreWebNovelsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tabs/explore/web-novel-preview': {
-      id: '/tabs/explore/web-novel-preview'
-      path: '/tabs/explore/web-novel-preview'
-      fullPath: '/tabs/explore/web-novel-preview'
-      preLoaderRoute: typeof TabsExploreWebNovelPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/explore/tags': {
@@ -875,60 +752,221 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsExploreTagsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/social/profile/$userId': {
-      id: '/tabs/social/profile/$userId'
-      path: '/tabs/social/profile/$userId'
-      fullPath: '/tabs/social/profile/$userId'
-      preLoaderRoute: typeof TabsSocialProfileUserIdRouteImport
+    '/tabs/explore/web-novel-preview': {
+      id: '/tabs/explore/web-novel-preview'
+      path: '/tabs/explore/web-novel-preview'
+      fullPath: '/tabs/explore/web-novel-preview'
+      preLoaderRoute: typeof TabsExploreWebNovelPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/social/invite/$token': {
-      id: '/tabs/social/invite/$token'
-      path: '/tabs/social/invite/$token'
-      fullPath: '/tabs/social/invite/$token'
-      preLoaderRoute: typeof TabsSocialInviteTokenRouteImport
+    '/tabs/explore/web-novels': {
+      id: '/tabs/explore/web-novels'
+      path: '/tabs/explore/web-novels'
+      fullPath: '/tabs/explore/web-novels'
+      preLoaderRoute: typeof TabsExploreWebNovelsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/social/buddy-read/$id': {
-      id: '/tabs/social/buddy-read/$id'
-      path: '/tabs/social/buddy-read/$id'
-      fullPath: '/tabs/social/buddy-read/$id'
-      preLoaderRoute: typeof TabsSocialBuddyReadIdRouteImport
+    '/tabs/explore/wishlist': {
+      id: '/tabs/explore/wishlist'
+      path: '/tabs/explore/wishlist'
+      fullPath: '/tabs/explore/wishlist'
+      preLoaderRoute: typeof TabsExploreWishlistRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/social/buddy-read-discussion/$id': {
-      id: '/tabs/social/buddy-read-discussion/$id'
-      path: '/tabs/social/buddy-read-discussion/$id'
-      fullPath: '/tabs/social/buddy-read-discussion/$id'
-      preLoaderRoute: typeof TabsSocialBuddyReadDiscussionIdRouteImport
+    '/tabs/library/': {
+      id: '/tabs/library/'
+      path: '/tabs/library'
+      fullPath: '/tabs/library/'
+      preLoaderRoute: typeof TabsLibraryIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/shelves/new': {
-      id: '/tabs/library/shelves/new'
-      path: '/tabs/library/shelves/new'
-      fullPath: '/tabs/library/shelves/new'
-      preLoaderRoute: typeof TabsLibraryShelvesNewRouteImport
+    '/tabs/library/all-series': {
+      id: '/tabs/library/all-series'
+      path: '/tabs/library/all-series'
+      fullPath: '/tabs/library/all-series'
+      preLoaderRoute: typeof TabsLibraryAllSeriesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/series/$id': {
-      id: '/tabs/library/series/$id'
-      path: '/tabs/library/series/$id'
-      fullPath: '/tabs/library/series/$id'
-      preLoaderRoute: typeof TabsLibrarySeriesIdRouteImport
+    '/tabs/library/import': {
+      id: '/tabs/library/import'
+      path: '/tabs/library/import'
+      fullPath: '/tabs/library/import'
+      preLoaderRoute: typeof TabsLibraryImportRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/collections/new': {
-      id: '/tabs/library/collections/new'
-      path: '/tabs/library/collections/new'
-      fullPath: '/tabs/library/collections/new'
-      preLoaderRoute: typeof TabsLibraryCollectionsNewRouteImport
+    '/tabs/library/stats': {
+      id: '/tabs/library/stats'
+      path: '/tabs/library/stats'
+      fullPath: '/tabs/library/stats'
+      preLoaderRoute: typeof TabsLibraryStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/book/$id': {
-      id: '/tabs/library/book/$id'
-      path: '/tabs/library/book/$id'
-      fullPath: '/tabs/library/book/$id'
-      preLoaderRoute: typeof TabsLibraryBookIdRouteImport
+    '/tabs/library/storage': {
+      id: '/tabs/library/storage'
+      path: '/tabs/library/storage'
+      fullPath: '/tabs/library/storage'
+      preLoaderRoute: typeof TabsLibraryStorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/reader/$id': {
+      id: '/tabs/reader/$id'
+      path: '/tabs/reader/$id'
+      fullPath: '/tabs/reader/$id'
+      preLoaderRoute: typeof TabsReaderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/': {
+      id: '/tabs/settings/'
+      path: '/tabs/settings'
+      fullPath: '/tabs/settings/'
+      preLoaderRoute: typeof TabsSettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/desktop': {
+      id: '/tabs/settings/desktop'
+      path: '/tabs/settings/desktop'
+      fullPath: '/tabs/settings/desktop'
+      preLoaderRoute: typeof TabsSettingsDesktopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/device': {
+      id: '/tabs/settings/device'
+      path: '/tabs/settings/device'
+      fullPath: '/tabs/settings/device'
+      preLoaderRoute: typeof TabsSettingsDeviceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/diagnostics': {
+      id: '/tabs/settings/diagnostics'
+      path: '/tabs/settings/diagnostics'
+      fullPath: '/tabs/settings/diagnostics'
+      preLoaderRoute: typeof TabsSettingsDiagnosticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/export': {
+      id: '/tabs/settings/export'
+      path: '/tabs/settings/export'
+      fullPath: '/tabs/settings/export'
+      preLoaderRoute: typeof TabsSettingsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/general': {
+      id: '/tabs/settings/general'
+      path: '/tabs/settings/general'
+      fullPath: '/tabs/settings/general'
+      preLoaderRoute: typeof TabsSettingsGeneralRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/goals': {
+      id: '/tabs/settings/goals'
+      path: '/tabs/settings/goals'
+      fullPath: '/tabs/settings/goals'
+      preLoaderRoute: typeof TabsSettingsGoalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/licenses': {
+      id: '/tabs/settings/licenses'
+      path: '/tabs/settings/licenses'
+      fullPath: '/tabs/settings/licenses'
+      preLoaderRoute: typeof TabsSettingsLicensesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/notifications': {
+      id: '/tabs/settings/notifications'
+      path: '/tabs/settings/notifications'
+      fullPath: '/tabs/settings/notifications'
+      preLoaderRoute: typeof TabsSettingsNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/read-aloud': {
+      id: '/tabs/settings/read-aloud'
+      path: '/tabs/settings/read-aloud'
+      fullPath: '/tabs/settings/read-aloud'
+      preLoaderRoute: typeof TabsSettingsReadAloudRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/reader': {
+      id: '/tabs/settings/reader'
+      path: '/tabs/settings/reader'
+      fullPath: '/tabs/settings/reader'
+      preLoaderRoute: typeof TabsSettingsReaderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/rsvp': {
+      id: '/tabs/settings/rsvp'
+      path: '/tabs/settings/rsvp'
+      fullPath: '/tabs/settings/rsvp'
+      preLoaderRoute: typeof TabsSettingsRsvpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/social': {
+      id: '/tabs/settings/social'
+      path: '/tabs/settings/social'
+      fullPath: '/tabs/settings/social'
+      preLoaderRoute: typeof TabsSettingsSocialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/speed': {
+      id: '/tabs/settings/speed'
+      path: '/tabs/settings/speed'
+      fullPath: '/tabs/settings/speed'
+      preLoaderRoute: typeof TabsSettingsSpeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/storage': {
+      id: '/tabs/settings/storage'
+      path: '/tabs/settings/storage'
+      fullPath: '/tabs/settings/storage'
+      preLoaderRoute: typeof TabsSettingsStorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/sync': {
+      id: '/tabs/settings/sync'
+      path: '/tabs/settings/sync'
+      fullPath: '/tabs/settings/sync'
+      preLoaderRoute: typeof TabsSettingsSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/': {
+      id: '/tabs/social/'
+      path: '/tabs/social'
+      fullPath: '/tabs/social/'
+      preLoaderRoute: typeof TabsSocialIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/blocked': {
+      id: '/tabs/social/blocked'
+      path: '/tabs/social/blocked'
+      fullPath: '/tabs/social/blocked'
+      preLoaderRoute: typeof TabsSocialBlockedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/buddy-reads': {
+      id: '/tabs/social/buddy-reads'
+      path: '/tabs/social/buddy-reads'
+      fullPath: '/tabs/social/buddy-reads'
+      preLoaderRoute: typeof TabsSocialBuddyReadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/friends': {
+      id: '/tabs/social/friends'
+      path: '/tabs/social/friends'
+      fullPath: '/tabs/social/friends'
+      preLoaderRoute: typeof TabsSocialFriendsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/inbox': {
+      id: '/tabs/social/inbox'
+      path: '/tabs/social/inbox'
+      fullPath: '/tabs/social/inbox'
+      preLoaderRoute: typeof TabsSocialInboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/invite-link': {
+      id: '/tabs/social/invite-link'
+      path: '/tabs/social/invite-link'
+      fullPath: '/tabs/social/invite-link'
+      preLoaderRoute: typeof TabsSocialInviteLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/explore/book/$catalogId': {
@@ -938,18 +976,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsExploreBookCatalogIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/collections/$id/edit': {
-      id: '/tabs/library/collections/$id/edit'
-      path: '/tabs/library/collections/$id/edit'
-      fullPath: '/tabs/library/collections/$id/edit'
-      preLoaderRoute: typeof TabsLibraryCollectionsIdEditRouteImport
+    '/tabs/library/book/$id': {
+      id: '/tabs/library/book/$id'
+      path: '/tabs/library/book/$id'
+      fullPath: '/tabs/library/book/$id'
+      preLoaderRoute: typeof TabsLibraryBookIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tabs/library/collections/$id/add': {
-      id: '/tabs/library/collections/$id/add'
-      path: '/tabs/library/collections/$id/add'
-      fullPath: '/tabs/library/collections/$id/add'
-      preLoaderRoute: typeof TabsLibraryCollectionsIdAddRouteImport
+    '/tabs/library/collections/new': {
+      id: '/tabs/library/collections/new'
+      path: '/tabs/library/collections/new'
+      fullPath: '/tabs/library/collections/new'
+      preLoaderRoute: typeof TabsLibraryCollectionsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/library/series/$id': {
+      id: '/tabs/library/series/$id'
+      path: '/tabs/library/series/$id'
+      fullPath: '/tabs/library/series/$id'
+      preLoaderRoute: typeof TabsLibrarySeriesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/library/shelves/new': {
+      id: '/tabs/library/shelves/new'
+      path: '/tabs/library/shelves/new'
+      fullPath: '/tabs/library/shelves/new'
+      preLoaderRoute: typeof TabsLibraryShelvesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/buddy-read-discussion/$id': {
+      id: '/tabs/social/buddy-read-discussion/$id'
+      path: '/tabs/social/buddy-read-discussion/$id'
+      fullPath: '/tabs/social/buddy-read-discussion/$id'
+      preLoaderRoute: typeof TabsSocialBuddyReadDiscussionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/buddy-read/$id': {
+      id: '/tabs/social/buddy-read/$id'
+      path: '/tabs/social/buddy-read/$id'
+      fullPath: '/tabs/social/buddy-read/$id'
+      preLoaderRoute: typeof TabsSocialBuddyReadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/invite/$token': {
+      id: '/tabs/social/invite/$token'
+      path: '/tabs/social/invite/$token'
+      fullPath: '/tabs/social/invite/$token'
+      preLoaderRoute: typeof TabsSocialInviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/social/profile/$userId': {
+      id: '/tabs/social/profile/$userId'
+      path: '/tabs/social/profile/$userId'
+      fullPath: '/tabs/social/profile/$userId'
+      preLoaderRoute: typeof TabsSocialProfileUserIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/library/book/$id_/edit': {
@@ -959,11 +1039,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsLibraryBookIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/library/collections/$id/': {
+      id: '/tabs/library/collections/$id/'
+      path: '/tabs/library/collections/$id'
+      fullPath: '/tabs/library/collections/$id/'
+      preLoaderRoute: typeof TabsLibraryCollectionsIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/library/collections/$id/add': {
+      id: '/tabs/library/collections/$id/add'
+      path: '/tabs/library/collections/$id/add'
+      fullPath: '/tabs/library/collections/$id/add'
+      preLoaderRoute: typeof TabsLibraryCollectionsIdAddRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/library/collections/$id/edit': {
+      id: '/tabs/library/collections/$id/edit'
+      path: '/tabs/library/collections/$id/edit'
+      fullPath: '/tabs/library/collections/$id/edit'
+      preLoaderRoute: typeof TabsLibraryCollectionsIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  InstallRoute: InstallRoute,
   OnboardingRoute: OnboardingRoute,
   SpeedTestRoute: SpeedTestRoute,
   TabsStatsRoute: TabsStatsRoute,
@@ -974,7 +1076,9 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryAllSeriesRoute: TabsLibraryAllSeriesRoute,
   TabsLibraryImportRoute: TabsLibraryImportRoute,
   TabsLibraryStatsRoute: TabsLibraryStatsRoute,
+  TabsLibraryStorageRoute: TabsLibraryStorageRoute,
   TabsReaderIdRoute: TabsReaderIdRoute,
+  TabsSettingsDesktopRoute: TabsSettingsDesktopRoute,
   TabsSettingsDeviceRoute: TabsSettingsDeviceRoute,
   TabsSettingsDiagnosticsRoute: TabsSettingsDiagnosticsRoute,
   TabsSettingsExportRoute: TabsSettingsExportRoute,
@@ -987,6 +1091,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsSettingsRsvpRoute: TabsSettingsRsvpRoute,
   TabsSettingsSocialRoute: TabsSettingsSocialRoute,
   TabsSettingsSpeedRoute: TabsSettingsSpeedRoute,
+  TabsSettingsStorageRoute: TabsSettingsStorageRoute,
   TabsSettingsSyncRoute: TabsSettingsSyncRoute,
   TabsSocialBlockedRoute: TabsSocialBlockedRoute,
   TabsSocialBuddyReadsRoute: TabsSocialBuddyReadsRoute,
@@ -1009,6 +1114,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryBookIdEditRoute: TabsLibraryBookIdEditRoute,
   TabsLibraryCollectionsIdAddRoute: TabsLibraryCollectionsIdAddRoute,
   TabsLibraryCollectionsIdEditRoute: TabsLibraryCollectionsIdEditRoute,
+  TabsLibraryCollectionsIdIndexRoute: TabsLibraryCollectionsIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

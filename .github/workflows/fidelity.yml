@@ -1,0 +1,31 @@
+name: Format fidelity
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  # Imports every redistributable fixture (packages/book-import/fixtures and the
+  # synthetic EPUBs) and fails on a lost character, word boundary or styled run.
+  fidelity:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fidelity suite
+        working-directory: packages/book-import
+        run: pnpm exec vitest run src/__tests__/fidelity.test.ts

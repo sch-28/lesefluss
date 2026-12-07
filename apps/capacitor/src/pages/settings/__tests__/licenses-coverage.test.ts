@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const APP = resolve(__dirname, "../../../..");
+const REPO = resolve(APP, "../..");
+
+const read = (path: string) => readFileSync(path, "utf8");
+const thirdParty = read(resolve(REPO, "THIRD-PARTY.md"));
+const licensesPage = read(resolve(APP, "src/routes/tabs/settings/licenses.tsx"));
+const appPackage = JSON.parse(read(resolve(APP, "package.json")));
+const gradle = read(resolve(APP, "android/app/build.gradle"));
+
+const npmVersion = (name: string) =>
+	String(appPackage.dependencies?.[name] ?? "").replace(/^[\^~]/, "") || undefined;
+const gradleVersion = (coordinate: string) =>
+	gradle.match(new RegExp(`implementation '${coordinate.replace(/\./g, "\\.")}:([^']+)'`))?.[1];
+
+/** Every library the page view (LESE-262, LESE-263, LESE-264) added to the shipped app. */
+const PAGE_VIEW_LIBRARIES = [
+	{ name: "pdfjs-dist", version: npmVersion("pdfjs-dist"), notice: "PDF.js" },
+	{ name: "@noble/hashes", version: npmVersion("@noble/hashes"), notice: "noble-hashes" },
+	{
+		name: "me.zhanghai.android.libarchive:library",
+		version: gradleVersion("me.zhanghai.android.libarchive:library"),
+		notice: "libarchive-android",
+	},
+];
+
+describe("open source licences (LESE-264.8)", () => {
+	it.each(
+		PAGE_VIEW_LIBRARIES,
+	)("$name is a dependency, in THIRD-PARTY.md at that version and on the licences page", ({
+		name,
+		version,
+		notice,
+	}) => {
+		expect(version, `${name} is no longer a dependency`).toBeDefined();
+		expect(thirdParty).toContain(`\`${name}\` ${version}`);
+		expect(licensesPage).toContain(`title: "${notice}`);
+	});
+
+	it("every library libarchive-android bundles is on the licences page", () => {
+		const table = thirdParty.split("## libarchive-android")[1].split("\n## ")[0];
+		const bundled = [...table.matchAll(/^\| ([^|]+?) \| [\d.]+ \|/gm)].map((m) => m[1]);
+		expect(bundled.length).toBeGreaterThan(0);
+		for (const title of bundled) expect(licensesPage).toContain(`title: "${title}"`);
+	});
+
+	it("the repo's own licence fields name the AGPL like LICENSE does", () => {
+		expect(read(resolve(REPO, "LICENSE"))).toContain("GNU AFFERO GENERAL PUBLIC LICENSE");
+		expect(JSON.parse(read(resolve(REPO, "package.json"))).license).toBe("AGPL-3.0-only");
+		expect(appPackage.license).toBe("AGPL-3.0-only");
+	});
+});

@@ -6,7 +6,7 @@
  * all you have is a name; use the `matchers.ts` predicates once you have bytes
  * and a mime type.
  */
-export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf";
+export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz";
 
 // Null-prototype: a file named `x.constructor` or `x.__proto__` would otherwise
 // resolve through Object.prototype and return a function where a format belongs,
@@ -18,9 +18,60 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 	html: "html",
 	htm: "html",
 	pdf: "pdf",
+	cbz: "cbz",
 });
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);
+
+/**
+ * The MIME types other apps and pickers name each format by. Android's share
+ * and "Open with" filters and the web app's file handlers list these; a test
+ * fails when they drift apart.
+ */
+export const BOOK_FILE_MIME_TYPES: Readonly<Record<BookFileFormat, readonly string[]>> = {
+	txt: ["text/plain"],
+	md: ["text/markdown", "text/x-markdown"],
+	epub: ["application/epub+zip"],
+	html: ["text/html", "application/xhtml+xml"],
+	pdf: ["application/pdf"],
+	cbz: ["application/vnd.comicbook+zip", "application/x-cbz"],
+};
+
+/** Generic types a .cbz often arrives as; the import takes them by the .cbz name only. */
+export const GENERIC_COMIC_MIME_TYPES: readonly string[] = [
+	"application/zip",
+	"application/octet-stream",
+];
+
+/**
+ * A CBR is imported only by the Android app, which converts it to a CBZ
+ * natively: Android's share and "Open with"
+ * filters list these, the web picker and file handlers do not.
+ */
+export const ANDROID_ONLY_FILE_EXTENSIONS: readonly string[] = ["cbr"];
+export const CBR_MIME_TYPES: readonly string[] = [
+	"application/vnd.comicbook-rar",
+	"application/x-cbr",
+];
+export const ANDROID_ONLY_FILE_MIME_TYPES: readonly string[] = CBR_MIME_TYPES;
+/** Generic types a .cbr often arrives as; taken by the .cbr name only. */
+export const GENERIC_RAR_MIME_TYPES: readonly string[] = [
+	"application/vnd.rar",
+	"application/x-rar-compressed",
+];
+
+/** Each importable MIME type with its extensions, as a web manifest's file handler accepts them. */
+export function bookFileAccept(): Record<string, string[]> {
+	const accept: Record<string, string[]> = {};
+	for (const ext of BOOK_FILE_EXTENSIONS) {
+		const format = EXTENSION_FORMATS[ext];
+		if (!format) continue;
+		for (const mime of BOOK_FILE_MIME_TYPES[format]) {
+			accept[mime] = [...(accept[mime] ?? []), `.${ext}`];
+		}
+	}
+	return accept;
+}
 
 /** The format `fileName` implies, or null when the extension isn't importable. */
 export function bookFormatForFileName(fileName: string): BookFileFormat | null {

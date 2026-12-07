@@ -49,6 +49,18 @@ describe("createPersistedWord", () => {
 		expect(p.get()).toBe(40);
 	});
 
+	it("N10v: a write landing over a word set on its way holds its own word, unless the set was newer than what it replaced", () => {
+		const p = createPersistedWord();
+		const older = p.begin(20);
+		p.set(40, 900);
+		p.landed(older, 20, 1000);
+		expect(p.get()).toBe(20);
+		const newer = p.begin(30);
+		p.set(50, 1100);
+		p.landed(newer, 30, 1000);
+		expect(p.get()).toBe(50);
+	});
+
 	it("writes everything after a reset", () => {
 		const p = createPersistedWord();
 		p.set(10);

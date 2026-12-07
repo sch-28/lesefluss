@@ -24,7 +24,8 @@ test.beforeEach(async ({ page }) => {
 
 async function openOnline(page: Page) {
 	await page.goto("/app/tabs/library");
-	await expect(page.getByText("No books yet")).toBeVisible();
+	// A fresh OPFS database runs every migration while the worker installs: about 5 s cold.
+	await expect(page.getByText("No books yet")).toBeVisible({ timeout: 20_000 });
 	await page.evaluate(async () => {
 		await navigator.serviceWorker.ready;
 	});
@@ -33,7 +34,7 @@ async function openOnline(page: Page) {
 async function importBook(page: Page) {
 	await page.getByRole("button", { name: "Add book" }).click();
 	const chooser = page.waitForEvent("filechooser");
-	await page.getByRole("button", { name: "Import file" }).click();
+	await page.getByRole("menuitem", { name: /^Import file/ }).click();
 	await (await chooser).setFiles({
 		name: "stray-anchors.epub",
 		mimeType: "application/epub+zip",
@@ -150,6 +151,10 @@ test("a new deploy waits while a book is open, then the bar reloads into it", as
 
 	await page.locator(`[data-book-title="${fixture.title}"]`).click();
 	await expect(page.getByText(BOOK_TEXT)).toBeVisible();
+	// The bar promises a saved place only once there is one: move to chapter 2.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Contents and annotations" }).click();
+	await page.getByRole("button", { name: "2: Second" }).click();
 	await deployNewWorker(page);
 	await checkForUpdate(page);
 	await page.waitForFunction(async () => {
@@ -158,7 +163,12 @@ test("a new deploy waits while a book is open, then the bar reloads into it", as
 	});
 	await expect(updateBar(page)).toHaveCount(0);
 
+	// The contents jump is browsing: leaving asks, and saving it there gives the place.
 	await page.getByRole("button", { name: "Back" }).first().click();
+	await page
+		.getByTestId("leave-browse-dialog")
+		.getByRole("button", { name: /^Save \d+%$/ })
+		.click();
 	await expect(updateBar(page)).toBeVisible();
 	await expect(updateBar(page)).toContainText("Your place is saved.");
 

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type { SyncResponse } from "@lesefluss/core";
+import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
@@ -59,6 +60,7 @@ function response(overrides: Partial<SyncResponse>): SyncResponse {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		...overrides,
 	};
 }

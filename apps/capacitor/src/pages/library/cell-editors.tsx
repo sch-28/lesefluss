@@ -6,6 +6,7 @@ import {
 	parseBookTags,
 	starFill,
 } from "@lesefluss/core";
+import { MENU_ROW } from "@lesefluss/ui/dropdown-menu";
 import { InputHitArea } from "@lesefluss/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import { STAR_POSITIONS, StarGlyph } from "@lesefluss/ui/rating-stars";
@@ -163,8 +164,10 @@ const RatingEditor: React.FC<{
 	);
 };
 
-const PICKER_ROW =
-	"flex h-8 w-full items-center justify-between gap-2 rounded-md border-0 bg-transparent px-2 text-left text-sm hover:bg-muted";
+const PICKER_ROW = cn(
+	MENU_ROW,
+	"flex w-full items-center justify-between gap-2 rounded-md border-0 bg-transparent px-2 text-left hover:bg-muted",
+);
 
 const StatusPicker: React.FC<{
 	current: BookStatus | null;
@@ -220,7 +223,8 @@ const TagPicker: React.FC<{
 	};
 
 	return (
-		<div className="flex flex-col gap-1">
+		// 8px on touch clears the input's 6px hit pad off the first option.
+		<div className="flex flex-col gap-1 pointer-coarse:gap-2">
 			<InputHitArea>
 				<input
 					// biome-ignore lint/a11y/noAutofocus: the picker opened to type a tag.

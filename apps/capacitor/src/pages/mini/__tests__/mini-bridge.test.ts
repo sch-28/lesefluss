@@ -29,6 +29,8 @@ const START: MiniStart = {
 	title: "Morning Star",
 	content: "The rain falls in sheets.",
 	wordIndex: null,
+	tokenizerVersion: 1,
+	contentRev: 1,
 	startWord: 3,
 	settings: SETTINGS,
 	focalColor: "#ff3b30",

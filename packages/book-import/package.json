@@ -8,17 +8,37 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./pipeline": "./src/pipeline.ts",
+		"./test-fixtures/article": "./src/test-fixtures/article.ts",
+		"./test-fixtures/build-cbz": "./src/test-fixtures/build-cbz.ts",
 		"./test-fixtures/build-epub": "./src/test-fixtures/build-epub.ts",
+		"./test-fixtures/build-pdf": "./src/test-fixtures/build-pdf.ts",
 		"./types": "./src/types.ts",
+		"./import-report": "./src/import-report.ts",
+		"./convert/chapter": "./src/convert/chapter.ts",
+		"./convert/convert": "./src/convert/convert.ts",
+		"./convert/declared-style": "./src/convert/declared-style.ts",
+		"./convert/sanitize": "./src/convert/sanitize.ts",
+		"./convert/section-host": "./src/convert/section-host.ts",
+		"./fidelity/check": "./src/fidelity/check.ts",
+		"./fidelity/fixtures": "./src/fidelity/fixtures.ts",
+		"./comic/archive": "./src/comic/archive.ts",
+		"./comic/zip": "./src/comic/zip.ts",
+		"./comic/fxl": "./src/comic/fxl.ts",
+		"./comic/page-image": "./src/comic/page-image.ts",
 		"./parsers/epub": "./src/parsers/epub.ts",
+		"./parsers/epub-format": "./src/parsers/epub-format.ts",
 		"./parsers/html": "./src/parsers/html.ts",
 		"./parsers/matchers": "./src/parsers/matchers.ts",
 		"./parsers/md": "./src/parsers/md.ts",
 		"./parsers/opf-series": "./src/parsers/opf-series.ts",
 		"./parsers/pdf": "./src/parsers/pdf.ts",
+		"./pdf/open": "./src/pdf/open.ts",
+		"./pdf/session": "./src/pdf/session.ts",
+		"./pdf/settings": "./src/pdf/settings.ts",
 		"./parsers/registry": "./src/parsers/registry.ts",
 		"./parsers/text": "./src/parsers/text.ts",
 		"./parsers/txt": "./src/parsers/txt.ts",
+		"./reading-list/cbl": "./src/reading-list/cbl.ts",
 		"./sources/blob": "./src/sources/blob.ts",
 		"./sources/url": "./src/sources/url.ts",
 		"./utils/cover-image": "./src/utils/cover-image.ts",
@@ -34,16 +54,23 @@
 		"check-types": "tsc --noEmit",
 		"test": "vitest run"
 	},
+	"dependencies": {
+		"@lesefluss/core": "workspace:*"
+	},
 	"peerDependencies": {
 		"@mozilla/readability": "^0.6.0",
 		"epubjs": "^0.3.93",
-		"pdfjs-dist": "^5.6.205"
+		"jszip": "^3.10.1",
+		"pdfjs-dist": "^6.5.438"
 	},
 	"peerDependenciesMeta": {
 		"@mozilla/readability": {
 			"optional": true
 		},
 		"epubjs": {
+			"optional": true
+		},
+		"jszip": {
 			"optional": true
 		},
 		"pdfjs-dist": {
@@ -57,7 +84,8 @@
 		"happy-dom": "^20.9.0",
 		"jsdom": "^29.1.1",
 		"jszip": "^3.10.1",
-		"pdfjs-dist": "^5.6.205",
+		"linkedom": "^0.18.12",
+		"pdfjs-dist": "^6.5.438",
 		"typescript": "^6.0.2",
 		"vitest": "^4.1.5"
 	}

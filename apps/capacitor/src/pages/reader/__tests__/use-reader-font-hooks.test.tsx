@@ -2,7 +2,6 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Rendered, render } from "../../../test/render";
 import type { ReaderFont } from "../reader-font";
-import { useFontLoadCount } from "../use-font-load-count";
 import { useLoadedReaderFont } from "../use-loaded-reader-font";
 
 const realFonts = Object.getOwnPropertyDescriptor(document, "fonts");
@@ -73,32 +72,5 @@ describe("useLoadedReaderFont", () => {
 		await finishLoading("Literata");
 
 		expect(shown?.family).toBe("atkinson");
-	});
-});
-
-let count = 0;
-function CountProbe({ face }: { face: string }) {
-	count = useFontLoadCount(face);
-	return null;
-}
-
-const loadingDone = (...families: string[]) =>
-	act(() => {
-		fonts.dispatchEvent(
-			Object.assign(new Event("loadingdone"), {
-				fontfaces: families.map((family) => ({ family })),
-			}),
-		);
-	});
-
-describe("useFontLoadCount", () => {
-	it("counts loads of the reader's face and nothing else", async () => {
-		view = await render(<CountProbe face="OpenDyslexic" />);
-
-		loadingDone("Literata", "Atkinson Hyperlegible");
-		expect(count).toBe(0);
-		loadingDone("OpenDyslexic");
-
-		expect(count).toBe(1);
 	});
 });

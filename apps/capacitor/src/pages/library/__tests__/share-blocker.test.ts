@@ -1,6 +1,11 @@
 import { MAX_SYNCED_CONTENT_BYTES } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { shareBlockerFor } from "../book-buddy-read";
+import {
+	buddyReadBlockerFor,
+	PAGE_FILE_NOT_SYNCED_NOTE,
+	pageBuddyReadNote,
+	shareBlockerFor,
+} from "../book-buddy-read";
 
 const book = { id: "aaaaaaaa", seriesId: null, size: 10, deleted: false };
 const refused = new Set(["aaaaaaaa"]);
@@ -26,5 +31,29 @@ describe("shareBlockerFor", () => {
 
 	it("is null once the server holds the book's content", () => {
 		expect(shareBlockerFor(book, new Set(["aaaaaaaa"]))).toBeNull();
+	});
+});
+
+describe("LESE-268.4: a page book's buddy read", () => {
+	const SHA = "a".repeat(64);
+	const comic = { ...book, positionUnit: "page" as const, sourceSha256: SHA, isCopy: false };
+
+	it("is never blocked by text that a page book does not have", () => {
+		expect(buddyReadBlockerFor(comic, new Set())).toBeNull();
+		expect(buddyReadBlockerFor(comic, undefined)).toBeNull();
+		expect(
+			buddyReadBlockerFor({ ...comic, size: MAX_SYNCED_CONTENT_BYTES + 1 }, new Set()),
+		).toBeNull();
+		expect(buddyReadBlockerFor({ ...book, positionUnit: "word" as const }, new Set())).toBe(
+			"not_synced",
+		);
+	});
+
+	it("notes that only friends with the file can join while its file is not synced", () => {
+		expect(pageBuddyReadNote(comic, new Set())).toBe(PAGE_FILE_NOT_SYNCED_NOTE);
+		expect(pageBuddyReadNote(comic, new Set([SHA]))).toBeNull();
+		expect(pageBuddyReadNote(comic, undefined)).toBeNull();
+		expect(pageBuddyReadNote({ ...comic, isCopy: true }, new Set())).toBeNull();
+		expect(pageBuddyReadNote({ ...comic, positionUnit: "word" as const }, new Set())).toBeNull();
 	});
 });

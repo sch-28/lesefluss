@@ -10,7 +10,7 @@
 
 import { BleClient } from "@capacitor-community/bluetooth-le";
 import { multibook } from "@lesefluss/ble-config";
-import { WordIndex, wordPos } from "@lesefluss/core";
+import { FIRST_CONTENT_REV, tokenizerVersionOf, WordIndex, wordPos } from "@lesefluss/core";
 import type React from "react";
 import {
 	createContext,
@@ -21,15 +21,21 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { requestSyncPush, writeOutsidePosition } from "../pages/reader/position-write";
 import { ble } from "../services/ble";
 import { createBleAdapter } from "../services/ble-transport";
+import { holdBookText } from "../services/book-text-holds";
+import { bookKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
-import { devicePositionWrite } from "../services/db/queries/books";
+import type { Book } from "../services/db/schema";
 import { MULTI_BOOK_DESCRIPTOR_ID, multiBookDescriptor } from "../services/devices";
 import { computeOnDeviceHash, type DeviceCategory } from "../services/devices/hash";
+import { multiBookWordExchange } from "../services/devices/multi-book/word-exchange";
 import { linkSingleBook, readSingleBookLinks } from "../services/devices/single-book/book-links";
+import { heldByteToCurrentWord } from "../services/devices/single-book/held-revision";
 import { resolveSingleBookSyncTarget } from "../services/devices/single-book/sync-target";
-import { buildRsvpDocument, type RsvpChapter } from "../services/rsvp-format/builder";
+import { queryClient } from "../services/query-client";
+import { buildDeviceUpload, rsvpStreamVersionFor } from "../services/rsvp-format/device-upload";
 import { log } from "../utils/log";
 import { useBLE } from "./ble-context";
 import { useDeviceLibrary } from "./device-library-context";
@@ -37,26 +43,6 @@ import { useDeviceLibrary } from "./device-library-context";
 const positionNotifyDecoder = new TextDecoder("utf-8");
 
 const DISCONNECTED_DEVICE_ACTIVE_HASH = "";
-
-function parseChapters(json: string | null | undefined): RsvpChapter[] {
-	if (!json) return [];
-	try {
-		const parsed = JSON.parse(json) as Array<{
-			title?: string;
-			startByte?: number;
-		}>;
-		if (!Array.isArray(parsed)) return [];
-		const out: RsvpChapter[] = [];
-		for (const c of parsed) {
-			if (typeof c?.title === "string" && typeof c?.startByte === "number") {
-				out.push({ title: c.title, startByte: c.startByte });
-			}
-		}
-		return out;
-	} catch {
-		return [];
-	}
-}
 
 interface BookSyncContextType {
 	/** ID (8-char hex) of the book currently marked as active (on device), or null. */
@@ -114,15 +100,13 @@ interface Props {
 	children: ReactNode;
 }
 
-// App and device tokenize independently; their word counts drift by a small
-// fraction (firmware Latin8 normalization, our TS approximation table, etc.).
-// Scaling word positions proportionally between the two streams keeps the
-// on-screen position visually aligned to within rounding error, without
-// either side needing a byte-perfect tokenizer mirror.
-function scaleWord(word: number, fromCount: number, toCount: number): number {
-	if (fromCount <= 0 || toCount <= 0 || fromCount === toCount) return word;
-	return Math.round((word * toCount) / fromCount);
-}
+/** The book a multi-book device reports, with its word as the app counts it. */
+type DeviceHeldBook = { bookId: string; category: DeviceCategory; deviceWord: number };
+
+// A catch-up whose transfer keeps failing stops re-sending the whole book on every connect.
+const MAX_CATCH_UP_SENDS = 3;
+const CATCH_UP_GAVE_UP =
+	"The book on your device is an older version and couldn't be updated. Send the book to the device again.";
 
 export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 	const { isConnected, onConnected, connectedDescriptorId, connectedDevice } = useBLE();
@@ -166,24 +150,6 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 	// Position sync
 	// ------------------------------------------------------------------
 
-	const scaleForBook = useCallback(
-		(
-			bookWordCount: number,
-			hash: string,
-			word: number,
-			direction: "toDevice" | "toApp",
-		): number => {
-			const deviceCount =
-				(deviceLibrarySnapshot.kind === "multi"
-					? deviceLibrarySnapshot.library.find((e) => e.hash === hash)?.words
-					: null) ?? bookWordCount;
-			return direction === "toDevice"
-				? scaleWord(word, bookWordCount, deviceCount)
-				: scaleWord(word, deviceCount, bookWordCount);
-		},
-		[deviceLibrarySnapshot],
-	);
-
 	// Snapshot of the device library read through a ref so applyDevicePosition's
 	// identity stays stable across library refreshes. Without this the notify
 	// subscription effect would churn (stop+start) every time the snapshot
@@ -192,6 +158,29 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 	useEffect(() => {
 		deviceLibrarySnapshotRef.current = deviceLibrarySnapshot;
 	}, [deviceLibrarySnapshot]);
+
+	const wordExchangeFor = useCallback(async (deviceId: string, book: Book, hash: string) => {
+		const snapshot = deviceLibrarySnapshotRef.current;
+		const deviceWords =
+			snapshot.kind === "multi"
+				? (snapshot.library.find((e) => e.hash === hash)?.words ?? null)
+				: null;
+		let sent = await queries.getDeviceBookRevision(deviceId, book.id);
+		// A book sent before rows were kept is still the only text there is while
+		// at rev 1; recording it now lets a later intake keep the maps for it.
+		if (!sent && book.contentRev === FIRST_CONTENT_REV) {
+			await queries.recordMultiBookRevision(deviceId, book.id, FIRST_CONTENT_REV, null);
+			sent = await queries.getDeviceBookRevision(deviceId, book.id);
+		}
+		const exchange = multiBookWordExchange(sent, book, deviceWords);
+		if (!exchange) {
+			log.warn(
+				"booksync",
+				`multibook: device holds revision ${sent?.contentRev ?? "unknown"} of ${book.id}, app ${book.contentRev}, with no way to map its words; send the book again to sync its position`,
+			);
+		}
+		return exchange;
+	}, []);
 
 	// Listeners for device-driven position updates. Reader page subscribes so
 	// it can move the currently displayed word in real time.
@@ -213,6 +202,25 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 		}
 	}, []);
 
+	const saveDevicePosition = useCallback(
+		async (bookId: string, word: number) => {
+			const write = await writeOutsidePosition(queryClient, bookId, word, { fromDevice: true });
+			if (write.kind !== "written") return;
+			notifyDevicePosition(bookId, word, write.stamp);
+			// The device records no sessions, so its progress is the only sign of a real sitting.
+			await queries.markFirstSitting(bookId, write.readAt);
+			// The device shows one word at a time, as RSVP does: its last word is the end read.
+			const book = await queries.getBook(bookId);
+			if (book && book.wordCount > 0 && word >= book.wordCount - 1) {
+				if (await queries.markBookFinished(bookId, write.readAt)) {
+					void queryClient.invalidateQueries({ queryKey: bookKeys.all, exact: true });
+					requestSyncPush();
+				}
+			}
+		},
+		[notifyDevicePosition],
+	);
+
 	// Echo guard. After the app pushes a position to the device, the device
 	// echoes it back via its save→notify path. Without this, the echo trips
 	// the "device ahead" branch (small scale-rounding diff) or the helper
@@ -225,12 +233,13 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 
 	// Resolve a device-reported (hash, wordIndex) against the local DB. Pushes
 	// the app position back to the device when the app is genuinely ahead.
+	// Resolves to the device's book and word in app terms once both are known.
 	const applyDevicePosition = useCallback(
-		async (deviceHash: string, devicePosRaw: number) => {
-			if (!deviceHash) return;
-			if (!Number.isFinite(devicePosRaw) || devicePosRaw < 0) return;
+		async (deviceHash: string, devicePosRaw: number): Promise<DeviceHeldBook | null> => {
+			if (!deviceHash) return null;
+			if (!Number.isFinite(devicePosRaw) || devicePosRaw < 0) return null;
 			if (connectedDescriptorId !== MULTI_BOOK_DESCRIPTOR_ID || !connectedDevice?.deviceId) {
-				return;
+				return null;
 			}
 			// Drop the echo of our own recent push so it doesn't trip either
 			// branch. Match on hash + nearby word within a short window.
@@ -241,50 +250,29 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				Date.now() - recentPush.ms < ECHO_WINDOW_MS &&
 				Math.abs(devicePosRaw - recentPush.wordIndex) <= ECHO_TOLERANCE
 			) {
-				return;
+				return null;
 			}
-			const snapshot = deviceLibrarySnapshotRef.current;
-			const lookupCount = (hash: string): number | null => {
-				if (snapshot.kind !== "multi") return null;
-				return snapshot.library.find((e) => e.hash === hash)?.words ?? null;
-			};
-			const scale = (
-				bookWordCount: number,
-				hash: string,
-				word: number,
-				direction: "toDevice" | "toApp",
-			): number => {
-				const deviceCount = lookupCount(hash) ?? bookWordCount;
-				return direction === "toDevice"
-					? scaleWord(word, bookWordCount, deviceCount)
-					: scaleWord(word, deviceCount, bookWordCount);
-			};
-
 			const allBooks = await queries.getBooks();
 			const matchedBook = allBooks.find((b) => {
 				const bookHash = computeOnDeviceHash(b.id, "book");
 				const articleHash = computeOnDeviceHash(b.id, "article");
 				return bookHash === deviceHash || articleHash === deviceHash;
 			});
-			if (!matchedBook) return;
+			if (!matchedBook) return null;
+			const exchange = await wordExchangeFor(connectedDevice.deviceId, matchedBook, deviceHash);
+			if (!exchange) return null;
 
-			const devicePosAsApp = wordPos(
-				scale(matchedBook.wordCount, deviceHash, devicePosRaw, "toApp"),
-			);
+			const devicePosAsApp = wordPos(exchange.toApp(devicePosRaw));
 			const appPos = matchedBook.wordPosition;
 			if (devicePosAsApp > appPos) {
-				const write = devicePositionWrite(devicePosAsApp, Date.now(), matchedBook.updatedAt);
-				await queries.updateBook(matchedBook.id, write);
 				log(
 					"booksync",
-					`multibook: device ahead (deviceWord=${devicePosRaw} appWord=${devicePosAsApp} > ${appPos}), saved`,
+					`multibook: device ahead (deviceWord=${devicePosRaw} appWord=${devicePosAsApp} > ${appPos}), saving`,
 				);
-				notifyDevicePosition(matchedBook.id, devicePosAsApp, write.updatedAt);
-				// The device records no sessions, so its progress is the only sign of a real sitting.
-				await queries.markFirstSitting(matchedBook.id, write.lastRead);
+				await saveDevicePosition(matchedBook.id, devicePosAsApp);
 			} else if (appPos > devicePosAsApp + ECHO_TOLERANCE) {
 				const adapter = createBleAdapter(multiBookDescriptor, connectedDevice.deviceId);
-				const scaledOut = scale(matchedBook.wordCount, deviceHash, appPos, "toDevice");
+				const scaledOut = exchange.toDevice(appPos);
 				await adapter.write("position", { hash: deviceHash, wordIndex: wordPos(scaledOut) });
 				lastPushRef.current = {
 					hash: deviceHash,
@@ -296,9 +284,102 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					`multibook: app ahead (${appPos} > appView=${devicePosAsApp}), pushed deviceWord=${scaledOut}`,
 				);
 			}
+			const category: DeviceCategory =
+				computeOnDeviceHash(matchedBook.id, "book") === deviceHash ? "book" : "article";
+			return { bookId: matchedBook.id, category, deviceWord: devicePosAsApp };
 		},
-		[connectedDescriptorId, connectedDevice?.deviceId, notifyDevicePosition],
+		[connectedDescriptorId, connectedDevice?.deviceId, saveDevicePosition, wordExchangeFor],
 	);
+
+	// Set below; the catch-up re-sends a book through the same transfer as the UI.
+	const transferBookRef = useRef<(bookId: string, category?: DeviceCategory) => Promise<void>>(
+		async () => {},
+	);
+	const failedCatchUpsRef = useRef(new Map<string, number>());
+
+	/** Replaces an older text on the single-book device by revision `contentRev`, giving up after a few failed sends. */
+	const sendCurrentText = useCallback(
+		async (deviceId: string, bookId: string, contentRev: number): Promise<void> => {
+			const key = `${deviceId} ${bookId} ${contentRev}`;
+			const failures = failedCatchUpsRef.current.get(key) ?? 0;
+			if (failures >= MAX_CATCH_UP_SENDS) {
+				setError(CATCH_UP_GAVE_UP);
+				return;
+			}
+			await transferBookRef.current(bookId);
+			if ((await queries.getDeviceRev(deviceId, bookId)) === contentRev) {
+				failedCatchUpsRef.current.delete(key);
+				return;
+			}
+			failedCatchUpsRef.current.set(key, failures + 1);
+			log.warn("booksync", `sending revision ${contentRev} of ${bookId} failed (${failures + 1})`);
+			if (failures + 1 >= MAX_CATCH_UP_SENDS) setError(CATCH_UP_GAVE_UP);
+		},
+		[],
+	);
+
+	/**
+	 * The single-book device still holds an older revision of `bookId` than the
+	 * app: its byte offset counts that text. Maps the offset onto the current
+	 * revision, keeps it when it is ahead, then sends the current text so the
+	 * device continues on the same word. False when the device holds the
+	 * current revision and the plain sync applies. The caller holds the book's text.
+	 */
+	const catchUpDeviceRevision = useCallback(
+		async (deviceId: string, bookId: string): Promise<boolean> => {
+			const [book, deviceRev] = await Promise.all([
+				queries.getBook(bookId),
+				queries.getDeviceRev(deviceId, bookId),
+			]);
+			if (!book || deviceRev === null || deviceRev >= book.contentRev) return false;
+			const sent = await queries.getDeviceBookRevision(deviceId, bookId);
+			if (!sent) return false;
+			const result = await ble.readPosition();
+			if (!result.success || result.data == null) {
+				log.warn("booksync", "readPosition failed:", result.error);
+				return true;
+			}
+			const word = heldByteToCurrentWord(sent, book.contentRev, result.data);
+			// Unmappable, the device's progress is lost but the re-send ends its stale text.
+			if (word === null) {
+				log.warn(
+					"booksync",
+					`device holds revision ${sent.contentRev} of ${bookId} but its offsets cannot be mapped to revision ${book.contentRev}; sending the current text at the app's position`,
+				);
+			} else if (word > book.wordPosition) {
+				await saveDevicePosition(bookId, word);
+			}
+			log(
+				"booksync",
+				`device holds revision ${sent.contentRev} of ${bookId}, app ${book.contentRev}: device word ${word}, sending the current text`,
+			);
+			await sendCurrentText(deviceId, bookId, book.contentRev);
+			return true;
+		},
+		[saveDevicePosition, sendCurrentText],
+	);
+
+	/** A copy written in another word-list stream than its book now gets is sent again, once no device progress can be lost. */
+	const resendInCurrentStream = useCallback(async (deviceId: string, held: DeviceHeldBook) => {
+		const book = await queries.getBook(held.bookId);
+		if (!book) return;
+		const expected = rsvpStreamVersionFor(tokenizerVersionOf(book.tokenizerVersion));
+		const sent = (await queries.getDeviceStreamVersion(deviceId, book.id)) ?? 1;
+		if (sent === expected) return;
+		// The upload seeds the device with the app's word, so the device's own word must be in first.
+		if (book.wordPosition < held.deviceWord) {
+			log.warn(
+				"booksync",
+				`multibook: ${book.id} is in stream ${sent} on the device, not ${expected}, but its word ${held.deviceWord} is not saved yet; not sending it again`,
+			);
+			return;
+		}
+		log(
+			"booksync",
+			`multibook: ${book.id} is in stream ${sent} on the device, not ${expected}; sending it again`,
+		);
+		await transferBookRef.current(book.id, held.category);
+	}, []);
 
 	const syncPosition = useCallback(async () => {
 		if (!isConnected) return;
@@ -313,7 +394,8 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				return;
 			}
 			const { hash: deviceHash, wordIndex: devicePos } = posRes.data;
-			await applyDevicePosition(deviceHash, devicePos as number);
+			const held = await applyDevicePosition(deviceHash, devicePos as number);
+			if (held) await resendInCurrentStream(connectedDevice.deviceId, held);
 			return;
 		}
 
@@ -361,58 +443,81 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			updateActiveBookId(target.bookId);
 		}
 
-		const result = await ble.readPosition();
-		if (!result.success || result.data == null) {
-			log.warn("booksync", "readPosition failed:", result.error);
-			return;
-		}
-
-		const devicePos = result.data;
-
-		// Resolve conflict: take whichever position is further ahead.
-		// This handles the case where the user read on the app since the last
-		// device session - we don't want the device to clobber app progress.
-		let winner = devicePos;
-		const bookId = target.bookId;
-
-		// BookSyncContext owns the BLE byte ↔ word conversion (ADR-0002).
-		// Convert app's canonical word position to bytes at the codec
-		// boundary so the single-book esp32 (byte protocol) can compare.
-		const book = await queries.getBook(bookId);
-		const idx = await queries.loadBookWordIndex(bookId).catch((err) => {
-			log.warn("booksync", "loadBookWordIndex failed during device sync:", err);
-			return null;
-		});
-		const appPos =
-			book && idx && idx.wordCount > 0
-				? idx.byteOf(wordPos(Math.min(Math.max(book.wordPosition, 0), idx.wordCount - 1)))
-				: 0;
-
-		if (appPos > devicePos) {
-			winner = appPos;
-			await ble.writePosition(appPos);
-			log("booksync", `app ahead (${appPos} > ${devicePos}), pushed to device`);
-		} else if (devicePos > appPos) {
-			if (!idx) {
-				log.warn("booksync", "device ahead but no WordIndex; cannot persist");
-			} else {
-				const word = idx.wordOf(devicePos);
-				const write = devicePositionWrite(word, Date.now(), book?.updatedAt ?? 0);
-				await queries.updateBook(bookId, write);
-				log("booksync", `device ahead (${devicePos} > ${appPos}), saved to DB`);
-				notifyDevicePosition(bookId, word, write.updatedAt);
-				await queries.markFirstSitting(bookId, write.lastRead);
+		// An intake between reading the device's offset and saving it would count it in the wrong revision.
+		const release = holdBookText(target.bookId);
+		try {
+			const deviceId = connectedDevice?.deviceId;
+			if (deviceId && (await queries.getDeviceRev(deviceId, target.bookId)) === null) {
+				const unrecorded = await queries.getBook(target.bookId);
+				// Which revision it holds is unknown, so its offset may count another text than the current one.
+				if (unrecorded && unrecorded.contentRev > FIRST_CONTENT_REV) {
+					log(
+						"booksync",
+						`no record of the revision of ${target.bookId} on the device; sending the current text at the app's position`,
+					);
+					await sendCurrentText(deviceId, target.bookId, unrecorded.contentRev);
+					return;
+				}
+				if (unrecorded)
+					await queries.recordDeviceBookRevision(deviceId, target.bookId, unrecorded.contentRev);
 			}
-		}
+			if (deviceId && (await catchUpDeviceRevision(deviceId, target.bookId))) return;
 
-		setDevicePosition(winner);
+			const result = await ble.readPosition();
+			if (!result.success || result.data == null) {
+				log.warn("booksync", "readPosition failed:", result.error);
+				return;
+			}
+
+			const devicePos = result.data;
+
+			// Resolve conflict: take whichever position is further ahead.
+			// This handles the case where the user read on the app since the last
+			// device session - we don't want the device to clobber app progress.
+			let winner = devicePos;
+			const bookId = target.bookId;
+
+			// BookSyncContext owns the BLE byte ↔ word conversion (ADR-0002).
+			// Convert app's canonical word position to bytes at the codec
+			// boundary so the single-book esp32 (byte protocol) can compare.
+			const book = await queries.getBook(bookId);
+			const idx = await queries.loadBookWordIndex(bookId).catch((err) => {
+				log.warn("booksync", "loadBookWordIndex failed during device sync:", err);
+				return null;
+			});
+			const appPos =
+				book && idx && idx.wordCount > 0
+					? idx.byteOf(wordPos(Math.min(Math.max(book.wordPosition, 0), idx.wordCount - 1)))
+					: 0;
+
+			if (appPos > devicePos) {
+				winner = appPos;
+				await ble.writePosition(appPos);
+				log("booksync", `app ahead (${appPos} > ${devicePos}), pushed to device`);
+			} else if (devicePos > appPos) {
+				if (!idx) {
+					log.warn("booksync", "device ahead but no WordIndex; cannot persist");
+				} else {
+					const word = idx.wordOf(devicePos);
+					log("booksync", `device ahead (${devicePos} > ${appPos}), saving`);
+					await saveDevicePosition(bookId, word);
+				}
+			}
+
+			setDevicePosition(winner);
+		} finally {
+			release();
+		}
 	}, [
 		isConnected,
 		updateActiveBookId,
 		connectedDescriptorId,
 		connectedDevice?.deviceId,
 		applyDevicePosition,
-		notifyDevicePosition,
+		resendInCurrentStream,
+		saveDevicePosition,
+		catchUpDeviceRevision,
+		sendCurrentText,
 	]); // activeBookId intentionally omitted - read via ref
 
 	const pushPosition = useCallback(
@@ -445,10 +550,10 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					log("booksync", "multibook pushPosition: book not in DB");
 					return;
 				}
+				const exchange = await wordExchangeFor(connectedDevice.deviceId, book, matchedHash);
+				if (!exchange) return;
 				const adapter = createBleAdapter(multiBookDescriptor, connectedDevice.deviceId);
-				const scaledWord = wordPos(
-					scaleForBook(book.wordCount, matchedHash, book.wordPosition, "toDevice"),
-				);
+				const scaledWord = wordPos(exchange.toDevice(book.wordPosition));
 				const write = await adapter.write("position", {
 					hash: matchedHash,
 					wordIndex: scaledWord,
@@ -469,6 +574,19 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				return;
 			}
 
+			// Its offsets count an older text until the next connect sends the current one.
+			const [book, deviceRev] = await Promise.all([
+				queries.getBook(bookId),
+				connectedDevice?.deviceId ? queries.getDeviceRev(connectedDevice.deviceId, bookId) : null,
+			]);
+			const isUnrecorded = deviceRev === null && (book?.contentRev ?? 0) > FIRST_CONTENT_REV;
+			if (book && (isUnrecorded || (deviceRev !== null && deviceRev < book.contentRev))) {
+				log(
+					"booksync",
+					`single-book pushPosition skipped: device holds an older or unknown revision of ${bookId}`,
+				);
+				return;
+			}
 			// Single-book ESP32 protocol is byte-typed. Convert word to byte
 			// here. Skip the write entirely when no WordIndex; writing 0
 			// would yank the device to the start of the book and clobber
@@ -490,7 +608,13 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				setDevicePosition(bytePosition);
 			}
 		},
-		[isConnected, connectedDescriptorId, connectedDevice?.deviceId, deviceActiveHash, scaleForBook],
+		[
+			isConnected,
+			connectedDescriptorId,
+			connectedDevice?.deviceId,
+			deviceActiveHash,
+			wordExchangeFor,
+		],
 	);
 
 	// Register the syncPosition hook so it fires every time BLE connects
@@ -569,6 +693,8 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			setError(null);
 			setIsTransferring(true);
 			setTransferProgress(0);
+			// A revision intake waits until the text sent and the revision recorded for the device agree.
+			const release = holdBookText(bookId);
 
 			try {
 				const [content, bookMeta] = await Promise.all([
@@ -584,7 +710,8 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				// but not internal whitespace introduced by ellipsis-across-newline
 				// merges). Building from content runs the tokenizer state machine
 				// which guarantees no whitespace inside any word.
-				const uploadWordIndex = WordIndex.build(content.content);
+				const tokenizer = tokenizerVersionOf(bookMeta?.tokenizerVersion);
+				const uploadWordIndex = WordIndex.build(content.content, tokenizer);
 
 				const onProgressBoth = (pct: number) => {
 					setTransferProgress(pct);
@@ -597,19 +724,19 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					// controlled separately via the multibook `active` characteristic
 					// (set from the MultiBookSync component). Do NOT touch the app's
 					// activeBookId on upload here.
-					const parsedChapters = parseChapters(content.chapters);
-					log(
-						"booksync",
-						`multibook upload: bookId=${bookId} version=2 wordCount=${uploadWordIndex.wordCount} chapters=${parsedChapters.length}`,
-					);
-					const rsvpBytes = buildRsvpDocument({
+					const stream = rsvpStreamVersionFor(tokenizer);
+					const { bytes: rsvpBytes, chapterCount } = buildDeviceUpload({
 						title: bookMeta?.title ?? "",
 						author: bookMeta?.author,
 						body: content.content,
-						chapters: parsedChapters,
+						chaptersJson: content.chapters,
 						wordIndex: uploadWordIndex,
-						version: 2,
+						stream,
 					});
+					log(
+						"booksync",
+						`multibook upload: bookId=${bookId} version=2 stream=${stream} wordCount=${uploadWordIndex.wordCount} chapters=${chapterCount}`,
+					);
 					const text = new TextDecoder().decode(rsvpBytes);
 					const blines = text.split("\n");
 					const wIdx = blines.findIndex((l) => l.startsWith("@words "));
@@ -642,6 +769,12 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					// Auto-open the uploaded book on the device (D2). Compute the
 					// hash client-side from the same filename + category the
 					// firmware will see, so we don't need a round-trip to learn it.
+					await queries.recordMultiBookRevision(
+						connectedDevice.deviceId,
+						bookId,
+						bookMeta?.contentRev ?? FIRST_CONTENT_REV,
+						stream,
+					);
 					const newHash = computeOnDeviceHash(bookId, category);
 					const activeRes = await adapter.write("active", { hash: newHash });
 					if (!activeRes.success) {
@@ -673,6 +806,13 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					if (!result.success) {
 						throw new Error(result.error ?? "Transfer failed");
 					}
+					if (connectedDevice?.deviceId) {
+						await queries.recordDeviceBookRevision(
+							connectedDevice.deviceId,
+							bookId,
+							bookMeta?.contentRev ?? FIRST_CONTENT_REV,
+						);
+					}
 					// ADR-0002 BLE seam: read canonical word_position; convert
 					// to byte via the just-tokenized WordIndex for the
 					// single-book esp32 (the firmware still speaks bytes).
@@ -692,6 +832,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				setError(msg);
 				log.error("booksync", "transferBook error:", err);
 			} finally {
+				release();
 				setIsTransferring(false);
 				setTransferProgress(null);
 			}
@@ -704,6 +845,10 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			refreshDeviceLibrary,
 		],
 	);
+
+	useEffect(() => {
+		transferBookRef.current = (bookId, category) => transferBook(bookId, undefined, category);
+	}, [transferBook]);
 
 	// ------------------------------------------------------------------
 

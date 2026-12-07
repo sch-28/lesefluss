@@ -1,4 +1,4 @@
-import { bookStatus } from "@lesefluss/core";
+import { sharedStatus } from "@lesefluss/core";
 
 type NowReadingCandidate = {
 	wordCount: number;
@@ -15,7 +15,7 @@ type NowReadingCandidate = {
 export function pickNowReading<T extends NowReadingCandidate>(books: readonly T[]): T | null {
 	let best: T | null = null;
 	for (const book of books) {
-		if (book.seriesId || book.hideFromProfile || bookStatus(book) !== "reading") continue;
+		if (book.seriesId || book.hideFromProfile || sharedStatus(book) !== "reading") continue;
 		if (!best || (book.lastRead ?? 0) > (best.lastRead ?? 0)) best = book;
 	}
 	return best;

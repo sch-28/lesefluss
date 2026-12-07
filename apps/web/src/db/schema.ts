@@ -1,8 +1,13 @@
 import {
+	type BookMarkup,
+	type CollectionShareEntry,
+	type ConnectorKind,
+	type EqualRun,
 	FEED_EVENT_TYPES,
 	FRIEND_REQUEST_STATES,
 	NOTICE_REASONS,
 	NOTICE_TARGET_TYPES,
+	type PageOptions,
 	PROFILE_VISIBILITIES,
 	PUSH_PLATFORMS,
 	READING_GOAL_MODES,
@@ -13,6 +18,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
 	type AnyPgColumn,
+	bigint,
 	boolean,
 	check,
 	customType,
@@ -36,7 +42,7 @@ import { session, user } from "./auth-schema";
 /**
  * sync_books - book data keyed by (user_id, book_id).
  * Includes content (plain text), cover image, and chapters for full device restore.
- * Content is immutable per bookId - only pushed once.
+ * Content is fixed per (content origin, content_rev) past the first revision.
  */
 export const syncBooks = pgTable(
 	"sync_books",
@@ -52,13 +58,34 @@ export const syncBooks = pgTable(
 		coverImage: text("cover_image"), // base64-encoded cover art from EPUB
 		chapters: text("chapters"), // JSON: [{title: string, startWord: number}]
 		linkRanges: text("link_ranges"), // JSON: [{href: string, startWord: number, endWord: number}]
+		// BookMarkup of the content's revision, as checkBookMarkup left it; null
+		// with no content, or for content pushed without markup.
+		markup: jsonb("markup").$type<BookMarkup>(),
+		// octet_length(markup::text), set by the sync_books_markup_bytes trigger so
+		// the quota sum does not detoast every markup; null on rows from before it.
+		markupBytes: integer("markup_bytes"),
 		source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null
 		catalogId: text("catalog_id"), // e.g. 'gutenberg:1342'
 		sourceUrl: text("source_url"), // original URL for source='url' imports
-		finishedAt: timestamp("finished_at"), // first crossing of the finished threshold
+		sourceConnectorId: text("source_connector_id"),
+		sourcePath: text("source_path"),
+		// When the book was finished (isFinished in @lesefluss/core); only a newer
+		// `finished_updated_at` replaces or clears it. See sync-book-upsert.ts.
+		finishedAt: timestamp("finished_at"),
+		// Null on rows no client has sent a finish revision for.
+		finishedUpdatedAt: timestamp("finished_updated_at"),
 		// Start of the first real sitting, which is what puts a book on Reading
 		// (bookStatus() in @lesefluss/core). Earliest wins on merge.
 		firstSittingAt: timestamp("first_sitting_at"),
+		// TokenizerVersion the book's word positions count by; belongs to `content`.
+		tokenizerVersion: integer("tokenizer_version").notNull().default(1),
+		// Revision of `content`, `chapters` and `tokenizer_version` (book-revisions.ts);
+		// a push never replaces them with a lower one.
+		contentRev: integer("content_rev").notNull().default(1),
+		// The latest contentRev at which the text changed; a revision that keeps
+		// the text (an identity revision) leaves it, so clients without
+		// book-revisions still receive the book (sync-capabilities.ts).
+		textRev: integer("text_rev").notNull().default(1),
 		// When the book entered the library. Nullable: rows last written by a client
 		// that pre-dates the column have none, and a restoring client falls back to
 		// the row revision for those.
@@ -86,6 +113,7 @@ export const syncBooks = pgTable(
 		// null on rows no client has sent a series for.
 		seriesName: text("series_name"),
 		seriesIndex: doublePrecision("series_index"),
+		seriesVolume: text("series_volume"),
 		seriesUpdatedAt: timestamp("series_updated_at"),
 		// Which source book this content came from: the row itself for an upload,
 		// the first uploader's row for a shared copy. Server-authoritative; a push
@@ -101,10 +129,27 @@ export const syncBooks = pgTable(
 		// client that pre-dates the column have none, and the merge falls back to
 		// updated_at for those.
 		metadataUpdatedAt: timestamp("metadata_updated_at"),
+		// What word_position and word_count count (PositionUnit in @lesefluss/core).
+		// "page" is sticky: see sync-book-upsert.ts.
+		positionUnit: text("position_unit").notNull().default("word"),
+		// SHA-256 of the imported file, set once; links the same file on another device.
+		sourceSha256: text("source_sha256"),
+		originalFormat: text("original_format"),
+		pageOptions: jsonb("page_options").$type<PageOptions>(),
+		// Revision of page_options alone, never of the position.
+		pageOptionsUpdatedAt: timestamp("page_options_updated_at"),
+		// On a page book's tombstone: the same-file page book it was merged into.
+		// Set only by upsertSyncBooks after checking that target.
+		mergedInto: text("merged_into"),
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.bookId] }),
 		index("sync_books_origin_idx").on(t.originUserId, t.originBookId),
+		// What decides who may read a synced image: a live row whose markup places it.
+		index("sync_books_image_keys_idx").using(
+			"gin",
+			sql`(jsonb_path_query_array(${t.markup}, '$.imageAnchors[*].image'))`,
+		),
 		// One live copy of an origin per account: a racing second accept links instead of duplicating.
 		uniqueIndex("sync_books_user_origin_live_idx")
 			.on(t.userId, t.originUserId, t.originBookId)
@@ -118,6 +163,7 @@ export const syncBooks = pgTable(
 			sql`${t.status} IS NULL OR ${t.status} IN ('want', 'reading', 'finished', 'dropped')`,
 		),
 		check("sync_books_rating_check", sql`${t.rating} IS NULL OR ${t.rating} BETWEEN 1 AND 10`),
+		check("sync_books_position_unit_check", sql`${t.positionUnit} IN ('word', 'page')`),
 	],
 );
 
@@ -226,6 +272,8 @@ export const syncHighlights = pgTable(
 		color: text("color").notNull().default("yellow"), // yellow | blue | orange | pink
 		note: text("note"),
 		text: text("text"), // extracted text snippet - null for pre-existing highlights
+		/** Set when a revision remap snapped the anchor out of deleted text. */
+		anchorSnapped: boolean("anchor_snapped").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -340,6 +388,14 @@ export const syncCollections = pgTable(
 		ordered: boolean("ordered").notNull().default(false),
 		seriesKey: text("series_key"),
 		view: text("view"),
+		display: text("display"),
+		description: text("description"),
+		coverBookId: text("cover_book_id"),
+		coverImage: text("cover_image"),
+		/** The storage folder it was made from: a connection id and a path in it, never an address. */
+		sourceConnectorId: text("source_connector_id"),
+		sourcePath: text("source_path"),
+		watched: boolean("watched").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -359,6 +415,29 @@ export const syncCollectionBooks = pgTable(
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.collectionId, t.bookId] })],
+);
+
+/** Places held for books the library does not have; see `SyncCollectionEntrySchema`. */
+export const syncCollectionEntries = pgTable(
+	"sync_collection_entries",
+	{
+		userId: text("user_id").notNull(),
+		entryId: text("entry_id").notNull(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: doublePrecision("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
+		seriesIndex: doublePrecision("series_index"),
+		position: doublePrecision("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.entryId] })],
 );
 
 export type SyncBook = typeof syncBooks.$inferSelect;
@@ -401,6 +480,8 @@ export const syncBookmarks = pgTable(
 		bookId: text("book_id").notNull(),
 		word: integer("word").notNull(),
 		label: text("label"),
+		/** Set when a revision remap snapped the anchor out of deleted text. */
+		anchorSnapped: boolean("anchor_snapped").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -430,6 +511,32 @@ export const syncWishlist = pgTable(
 
 export type NewSyncWishlistItem = typeof syncWishlist.$inferInsert;
 
+/**
+ * A user's S3 or OPDS connections, by label and host only: keys, passwords and
+ * the full address stay on the device that set it up. A tombstone is final.
+ */
+export const syncConnectors = pgTable(
+	"sync_connectors",
+	{
+		userId: text("user_id").notNull(),
+		connectorId: text("connector_id").notNull(),
+		kind: text("kind").$type<ConnectorKind>().notNull(),
+		label: text("label").notNull(),
+		displayHost: text("display_host").notNull(),
+		plainHttp: boolean("plain_http").notNull().default(false),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+		// No foreign key: the name and ids stay when the sender deletes their account.
+		sharedBy: text("shared_by"),
+		sharedByConnectorId: text("shared_by_connector_id"),
+		sharedByName: text("shared_by_name"),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.connectorId] })],
+);
+
+export type NewSyncConnector = typeof syncConnectors.$inferInsert;
+
 /** Speed test results; synced with reading stats. A tombstone is final. */
 export const syncSpeedTests = pgTable(
 	"sync_speed_tests",
@@ -450,6 +557,7 @@ export type NewSyncSpeedTest = typeof syncSpeedTests.$inferInsert;
 
 export type NewSyncCollection = typeof syncCollections.$inferInsert;
 export type NewSyncCollectionBook = typeof syncCollectionBooks.$inferInsert;
+export type NewSyncCollectionEntry = typeof syncCollectionEntries.$inferInsert;
 
 /**
  * telemetry_events: anonymized diagnostics from clients (no account required).
@@ -870,6 +978,123 @@ export const syncBookCopy = pgTable(
 	(t) => [primaryKey({ columns: [t.userId, t.bookId] })],
 );
 
+/**
+ * How a content origin's revision `fromRev` maps onto `rev`, written once by
+ * the origin's owner when the revision first arrives and never changed, so
+ * every copy of the origin translates through the same map. No FK to the
+ * owner: copies outlive the owner's account and still need the map. A row with
+ * `fromRev = rev` is a baseline: the revision's text, with no map leading to it.
+ */
+export const syncBookRevisions = pgTable(
+	"sync_book_revisions",
+	{
+		originUserId: text("origin_user_id").notNull(),
+		originBookId: text("origin_book_id").notNull(),
+		rev: integer("rev").notNull(),
+		fromRev: integer("from_rev").notNull(),
+		runs: jsonb("runs").$type<EqualRun[]>().notNull(),
+		/** sha256 of the revision's text: a later push claiming this revision must carry the same text. */
+		contentHash: text("content_hash").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.originUserId, t.originBookId, t.rev] })],
+);
+
+/**
+ * sync_blobs - one row per book image the server has verified and stored at
+ * `blobs/<sha256>`. Deleted by the sweep once no live book can read it for a while.
+ */
+export const syncBlobs = pgTable(
+	"sync_blobs",
+	{
+		sha256: text("sha256").primaryKey(),
+		bytes: integer("bytes").notNull(),
+		mime: text("mime").notNull(),
+		width: integer("width").notNull(),
+		height: integer("height").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		unreferencedSince: timestamp("unreferenced_since"),
+	},
+	(t) => [check("sync_blobs_sha256_check", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`)],
+);
+
+/**
+ * sync_blob_holders - who has uploaded (or been found to hold) a blob. Reading
+ * one needs a live book of yours that places it and a holder that is you or
+ * the book's origin. No FK to the user: a copy keeps its figures after its
+ * owner's account goes.
+ */
+export const syncBlobHolders = pgTable(
+	"sync_blob_holders",
+	{
+		userId: text("user_id").notNull(),
+		sha256: text("sha256")
+			.notNull()
+			.references(() => syncBlobs.sha256, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.sha256] }),
+		index("sync_blob_holders_sha256_idx").on(t.sha256),
+	],
+);
+
+/** sync_blob_uploads - a signed upload to `uploads/<id>`, kept until its URLs expire; counts against the quota while live. */
+export const syncBlobUploads = pgTable(
+	"sync_blob_uploads",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: text("user_id").notNull(),
+		sha256: text("sha256").notNull(),
+		bytes: integer("bytes").notNull(),
+		mime: text("mime").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		/** Finalized or discarded; the row stays until every URL signed for it has expired. */
+		closedAt: timestamp("closed_at"),
+	},
+	(t) => [
+		index("sync_blob_uploads_user_idx").on(t.userId),
+		index("sync_blob_uploads_created_idx").on(t.createdAt),
+	],
+);
+
+/**
+ * sync_original_files - an account's copy of a book's original file at
+ * `originals/<user_id>/<sha256>`. A pending row is a reservation: it counts
+ * against the content quota until `expires_at`, and a ready row for as long as
+ * it exists. Only its owner reads it, and a buddy-read copy of the owner's
+ * page book under `originalReadableByCopy`.
+ */
+export const syncOriginalFiles = pgTable(
+	"sync_original_files",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: text("user_id").notNull(),
+		sha256: text("sha256").notNull(),
+		bytes: bigint("bytes", { mode: "number" }).notNull(),
+		state: text("state", { enum: ["pending", "ready"] }).notNull(),
+		objectKey: text("object_key").notNull(),
+		/** The store's multipart upload id; null once ready. */
+		storeUploadId: text("store_upload_id"),
+		/** SHA-256 hex of each part, in order: what the signed part URLs and the finish check hold the store to. */
+		partSha256: jsonb("part_sha256").$type<string[]>(),
+		expiresAt: timestamp("expires_at"),
+		/** Set while one complete call talks to the store, so a second one waits instead of racing it. */
+		completingSince: timestamp("completing_since"),
+		/** Set while a removal talks to the store, so no new upload starts on its key meanwhile. */
+		removingSince: timestamp("removing_since"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		finishedAt: timestamp("finished_at"),
+	},
+	(t) => [
+		uniqueIndex("sync_original_files_user_sha256_idx").on(t.userId, t.sha256),
+		index("sync_original_files_expires_idx").on(t.expiresAt),
+		check("sync_original_files_sha256_check", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+		check("sync_original_files_state_check", sql`${t.state} IN ('pending', 'ready')`),
+		check("sync_original_files_bytes_check", sql`${t.bytes} > 0`),
+	],
+);
+
 export const SHARE_STATUSES = ["pending", "accepted", "declined", "expired", "revoked"] as const;
 export type ShareStatus = (typeof SHARE_STATUSES)[number];
 
@@ -915,6 +1140,88 @@ export const socialShareConsent = pgTable("social_share_consent", {
 	confirmedAt: timestamp("confirmed_at").notNull().defaultNow(),
 });
 
+export const COLLECTION_SHARE_STATUSES = [
+	"pending",
+	"accepted",
+	"declined",
+	/** Declined, then withdrawn by the sender: gone for both, the decline's cooldown still counts. */
+	"closed",
+	"revoked",
+	"taken_down",
+] as const;
+export type CollectionShareStatus = (typeof COLLECTION_SHARE_STATUSES)[number];
+
+/**
+ * An ordered collection shared as a list: one row per sender, recipient and
+ * collection, rewritten in place when the sender shares again. It holds titles,
+ * numbers, the order and keyed digests only, never a file, picture or locator.
+ */
+export const socialCollectionShare = pgTable(
+	"social_collection_share",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		senderId: text("sender_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		recipientId: text("recipient_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** The sender's collection; names the share, nothing is read from it. */
+		collectionId: text("collection_id").notNull(),
+		name: text("name").notNull(),
+		status: text("status", { enum: COLLECTION_SHARE_STATUSES }).notNull().default("pending"),
+		version: integer("version").notNull().default(1),
+		/**
+		 * Keys this share's `matchKey` digests; made here, read only by the
+		 * recipient. Null with `entries` once the share is over.
+		 */
+		matchKey: text("match_key"),
+		entries: jsonb("entries").$type<CollectionShareEntry[]>(),
+		entryCount: integer("entry_count").notNull().default(0),
+		/** The version the recipient's copy holds. */
+		appliedVersion: integer("applied_version"),
+		/** The recipient's own collection that holds the copy. */
+		copyCollectionId: text("copy_collection_id"),
+		/** Copies of earlier rounds of this share (stopped, then shared and accepted again); a takedown removes them too. */
+		formerCopyIds: jsonb("former_copy_ids").$type<string[]>().notNull().default([]),
+		/**
+		 * The list as the recipient last applied it; reading together runs on this,
+		 * so an update the recipient has not taken in reveals nothing of their books.
+		 */
+		appliedList: jsonb("applied_list").$type<{
+			version: number;
+			entries: CollectionShareEntry[];
+		}>(),
+		/** Who asked to read the list together; the read runs once `readTogetherAt` is set. */
+		readTogetherBy: text("read_together_by"),
+		readTogetherAt: timestamp("read_together_at"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+		resolvedAt: timestamp("resolved_at"),
+	},
+	(t) => [
+		uniqueIndex("social_collection_share_pair_idx").on(t.senderId, t.recipientId, t.collectionId),
+		index("social_collection_share_recipient_idx").on(t.recipientId, t.status),
+	],
+);
+export type SocialCollectionShare = typeof socialCollectionShare.$inferSelect;
+
+/**
+ * A collection its owner may never share again. No foreign keys: it has to
+ * outlive the share rows, which go with either account.
+ */
+export const socialCollectionTakedown = pgTable(
+	"social_collection_takedown",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		senderId: text("sender_id").notNull(),
+		collectionId: text("collection_id").notNull(),
+		noticeId: uuid("notice_id"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [uniqueIndex("social_collection_takedown_idx").on(t.senderId, t.collectionId)],
+);
+
 export const BUDDY_READ_STATUSES = ["in_progress", "finished"] as const;
 export const BUDDY_READ_MEMBER_STATES = ["active", "left", "removed"] as const;
 export const BUDDY_READ_INVITE_STATUSES = ["pending", "accepted", "declined", "cancelled"] as const;
@@ -933,6 +1240,8 @@ export const buddyRead = pgTable(
 		hostId: text("host_id").references(() => user.id, { onDelete: "set null" }),
 		title: text("title").notNull(),
 		author: text("author"),
+		/** The revision comment anchors are stored in; members on another one translate. */
+		contentRev: integer("content_rev").notNull().default(1),
 		status: text("status", { enum: BUDDY_READ_STATUSES }).notNull().default("in_progress"),
 		targetDate: timestamp("target_date"),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -975,6 +1284,32 @@ export const buddyReadMember = pgTable(
 );
 export type BuddyReadMember = typeof buddyReadMember.$inferSelect;
 
+/**
+ * A buddy read started from a place of a list two friends read together.
+ * `match_key` is that place's digest in the share, which survives a re-share
+ * that moves the place.
+ */
+export const socialCollectionReadEntry = pgTable(
+	"social_collection_read_entry",
+	{
+		buddyReadId: uuid("buddy_read_id")
+			.notNull()
+			.references(() => buddyRead.id, { onDelete: "cascade" }),
+		shareId: uuid("share_id")
+			.notNull()
+			.references(() => socialCollectionShare.id, { onDelete: "cascade" }),
+		matchKey: text("match_key").notNull(),
+		/** No foreign key: only compared with the member who leaves the list read. */
+		startedBy: text("started_by").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	// A sender reading one list with several friends shares a place's buddy read between their shares.
+	(t) => [
+		primaryKey({ columns: [t.shareId, t.buddyReadId] }),
+		index("social_collection_read_entry_read_idx").on(t.buddyReadId),
+	],
+);
+
 export const buddyReadInvite = pgTable(
 	"buddy_read_invite",
 	{
@@ -1001,7 +1336,8 @@ export const buddyReadInvite = pgTable(
 );
 export type BuddyReadInvite = typeof buddyReadInvite.$inferSelect;
 
-export const DISCUSSION_ANCHOR_KINDS = ["range", "chapter"] as const;
+/** A "page" comment keeps its pin's x and y, in 1/10000ths, in the char columns. */
+export const DISCUSSION_ANCHOR_KINDS = ["range", "chapter", "page"] as const;
 
 /** A comment in a buddy read. Replies copy their parent's anchor, so gating never needs the parent. */
 export const buddyReadComment = pgTable(

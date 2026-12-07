@@ -19,6 +19,7 @@ import { getCatalogBook, getCoverUrl } from "../../services/catalog/client";
 import { catalogKeys } from "../../services/catalog/query-keys";
 import { queryHooks } from "../../services/db/hooks";
 import type { Book } from "../../services/db/schema";
+import { shownFormatOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { BookEditFields } from "./book-edit-fields";
 import {
@@ -172,7 +173,7 @@ const EditBookForm: React.FC<{
 				form={form}
 				isWide={isWide}
 				cover={cover}
-				format={book.fileFormat}
+				format={shownFormatOf(book)}
 				facts={facts}
 				catalogDescription={catalogDescription}
 				progress={{

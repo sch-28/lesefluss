@@ -1,10 +1,14 @@
 import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { clearPendingPosition } from "../../pending-position";
 import type { SeriesChapterLength } from "../../stats/what-if";
 import { db } from "../index";
+import { appendLongText } from "../long-text";
 import {
 	type Book,
+	bookBlobs,
 	bookContent,
 	bookmarks,
+	bookPageMaps,
 	books,
 	glossaryEntries,
 	highlights,
@@ -13,7 +17,7 @@ import {
 	type Series,
 	series,
 } from "../schema";
-import { hasRealProgressSql, isFinishedSql } from "./books";
+import { hasRealProgressSql, isFinishedSql, longText } from "./books";
 
 // Chunk bulk inserts to stay under SQLite's SQLITE_MAX_VARIABLE_NUMBER (32766) and avoid
 // blowing the JS call stack. 200 rows × ~16 cols ≈ 3200 params keeps both limits comfortable.
@@ -93,8 +97,11 @@ async function cascadeDeleteBooks(ids: string[]): Promise<void> {
 	await db.delete(glossaryEntries).where(inArray(glossaryEntries.bookId, ids));
 	await db.delete(highlights).where(inArray(highlights.bookId, ids));
 	await db.delete(bookContent).where(inArray(bookContent.bookId, ids));
+	await db.delete(bookBlobs).where(inArray(bookBlobs.bookId, ids));
+	await db.delete(bookPageMaps).where(inArray(bookPageMaps.bookId, ids));
 	await db.delete(bookmarks).where(inArray(bookmarks.bookId, ids));
 	await db.delete(books).where(inArray(books.id, ids));
+	for (const id of ids) clearPendingPosition(id);
 }
 
 /**
@@ -157,7 +164,7 @@ export async function cleanupOrphanedChapterRows(): Promise<number> {
 /**
  * Replace the content of a chapter row in `book_content`. Used by lazy chapter
  * fetch — `addSeriesWithChapters` inserts a placeholder; this swaps it for the
- * real text once the scraper resolves.
+ * real text once the scraper resolves. Markup placed on the old text goes with it.
  */
 export async function setChapterContent(
 	bookId: string,
@@ -168,9 +175,35 @@ export async function setChapterContent(
 		.update(bookContent)
 		.set({
 			content,
+			markup: null,
 			...(opts?.wordIndexSerialized ? { wordIndex: opts.wordIndexSerialized } : {}),
 		})
 		.where(eq(bookContent.bookId, bookId));
+}
+
+/**
+ * A fetched chapter's markup, placed on `content` on this device. Not written
+ * when the chapter's text is no longer `content`: a refetch replaced it.
+ */
+export async function setChapterMarkup(
+	bookId: string,
+	markup: string,
+	content: string,
+): Promise<boolean> {
+	const [row] = await db
+		.select({ content: bookContent.content })
+		.from(bookContent)
+		.where(eq(bookContent.bookId, bookId));
+	if (row?.content !== content) return false;
+	await appendLongText(
+		longText,
+		bookContent,
+		bookContent.markup,
+		bookContent.bookId,
+		bookId,
+		markup,
+	);
+	return true;
 }
 
 /**

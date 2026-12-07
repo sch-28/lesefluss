@@ -53,6 +53,7 @@ describe("shelvesFromRows", () => {
 		author: null,
 		wordCount: 1000,
 		wordPosition: 0,
+		positionUnit: "word" as string,
 		status: null,
 		rating: null,
 		finishedAt: null,
@@ -83,6 +84,14 @@ describe("shelvesFromRows", () => {
 				row({ bookId: "want", wordPosition: 500, status: "want" }),
 			]),
 		).toEqual(["newer", "older"]);
+	});
+
+	it("keeps a page book on the Reading shelf until its last page, past 95 %", () => {
+		expect(
+			reading([
+				row({ bookId: "comic", positionUnit: "page", wordCount: 200_000, wordPosition: 194_500 }),
+			]),
+		).toEqual(["comic"]);
 	});
 
 	it("keeps a book only glanced at, with a position but no real sitting, off the Reading shelf", () => {

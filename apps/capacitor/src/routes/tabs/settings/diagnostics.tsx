@@ -7,7 +7,7 @@ import { PageBody } from "@/components/page-body";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { DiagnosticsRow } from "@/pages/settings/diagnostics-row";
 import { isTelemetryEnabled, setTelemetryEnabled } from "@/services/telemetry";
-import { IS_WEB } from "@/utils/platform";
+import { IS_BROWSER, IS_DESKTOP } from "@/utils/platform";
 
 export const Route = createFileRoute("/tabs/settings/diagnostics")({
 	component: DiagnosticsSettings,
@@ -24,7 +24,7 @@ function DiagnosticsSettings() {
 			<PageHeader width="text" title="Diagnostics" icon={ShieldCheck} />
 			<PageBody width="text">
 				<SettingsSection title="Privacy">
-					{IS_WEB ? (
+					{IS_BROWSER ? (
 						<p className="m-0 px-4 py-3 text-muted-foreground text-sm">
 							The web app sends no diagnostics. Copy the device details below into a bug report if
 							you want to share them.
@@ -33,7 +33,7 @@ function DiagnosticsSettings() {
 						<ToggleRow
 							id="telemetry"
 							title="Anonymous diagnostics"
-							subtitle="Off unless you turn it on. Error reports carry the error and its technical details, the platform, the app, OS and WebView version and a random id new each launch. Never your account, books or notes."
+							subtitle={`Off unless you turn it on. Error reports carry the error and its technical details, the platform, the app, OS and ${IS_DESKTOP ? "Chromium" : "WebView"} version and a random id new each launch. Never your account, books or notes.`}
 							checked={telemetry}
 							onCheckedChange={toggle}
 						/>

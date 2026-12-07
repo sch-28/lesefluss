@@ -435,6 +435,209 @@
       "when": 1783987200000,
       "tag": "0061_first_sitting_at",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1784073600000,
+      "tag": "0062_tokenizer_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "6",
+      "when": 1784160000000,
+      "tag": "0063_content_rev",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1784246400000,
+      "tag": "0064_device_book_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1784332800000,
+      "tag": "0065_originals",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1784419200000,
+      "tag": "0066_own_position_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1784505600000,
+      "tag": "0067_book_markup",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1784592000000,
+      "tag": "0068_book_blobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1784678400000,
+      "tag": "0069_book_blobs_line_art",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1784764800000,
+      "tag": "0070_device_stream_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1784851200000,
+      "tag": "0071_upgrade_importer_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1784937600000,
+      "tag": "0072_book_is_copy",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1785024000000,
+      "tag": "0073_book_page_maps",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1785110400000,
+      "tag": "0074_page_books",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1785801600000,
+      "tag": "0075_source_sha256_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1785888000000,
+      "tag": "0076_book_merged_into",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1785974400000,
+      "tag": "0077_original_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1786060800000,
+      "tag": "0078_reader_basics",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1786147200000,
+      "tag": "0079_reader_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1786233600000,
+      "tag": "0080_collection_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1786320000000,
+      "tag": "0081_collection_display",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1786406400000,
+      "tag": "0082_reader_status_line",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1786492800000,
+      "tag": "0083_connectors",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "6",
+      "when": 1786579200000,
+      "tag": "0084_series_volume",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "6",
+      "when": 1787961600000,
+      "tag": "0100_collection_cover",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "6",
+      "when": 1788048000000,
+      "tag": "0101_book_source_connector",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "6",
+      "when": 1788134400000,
+      "tag": "0102_finished_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "6",
+      "when": 1788220800000,
+      "tag": "0103_collection_folder_watch",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "6",
+      "when": 1788307200000,
+      "tag": "0104_connector_shared_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "6",
+      "when": 1788393600000,
+      "tag": "0105_copy_storage_place",
+      "breakpoints": true
     }
   ]
 }

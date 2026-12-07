@@ -9,6 +9,7 @@ export type BookActionId =
 	| "collection"
 	| "edit"
 	| "share"
+	| "export"
 	| "reset"
 	| "extras"
 	| "select"
@@ -26,6 +27,7 @@ const ORDER: readonly BookActionId[] = [
 	"collection",
 	"edit",
 	"share",
+	"export",
 	"extras",
 	"select",
 	"reset",

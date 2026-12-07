@@ -10,6 +10,31 @@ export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 export const READER_THEMES = ["dark", "sepia", "light", "high-contrast"] as const;
 export type ReaderTheme = (typeof READER_THEMES)[number];
 
+/** Kept apart from the theme: "system" picks dark or light, the stored theme stays the manual choice. */
+export type ThemeMode = "manual" | "system";
+
+export const READER_ORIENTATIONS = ["auto", "portrait", "landscape"] as const;
+export type ReaderOrientation = (typeof READER_ORIENTATIONS)[number];
+
+/** How many text columns the page layout shows on a wide window; "auto" picks by the width. */
+export const READER_COLUMNS = ["auto", "1", "2", "3"] as const;
+export type ReaderColumns = (typeof READER_COLUMNS)[number];
+
+/** The longest line of one reader column: Narrow, Medium and Wide cap it, Full fills the window. */
+export const READER_TEXT_WIDTHS = ["narrow", "medium", "wide", "full"] as const;
+export type ReaderTextWidth = (typeof READER_TEXT_WIDTHS)[number];
+
+/** What the reader's status line can show, in the order Settings lists and stores them. */
+export const READER_STATUS_ITEMS = [
+	"page",
+	"percent",
+	"chapterLeft",
+	"chapterTitle",
+	"clock",
+	"battery",
+] as const;
+export type ReaderStatusItem = (typeof READER_STATUS_ITEMS)[number];
+
 export const FOCAL_LETTER_COLOR_PRESETS = [
 	"#ff0000",
 	"#ff8a00",
@@ -67,6 +92,17 @@ export const DEFAULT_SETTINGS = {
 	SHOW_SESSION_SUMMARY: true, // summary sheet after a real sitting (1 min or more); device-local
 	EINK_MODE: false, // static, high-contrast UI with instant page turns for e-ink screens; device-local
 	VOLUME_KEY_INVERT: false, // volume up turns forward instead of down; device-local
+	THEME_MODE: "manual", // 'manual' | 'system' - 'system' follows the device's light or dark; device-local
+	READER_KEEP_SCREEN_ON: false, // screen stays awake while a book is open; device-local
+	READER_ORIENTATION: "auto", // 'auto' | 'portrait' | 'landscape' while a book is open (Android); device-local
+	READER_FULLSCREEN: false, // system bars hidden while a book is open (Android); device-local
+	READER_SYSTEM_BRIGHTNESS: true, // the reader keeps the device brightness (Android); device-local
+	READER_BRIGHTNESS: 50, // reader brightness % (1-100) when not the system's; device-local
+	READER_COLUMNS: "auto", // 'auto' | '1' | '2' | '3' page layout columns on windows 600px and wider; device-local
+	READER_TEXT_WIDTH: "medium", // 'narrow' | 'medium' | 'wide' | 'full' on windows 600px and wider; device-local
+	READER_STATUS_LINE: false, // a line of reading facts under the text while the bars are hidden; device-local
+	READER_STATUS_ITEMS: "page,percent,chapterLeft,clock", // comma list of READER_STATUS_ITEMS; device-local
+	USE_OWN_STORAGE: false, // the opt-in to S3/OPDS connections; device-local
 	// Read aloud (device-local: voices belong to the phone's speech engine)
 	TTS_WPM: 180, // read-aloud speed in words per minute
 	TTS_PITCH: 1.0, // voice pitch multiplier
@@ -99,6 +135,7 @@ export const SETTING_CONSTRAINTS = {
 	READER_PARAGRAPH_SPACING: { min: 0.5, max: 2.9, step: 0.3 },
 	READER_RULER_LINES: { min: 1, max: 3, step: 1 },
 	APP_FONT_SIZE: { min: 12, max: 22, step: 1 },
+	READER_BRIGHTNESS: { min: 1, max: 100, step: 1 },
 	TTS_WPM: { min: 80, max: 500, step: 10 },
 	TTS_PITCH: { min: 0.5, max: 2.0, step: 0.1 },
 	TTS_REWIND_WORDS: { min: 0, max: 30, step: 1 },

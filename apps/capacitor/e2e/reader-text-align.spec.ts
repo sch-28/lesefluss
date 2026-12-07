@@ -8,20 +8,20 @@ import { reader } from "./page-objects/reader";
 
 const paragraphAlign = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector(".reader-paragraph");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		return p ? getComputedStyle(p).textAlign : "";
 	});
 
 /** How the first paragraph wraps: its alignment, hyphenation and the language it hyphenates in. */
 const paragraphText = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector(".reader-paragraph");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		if (!p) return null;
 		const style = getComputedStyle(p);
 		return {
 			align: style.textAlign,
 			hyphens: style.hyphens,
-			lang: p.closest(".reader-scroll-content, [data-chunk-index]")?.getAttribute("lang"),
+			lang: p.closest("[lang]")?.getAttribute("lang"),
 		};
 	});
 
@@ -129,18 +129,20 @@ function hyphenatedFixture(): EpubFixture {
 type Box = { left: number; right: number; top: number; bottom: number };
 
 /** A word on screen whose hyphen split starts mid-line, with its line fragments. */
-const findSplitWord = (page: Page) =>
-	page.evaluate(() => {
+const findSplitWord = async (page: Page) => {
+	await reader.pageModeVisibleWords(page);
+	return page.evaluate(() => {
+		const words = window.__e2eWords;
 		const onScreen = (r: DOMRect) =>
 			r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-		for (const span of document.querySelectorAll<HTMLElement>("span[data-word]")) {
-			const rects = [...span.getClientRects()];
-			const line = span.closest(".reader-paragraph")?.getBoundingClientRect();
+		const line = document.querySelector("[data-testid=reader-text] p")?.getBoundingClientRect();
+		for (const word of words?.pageWords() ?? []) {
+			const rects = words?.fragments(word) ?? [];
 			const [head, tail] = [rects[0], rects[rects.length - 1]];
 			if (!head || !line || head.left < line.left + 20 || tail.top <= head.top) continue;
 			if (!onScreen(head) || !onScreen(tail)) continue;
 			return {
-				word: Number(span.dataset.word),
+				word,
 				fragments: rects.map((r) => ({
 					left: r.left,
 					right: r.right,
@@ -151,6 +153,7 @@ const findSplitWord = (page: Page) =>
 		}
 		return null;
 	});
+};
 
 const centreOf = (box: Box) => ({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 });
 

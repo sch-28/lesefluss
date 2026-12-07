@@ -22,6 +22,9 @@ export interface ConfirmDialogProps {
 	destructive?: boolean;
 	variant?: ConfirmDialogVariant;
 	onConfirm?: () => void;
+	/** Between the description and the buttons, e.g. an option the action takes. */
+	children?: React.ReactNode;
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -34,12 +37,14 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 	destructive,
 	variant = "confirm",
 	onConfirm,
+	children,
+	onCloseAutoFocus,
 }) => {
 	const isInfo = variant === "info";
 	const action = confirmLabel ?? (isInfo ? "OK" : "Confirm");
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			<AlertDialogContent>
+			<AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
 				<AlertDialogHeader>
 					<AlertDialogTitle>{title}</AlertDialogTitle>
 					{/* `whitespace-pre-line` so a description can list items on their own
@@ -50,6 +55,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 						</AlertDialogDescription>
 					)}
 				</AlertDialogHeader>
+				{children}
 				<AlertDialogFooter>
 					{!isInfo && <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>}
 					<AlertDialogAction onClick={onConfirm} variant={destructive ? "destructive" : "default"}>

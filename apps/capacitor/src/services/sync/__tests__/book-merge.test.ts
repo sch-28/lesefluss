@@ -1,7 +1,7 @@
 import { type SyncBook, SyncBookSchema, wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { Book } from "../../db/schema";
-import { buildBookMergeUpdate } from "../book-merge";
+import { buildBookMergeUpdate, finishToAdopt } from "../book-merge";
 import { lastReadBackfill, seededLastRead } from "../index";
 
 function makeLocal(overrides: Partial<Book> = {}): Book {
@@ -11,6 +11,23 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		author: "Local author",
 		fileFormat: "txt",
 		filePath: null,
+		originalSha256: null,
+		originalFormat: null,
+		positionUnit: "word",
+		sourceSha256: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		mergedInto: null,
+		pageOptions: null,
+		pageOptionsUpdatedAt: 0,
+		importerVersion: null,
+		upgradeImporterVersion: null,
+		isCopy: false,
+		copyConnectorId: null,
+		copyPath: null,
+		copyOwnerId: null,
+		copyConnectorLabel: null,
+		copyPlaceWithheld: false,
 		size: 0,
 		wordPosition: wordPos(10),
 		wordCount: 100,
@@ -20,9 +37,11 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		metadataUpdatedAt: 1000,
 		seriesName: null,
 		seriesIndex: null,
+		seriesVolume: null,
 		seriesUpdatedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		description: "Local description",
 		language: "en",
@@ -31,6 +50,9 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		review: "Local review",
 		tags: '["local"]',
 		hideFromProfile: false,
+		tokenizerVersion: 1,
+		contentRev: 1,
+		contentHash: null,
 		originKey: null,
 		source: null,
 		catalogId: null,
@@ -220,9 +242,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("does not touch metadata when only the position is newer", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal(),
-			makeServer({ wordPosition: 5000, updatedAt: 3000, rating: 10 }),
+			makeServer({ wordPosition: 50, updatedAt: 3000, rating: 10 }),
 		);
-		expect(update?.wordPosition).toBe(5000);
+		expect(update?.wordPosition).toBe(50);
 		expect(update?.updatedAt).toBe(3000);
 		expect(update?.lastRead).toBe(3000);
 		for (const key of METADATA_KEYS) expect(update).not.toHaveProperty(key);
@@ -231,9 +253,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("applies both when both are newer", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal(),
-			makeServer({ wordPosition: 5000, updatedAt: 3000, metadataUpdatedAt: 3000, rating: 10 }),
+			makeServer({ wordPosition: 50, updatedAt: 3000, metadataUpdatedAt: 3000, rating: 10 }),
 		);
-		expect(update?.wordPosition).toBe(5000);
+		expect(update?.wordPosition).toBe(50);
 		expect(update?.rating).toBe(10);
 	});
 
@@ -242,9 +264,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("never moves lastRead backwards", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal({ lastRead: 9000 }),
-			makeServer({ wordPosition: 300, updatedAt: 5000 }),
+			makeServer({ wordPosition: 30, updatedAt: 5000 }),
 		);
-		expect(update?.wordPosition).toBe(300);
+		expect(update?.wordPosition).toBe(30);
 		expect(update?.lastRead).toBe(9000);
 	});
 
@@ -277,6 +299,16 @@ describe("buildBookMergeUpdate: the book series merges on its own revision", () 
 			}),
 		);
 		expect(update).toEqual({ seriesName: "Dune", seriesIndex: 2.5, seriesUpdatedAt: 2000 });
+	});
+
+	it("carries the volume with a newer series, and leaves it to a server that never sent one", () => {
+		const local = makeLocal({ seriesName: "X-Men", seriesVolume: "1963", seriesUpdatedAt: 1000 });
+		const withVolume = { seriesName: "X-Men", seriesIndex: 1, seriesUpdatedAt: 2000 };
+		expect(
+			buildBookMergeUpdate(local, makeServer({ ...withVolume, seriesVolume: "2013" }))
+				?.seriesVolume,
+		).toBe("2013");
+		expect(buildBookMergeUpdate(local, makeServer(withVolume))).not.toHaveProperty("seriesVolume");
 	});
 
 	it("applies a newer clear", () => {
@@ -345,5 +377,103 @@ describe("lastReadBackfill", () => {
 		expect(
 			lastReadBackfill({ lastRead: null }, { wordPosition: 0, updatedAt: 5000 }, null),
 		).toBeNull();
+	});
+});
+
+describe("a server position past the end of the text", () => {
+	it("is not taken, nor clamped, while the rest of the row still merges", () => {
+		const update = buildBookMergeUpdate(
+			makeLocal(),
+			makeServer({ updatedAt: 2000, metadataUpdatedAt: 2000, wordPosition: 101, rating: 8 }),
+		);
+		expect(update).not.toHaveProperty("wordPosition");
+		expect(update).not.toHaveProperty("updatedAt");
+		expect(update).not.toHaveProperty("lastRead");
+		expect(update).toMatchObject({ rating: 8 });
+	});
+
+	it("is measured against the server's own count when it has one", () => {
+		expect(
+			buildBookMergeUpdate(
+				makeLocal(),
+				makeServer({ updatedAt: 2000, wordPosition: 150, wordCount: 200 }),
+			),
+		).toMatchObject({ wordPosition: 150, wordCount: 200 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal(),
+				makeServer({ updatedAt: 2000, wordPosition: 150, wordCount: 120 }),
+			),
+		).toBeNull();
+	});
+
+	it("still lands at the very end of the book, and on a book nothing counted yet", () => {
+		expect(
+			buildBookMergeUpdate(makeLocal(), makeServer({ updatedAt: 2000, wordPosition: 100 })),
+		).toMatchObject({ wordPosition: 100 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ wordCount: 0 }),
+				makeServer({ updatedAt: 2000, wordPosition: 5000, wordCount: null }),
+			),
+		).toMatchObject({ wordPosition: 5000 });
+	});
+});
+
+describe("the storage place a book came from, on merge", () => {
+	const pair = { sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" };
+
+	it("fills a book that has none, as a pair", () => {
+		expect(buildBookMergeUpdate(makeLocal(), makeServer(pair))).toMatchObject(pair);
+		expect(
+			buildBookMergeUpdate(makeLocal(), makeServer({ sourceConnectorId: "c0ffee01" })),
+		).toBeNull();
+	});
+
+	it("never re-points a book that has one", () => {
+		const local = makeLocal({ sourceConnectorId: "c0ffee02", sourcePath: "old/1.cbz" });
+		expect(buildBookMergeUpdate(local, makeServer(pair))).toBeNull();
+	});
+
+	it("never takes a copy's place in its owner's storage as the book's own", () => {
+		expect(buildBookMergeUpdate(makeLocal({ isCopy: true }), makeServer(pair))).toBeNull();
+		expect(buildBookMergeUpdate(makeLocal(), { ...makeServer(pair), isCopy: true })).toBeNull();
+	});
+});
+
+describe("finishToAdopt (LESE-327)", () => {
+	const local = (finishedAt: number | null, finishedUpdatedAt: number) => ({
+		finishedAt,
+		finishedUpdatedAt,
+	});
+
+	it("takes another device's newer finish, and its newer Mark as not finished", () => {
+		expect(finishToAdopt(local(null, 100), { finishedAt: 500, finishedUpdatedAt: 200 })).toEqual({
+			finishedAt: 500,
+			finishedUpdatedAt: 200,
+		});
+		expect(finishToAdopt(local(500, 200), { finishedAt: null, finishedUpdatedAt: 300 })).toEqual({
+			finishedAt: null,
+			finishedUpdatedAt: 300,
+		});
+	});
+
+	it("ignores an older revision, a finish or an undo", () => {
+		expect(finishToAdopt(local(null, 300), { finishedAt: 500, finishedUpdatedAt: 200 })).toBeNull();
+		expect(finishToAdopt(local(500, 300), { finishedAt: null, finishedUpdatedAt: 200 })).toBeNull();
+	});
+
+	it("at an equal revision only fills a finish this device lacks", () => {
+		expect(finishToAdopt(local(null, 0), { finishedAt: 500, finishedUpdatedAt: 0 })).toEqual({
+			finishedAt: 500,
+			finishedUpdatedAt: 0,
+		});
+		expect(finishToAdopt(local(500, 200), { finishedAt: null, finishedUpdatedAt: 200 })).toBeNull();
+		expect(finishToAdopt(local(500, 200), { finishedAt: 500, finishedUpdatedAt: 200 })).toBeNull();
+	});
+
+	it("reads a server without the finish revision as revision 0", () => {
+		expect(finishToAdopt(local(null, 0), {})).toBeNull();
+		expect(finishToAdopt(local(500, 200), {})).toBeNull();
 	});
 });

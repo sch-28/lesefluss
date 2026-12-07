@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Section } from "@/components/app-shell/section";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { copyWithToast } from "@/components/copy-with-toast";
 import { PageBody } from "@/components/page-body";
 import { PasteInviteField } from "@/components/social/paste-invite-field";
 import { toast } from "@/components/toast";
@@ -18,7 +19,6 @@ import {
 	useCurrentInvite,
 	useRevokeInvite,
 } from "@/services/social/friends";
-import { copyToClipboard } from "@/utils/clipboard";
 import { formatDate } from "@/utils/date-utils";
 import { OfflineNotice, SocialGate, Spinner } from "./social-gate";
 
@@ -44,8 +44,7 @@ function InviteLinkContent() {
 	});
 
 	const copy = async (url: string) => {
-		if (await copyToClipboard(url)) toast.success("Link copied");
-		else toast.error("Couldn't copy the link");
+		await copyWithToast(url, "Link copied", "Couldn't copy the link");
 	};
 	const share = async (url: string) => {
 		if (!Capacitor.isNativePlatform()) return copy(url);

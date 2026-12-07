@@ -71,9 +71,8 @@ describe("buildJourney", () => {
 		expect(j.milestones.map((m) => m.label)).toEqual(["Added", "Started"]);
 	});
 
-	// backfillFinishedAt stamps `finishedAt = COALESCE(lastRead, addedAt)`, so a
-	// library restored from the server can carry a finish older than any local
-	// session. Measuring to it reported a week of reading as a single day.
+	// Mark as finished before reading, or migration 0102's `addedAt` fallback,
+	// gives a finish older than any local session. Measuring to it reported a week of reading as a single day.
 	it("ignores a finish stamped before the first sitting", () => {
 		const j = buildJourney({
 			addedAt: at(2026, 3, 1),

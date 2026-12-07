@@ -6,11 +6,17 @@
  * words (clickable to scrub), a control bar, and a dictionary-lookup button.
  */
 
-import { calcOrpIndex, type RsvpSettings, type WordIndex } from "@lesefluss/core";
+import {
+	calcOrpIndex,
+	type RsvpSettings,
+	type TokenizerVersion,
+	type WordIndex,
+} from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
 	DrawerContent,
+	DrawerDescription,
 	DrawerHeader,
 	DrawerTitle,
 	drawerSnapPoints,
@@ -34,7 +40,8 @@ import {
 	textAlignVars,
 } from "../../hooks/use-appearance-settings";
 import RsvpSettingsForm from "../settings/rsvp-settings-form";
-import { FOCAL_FONT_MULTIPLIER } from "./focal-font";
+import { FOCAL_FONT_MULTIPLIER, focalWordFit } from "./focal-font";
+import { linkedWordParts, urlBreakParts } from "./linked-word";
 import { useRsvpBandLayout } from "./rsvp-band-layout";
 import RsvpControls from "./rsvp-controls";
 import { useRsvpSwipe } from "./rsvp-swipe";
@@ -51,6 +58,7 @@ const SCROLL_END_MS = 150;
 // want roughly one word per notch (trackpad sends smaller deltas that accumulate).
 const WHEEL_PX_PER_WORD = 50;
 const X_OFFSET_CENTER = 50;
+const sizeOf = (el: HTMLElement) => `${el.clientHeight}x${el.scrollHeight}`;
 const PAUSE_CONTROL = { role: "button", "aria-label": "Pause" } as const;
 
 const SETTINGS_SNAP_POINTS = drawerSnapPoints([0.3, 0.5, 1]);
@@ -89,12 +97,13 @@ export interface RsvpViewProps {
 	initialWord: number;
 	settings: RsvpSettings;
 	fontSize: number;
-	onPositionChange: (word: number) => void;
+	onPositionChange: (word: number, isPlaying: boolean) => void;
 	onFinished: () => void;
 	onWpmChange: (wpm: number) => void;
 	onLookup: (word: string) => void;
 	/** Cached WordIndex. When present, the engine skips rebuild. */
 	bookWordIndex?: WordIndex | null;
+	tokenizerVersion?: TokenizerVersion;
 	/** Href of an external link covering this word, if any. */
 	linkHrefAt?: (wordIdx: number) => string | undefined;
 	/** Open an external link (paused context tap). */
@@ -122,6 +131,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		onWpmChange,
 		onLookup,
 		bookWordIndex,
+		tokenizerVersion,
 		linkHrefAt,
 		onLinkTap,
 		isSessionPaused = false,
@@ -163,6 +173,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		onLookup,
 		onWpmChange,
 		bookWordIndex,
+		tokenizerVersion,
 	});
 
 	const speed = voice
@@ -246,6 +257,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 	const anchorScrollTopRef = useRef(0);
 	const lastAppliedDeltaRef = useRef(0);
 	const suppressScrollRef = useRef(false);
+	const anchorSizeRef = useRef("");
 	const scrollEndTimerRef = useRef<number | null>(null);
 
 	const wordIndexRef = useRef(wordIndex);
@@ -301,6 +313,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		lastAppliedDeltaRef.current = 0;
 		const middle = (container.scrollHeight - container.clientHeight) / 2;
 		anchorScrollTopRef.current = middle;
+		anchorSizeRef.current = sizeOf(container);
 		if (Math.abs(container.scrollTop - middle) > 1) {
 			suppressScrollRef.current = true;
 			container.scrollTop = middle;
@@ -331,6 +344,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		if (isShowingPlaybackRef.current) return;
 		const container = containerRef.current;
 		if (!container) return;
+		// A resize clamps or anchors scrollTop: no scrub, so the word stays (§17 N14).
+		const size = sizeOf(container);
+		if (anchorSizeRef.current && size !== anchorSizeRef.current) return reAnchor();
 
 		const deltaPx = container.scrollTop - anchorScrollTopRef.current;
 		const deltaWords = Math.round(deltaPx / PX_PER_WORD);
@@ -393,6 +409,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 	// so its focal letter coincides with the container center, so context
 	// (centered on container) and focal letter share an axis.
 	const shiftCh = orpIndex + 0.5;
+	const wordFit = focalWordFit(word.length, orpIndex, settings.xOffset);
 	const wordShiftCh = word.length / 2 - shiftCh;
 
 	return (
@@ -440,7 +457,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 				    the scroll distance. */}
 				<div className="rsvp-overlay-root">
 					<div className="rsvp-display-inner">
-						<div className="rsvp-focal-line" style={{ left: `${settings.xOffset}%` }} />
+						{!wordFit.wraps && (
+							<div className="rsvp-focal-line" style={{ left: `${settings.xOffset}%` }} />
+						)}
 
 						{((isPlaying && effectiveWpm > 0) || swipe.isFlashing) && (
 							<div
@@ -488,35 +507,34 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 													) : (
 														i > 0 && " "
 													)}
-													<button
-														type="button"
-														data-idx={ci}
-														className={
-															linkHrefAt?.(ci)
-																? "rsvp-context-word rsvp-context-link"
-																: "rsvp-context-word"
-														}
-													>
-														{cw}
-													</button>
+													<ContextWord word={cw} idx={ci} linked={!!linkHrefAt?.(ci)} />
 												</React.Fragment>
 											))}
 										</div>
 									</div>
 								)}
 								<span
-									className="rsvp-word-line"
-									style={{
-										// Paused: shift word-line to xOffset% of display (container
-										// stays centered). Playing: focal-shift only. `cqw` is
-										// container-query width relative to `.rsvp-display-inner`
-										// (which sets `container-type: inline-size` and caps at 700px).
-										transform: isShowingPlayback
-											? `translateX(${wordShiftCh}ch)`
-											: `translateX(calc(${settings.xOffset - X_OFFSET_CENTER}cqw + ${wordShiftCh}ch))`,
-									}}
+									className={
+										wordFit.wraps ? "rsvp-word-line rsvp-word-line--wrap" : "rsvp-word-line"
+									}
+									style={
+										{
+											"--rsvp-word-size": wordFit.fontSize,
+											// Paused: shift word-line to xOffset% of display (container
+											// stays centered). Playing: focal-shift only. `cqw` is
+											// container-query width relative to `.rsvp-display-inner`
+											// (which sets `container-type: inline-size` and caps at 700px).
+											transform: wordFit.wraps
+												? undefined
+												: isShowingPlayback
+													? `translateX(${wordShiftCh}ch)`
+													: `translateX(calc(${settings.xOffset - X_OFFSET_CENTER}cqw + ${wordShiftCh}ch))`,
+										} as React.CSSProperties
+									}
 								>
-									<span className="rsvp-before">{before}</span>
+									<span className="rsvp-before">
+										{wordFit.wraps ? <UrlBreaks text={before} /> : before}
+									</span>
 									<span
 										className={
 											linkHrefAt?.(wordIndex) ? "rsvp-focal rsvp-focal--link" : "rsvp-focal"
@@ -524,7 +542,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 									>
 										{focal}
 									</span>
-									<span className="rsvp-after">{after}</span>
+									<span className="rsvp-after">
+										{wordFit.wraps ? <UrlBreaks text={after} /> : after}
+									</span>
 								</span>
 								{visibleContext && visibleContext.next.length > 0 && (
 									<div
@@ -539,17 +559,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 												) : (
 													i > 0 && " "
 												)}
-												<button
-													type="button"
-													data-idx={ci}
-													className={
-														linkHrefAt?.(ci)
-															? "rsvp-context-word rsvp-context-link"
-															: "rsvp-context-word"
-													}
-												>
-													{cw}
-												</button>
+												<ContextWord word={cw} idx={ci} linked={!!linkHrefAt?.(ci)} />
 											</React.Fragment>
 										))}
 										...
@@ -655,6 +665,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 				<DrawerContent className="h-full">
 					<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 						<DrawerTitle className="flex-1">RSVP settings</DrawerTitle>
+						<DrawerDescription className="sr-only">
+							Speed and timing of the words shown one at a time
+						</DrawerDescription>
 						<Button variant="ghost" size="sm" onClick={closeSettings}>
 							Close
 						</Button>
@@ -667,5 +680,34 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		</>
 	);
 });
+
+function ContextWord({ word, idx, linked }: { word: string; idx: number; linked: boolean }) {
+	if (!linked)
+		return (
+			<button type="button" data-idx={idx} className="rsvp-context-word">
+				{word}
+			</button>
+		);
+	const [lead, link, trail] = linkedWordParts(word);
+	return (
+		<button type="button" data-idx={idx} className="rsvp-context-word rsvp-context-link">
+			{lead}
+			<span className="rsvp-context-link-text">
+				<UrlBreaks text={link} />
+			</span>
+			{trail}
+		</button>
+	);
+}
+
+function UrlBreaks({ text }: { text: string }) {
+	return urlBreakParts(text).map((part, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+		<React.Fragment key={i}>
+			{i > 0 && <wbr />}
+			{part}
+		</React.Fragment>
+	));
+}
 
 export default React.memo(RsvpView);

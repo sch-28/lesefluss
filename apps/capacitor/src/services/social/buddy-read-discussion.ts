@@ -1,5 +1,10 @@
 import type { BuddyReaction, DiscussionAnchor, DiscussionPage } from "@lesefluss/core";
-import { discussionErrorMessage, SOCIAL_API } from "@lesefluss/core";
+import {
+	discussionErrorMessage,
+	formatSyncCapabilities,
+	SOCIAL_API,
+	SYNC_CAPABILITIES_HEADER,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
@@ -9,20 +14,39 @@ import type { Highlight } from "../db/schema";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
 
+// Without it the server takes this client for one that only holds a book's first revision.
+const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
+
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body) });
+	const res = await authedFetch(path, {
+		method: "POST",
+		body: JSON.stringify(body),
+		headers: capabilityHeaders(),
+	});
 	return res.json();
 }
 
 export const discussionClient = {
-	get: async (buddyReadId: string) => {
+	/**
+	 * `contentRev` is the revision of the viewer's copy, which every word in the
+	 * page counts in; left out, the server takes the viewer to hold its own row's.
+	 */
+	get: async (buddyReadId: string, contentRev?: number, shownThroughPage?: number) => {
+		const rev = contentRev === undefined ? "" : `&rev=${contentRev}`;
+		const through = shownThroughPage === undefined ? "" : `&through=${shownThroughPage}`;
 		const res = await authedFetch(
-			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}`,
+			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}${rev}${through}`,
+			{ headers: capabilityHeaders() },
 		);
 		return res.json() as Promise<DiscussionPage>;
 	},
-	post: (body: { buddyReadId: string; anchor: DiscussionAnchor; body: string }) =>
-		postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, body),
+	post: (body: {
+		buddyReadId: string;
+		anchor: DiscussionAnchor;
+		body: string;
+		/** The revision of the viewer's copy the anchor counts words in; a page anchor counts none. */
+		contentRev?: number;
+	}) => postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, body),
 	reply: (body: { parentId: string; body: string }) =>
 		postJson<{ commentId: string }>(SOCIAL_API.buddyReadCommentReply, body),
 	edit: (body: { commentId: string; body: string }) =>
@@ -59,10 +83,15 @@ export function discussionFailureMessage(err: unknown): string {
 	return discussionErrorMessage(undefined);
 }
 
-export function useDiscussion(buddyReadId: string | null, options: { poll?: boolean } = {}) {
+export function useDiscussion(
+	buddyReadId: string | null,
+	/** `shownThroughPage`: a page book's last shown page, read at each fetch without one of its own. */
+	options: { poll?: boolean; contentRev?: number; shownThroughPage?: number } = {},
+) {
 	return useQuery({
-		queryKey: socialKeys.buddyReadDiscussion(buddyReadId ?? ""),
-		queryFn: () => discussionClient.get(buddyReadId ?? ""),
+		queryKey: [...socialKeys.buddyReadDiscussion(buddyReadId ?? ""), options.contentRev ?? null],
+		queryFn: () =>
+			discussionClient.get(buddyReadId ?? "", options.contentRev, options.shownThroughPage),
 		enabled: buddyReadId !== null,
 		...socialQueryDefaults,
 		refetchInterval: options.poll ? 60_000 : false,

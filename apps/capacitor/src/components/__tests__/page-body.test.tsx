@@ -43,7 +43,7 @@ describe("PageToolbar", () => {
 		expect(classOf("bar")).toEqual(expect.arrayContaining(["py-2", "empty:hidden"]));
 		expect(classOf("bar")).not.toContain("sticky");
 		expect(classOf("sticky")).toEqual(
-			expect.arrayContaining(["sticky", "top-[calc(var(--safe-top)+3rem+1px)]"]),
+			expect.arrayContaining(["sticky", "top-[calc(var(--safe-top)+3rem)]"]),
 		);
 	});
 });

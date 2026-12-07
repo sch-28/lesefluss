@@ -566,6 +566,13 @@ describe("series emptied by their last book leaving", () => {
 			ordered: true,
 			seriesKey,
 			view: null,
+			display: null,
+			description: null,
+			coverBookId: null,
+			coverImage: null,
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
 			deleted: false,
 			createdAt: 9,
 			updatedAt: 9,
@@ -584,5 +591,70 @@ describe("series emptied by their last book leaving", () => {
 		await collections.addBooksToCollection(dune.id, ["aaaaaaaa"], 2);
 		await collections.removeBooksFromCollection(dune.id, ["aaaaaaaa"], 3);
 		expect((await collections.getImportSeriesState("dune")).collection).toBeNull();
+	});
+});
+
+describe("collection picture", () => {
+	const PICTURE = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+	const stored = async (id: string) =>
+		(await collections.getCollections()).find((c) => c.id === id);
+
+	it("an edit sets a member's cover, a custom picture or the default fan", async () => {
+		const c = await collections.createCollection("Shelf", 1);
+		await collections.editCollection(c.id, { cover: { kind: "book", bookId: "aaaaaaaa" } }, 2);
+		expect(await stored(c.id)).toMatchObject({
+			coverBookId: "aaaaaaaa",
+			coverImage: null,
+			updatedAt: 2,
+		});
+		await collections.editCollection(c.id, { cover: { kind: "image", image: PICTURE } }, 3);
+		expect(await stored(c.id)).toMatchObject({ coverBookId: null, coverImage: PICTURE });
+		await collections.editCollection(c.id, { cover: null }, 4);
+		expect(await stored(c.id)).toMatchObject({ coverBookId: null, coverImage: null });
+	});
+
+	it("an edit without a cover keeps the picture", async () => {
+		const c = await collections.createCollection("Shelf", 1);
+		await collections.editCollection(c.id, { cover: { kind: "image", image: PICTURE } }, 2);
+		await collections.editCollection(c.id, { name: "Renamed" }, 3);
+		expect(await stored(c.id)).toMatchObject({ name: "Renamed", coverImage: PICTURE });
+	});
+
+	it("refuses a picture that is not a cover image", async () => {
+		const c = await collections.createCollection("Shelf", 1);
+		const svg = `data:image/svg+xml;base64,${btoa("<svg/>")}`;
+		await expect(
+			collections.setCollectionCover(c.id, { kind: "image", image: svg }, 2),
+		).rejects.toThrow();
+		expect(await stored(c.id)).toMatchObject({ coverImage: null });
+	});
+
+	it("deleting the collection drops its picture", async () => {
+		const c = await collections.createCollection("Shelf", 1);
+		await collections.setCollectionCover(c.id, { kind: "image", image: PICTURE }, 2);
+		await collections.deleteCollection(c.id, 3);
+		const row = raw.prepare("SELECT deleted, cover_image FROM collections WHERE id = ?").get(c.id);
+		expect(row).toEqual({ deleted: 1, cover_image: null });
+	});
+
+	it("a series its last book leaves drops its picture, and forms again without it", async () => {
+		const dune = await collections.createSeriesCollection("Dune", 1);
+		await collections.addBooksToCollection(dune.id, ["aaaaaaaa"], 2);
+		await collections.setCollectionCover(dune.id, { kind: "image", image: PICTURE }, 3);
+		await collections.removeBooksFromCollection(dune.id, ["aaaaaaaa"], 4);
+		const row = raw
+			.prepare("SELECT deleted, cover_book_id, cover_image FROM collections WHERE id = ?")
+			.get(dune.id);
+		expect(row).toEqual({ deleted: 1, cover_book_id: null, cover_image: null });
+		await collections.createSeriesCollection("Dune", 5);
+		expect(await stored(dune.id)).toMatchObject({ coverImage: null });
+	});
+
+	it("a pulled row with a picture lands in the local row", async () => {
+		const c = await collections.createCollection("Shelf", 1);
+		await collections.upsertCollections([
+			{ ...c, coverBookId: "bbbbbbbb", coverImage: PICTURE, updatedAt: 5 },
+		]);
+		expect(await stored(c.id)).toMatchObject({ coverBookId: "bbbbbbbb", coverImage: PICTURE });
 	});
 });

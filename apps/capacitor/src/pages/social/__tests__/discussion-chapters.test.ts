@@ -1,7 +1,11 @@
 import type { DiscussionItem } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { ShownChapter } from "@/utils/chapters";
-import { chapterAnchorOptions, discussionChapterIndex } from "../discussion-chapters";
+import {
+	chapterAnchorOptions,
+	discussionChapterIndex,
+	discussionPageTitle,
+} from "../discussion-chapters";
 
 // An older import: each chapter stored one word early, on the previous chapter's last word.
 const chapters: ShownChapter[] = [
@@ -63,5 +67,13 @@ describe("discussionChapterIndex with a part and its first chapter", () => {
 describe("chapterAnchorOptions", () => {
 	it("posts a chapter comment on the start the server knows, the stored one", () => {
 		expect(chapterAnchorOptions(chapters).map((o) => o.value)).toEqual(["0", "49", "99"]);
+	});
+});
+
+describe("discussionPageTitle", () => {
+	it("groups a page comment under its page, numbered from one, and nothing else", () => {
+		const pinned = { ...item("range", 3000), anchorKind: "page", pin: { page: 3, x: 0, y: 0 } };
+		expect(discussionPageTitle(pinned as DiscussionItem)).toBe("Page 4");
+		expect(discussionPageTitle(item("range", 3000))).toBeNull();
 	});
 });

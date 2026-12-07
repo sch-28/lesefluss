@@ -6,6 +6,23 @@ let stats: unknown;
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: { useStatsBook: () => ({ data: stats }) },
 }));
+vi.mock("../../../services/db/hooks/use-connectors", () => ({
+	connectorHooks: {
+		useConnections: () => ({
+			data: [
+				{ id: "here", label: "Comics bucket", connectedHere: true },
+				{ id: "elsewhere", label: "Home server", connectedHere: false },
+			],
+		}),
+	},
+}));
+
+vi.mock("../../../services/social/friends", () => ({
+	useRelationships: () => ({
+		data: { friends: [{ userId: "ada", name: "Ada", handle: "ada" }] },
+		isPending: false,
+	}),
+}));
 
 const { BookFileCard } = await import("../book-file-card");
 
@@ -36,5 +53,97 @@ describe("BookFileCard", () => {
 		view = await render(<BookFileCard book={{ ...book, finishedAt: null }} />);
 		expect(labels()).toContain("Added");
 		expect(labels()).not.toContain("Finished");
+	});
+
+	it("gives a page book's length in pages, never its positions as words", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		view = await render(
+			<BookFileCard book={{ ...book, positionUnit: "page", wordCount: 12_000 }} />,
+		);
+		expect(view.text()).toContain("12 pages");
+		expect(view.text()).not.toContain("words");
+	});
+
+	it("says a comic converted at import came from a CBR", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const comic = { ...book, fileFormat: "cbz", originalFormat: "cbz" } as const;
+		view = await render(
+			<BookFileCard
+				book={{ ...comic, originalSha256: "b".repeat(64), sourceSha256: "a".repeat(64) }}
+			/>,
+		);
+		expect(view.text()).toContain("CBZ (from CBR)");
+		view.unmount();
+		view = await render(
+			<BookFileCard
+				book={{ ...comic, originalSha256: "a".repeat(64), sourceSha256: "a".repeat(64) }}
+			/>,
+		);
+		expect(view.text()).not.toContain("from CBR");
+	});
+
+	it("names a synced page book's original format, not its empty text row's (LESE-372)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		view = await render(
+			<BookFileCard
+				book={{ ...book, positionUnit: "page", fileFormat: "txt", originalFormat: "cbz" }}
+			/>,
+		);
+		expect(view.text()).toContain("CBZ");
+		expect(view.text()).not.toContain("TXT");
+	});
+
+	it("names a storage copy's format from its path, and its owner's storage as the source (LESE-377)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const copy = makeBook({
+			...book,
+			positionUnit: "page",
+			fileFormat: "txt",
+			originalFormat: null,
+			isCopy: true,
+			copyOwnerId: "ada",
+			copyConnectorId: "a1b2c3d4",
+			copyPath: "library/c368-comic-A.CBZ",
+			copyConnectorLabel: "Ada MinIO",
+		});
+		view = await render(<BookFileCard book={copy} />);
+		expect(view.text()).toContain("CBZ");
+		expect(view.text()).not.toContain("TXT");
+		expect(view.text()).toContain("Ada MinIO, shared by Ada");
+		expect(view.text()).not.toContain("Imported file");
+		view.unmount();
+		view = await render(<BookFileCard book={{ ...copy, copyPath: "library/notes.pdf" }} />);
+		expect(view.text()).toContain("PDF");
+		view.unmount();
+		view = await render(
+			<BookFileCard
+				book={{
+					...copy,
+					copyPath: null,
+					copyConnectorId: null,
+					copyConnectorLabel: null,
+					copyPlaceWithheld: true,
+				}}
+			/>,
+		);
+		expect(view.text()).toContain("Ada's storage, shared by Ada");
+	});
+
+	it("names the storage connection a book came from (LESE-335)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const source = (sourceConnectorId: string | null) =>
+			render(<BookFileCard book={{ ...book, sourceConnectorId, sourcePath: "a/one.cbz" }} />);
+		view = await source("here");
+		expect(view.text()).toContain("Comics bucket");
+		expect(view.text()).not.toContain("Imported file");
+		view.unmount();
+		view = await source("elsewhere");
+		expect(view.text()).toContain("Home server, not set up on this device");
+		view.unmount();
+		view = await source("gone");
+		expect(view.text()).toContain("Your storage, not set up on this device");
+		view.unmount();
+		view = await source(null);
+		expect(view.text()).toContain("Imported file");
 	});
 });

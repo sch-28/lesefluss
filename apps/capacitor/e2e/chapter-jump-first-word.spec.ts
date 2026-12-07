@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { BROWSE_STRIP_PX } from "../src/reader/shell/browse-strip-inset";
 import {
 	CHAPTER_NOVEL_TITLE,
 	chapterHeading,
@@ -18,23 +19,39 @@ import { reader } from "./page-objects/reader";
 
 const CHAPTER = 3;
 
-/** The first word of chapter `n`'s heading, read from the scroll reader. */
-async function headingWord(page: Page, n: number): Promise<number> {
-	const word = await page
-		.locator(".reader-heading", { hasText: chapterHeading(n) })
-		.getAttribute("data-heading-word");
-	return Number(word);
-}
+/** Chapter `n`'s own heading, not a title the reader injects (those are non-content). */
+const headingOf = (page: Page, n: number) =>
+	reader.text(page).locator("h2:not([data-nc])", { hasText: chapterHeading(n) });
 
-/** Checks the scroll reader has chapter `n`'s heading on its top edge and returns the heading's first word. */
-async function expectHeadingOnTop(page: Page, n: number): Promise<number> {
+/** The first word of chapter `n`'s heading. */
+const headingWord = (page: Page, n: number): Promise<number> =>
+	reader.firstWordPositionIn(headingOf(page, n));
+
+/**
+ * Checks the scroll reader has chapter `n`'s heading on its top edge, or `insetPx` below
+ * it, and returns the heading's first word.
+ */
+async function expectHeadingOnTop(page: Page, n: number, insetPx = 0): Promise<number> {
 	const word = await headingWord(page, n);
-	await expect.poll(() => reader.wordLineOffsetFromTop(page, word)).toBeLessThan(6);
-	expect(await reader.wordLineOffsetFromTop(page, word)).toBeGreaterThanOrEqual(-2);
-	await expect(
-		page.locator("span[data-word]", { hasText: `ending${n - 1}x40` }),
-		"the previous chapter's last line",
-	).not.toBeInViewport();
+	await expect.poll(() => reader.wordLineOffsetFromTop(page, word)).toBeLessThan(insetPx + 6);
+	expect(await reader.wordLineOffsetFromTop(page, word)).toBeGreaterThanOrEqual(insetPx - 2);
+	const previousEnd = `ending${n - 1}x40`;
+	if (insetPx === 0) {
+		expect(await reader.isLabelInView(page, previousEnd), "the previous chapter's last line").toBe(
+			false,
+		);
+		return word;
+	}
+	const last = await page.evaluate(
+		(label) => window.__e2eWords?.find(label)?.word ?? null,
+		previousEnd,
+	);
+	const box = last === null ? null : await reader.boxOfWord(page, last);
+	if (last !== null && box)
+		expect(
+			(await reader.wordLineOffsetFromTop(page, last)) + box.height,
+			"the previous chapter's last line lies under the browse strip, if at all",
+		).toBeLessThanOrEqual(insetPx);
 	return word;
 }
 
@@ -69,9 +86,10 @@ test("a chapter jump from book detail opens on the heading's first word, a reope
 	await reader.waitOpenSettled(page);
 	const committed = await reader.moveToChapter(page, `Chapter ${CHAPTER + 1}`);
 	await reader.waitPastJumpGuard(page);
-	const next = await expectHeadingOnTop(page, CHAPTER + 1);
+	// A Contents pick browses, and a jump while browsing lands below the browse strip (LESE-278).
+	const next = await expectHeadingOnTop(page, CHAPTER + 1, BROWSE_STRIP_PX);
 	const openingWord = await reader.firstWordPositionIn(
-		page.locator("p.reader-paragraph", { hasText: openingPhrase(CHAPTER + 1) }),
+		reader.text(page).locator("p", { hasText: openingPhrase(CHAPTER + 1) }),
 	);
 	// "Chapter Heading N" is three words, right before the opening paragraph.
 	expect(next).toBe(openingWord - 3);
@@ -87,21 +105,21 @@ test("in page mode, a TOC jump to a heading on a later page than the previous ch
 	await openBookFromLibrary(page, CHAPTER_NOVEL_TITLE);
 	await reader.waitOpenSettled(page);
 	await reader.setPaginationStyle(page, "page");
-	const heading = page.locator(".page-view .reader-heading", { hasText: chapterHeading(CHAPTER) });
+	const heading = headingOf(page, CHAPTER);
 	// Chapter 2 ends in a tall figure, which takes its last text's page away from the heading.
-	const previousLastWord = page.locator(".page-view span[data-word]", {
-		hasText: `ending${CHAPTER - 1}x40.`,
-	});
+	const previousLastWordShown = () => reader.isLabelInView(page, `ending${CHAPTER - 1}x40.`);
 
 	const committed = await reader.moveToChapter(page, `Chapter ${CHAPTER}`);
 	await expect(heading).toBeInViewport();
-	await expect(previousLastWord).not.toBeInViewport();
-	expect(committed).toBe(Number(await heading.getAttribute("data-heading-word")));
+	expect(await previousLastWordShown()).toBe(false);
+	const word = await headingWord(page, CHAPTER);
+	expect(committed).toBe(word);
+	expect(await reader.pageModeVisibleWords(page)).toContain(word);
 
 	await reader.leaveFlushed(page);
 	await openBookFromLibrary(page, CHAPTER_NOVEL_TITLE);
 	await expect(heading).toBeInViewport({ timeout: 10_000 });
-	await expect(previousLastWord).not.toBeInViewport();
+	expect(await previousLastWordShown()).toBe(false);
 });
 
 test("a scroll that comes to rest with a heading on the top edge saves the heading's first word", async ({
@@ -112,7 +130,7 @@ test("a scroll that comes to rest with a heading on the top edge saves the headi
 	await reader.waitOpenSettled(page);
 	await reader.moveToChapter(page, `Chapter ${CHAPTER}`);
 	await reader.waitPastJumpGuard(page);
-	const heading = page.locator(".reader-heading", { hasText: chapterHeading(CHAPTER) });
+	const heading = headingOf(page, CHAPTER);
 	let saves = await reader.saveCount(page);
 	await reader.wheel(page, -400);
 	await reader.waitForSaveAbove(page, saves, 5000);

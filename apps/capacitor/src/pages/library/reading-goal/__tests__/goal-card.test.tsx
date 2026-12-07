@@ -43,7 +43,9 @@ describe("GoalCard", () => {
 		view = await render(<GoalCard book={makeBook({ seriesId: "s" })} />);
 		expect(view.text()).toBe("");
 		view.unmount();
-		view = await render(<GoalCard book={makeBook({ wordPosition: wordPos(980) })} />);
+		view = await render(
+			<GoalCard book={makeBook({ wordPosition: wordPos(980), finishedAt: 5 })} />,
+		);
 		expect(view.text()).toBe("");
 	});
 
@@ -112,8 +114,8 @@ describe("GoalChip", () => {
 			<GoalChip plan={plan} today={liveToday(plan, 120, 1000)} onOpenDetails={() => {}} />,
 		);
 		expect(chip?.getAttribute("data-met")).toBe("true");
-		expect(chip?.getAttribute("aria-label")).toBe("Today's target met: 10%");
-		expect(chip?.textContent).toBe("Today 10% of 10%");
+		expect(chip?.getAttribute("aria-label")).toBe("Today's target met: 12% of 10%");
+		expect(chip?.textContent).toBe("Today 12% of 10%");
 	});
 
 	it("shows the plan gap in its details as a whole signed percent", async () => {

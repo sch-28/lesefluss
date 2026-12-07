@@ -1,4 +1,3 @@
-import type { EpubFixture } from "@lesefluss/book-import/test-fixtures/build-epub";
 import type { SyncSettings } from "@lesefluss/core";
 import { expect, type Page, test } from "@playwright/test";
 import { PLAIN_BOOK_TITLE, plainBookFixture } from "./helpers/plain-book";
@@ -41,7 +40,7 @@ const isFaceLoaded = (page: Page, family: string, weight = "400") =>
 
 const fontOfText = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector(".reader-paragraph");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		return p ? `${getComputedStyle(p).fontFamily}|${getComputedStyle(p).fontWeight}` : "";
 	});
 
@@ -53,7 +52,7 @@ async function openPlainInPageMode(page: Page) {
 	// Not through the popover: its font picker sets each label in its own face,
 	// which would load the faces these tests need cold.
 	await applyRemoteSettings(page, { paginationStyle: "page" });
-	await expect(page.locator(".page-view")).toBeVisible();
+	await expect(page.locator(".lf-pages")).toBeVisible();
 	await reader.turnPages(page, 5);
 	await reader.waitPositionQuiet(page);
 	return { id: reader.bookIdFromUrl(page), word: await reader.pageModeFirstVisibleWord(page) };
@@ -101,11 +100,7 @@ test("page mode: bold text pulled in by sync at the end of a chunk keeps that wo
 	await reader.waitPositionQuiet(page);
 	const id = reader.bookIdFromUrl(page);
 	const lastOfChunk =
-		(await page.evaluate(() =>
-			Number(
-				document.querySelector('[data-chunk-index="1"] span[data-word]')?.getAttribute("data-word"),
-			),
-		)) - 1;
+		(await reader.firstWordPositionIn(page.locator(".lf-pages-clip .lf-chunk").nth(1))) - 1;
 	await page.evaluate(
 		([id, word]) =>
 			window.__lesefluss_e2e_remotePosition?.(id as string, word as number, Date.now()),
@@ -145,85 +140,4 @@ test("page mode: opening in a bundled font whose file is slow lands on the saved
 	await reader.expectWordVisibleInPage(page, saved);
 	await reader.turnPages(page, 1);
 	expect(await reader.lastSavedWord(page)).toBe(await reader.pageModeFirstVisibleWord(page));
-});
-
-const PLAIN_HEADED_TITLE = "Headed";
-
-/** Headings only from paragraph 40 on, below the first screen: the bold face they use isn't needed at open. */
-function headedFixture(): EpubFixture {
-	const words = (n: number) => Array.from({ length: 60 }, (_, i) => `h${n}x${i}`).join(" ");
-	const body = Array.from(
-		{ length: 80 },
-		(_, n) => `${n >= 40 && n % 4 === 0 ? `<h2>Part ${n}</h2>` : ""}<p>${words(n)}</p>`,
-	).join("");
-	return {
-		title: PLAIN_HEADED_TITLE,
-		chapters: [{ id: "c1", href: "c1.htm", body }],
-		navPoints: [{ label: "1: Start", href: "c1.htm" }],
-	};
-}
-
-/** Holds a face's files back until the returned release is called; later requests go straight through. */
-async function holdFace(page: Page, pattern: string): Promise<() => Promise<void>> {
-	const cdp = await page.context().newCDPSession(page);
-	const held: string[] = [];
-	let isReleased = false;
-	cdp.on("Fetch.requestPaused", ({ requestId }) => {
-		if (isReleased) void cdp.send("Fetch.continueRequest", { requestId }).catch(() => {});
-		else held.push(requestId);
-	});
-	await cdp.send("Fetch.enable", {
-		patterns: [{ urlPattern: `*${pattern}*.woff2*`, requestStage: "Request" }],
-	});
-	return async () => {
-		await expect.poll(() => held.length, "the face was requested").toBeGreaterThan(0);
-		isReleased = true;
-		for (const requestId of held)
-			await cdp.send("Fetch.continueRequest", { requestId }).catch(() => {});
-	};
-}
-
-test("scroll mode: a reader face landing mid-scroll waits for the scroll to end before re-anchoring", async ({
-	page,
-}) => {
-	await page.setViewportSize({ width: 420, height: 900 });
-	await seedFixture(page, headedFixture(), "headed.epub");
-	await applyRemoteSettings(page, { readerFontFamily: "opendyslexic" });
-	// Held past the reader's 3 s wait, so the text opens without the bold face
-	// and it lands only when released, under a moving scroll.
-	const releaseBold = await holdFace(page, "opendyslexic-latin-700");
-	await openBookFromLibrary(page, PLAIN_HEADED_TITLE);
-	await reader.expectLoaded(page);
-	await reader.waitHoldIdle(page);
-
-	await page.evaluate(() => {
-		const w = window as unknown as { __lesefluss_e2e_hold?: string; __holdPhases?: string[] };
-		w.__holdPhases = [];
-		let last = w.__lesefluss_e2e_hold;
-		setInterval(() => {
-			if (w.__lesefluss_e2e_hold !== last) {
-				last = w.__lesefluss_e2e_hold;
-				if (last && last !== "idle") w.__holdPhases?.push(last);
-			}
-		}, 10);
-	});
-	await reader.wheel(page, 1);
-	for (let i = 0; i < 10; i++) {
-		await page.mouse.wheel(0, 230);
-		await page.waitForTimeout(60);
-	}
-	await releaseBold();
-	// On until the face has landed, then a few steps more: it lands mid-scroll.
-	let stepsAfterLoad = 0;
-	for (let i = 0; i < 120 && stepsAfterLoad < 5; i++) {
-		await page.mouse.wheel(0, 120);
-		await page.waitForTimeout(60);
-		if (await isFaceLoaded(page, "OpenDyslexic", "700")) stepsAfterLoad++;
-	}
-	const phasesWhileScrolling = await page.evaluate(
-		() => (window as unknown as { __holdPhases?: string[] }).__holdPhases ?? [],
-	);
-
-	expect(stepsAfterLoad, "the bold face landed mid-scroll").toBe(5);
-	expect(phasesWhileScrolling, "no re-anchor under a moving scroll").toEqual([]);
 });

@@ -99,6 +99,14 @@ describe("setMissingWordCount", () => {
 
 		expect(readBook("b1").word_count).toBe(77);
 	});
+
+	it("never gives a page book a word count", async () => {
+		insertBook("p1", { position_unit: "page", word_count: 0 });
+
+		await setMissingWordCount("p1", TEXT_WORDS);
+
+		expect(readBook("p1").word_count).toBe(0);
+	});
 });
 
 describe("a count healed on another device", () => {

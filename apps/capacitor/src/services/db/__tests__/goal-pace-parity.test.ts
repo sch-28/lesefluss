@@ -65,7 +65,14 @@ beforeEach(async () => {
 	// The global pace comes mostly from another book read much slower.
 	insertSitting("other", NOW - 5 * DAY, 60, 200);
 	await createGoal(
-		{ id: "goal", seriesId: null, deleted: false, wordPosition: wordPos(0), wordCount: 200_000 },
+		{
+			id: "goal",
+			seriesId: null,
+			deleted: false,
+			wordPosition: wordPos(0),
+			wordCount: 200_000,
+			finishedAt: null,
+		},
 		{ mode: "deadline", targetDate: "2026-04-30" },
 		NOW - 4 * DAY,
 	);

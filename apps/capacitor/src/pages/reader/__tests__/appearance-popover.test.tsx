@@ -1,3 +1,4 @@
+import type React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, type Rendered, render } from "../../../test/render";
 
@@ -13,6 +14,8 @@ const appearance = vi.hoisted(() => ({
 	wordSpacing: 0,
 	paragraphSpacing: 1.1,
 	paginationStyle: "scroll",
+	columns: "auto",
+	textWidth: "medium",
 	isMotionReduced: false,
 	isEinkMode: false,
 	adjustFontSize: vi.fn(),
@@ -29,13 +32,34 @@ const appearance = vi.hoisted(() => ({
 	setReadingRuler: vi.fn(),
 	setReadingRulerLines: vi.fn(),
 	setPaginationStyle: vi.fn(),
+	setColumns: vi.fn(),
+	setTextWidth: vi.fn(),
 }));
 vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 	...(await importActual<typeof import("../../../hooks/use-appearance-settings")>()),
 	useAppearanceSettings: () => appearance,
 }));
+const themeState = vi.hoisted(() => ({
+	theme: "light",
+	storedTheme: "light",
+	themeMode: "manual",
+	setTheme: vi.fn(),
+	setThemeMode: vi.fn(),
+}));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => ({ storedTheme: "light", setTheme: vi.fn() }),
+	useTheme: () => themeState,
+}));
+
+const platform = vi.hoisted(() => ({ hasReaderWindow: false }));
+vi.mock("../../../services/reader-window", async (importActual) => ({
+	...(await importActual<typeof import("../../../services/reader-window")>()),
+	get IS_READER_WINDOW_SUPPORTED() {
+		return platform.hasReaderWindow;
+	},
+}));
+vi.mock("../brightness-control", () => ({
+	BrightnessControl: () => <div data-testid="brightness-control" />,
+	BrightnessSummary: () => <span>System</span>,
 }));
 
 const AppearancePopover = (await import("../appearance-popover")).default;
@@ -45,17 +69,29 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	vi.clearAllMocks();
+	platform.hasReaderWindow = false;
+	appearance.isEinkMode = false;
+	appearance.paginationStyle = "scroll";
+	Object.assign(themeState, { theme: "light", storedTheme: "light", themeMode: "manual" });
 });
 
 const onOpenAllSettings = vi.fn();
 
-async function mount() {
+async function mount(
+	props: {
+		viewRow?: React.ReactNode;
+		hasTextRows?: boolean;
+		pageOptions?: React.ReactNode;
+		hasLayoutView?: boolean;
+	} = {},
+) {
 	view = await render(
 		<AppearancePopover
 			open
 			onOpenChange={vi.fn()}
 			anchor={<span />}
 			onOpenAllSettings={onOpenAllSettings}
+			{...props}
 		/>,
 	);
 	return document.body;
@@ -70,6 +106,25 @@ function buttonByText(body: HTMLElement, text: string) {
 }
 
 describe("AppearancePopover", () => {
+	it("offers System in the theme row and marks the theme the system picks while it is on", async () => {
+		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
+		const body = await mount();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const system = theme?.querySelector<HTMLElement>("[role=switch][aria-label='System theme']");
+		expect(system?.getAttribute("aria-checked")).toBe("true");
+		const pressed = [...(theme?.querySelectorAll("button[aria-pressed=true]") ?? [])];
+		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Dark"]);
+		if (!system) throw new Error("no System switch");
+		await click(system);
+		expect(themeState.setThemeMode).toHaveBeenCalledWith("manual");
+	});
+
+	it("hides System on e-ink, which sets its own look", async () => {
+		appearance.isEinkMode = true;
+		const body = await mount();
+		expect(body.querySelector("[aria-label='System theme']")).toBeNull();
+	});
+
 	it("holds five rows: theme, font and size, spacing, layout, more settings", async () => {
 		const body = await mount();
 		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
@@ -82,6 +137,38 @@ describe("AppearancePopover", () => {
 		}
 		await click(buttonByText(body, "More settings"));
 		expect(onOpenAllSettings).toHaveBeenCalledTimes(1);
+	});
+
+	it("puts a book's Show row second and keeps five rows by moving Spacing to Settings", async () => {
+		const body = await mount({ viewRow: <div data-appearance-row="view" /> });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "view", "text", "layout", "more"]);
+	});
+
+	it("in the Android app adds one Brightness row after the theme that opens the brightness controls, none on e-ink", async () => {
+		platform.hasReaderWindow = true;
+		const body = await mount();
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows.slice(0, 2)).toEqual(["theme", "brightness"]);
+		expect(body.querySelector("[data-testid=brightness-control]")).toBeNull();
+		await click(body.querySelector<HTMLElement>("[data-appearance-row=brightness]") as HTMLElement);
+		expect(body.querySelector("[data-testid=brightness-control]")).not.toBeNull();
+		view?.unmount();
+		appearance.isEinkMode = true;
+		const eink = await mount();
+		expect(eink.querySelector("[data-appearance-row=brightness]")).toBeNull();
+	});
+
+	it("in page view keeps theme, Show and more settings", async () => {
+		const body = await mount({ viewRow: <div data-appearance-row="view" />, hasTextRows: false });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "view", "more"]);
 	});
 
 	it("steps the text size by the setting's step", async () => {
@@ -121,6 +208,24 @@ describe("AppearancePopover", () => {
 		expect(appearance.setPaginationStyle).toHaveBeenCalledWith("page");
 	});
 
+	it("a page book's More page options opens its own rows with the way back and to Reader settings", async () => {
+		const body = await mount({
+			viewRow: <div data-appearance-row="view" />,
+			hasTextRows: false,
+			pageOptions: <div data-appearance-row="direction" />,
+		});
+		expect(body.querySelector('[data-appearance-row="direction"]')).toBeNull();
+		await click(buttonByText(body, "More page options"));
+		const sub = body.querySelector('[data-testid="appearance-page-options"]');
+		expect(sub?.querySelector('[data-appearance-row="direction"]')).not.toBeNull();
+		await click(buttonByText(body, "Reader settings"));
+		expect(onOpenAllSettings).toHaveBeenCalledTimes(1);
+		const back = body.querySelector<HTMLElement>('[aria-label="Back to appearance"]');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
 	it("picks a font from the font list and returns to the rows", async () => {
 		const body = await mount();
 		const fontButton = body.querySelector<HTMLElement>('[aria-label^="Font: "]');
@@ -133,5 +238,71 @@ describe("AppearancePopover", () => {
 		await click(serif);
 		expect(appearance.setFontFamily).toHaveBeenCalledTimes(1);
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("below 600 px keeps the Scroll/Page switch and offers no Columns or Text width (LESE-296)", async () => {
+		const body = await mount();
+		const row = body.querySelector("[data-appearance-row=layout]");
+		expect(row?.tagName).toBe("DIV");
+		expect(body.querySelector("[aria-label=Columns]")).toBeNull();
+		expect(body.querySelector("[aria-label='Text width']")).toBeNull();
+	});
+
+	it("on a wide window Layout opens Scroll/Page, Columns and Text width, and Back returns (LESE-296)", async () => {
+		appearance.paginationStyle = "page";
+		const body = await mount({ hasLayoutView: true });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "text", "spacing", "layout", "more"]);
+		const row = body.querySelector<HTMLElement>("[data-appearance-row=layout]");
+		expect(row?.textContent).toBe("LayoutPage, Auto columns, Medium");
+		if (!row) throw new Error("no layout row");
+		await click(row);
+		const sub = body.querySelector("[data-testid=appearance-layout]");
+		expect(sub?.querySelector("[aria-label=Layout]")).not.toBeNull();
+		expect(sub?.querySelector("[aria-label='Text width']")).not.toBeNull();
+		await click(buttonByText(body, "3"));
+		expect(appearance.setColumns).toHaveBeenCalledWith("3");
+		await click(buttonByText(body, "Wide"));
+		expect(appearance.setTextWidth).toHaveBeenCalledWith("wide");
+		const back = body.querySelector<HTMLElement>('[aria-label="Back to appearance"]');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("stays open when a Layout pick's rebuild hands the focus to the book's view (LESE-296)", async () => {
+		const onOpenChange = vi.fn();
+		const book = document.createElement("div");
+		book.dataset.testid = "reader-text";
+		book.tabIndex = -1;
+		document.body.append(book);
+		view = await render(
+			<AppearancePopover
+				open
+				onOpenChange={onOpenChange}
+				anchor={<span />}
+				onOpenAllSettings={onOpenAllSettings}
+				hasLayoutView
+			/>,
+		);
+		book.focus();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(onOpenChange).not.toHaveBeenCalledWith(false);
+		book.remove();
+	});
+
+	it("in the scroll layout says Columns are for the page layout instead of offering them (LESE-296)", async () => {
+		const body = await mount({ hasLayoutView: true });
+		const row = body.querySelector<HTMLElement>("[data-appearance-row=layout]");
+		expect(row?.textContent).toBe("LayoutScroll, Medium");
+		if (!row) throw new Error("no layout row");
+		await click(row);
+		expect(body.querySelector("[aria-label=Columns]")).toBeNull();
+		expect(body.querySelector("[data-testid=appearance-columns-note]")?.textContent).toBe(
+			"Columns are for the page layout",
+		);
+		expect(body.querySelector("[aria-label='Text width']")).not.toBeNull();
 	});
 });

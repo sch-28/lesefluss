@@ -164,27 +164,14 @@ describe("wishlist shelf", () => {
 		expect(removeFromWishlist).toHaveBeenCalledWith("serial", SERIES);
 	});
 
-	it("offers Undo after a removal, which saves the title again once its card is gone", async () => {
-		addToWishlist.mockResolvedValue(BOOK);
+	it("shows no toast after a removal", async () => {
 		view = await render(<WishlistShelf />);
 		await click(view.getButton("Remove Frankenstein from wishlist"));
 		await flush();
-		expect(toastSuccess).toHaveBeenCalledWith(
-			'Removed "Frankenstein" from your wishlist',
-			expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
-		);
-		view.unmount();
-		view = undefined;
-		const [, { action }] = toastSuccess.mock.calls[0] as [
-			string,
-			{ action: { onClick: () => void } },
-		];
-		action.onClick();
-		await flush();
-		expect(addToWishlist).toHaveBeenCalledWith(
-			expect.objectContaining({ kind: "catalog", ref: "gutenberg:84", title: "Frankenstein" }),
-		);
-		expect(scheduleSyncPush).toHaveBeenCalledTimes(2);
+		expect(removeFromWishlist).toHaveBeenCalledWith("catalog", "gutenberg:84");
+		expect(scheduleSyncPush).toHaveBeenCalledTimes(1);
+		expect(toastSuccess).not.toHaveBeenCalled();
+		expect(toastError).not.toHaveBeenCalled();
 	});
 
 	it("still offers Remove on the card of a title already in the library", async () => {

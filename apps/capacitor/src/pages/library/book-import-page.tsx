@@ -2,7 +2,7 @@ import { normalizeSeriesKey } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { useOverlayBack } from "@lesefluss/ui/overlay-back";
 import { useBlocker, useRouter } from "@tanstack/react-router";
-import { Layers, Loader2 } from "lucide-react";
+import { AlertTriangle, Layers, Loader2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
@@ -120,6 +120,16 @@ const ImportForm: React.FC<{
 							{queue.isAttaching && <Loader2 className="size-4 animate-spin" />}
 							Attach
 						</Button>
+					</div>
+				)}
+				{queue.copyHint && (
+					<div
+						className="flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm"
+						role="status"
+						data-testid="import-copy-notice"
+					>
+						<AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
+						<p className="m-0 min-w-0 flex-1">{queue.copyHint}</p>
 					</div>
 				)}
 				{offered && (

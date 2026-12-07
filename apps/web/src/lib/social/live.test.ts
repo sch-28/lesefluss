@@ -9,7 +9,9 @@ const report = (position: number) => ({ position, mode: "scroll" as const, dialW
 function asMember() {
 	vi.spyOn(liveChecks, "memberView").mockResolvedValue({
 		wordCount: 1000,
+		contentRev: 1,
 		visible: new Set(["ann", "bo"]),
+		toViewer: (_, position) => position,
 	});
 }
 

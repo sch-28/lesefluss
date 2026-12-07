@@ -1,3 +1,10 @@
+import {
+	BOOK_REVISIONS_CAPABILITY,
+	FIRST_CONTENT_REV,
+	MAX_CONTENT_REV,
+	parseSyncCapabilities,
+	SYNC_CAPABILITIES_HEADER,
+} from "@lesefluss/core";
 import type { z } from "zod";
 import { checkLimit, type RateLimitOptions } from "~/lib/rate-limit";
 import { isUuid } from "~/lib/uuid";
@@ -88,14 +95,14 @@ export function socialAction(options: {
 export function socialPost<S extends z.ZodType>(options: {
 	limit: RouteLimit;
 	schema: S;
-	run: (userId: string, body: z.output<S>, sessionId: string) => RunResult;
+	run: (userId: string, body: z.output<S>, sessionId: string, request: Request) => RunResult;
 }) {
 	return socialAction({
 		limit: options.limit,
 		run: async (userId, request, sessionId) => {
 			const parsed = options.schema.safeParse(await parseJsonBody(request));
 			if (!parsed.success) return invalidPayloadResponse();
-			return options.run(userId, parsed.data, sessionId);
+			return options.run(userId, parsed.data, sessionId, request);
 		},
 	});
 }
@@ -103,14 +110,32 @@ export function socialPost<S extends z.ZodType>(options: {
 /** A GET handler for `?id=<uuid>`; anything else is answered 400. */
 export function socialGetById(options: {
 	limit: RouteLimit;
-	run: (userId: string, id: string) => RunResult;
+	run: (userId: string, id: string, request: Request) => RunResult;
 }) {
 	return socialAction({
 		limit: options.limit,
 		run: async (userId, request) => {
 			const id = new URL(request.url).searchParams.get("id") ?? "";
 			if (!isUuid(id)) return invalidPayloadResponse();
-			return options.run(userId, id);
+			return options.run(userId, id, request);
 		},
 	});
+}
+
+/** What a social request's client reads; none for one that sends no header (every release up to 2.2). */
+export function requestCapabilities(request: Request): ReadonlySet<string> {
+	return parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
+}
+
+/**
+ * The revision of the book a social request's client holds: the first for a
+ * client that does not declare `book-revisions` (every released one), else
+ * the one it states. Undefined when a capable client states none or a bad one:
+ * its row's revision then stands in.
+ */
+export function requestClientRev(request: Request, stated: unknown): number | undefined {
+	if (!requestCapabilities(request).has(BOOK_REVISIONS_CAPABILITY)) return FIRST_CONTENT_REV;
+	const rev = typeof stated === "string" && /^\d{1,5}$/.test(stated) ? Number(stated) : stated;
+	if (typeof rev !== "number" || !Number.isInteger(rev)) return undefined;
+	return rev >= FIRST_CONTENT_REV && rev <= MAX_CONTENT_REV ? rev : undefined;
 }

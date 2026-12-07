@@ -1,13 +1,19 @@
 /**
  * GlossaryEntryModal: bottom drawer for viewing / editing one glossary entry.
  *
- * Auto-saves on blur for label + notes; instant save on color/scope changes.
+ * Auto-saves label + notes on blur and on close; instant save on color/scope changes.
  * "Available in all books" toggle flips bookId between the current book and null.
  * Jump buttons close the drawer and seek the reader. Delete removes and closes.
  */
 
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { InputHitArea } from "@lesefluss/ui/input";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
@@ -46,6 +52,8 @@ export interface GlossaryEntryModalProps {
 	onJumpFirst: (label: string) => void;
 	onJumpNext: (label: string) => void;
 	theme?: string;
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
@@ -58,6 +66,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 	onJumpFirst,
 	onJumpNext,
 	theme,
+	onCloseAutoFocus,
 }) => {
 	const [label, setLabel] = useState("");
 	const [notes, setNotes] = useState("");
@@ -69,11 +78,13 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 	// keyboard). Drafts go straight into edit mode since label starts empty.
 	const [isEditingLabel, setIsEditingLabel] = useState(false);
 	const labelInputRef = useRef<HTMLInputElement>(null);
+	const saved = useRef<{ label: string; notes: string | null }>({ label: "", notes: null });
 
 	// Re-seed only when a different entry opens; keep in-progress edits otherwise.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: entry?.id is the intentional narrow dep
 	useEffect(() => {
 		if (entry) {
+			saved.current = { label: entry.label, notes: entry.notes };
 			setLabel(entry.label);
 			setNotes(entry.notes ?? "");
 			setColor(entry.color);
@@ -90,20 +101,34 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 	const effectiveLabel = label || entry?.label || "";
 	const effectiveColor = color || colorFromLabel(effectiveLabel);
 
-	const commitLabel = () => {
+	const commitLabel = (target = entry) => {
 		setIsEditingLabel(false);
-		if (!entry) return;
+		if (!target) return;
 		const trimmed = label.trim();
-		if (!trimmed || trimmed === entry.label) return;
-		onSave(entry.id, { label: trimmed });
+		if (!trimmed || trimmed === saved.current.label) return;
+		saved.current.label = trimmed;
+		onSave(target.id, { label: trimmed });
 	};
 
-	const commitNotes = () => {
-		if (!entry) return;
+	const commitNotes = (target = entry) => {
+		if (!target) return;
 		const next = notes.trim() ? notes : null;
-		if (next === entry.notes) return;
-		onSave(entry.id, { notes: next });
+		if (next === saved.current.notes) return;
+		saved.current.notes = next;
+		onSave(target.id, { notes: next });
 	};
+
+	// Android back closes the sheet without blurring its field, and a blur during the exit sees no entry.
+	const shown = useRef(entry);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on open/close only; the commits read this render's drafts
+	useEffect(() => {
+		const closed = shown.current;
+		shown.current = entry;
+		if (closed && !entry) {
+			commitLabel(closed);
+			commitNotes(closed);
+		}
+	}, [entry]);
 
 	const handleColorChange = (next: string) => {
 		if (!entry) return;
@@ -125,6 +150,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 
 	const handleDelete = () => {
 		if (!entry) return;
+		shown.current = null;
 		onDelete(entry.id);
 		onClose();
 	};
@@ -136,9 +162,15 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 				if (!open) onClose();
 			}}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader>
 					<DrawerTitle>Glossary entry</DrawerTitle>
+					<DrawerDescription className="sr-only">
+						A name or term with your note on it, shown wherever it appears
+					</DrawerDescription>
 				</DrawerHeader>
 
 				<div className="flex flex-col gap-4 overflow-y-auto px-5 pb-6">
@@ -151,7 +183,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 									type="text"
 									value={label}
 									onChange={(e) => setLabel(e.target.value)}
-									onBlur={commitLabel}
+									onBlur={() => commitLabel()}
 									placeholder="Name"
 									className="w-full border-border border-b bg-transparent py-1 text-foreground text-lg outline-none focus:border-foreground"
 								/>
@@ -237,7 +269,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 					<textarea
 						value={notes}
 						onChange={(e) => setNotes(e.target.value)}
-						onBlur={commitNotes}
+						onBlur={() => commitNotes()}
 						placeholder="Notes…"
 						rows={3}
 						className="min-h-20 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/50"

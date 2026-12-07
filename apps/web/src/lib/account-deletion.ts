@@ -7,7 +7,9 @@ import {
 	syncBookmarks,
 	syncBooks,
 	syncCollectionBooks,
+	syncCollectionEntries,
 	syncCollections,
+	syncConnectors,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
@@ -18,9 +20,16 @@ import {
 	syncSpeedTests,
 	syncWishlist,
 } from "~/db/schema";
+import { purgeOrphanRevisions } from "./book-revisions";
+import { releaseUnreferencedOriginalsOf } from "./originals/service";
 import { purgeDiscussionOf } from "./social/buddy-read-discussion";
 import { endBuddyReadsOf } from "./social/buddy-reads";
 import { releaseHandlesForDeletedUser } from "./social/handle";
+
+export async function clearUserCloudData(userId: string): Promise<void> {
+	await db.transaction((tx) => purgeCloudData(tx, userId));
+	releaseUnreferencedOriginalsOf(userId);
+}
 
 // The sync tables key on a plain userId with no FK to the user table, so they
 // are not cascade-deleted and must be purged explicitly. Deletes run
@@ -29,7 +38,11 @@ import { releaseHandlesForDeletedUser } from "./social/handle";
 
 /** "Clear cloud data": the user keeps the account, its social profile and series. */
 export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
-	await tx.delete(syncBooks).where(eq(syncBooks.userId, userId));
+	const removed = await tx
+		.delete(syncBooks)
+		.where(eq(syncBooks.userId, userId))
+		.returning({ originUserId: syncBooks.originUserId });
+	await purgeOrphanRevisions(tx, [userId, ...removed.map((r) => r.originUserId)]);
 	// Without books the user no longer counts in any buddy read; a read nobody
 	// else is left in goes now rather than lingering until someone opens it.
 	await endBuddyReadsOf(tx, userId);
@@ -38,9 +51,11 @@ export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
 	await tx.delete(syncReadingGoals).where(eq(syncReadingGoals.userId, userId));
 	await tx.delete(syncCollections).where(eq(syncCollections.userId, userId));
 	await tx.delete(syncCollectionBooks).where(eq(syncCollectionBooks.userId, userId));
+	await tx.delete(syncCollectionEntries).where(eq(syncCollectionEntries.userId, userId));
 	await tx.delete(syncSmartShelves).where(eq(syncSmartShelves.userId, userId));
 	await tx.delete(syncBookmarks).where(eq(syncBookmarks.userId, userId));
 	await tx.delete(syncWishlist).where(eq(syncWishlist.userId, userId));
+	await tx.delete(syncConnectors).where(eq(syncConnectors.userId, userId));
 	await tx.delete(syncSpeedTests).where(eq(syncSpeedTests.userId, userId));
 	await tx.delete(syncSettings).where(eq(syncSettings.userId, userId));
 }
@@ -70,4 +85,5 @@ export async function deleteUserAccount(userId: string): Promise<void> {
 		await purgeUserSyncData(tx, userId);
 		await tx.delete(authUser).where(eq(authUser.id, userId));
 	});
+	releaseUnreferencedOriginalsOf(userId);
 }

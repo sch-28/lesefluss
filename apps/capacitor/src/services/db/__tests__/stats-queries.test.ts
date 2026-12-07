@@ -10,7 +10,7 @@
  */
 import type { SQLInputValue } from "node:sqlite";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDuration } from "../../../utils/date-utils";
+import { formatDuration, shownDurationMs } from "../../../utils/date-utils";
 import { createTestDb } from "./test-db";
 
 const { db, raw, close } = createTestDb();
@@ -182,6 +182,20 @@ describe("getPeriodTotals", () => {
 		);
 	});
 
+	it("adds each sitting's whole minutes, the sum Stats › Sessions shows (AC-6)", async () => {
+		insertBook();
+		const sittings = [90_000, 90_000, 150_000];
+		sittings.forEach((durationMs, i) => {
+			insertSession({ startedAt: 1000 + i, durationMs, wordsRead: 100 });
+		});
+
+		const totals = await getPeriodTotals(0, 10_000);
+		// 1 + 1 + 2 as listed; the sum of the raw times would floor to 5.
+		expect(totals.minutes).toBe(4);
+		const listed = sittings.reduce((ms, d) => ms + shownDurationMs(d), 0);
+		expect(formatDuration(totals.minutes * MINUTE)).toBe(formatDuration(listed));
+	});
+
 	it("leaves out sittings under a minute, as Stats › Sessions does", async () => {
 		insertBook();
 		insertSession({ startedAt: 1000, ...HONEST });
@@ -251,11 +265,35 @@ describe("getCurrentlyReading", () => {
 		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["manual", "long"]);
 	});
 
-	it("leaves out a book only glanced at: a saved position but no real sitting", async () => {
+	it("keeps a page book on the shelf until its last page, past 95 %", async () => {
+		insertBook({ id: "comic", position_unit: "page", word_count: 200_000, word_position: 194_500 });
+
+		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["comic"]);
+	});
+
+	it("never counts a page book as the longest book finished", async () => {
+		insertBook({ id: "novel", title: "Novel", word_position: 99_000, finished_at: 1 });
+		insertBook({
+			id: "comic",
+			title: "Comic",
+			position_unit: "page",
+			word_count: 2_000_000,
+			word_position: 1_999_500,
+			finished_at: 1,
+		});
+
+		expect((await getReadingRecords()).longestBookFinished).toEqual({
+			words: 100_000,
+			title: "Novel",
+		});
+	});
+
+	it("lists a book with a saved place but no real sitting (LESE-335)", async () => {
 		insertBook({ id: "glanced", word_position: 900, last_read: 2, first_sitting_at: null });
 		insertBook({ id: "read", word_position: 900, last_read: 1 });
+		insertBook({ id: "unopened", word_position: 0, last_read: 3, first_sitting_at: null });
 
-		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["read"]);
+		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["glanced", "read"]);
 	});
 
 	it("reports progress as a clamped percentage", async () => {
@@ -298,6 +336,19 @@ describe("getTopBooks", () => {
 		const [top] = await getTopBooks({ since: 4000 });
 		expect(top?.wordPosition).toBe(40_000);
 		expect(top?.wordCount).toBe(100_000);
+	});
+
+	it("marks a page book, whose count is in pages", async () => {
+		insertBook({ id: "scan", position_unit: "page", word_count: 200_000, word_position: 5_000 });
+		insertBook({ id: "novel" });
+		insertSession({ startedAt: 1000, bookId: "scan", ...HONEST });
+		insertSession({ startedAt: 2000, bookId: "novel", ...HONEST });
+
+		const works = await getTopBooks({ since: 0 });
+		expect(Object.fromEntries(works.map((w) => [w.workId, w.positionUnit]))).toEqual({
+			scan: "page",
+			novel: "word",
+		});
 	});
 
 	it("folds a serial's chapters into one entry summing their length", async () => {
@@ -407,5 +458,40 @@ describe("sittings under a minute", () => {
 		const hours = await getHourHistogram();
 		expect(hours[9]).toBe(10);
 		expect(hours[15]).toBe(0);
+	});
+});
+
+describe("a page book's sittings (LESE-280)", () => {
+	const PAGE_SITTING = { durationMs: 12 * MINUTE, wordsRead: 0, mode: "page", bookId: "comic" };
+
+	it("share the time: minutes, the streak and the calendar count them", async () => {
+		const now = new Date(2026, 4, 10, 12).getTime();
+		vi.useFakeTimers({ toFake: ["Date"], now });
+		try {
+			insertBook();
+			insertBook({ id: "comic", position_unit: "page", word_count: 200_000 });
+			insertSession({ startedAt: now - 30 * MINUTE, ...PAGE_SITTING });
+			expect((await getStreak()).current).toBe(1);
+			const totals = await getPeriodTotals(now - 60 * MINUTE, now);
+			expect(totals).toMatchObject({ minutes: 12, words: 0 });
+			const { msByDay } = await getDailyReading();
+			expect(msByDay.get("2026-05-10")).toBe(12 * MINUTE);
+			const { next } = await getMilestones();
+			expect(next.find((m) => m.kind === "words")?.current).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("never enter a speed or a word total", async () => {
+		insertBook();
+		insertBook({ id: "comic", position_unit: "page", word_count: 200_000 });
+		insertSession({ startedAt: 1000, ...HONEST });
+		const speed = await getSpeedTab();
+		expect(speed.records.fastestSitting?.wpm).toBe(300);
+		insertSession({ startedAt: 2000, ...PAGE_SITTING });
+		const totals = await getPeriodTotals(0, 10_000);
+		expect(totals).toMatchObject({ minutes: 22, words: HONEST.wordsRead });
+		expect(await getSpeedTab()).toEqual(speed);
 	});
 });

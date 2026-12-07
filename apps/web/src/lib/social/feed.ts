@@ -36,6 +36,7 @@ export const feedBookColumns = {
 	deleted: syncBooks.deleted,
 	seriesId: syncBooks.seriesId,
 	source: syncBooks.source,
+	positionUnit: syncBooks.positionUnit,
 };
 
 /**

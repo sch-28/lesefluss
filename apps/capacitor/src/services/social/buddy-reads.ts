@@ -5,7 +5,13 @@ import type {
 	CreateBuddyReadBody,
 	RelationshipState,
 } from "@lesefluss/core";
-import { BUDDY_READ_PROGRESS_REFRESH_MS, buddyReadErrorMessage, SOCIAL_API } from "@lesefluss/core";
+import {
+	BUDDY_READ_PROGRESS_REFRESH_MS,
+	buddyReadErrorMessage,
+	formatSyncCapabilities,
+	SOCIAL_API,
+	SYNC_CAPABILITIES_HEADER,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDayKey, localDateKey } from "../../utils/date-utils";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
@@ -14,22 +20,39 @@ import { offerPushAfterFriendship } from "../push/offer";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
 
-async function getJson<T>(path: string): Promise<T> {
-	const res = await authedFetch(path);
+async function getJson<T>(path: string, headers?: Record<string, string>): Promise<T> {
+	const res = await authedFetch(path, headers ? { headers } : undefined);
 	return res.json();
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body) });
+async function postJson<T>(
+	path: string,
+	body: unknown,
+	headers?: Record<string, string>,
+): Promise<T> {
+	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body), headers });
 	return res.json();
 }
+
+// Without it the server assumes a release that reads nothing new: joining is refused a book it cannot read, and positions count in the first revision.
+const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
+
+export const revParam = (contentRev?: number) =>
+	contentRev === undefined ? "" : `&rev=${contentRev}`;
 
 export const buddyReadsClient = {
 	list: () => getJson<BuddyReadSummary[]>(SOCIAL_API.buddyReads),
 	get: (id: string) =>
-		getJson<BuddyReadDetail>(`${SOCIAL_API.buddyReadDetail}?id=${encodeURIComponent(id)}`),
-	progress: (id: string) =>
-		getJson<BuddyReadProgress>(`${SOCIAL_API.buddyReadProgress}?id=${encodeURIComponent(id)}`),
+		getJson<BuddyReadDetail>(
+			`${SOCIAL_API.buddyReadDetail}?id=${encodeURIComponent(id)}`,
+			capabilityHeaders(),
+		),
+	/** `contentRev` is the revision of the viewer's copy, which the positions are counted in. */
+	progress: (id: string, contentRev?: number) =>
+		getJson<BuddyReadProgress>(
+			`${SOCIAL_API.buddyReadProgress}?id=${encodeURIComponent(id)}${revParam(contentRev)}`,
+			capabilityHeaders(),
+		),
 	create: (body: CreateBuddyReadBody) =>
 		postJson<{ buddyReadId: string }>(SOCIAL_API.buddyReadCreate, body),
 	invite: (body: { buddyReadId: string; inviteeIds: string[] }) =>
@@ -40,6 +63,7 @@ export const buddyReadsClient = {
 		postJson<{ buddyReadId: string; bookId: string | null }>(
 			SOCIAL_API.buddyReadInviteRespond,
 			body,
+			capabilityHeaders(),
 		),
 	leave: (buddyReadId: string) =>
 		postJson<{ ok: true }>(SOCIAL_API.buddyReadLeave, { buddyReadId }),
@@ -95,10 +119,10 @@ export function useBuddyRead(id: string, enabled = true) {
  * Polled at most once a minute and only while `active`: the caller turns it
  * off while the app is in the background or offline.
  */
-export function useBuddyReadProgress(id: string | null, active: boolean) {
+export function useBuddyReadProgress(id: string | null, active: boolean, contentRev?: number) {
 	return useQuery({
-		queryKey: socialKeys.buddyReadProgress(id ?? ""),
-		queryFn: () => buddyReadsClient.progress(id ?? ""),
+		queryKey: [...socialKeys.buddyReadProgress(id ?? ""), contentRev ?? null],
+		queryFn: () => buddyReadsClient.progress(id ?? "", contentRev),
 		enabled: id !== null && active,
 		staleTime: BUDDY_READ_PROGRESS_REFRESH_MS,
 		gcTime: 24 * 60 * 60_000,

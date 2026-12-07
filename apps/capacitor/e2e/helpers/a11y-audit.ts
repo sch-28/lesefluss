@@ -61,10 +61,12 @@ async function describe(cdp: CDPSession, backendNodeId: number): Promise<string>
  *   aria-label, so TalkBack finds it unnamed though desktop Chrome names it
  *   (seen on a Pixel, TASK-205.13; a visually hidden span fixes it).
  * `allowClickable` lists selectors of known generic clickables (with a task to fix them).
- * Not counted: React's root container (it holds React's own delegated
- * listeners), <body> (Chromium reports it click-responsive whenever the
- * document has click listeners, such as the reader's word gestures; Android's
- * clickable flag does not reach a node from document-level listeners), and
+ * Not counted: React's root and portal containers (React marks each with
+ * `_reactListening…` and puts its own delegated listeners on it; a real
+ * onClick shows on its own element), <body> (Chromium reports it
+ * click-responsive whenever the document has click listeners, such as the
+ * reader's word gestures; Android's clickable flag does not reach a node from
+ * document-level listeners), and
  * anything aria-hidden (out of the tree on purpose).
  */
 export async function a11yProblems(page: Page, allowClickable: string[] = []): Promise<string[]> {
@@ -111,8 +113,8 @@ export async function a11yProblems(page: Page, allowClickable: string[] = []): P
 			const { result } = await cdp.send("Runtime.callFunctionOn", {
 				objectId: object.objectId,
 				functionDeclaration:
-					"function (sels) { return this.id === 'root' || this === document.body || sels.slice(1).some((s) => this.closest(s)); }",
-				arguments: [{ value: ["#root", '[aria-hidden="true"]', ...allowClickable] }],
+					"function (sels) { return this === document.body || Object.keys(this).some((k) => k.startsWith('_reactListening')) || sels.some((s) => this.closest(s)); }",
+				arguments: [{ value: ['[aria-hidden="true"]', ...allowClickable] }],
 				returnByValue: true,
 			});
 			if (result.value === true) continue;

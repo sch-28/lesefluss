@@ -8,9 +8,11 @@ import {
 	COLLECTION_ID,
 	type DataState,
 	ensureLibrary,
+	NAME_SHIM,
 	SERIAL_ID,
 	seedLibrary,
 } from "./shots/library";
+import { newReaderScreens } from "./shots/reader";
 
 const APP = "apps/capacitor";
 const SRC = `${APP}/src`;
@@ -33,7 +35,23 @@ const SINCE = {
 	smartShelves: "7a9ce4b2",
 	goalsAndStats: "3bfec482",
 	speedAndDiagnostics: "3b775e98",
+	collectionPage: "f72ee32c",
+	storage: "d834cab6",
 };
+
+const IPHONE_SAFARI_UA =
+	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+
+// Init scripts outlive the screen in the shared context, so the override only fires on a URL that asks for it.
+async function emulateIphoneSafari(page: Page): Promise<void> {
+	await page.addInitScript({ content: NAME_SHIM });
+	await page.addInitScript((ua) => {
+		if (!new URLSearchParams(location.search).has("shot-iphone")) return;
+		Object.defineProperty(navigator, "userAgent", { get: () => ua });
+		Object.defineProperty(navigator, "platform", { get: () => "iPhone" });
+		Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 });
+	}, IPHONE_SAFARI_UA);
+}
 
 const NEEDS_ACCOUNT = "needs a signed-in account; the capture has no sync server";
 
@@ -122,6 +140,17 @@ const settings = (
 		since,
 		wait: heading(title),
 	});
+
+const READER_PATHS = [
+	routeFile("tabs/reader.$id.tsx"),
+	...pages("reader"),
+	`${SRC}/reader/**`,
+	...["reader-view", "page-books", "book-text-holds"].map((name) => `${SRC}/services/${name}.ts`),
+	...["dictionary", "tts", "page-maps", "originals", "serial-scrapers"].map(
+		(dir) => `${SRC}/services/${dir}/**`,
+	),
+	`${SRC}/services/position-*.ts`,
+];
 
 const library = (state: DataState): ShotScreen<Page> =>
 	screen({
@@ -218,6 +247,15 @@ export default defineShots<Page>({
 			url: fixed("/tabs/library/collections/new"),
 			paths: [routeFile("tabs/library/collections.new.tsx"), ...pages("library")],
 			since: SINCE.collections,
+		}),
+		screen({
+			id: "collection",
+			area: "library",
+			route: "/tabs/library/collections/$id/",
+			url: fixed(`/tabs/library/collections/${COLLECTION_ID}`),
+			paths: [routeFile("tabs/library/collections.$id.index.tsx"), ...pages("library")],
+			since: SINCE.collectionPage,
+			wait: text("Gothic and strange"),
 		}),
 		screen({
 			id: "collection-add",
@@ -329,7 +367,8 @@ export default defineShots<Page>({
 		settings("notifications", "Notifications"),
 		settings("sync", "Cloud sync"),
 		settings("social", /Social/),
-		settings("export", /Export/),
+		settings("export", "Backup & export"),
+		settings("storage", "Your storage", SINCE.storage),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
 		settings("licenses", "Open source licenses"),
 		screen({
@@ -340,6 +379,15 @@ export default defineShots<Page>({
 			paths: [routeFile("onboarding.tsx"), ...pages("onboarding")],
 		}),
 		screen({
+			id: "install",
+			area: "onboarding",
+			route: "/install",
+			url: fixed("/install?shot-iphone"),
+			paths: [routeFile("install.tsx"), ...pages("install")],
+			before: emulateIphoneSafari,
+			wait: heading("Add Lesefluss to your Home Screen"),
+		}),
+		screen({
 			id: "speed-test",
 			area: "onboarding",
 			route: "/speed-test",
@@ -347,15 +395,7 @@ export default defineShots<Page>({
 			paths: [routeFile("speed-test.tsx"), ...pages("speed-test")],
 			since: SINCE.speedTest,
 		}),
-		screen({
-			id: "reader",
-			area: "reader",
-			route: "/tabs/reader/$id",
-			url: (ctx) => `/tabs/reader/${bookId(ctx, "Moby Dick")}`,
-			paths: [routeFile("tabs/reader.$id.tsx"), ...pages("reader")],
-			wait: text("Time Traveller"),
-			dirty: true,
-		}),
+		...newReaderScreens({ paths: [...READER_PATHS, ...SHELL], settled }),
 	],
 	routes: {
 		list: (root) => {
@@ -368,6 +408,8 @@ export default defineShots<Page>({
 		ignore: {
 			"/": "redirects to the library, or to onboarding before it is done",
 			"/tabs/settings/device": "the web build redirects it to /tabs/settings",
+			"/tabs/settings/desktop":
+				"desktop app only: the web build redirects it to /tabs/settings (apps/desktop e2e covers it)",
 			"/tabs/explore/web-novel-preview":
 				"previews a serial fetched from its site; the capture has no outside network",
 			"/tabs/social/blocked": NEEDS_ACCOUNT,
@@ -378,6 +420,8 @@ export default defineShots<Page>({
 			"/tabs/social/buddy-read/$id": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read-discussion/$id": NEEDS_ACCOUNT,
 			"/tabs/social/invite/$token": "needs an invite the sync server issued",
+			"/tabs/library/storage":
+				"browses a saved S3/OPDS connection; the capture has no connection and no outside network (e2e/storage-location-watch.spec.ts covers it against a mock S3)",
 			"/tabs/social/profile/$userId": NEEDS_ACCOUNT,
 		},
 	},

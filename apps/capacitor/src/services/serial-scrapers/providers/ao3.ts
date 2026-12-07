@@ -230,7 +230,7 @@ export const ao3Scraper: SerialScraper = {
 			stripHidden(root);
 			const content = extractParagraphs(root);
 			if (!content.trim()) return { status: "error", reason: `AO3_EMPTY_CONTENT:${ref.sourceUrl}` };
-			return { status: "fetched", content };
+			return { status: "fetched", content, html: root.innerHTML };
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			return { status: "error", reason: `${msg} (${ref.sourceUrl})` };

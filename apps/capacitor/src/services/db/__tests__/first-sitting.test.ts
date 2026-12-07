@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { bookStatus, wordPos } from "@lesefluss/core";
+import { bookStatus, sharedStatus, wordPos } from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMigration, createTestDb } from "./test-db";
 
@@ -25,7 +25,7 @@ const insertBook = (id: string) =>
 async function statusOf(id: string) {
 	const book = await getBook(id);
 	if (!book) throw new Error(`no book ${id}`);
-	return bookStatus(book);
+	return { own: bookStatus(book), shared: sharedStatus(book) };
 }
 
 const shelf = async () => (await getCurrentlyReading()).map((b) => b.id);
@@ -36,30 +36,32 @@ beforeEach(() => {
 });
 
 describe("an Automatic book and its first real sitting", () => {
-	it("stays on Want to read after a short sitting, and its position is still saved", async () => {
+	it("is Reading on its own shelf after a short sitting, but not to others (LESE-335)", async () => {
 		const result = await writeReaderPosition("b1", {
 			wordPosition: wordPos(400),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 
 		expect(result.isWritten).toBe(true);
 		expect((await getBook("b1"))?.wordPosition).toBe(400);
-		expect(await statusOf("b1")).toBe("want");
-		expect(await shelf()).toEqual([]);
+		expect(await statusOf("b1")).toEqual({ own: "reading", shared: "want" });
+		expect(await shelf()).toEqual(["b1"]);
 	});
 
-	it("moves to Reading once a real sitting is recorded, with the position saved as well", async () => {
+	it("is Reading to others too once a real sitting is recorded", async () => {
 		const result = await writeReaderPosition("b1", {
 			wordPosition: wordPos(400),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		await markFirstSitting("b1", 1500);
 
 		expect(result.isWritten).toBe(true);
 		expect(await getBook("b1")).toMatchObject({ wordPosition: 400, firstSittingAt: 1500 });
-		expect(await statusOf("b1")).toBe("reading");
+		expect(await statusOf("b1")).toEqual({ own: "reading", shared: "reading" });
 		expect(await shelf()).toEqual(["b1"]);
 	});
 
@@ -77,6 +79,7 @@ describe("an Automatic book and its first real sitting", () => {
 			wordPosition: wordPos(800),
 			lastRead: 3000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(result.isWritten).toBe(true);
 		expect((await getBook("b1"))?.wordPosition).toBe(800);

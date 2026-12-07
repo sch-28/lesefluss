@@ -9,6 +9,7 @@ tags:
 ---
 > Status (2026-10-26): REFERENCE ONLY, not scheduled. Owner chose targeted fixes for the 6 confirmed position bugs (TASK-206 subtasks) instead of this full refactor. Reviewed over 3 rounds by independent agents.
 > Part 2 of 4. Parts: part 1 (§1-6: problem, decisions, architecture, register, writer, gate), part 2 (§7-13: intent, non-intent, page mode, owners, externals, lifecycle, durability), part 3 (§14-17: content changes, constants, guard removal, case matrix), part 4 (§18-23: harness, telemetry, alternatives, subtasks, risks, review response).
+> Since LESE-302: `BookReader` and `pages/reader/position` below name the classic reader, which is gone; `apps/capacitor/src/reader/position/` implements these rules.
 
 ## 7. Intent
 
@@ -106,7 +107,7 @@ A close with no window counts as foreign when:
 
 Relayout signals are layoutKey, container resize, img `load`, `fonts.loadingdone`, and the item ResizeObserver, **including first observations** of newly mounted items [L6].
 
-- Anchor displaced by ≥ `FOREIGN_MOVE_VH` × viewport height, or unmounted: `commit(topVisibleWord, "foreign-scroll", viewProducer)`, plus telemetry.
+- Anchor displaced by ≥ `FOREIGN_MOVE_VH` × viewport height, or unmounted: `commit(topVisibleWord, "foreign-scroll", viewProducer)`, plus telemetry. At the end of the book, a foreign scroll that leaves the anchor visible below the top word commits nothing, as the §7.1 end-of-book rule does for the user's (a block after the text shrinking clamps the scroll, LESE-316).
 - Smaller: the **view anchor follows** `{topVisibleWord, offset}` with no commit (E1), so a later relayout aims at the spot TalkBack moved to.
 - The device check (206.8) records how TalkBack scroll actions arrive (touch events vs programmatic scrolls) before the threshold is final.
 
@@ -170,11 +171,10 @@ The same floor explains the task note: a TOC jump to "Chapter 22" lands with the
 - **Figure anchors** use `firstRenderedWord[i]` of the paragraph the figure heads (§9.2).
 - Unit tests cover a heading paragraph, a figure before a heading, and an empty paragraph.
 
-### 8.4 `topVisibleWord` sub-pixel slack (206.2)
+### 8.4 The top word's slack (206.2)
 
-- `ScrollView.topVisibleWord` skips a span only when `rect.top < cutoffTop − TOP_EDGE_SLACK_PX`.
-- `isOnTopEdge` becomes `[−TOP_EDGE_SLACK_PX, 4)`.
-- `scrollOntoTopEdge` still lands 1 px below.
+- The classic reader's 2 px slack (`ScrollView.topVisibleWord`, `isOnTopEdge`, `TOP_EDGE_SLACK_PX`) is gone with it (LESE-302). The scroll layout's settle (`firstBelow` in `scroll-layout.ts`) takes the first word whose line is at least half below the top edge.
+- A settled line may start up to `KEPT_LINE_ABOVE_EDGE` (half its height) above the top edge. A relayout keeps a kept offset while it is less than the new line's height above the edge, so one appearance step keeps it instead of moving the line onto the edge, and the text does not jump by part of a line (N1d, LESE-333).
 - Fractional geometry comes from layout (for example a 27.3 px line height). It does not come from DPR: scrollTop reads back as an integer at every DPR, so the tests use fractional CSS.
 
 ### 8.5 Scroll ticks
@@ -322,8 +322,8 @@ Before the rules run, the gate mirrors `maxSeenRev` from the writer event.
 | 2 | **Units.** If `e.fp ≠ fingerprint`, set `pendingExternal = e` until a remap or index reload makes them match; at flush it is scaled instead (§14.2). Pull and reconcile rows are already in local units (§4.3), so this applies to native-record and swap races only. |
 | 3 | **Defer.** If a window is armed or live, a commit is pending, an aiming phase is running, or `owner ≠ view`, set `pendingExternal = e` (the latest by rev). It is re-evaluated on window close (inside `commit` step 5), aim end, owner return, `onVisible` and flush. |
 | 4 | **Held first.** If `held !== null`: `held = e.word`, `ack = maxByRev(ack, e)`, `baseline = {e.rev, seq}`. No view move, no toast. With `heldIsVoice`, the next spoken word supersedes it. |
-| 5 | **BLE** (`e.src === "ble"`). If `e.word > positionWord`, adopt silently: `intent = e.word`, `seq++`, `baseline = {e.rev, seq}`, `ack = e`, aim. No toast, and rule 6 is skipped. Otherwise ignore. |
-| 6 | **Sync / db.** `localNewer = seq > baseline.seq && hiddenSinceSeq !== seq`. **(a)** `e.word === positionWord` → `ack = maxByRev(ack, e)`, `baseline = {e.rev, seq}`. **(b)** Not `localNewer` → **adopt**: `previous = toast?.kind === "adopt" ? toast.previous : intent.word` (D11); `intent = {e.word, e.rev, src}`; `seq++`, *then* `baseline = {e.rev, seq}`; `ack = e`; cancel the window; `aim(e.word)` smooth **only if `owner === view`** [A12]; `toast("adopt", previous)`, which replaces any showing toast. **(c)** `localNewer` and the words differ → **keep**: emit `persist(positionWord, stampFor(intent.at))` (greater than `e.rev`); `baseline = {e.rev, seq}`; `toast("go-there", word = e.word)` "Newer position from another device · Go there", replacing any showing toast. |
+| 5 | **BLE** (`e.src === "ble"`). If `e.word > positionWord`, adopt silently: `intent = e.word`, `seq++`, `baseline = {e.rev, seq}`, `ack = e`, aim. No toast, and rule 6 is skipped. Otherwise ignore. Deferred by rule 3 while RSVP or Quick RSVP held the position, it is never adopted: the reader keeps its word and offers Go there (§17 I16, LESE-301). |
+| 6 | **Sync / db.** `localNewer = seq > baseline.seq && hiddenSinceSeq !== seq`. **(a)** `e.word === positionWord` → `ack = maxByRev(ack, e)`, `baseline = {e.rev, seq}`. **(b)** Not `localNewer` → **adopt**: `previous = toast?.kind === "adopt" ? toast.previous : intent.word` (D11); `intent = {e.word, e.rev, src}`; `seq++`, *then* `baseline = {e.rev, seq}`; `ack = e`; cancel the window; `aim(e.word)` smooth **only if `owner === view`** [A12]; `toast("adopt", previous)`, which replaces any showing toast. **(c)** `localNewer` and the words differ → **keep**: emit `persist(positionWord, stampFor(intent.at))` (greater than `e.rev`); `baseline = {e.rev, seq}`; `toast("go-there", word = e.word)` "Newer position from another device · Go there", replacing any showing toast. A row the pull skipped for the DB's newer one never sets `ack`: the DB holds what it held, so (a) leaves `ack` and (b), (c) still persist their word (§17 N10w). |
 
 ### 11.3 Writer conflict
 

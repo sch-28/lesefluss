@@ -22,10 +22,12 @@ import type React from "react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import type { Chapter, GlossaryEntry, Highlight } from "../../services/db/schema";
+import { MOVED_LABEL, movedHighlightIds } from "../../services/moved-highlights";
 import { SeriesChapterList } from "../library/series-chapter-list";
 import BookmarkList, { type BookmarkRow } from "./bookmark-list";
 import ContentsList from "./contents-list";
 import GlossaryAvatar, { colorFromLabel } from "./glossary-avatar";
+import { PercentGoTo } from "./percent-go-to";
 import { HIGHLIGHT_COLOR_STYLE } from "./selection-toolbar";
 
 type Tab = "contents" | "chapters" | "bookmarks" | "highlights" | "glossary";
@@ -45,6 +47,8 @@ interface AnnotationsSheetProps {
 	chapters: Chapter[];
 	currentChapterIndex: number;
 	onJumpChapter: (startWord: number) => void;
+	/** A book shown as pages: the page each chapter starts on. */
+	chapterPageNumberOf?: (startWord: number) => number;
 	seriesId?: string | null;
 	bookmarks: BookmarkRow[];
 	currentBookmarkId: string | null;
@@ -57,8 +61,16 @@ interface AnnotationsSheetProps {
 	currentBookId: string;
 	onOpenEntry: (entry: GlossaryEntry) => void;
 	onAddEntry: () => void;
+	/** False for a page book: it has no highlights and no glossary. */
+	hasWords?: boolean;
+	/** A text book's percent field over the tabs; a jump like a chapter's. */
+	goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
+	/** A PDF can have an outline, so it keeps the Contents tab, empty, like its text view; a comic has none. */
+	keepsContentsTab?: boolean;
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 const SNAP_POINTS = drawerSnapPoints([0.5, 1]);
@@ -71,6 +83,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	chapters,
 	currentChapterIndex,
 	onJumpChapter,
+	chapterPageNumberOf,
 	seriesId,
 	bookmarks,
 	currentBookmarkId,
@@ -83,12 +96,19 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	currentBookId,
 	onOpenEntry,
 	onAddEntry,
+	hasWords = true,
+	goToPercent,
+	keepsContentsTab = false,
 	browse,
+	onCloseAutoFocus,
 }) => {
 	const hasContents = chapters.length > 0;
+	// Go to percent lives on the Contents tab, so a book without contents keeps the tab for it.
+	const hasContentsTab = hasContents || goToPercent !== undefined || keepsContentsTab;
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;
+	const movedIds = useMemo(() => movedHighlightIds(highlights), [highlights]);
 
 	// Chapters wins over Contents when both apply (web-novel imports have both;
 	// the series chapter list is the more useful primary view for serial readers).
@@ -96,11 +116,28 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		? "chapters"
 		: hasContents
 			? "contents"
-			: hasBookmarks
+			: hasBookmarks || !hasWords
 				? "bookmarks"
 				: hasHighlights
 					? "highlights"
-					: "glossary";
+					: hasContentsTab
+						? "contents"
+						: "glossary";
+	const wordTabs = [
+		{
+			value: "highlights" as const,
+			ariaLabel: "Highlights",
+			label: (
+				<>
+					Highlights
+					{hasHighlights && (
+						<span className="text-muted-foreground tabular-nums">{highlights.length}</span>
+					)}
+				</>
+			),
+		},
+		{ value: "glossary" as const, label: "Glossary" },
+	];
 	const [tab, setTab] = useState<Tab>(initialTab);
 	const [snap, setSnap] = useState<number | string | null>(SNAP_POINTS[0]);
 
@@ -130,6 +167,26 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		}
 		return { bookEntries: book, globalEntries: global };
 	}, [glossary, currentBookId]);
+	const isGlossaryEmpty = bookEntries.length === 0 && globalEntries.length === 0;
+	const tabs = [
+		...(hasContentsTab ? [{ value: "contents" as const, label: "Contents" }] : []),
+		...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
+		{
+			value: "bookmarks" as const,
+			ariaLabel: "Bookmarks",
+			label: (
+				<>
+					Bookmarks
+					{hasBookmarks && (
+						<span className="text-muted-foreground tabular-nums">{bookmarks.length}</span>
+					)}
+				</>
+			),
+		},
+		...(hasWords ? wordTabs : []),
+	];
+	// Bookmarks is the one tab every book has: alone, it needs no tab control (a comic without contents).
+	const title = tabs.length > 1 ? "Contents and annotations" : "Bookmarks";
 
 	return (
 		<Drawer
@@ -143,13 +200,14 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		>
 			<DrawerContent
 				aria-describedby={undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
 				className={cn(
 					"h-full md:data-[vaul-drawer-direction=right]:max-w-md",
 					theme ? `reader-theme-${theme}` : undefined,
 				)}
 			>
-				<DrawerHeader className="flex-row items-center gap-1 pb-1">
-					<DrawerTitle className="min-w-0 flex-1">Contents and annotations</DrawerTitle>
+				<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
+					<DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>
 					{browse && (
 						<Button
 							variant="outline"
@@ -170,55 +228,44 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						<X />
 					</Button>
 				</DrawerHeader>
-				<div className="px-3 pb-3">
-					<SegmentedControl
-						aria-label="Annotations"
-						value={tab}
-						onValueChange={setTab}
-						options={[
-							...(hasContents ? [{ value: "contents" as const, label: "Contents" }] : []),
-							...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
-							{
-								value: "bookmarks",
-								ariaLabel: "Bookmarks",
-								label: (
-									<>
-										Bookmarks
-										{hasBookmarks && (
-											<span className="text-muted-foreground tabular-nums">{bookmarks.length}</span>
-										)}
-									</>
-								),
-							},
-							{
-								value: "highlights",
-								ariaLabel: "Highlights",
-								label: (
-									<>
-										Highlights
-										{hasHighlights && (
-											<span className="text-muted-foreground tabular-nums">
-												{highlights.length}
-											</span>
-										)}
-									</>
-								),
-							},
-							{ value: "glossary", label: "Glossary" },
-						]}
-						// Tight items fit four tabs at 390px; a fifth tab or a
-						// large font scale scrolls sideways rather than breaking a label mid-word.
-						className="w-full overflow-x-auto [scrollbar-width:none]"
-						itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
-					/>
-				</div>
+				{tabs.length > 1 && (
+					<div className="px-4 pb-3">
+						<SegmentedControl
+							aria-label="Annotations"
+							value={tab}
+							onValueChange={setTab}
+							options={tabs}
+							// Tight items fit four tabs at 390px; a fifth tab or a
+							// large font scale scrolls sideways rather than breaking a label mid-word.
+							className="w-full overflow-x-auto [scrollbar-width:none]"
+							itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
+						/>
+					</div>
+				)}
+				{goToPercent && tab === "contents" && (
+					<div className="px-4 pb-3">
+						<PercentGoTo
+							wordCount={goToPercent.wordCount}
+							onGoTo={(word) => {
+								goToPercent.onGoTo(word);
+								onClose();
+							}}
+						/>
+					</div>
+				)}
 
 				{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
 				<div key={tab} className="relative flex-1 overflow-y-auto">
-					{tab === "contents" && (
+					{tab === "contents" && !hasContents && (
+						<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
+							This book has no table of contents.
+						</p>
+					)}
+					{tab === "contents" && hasContents && (
 						<ContentsList
 							chapters={chapters}
 							currentIndex={currentChapterIndex}
+							pageNumberOf={chapterPageNumberOf}
 							onJump={(startWord) => {
 								onJumpChapter(startWord);
 								onClose();
@@ -281,6 +328,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 															{h.note}
 														</p>
 													)}
+													{movedIds.has(h.id) && (
+														<p className="m-0 mt-1 text-2xs text-muted-foreground">{MOVED_LABEL}</p>
+													)}
 												</div>
 											</button>
 										</li>
@@ -291,10 +341,15 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 
 					{tab === "glossary" && (
 						<>
-							{bookEntries.length === 0 && globalEntries.length === 0 ? (
-								<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-									No entries yet. Tap + to add one.
-								</p>
+							{isGlossaryEmpty ? (
+								// In the flow, not the corner button: at the half snap the sheet's bottom is off screen.
+								<div className="flex flex-col items-center gap-3 px-5 py-8">
+									<p className="m-0 text-center text-muted-foreground text-sm">No entries yet.</p>
+									<Button variant="outline" size="sm" onClick={onAddEntry} data-toast-clear>
+										<Plus />
+										Add glossary entry
+									</Button>
+								</div>
 							) : (
 								<div className="flex flex-col">
 									{bookEntries.length > 0 && (
@@ -321,17 +376,19 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 									)}
 								</div>
 							)}
-							<button
-								type="button"
-								onClick={onAddEntry}
-								aria-label="Add glossary entry"
-								data-toast-clear
-								className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
-								// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
-								style={{ marginBottom: "var(--safe-bottom)" }}
-							>
-								<Plus className="size-5" />
-							</button>
+							{!isGlossaryEmpty && (
+								<button
+									type="button"
+									onClick={onAddEntry}
+									aria-label="Add glossary entry"
+									data-toast-clear
+									className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
+									// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
+									style={{ marginBottom: "var(--safe-bottom)" }}
+								>
+									<Plus className="size-5" />
+								</button>
+							)}
 						</>
 					)}
 				</div>

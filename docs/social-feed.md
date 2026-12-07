@@ -20,7 +20,8 @@ position resets and two devices pushing the same change add nothing.
 
 Inside the push transaction, the stored rows of the pushed books are read before the upsert and
 the upsert returns the merged rows; `feedTransitions` compares the two. Derived status comes from
-`bookStatus` (a NULL `status` means "from progress").
+`sharedStatus` (a NULL `status` means "from progress"; an automatic Reading needs a real sitting,
+so a glance at a book is not posted).
 
 Nothing is recorded for:
 

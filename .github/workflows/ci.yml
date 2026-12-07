@@ -28,6 +28,30 @@ jobs:
         working-directory: apps/capacitor
         run: pnpm check-types
 
+  # The tokenizer golden lives in core: a drift there moves every saved position.
+  package-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test core
+        working-directory: packages/core
+        run: pnpm test
+
+      - name: Test book import
+        working-directory: packages/book-import
+        run: pnpm test
+
   # The sync merge rules are SQL, and SQL that guards reading positions. Without
   # a database here they are `describe.skipIf(!hasDb)` and run nowhere.
   sync-merge:
@@ -77,6 +101,12 @@ jobs:
         working-directory: apps/web
         run: pnpm test
 
+      # Production runs .output on its own: a package the build fails to copy
+      # into it breaks every route there, and nowhere else (LESE-265).
+      - name: Smoke the built website
+        working-directory: apps/web
+        run: pnpm build && pnpm smoke:output
+
       # The catalog shares this Postgres. Its dictionary lookup tests are
       # `describe.skipIf(!DATABASE_URL)`, so without a database here the whole
       # language-chain and lemma-resolution suite would silently skip.
@@ -91,3 +121,76 @@ jobs:
       - name: Test catalog
         working-directory: apps/catalog
         run: pnpm test
+
+  # Production runs the Docker image, not .output on the runner: Alpine's musl
+  # builds of native packages (sharp) are checked nowhere else (LESE-265).
+  docker-image:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lesefluss_smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/lesefluss_smoke
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The smoke script seeds its session with pg and reads the image with sharp.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the production image
+        run: docker build -f apps/web/Dockerfile -t lesefluss-web:ci .
+
+      # Alpine loads only sharp's musl packages; the Dockerfile drops the glibc ones (LESE-272).
+      - name: Only musl sharp packages in the image
+        run: |
+          native="$(docker run --rm --entrypoint ls lesefluss-web:ci .output/server/node_modules/@img | grep -E -- '-(linux|linuxmusl|darwin|win32)-' || true)"
+          echo "$native"
+          test -n "$native"
+          if echo "$native" | grep -v -- '-linuxmusl-'; then exit 1; fi
+
+      # The image's entrypoint applies the migrations, as on the server.
+      - name: Start the image against a throwaway database
+        run: >-
+          docker run -d --name lesefluss-web --network host
+          -e DATABASE_URL
+          -e NODE_ENV=production
+          -e PORT=3000
+          -e HOST=127.0.0.1
+          -e BETTER_AUTH_URL=http://127.0.0.1:3000
+          -e BETTER_AUTH_SECRET=smoke-secret-not-for-production-use-0000000
+          -e GOOGLE_CLIENT_ID=smoke
+          -e GOOGLE_CLIENT_SECRET=smoke
+          -e DISCORD_CLIENT_ID=smoke
+          -e DISCORD_CLIENT_SECRET=smoke
+          -e RESEND_API_KEY=smoke-no-mail
+          -e SENTRY_DSN=http://smoke@127.0.0.1:9/0
+          lesefluss-web:ci
+
+      - name: Request a page, the API and an image route
+        working-directory: apps/web
+        run: pnpm smoke:output --url http://127.0.0.1:3000
+
+      - name: Container log
+        if: failure()
+        run: docker logs lesefluss-web

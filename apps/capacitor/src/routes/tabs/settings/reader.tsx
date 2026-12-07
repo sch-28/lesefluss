@@ -1,20 +1,37 @@
-import { SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { DEFAULT_SETTINGS, type ReaderOrientation, SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { FontCards } from "@/components/appearance-pickers";
 import { PageBody } from "@/components/page-body";
+import {
+	ColumnsControl,
+	SCROLL_COLUMNS_NOTE,
+	TextWidthControl,
+	WRAPPING_SEGMENTS,
+} from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { StatusLineRows } from "@/components/settings/status-line-rows";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { TextSpacingRows } from "@/components/settings/text-spacing-rows";
 import {
 	PAGE_TURN_REDUCE_MOTION_HINT,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
+import { BrightnessControl } from "@/pages/reader/brightness-control";
+import { readerOrientationFor } from "@/pages/reader/use-reader-window";
 import ReaderPreview from "@/pages/settings/reader-preview";
+import {
+	type BookFormatting,
+	setBookFormatting,
+	useBookFormatting,
+} from "@/services/book-formatting";
+import { queryHooks } from "@/services/db/hooks";
+import { IS_READER_WINDOW_SUPPORTED } from "@/services/reader-window";
 import { IS_VOLUME_KEYS_SUPPORTED } from "@/services/volume-keys";
 
 export const Route = createFileRoute("/tabs/settings/reader")({
@@ -34,6 +51,8 @@ function ReaderSettings() {
 		lineSpacing,
 		margin,
 		paginationStyle,
+		columns,
+		textWidth,
 		showReadingTime,
 		showLiveWpm,
 		showActiveWordUnderline,
@@ -51,6 +70,8 @@ function ReaderSettings() {
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,
+		setColumns,
+		setTextWidth,
 		setShowReadingTime,
 		setShowLiveWpm,
 		setShowActiveWordUnderline,
@@ -83,6 +104,7 @@ function ReaderSettings() {
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
 					/>
+					<BookFormattingRow />
 					<StepperRow
 						label="Text size"
 						value={fontSize}
@@ -140,6 +162,26 @@ function ReaderSettings() {
 							disabled={isEinkMode}
 						/>
 					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Columns</span>
+							<span className="text-muted-foreground text-xs">
+								{paginationStyle === "scroll"
+									? `${SCROLL_COLUMNS_NOTE}. On this device, on wide screens.`
+									: "Auto fits as many as the window holds. On this device, on wide screens."}
+							</span>
+						</div>
+						<ColumnsControl value={columns} onChange={setColumns} />
+					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Text width</span>
+							<span className="text-muted-foreground text-xs">
+								The longest line. On this device, on wide screens.
+							</span>
+						</div>
+						<TextWidthControl value={textWidth} onChange={setTextWidth} />
+					</SettingsRow>
 					<ToggleRow
 						id="page-turn-animation"
 						title="Animate page turns"
@@ -168,6 +210,7 @@ function ReaderSettings() {
 						checked={showLiveWpm}
 						onCheckedChange={setShowLiveWpm}
 					/>
+					<StatusLineRows />
 					<ToggleRow
 						id="show-active-word"
 						title="Underline active word"
@@ -181,6 +224,8 @@ function ReaderSettings() {
 						onCheckedChange={setShowGlossaryUnderline}
 					/>
 				</SettingsSection>
+
+				<ScreenSection />
 
 				{IS_VOLUME_KEYS_SUPPORTED && (
 					<SettingsSection title="Hardware buttons">
@@ -203,5 +248,87 @@ function ReaderSettings() {
 				)}
 			</PageBody>
 		</div>
+	);
+}
+
+const ORIENTATION_OPTIONS: { value: ReaderOrientation; label: string }[] = [
+	{ value: "auto", label: "Auto" },
+	{ value: "portrait", label: "Portrait" },
+	{ value: "landscape", label: "Landscape" },
+];
+
+/** On this device only: they are about this screen, not the book. */
+function ScreenSection() {
+	const { data: settings } = queryHooks.useSettings();
+	const { mutate: save } = queryHooks.useSaveSettings();
+	return (
+		<SettingsSection title="Screen">
+			<ToggleRow
+				id="reader-keep-screen-on"
+				title="Keep screen on"
+				subtitle="The screen stays awake while a book is open. On this device only."
+				checked={settings?.readerKeepScreenOn ?? DEFAULT_SETTINGS.READER_KEEP_SCREEN_ON}
+				onCheckedChange={(on) => save({ readerKeepScreenOn: on })}
+			/>
+			{IS_READER_WINDOW_SUPPORTED && (
+				<>
+					<ToggleRow
+						id="reader-fullscreen"
+						title="Fullscreen"
+						subtitle="Hides the status and navigation bars while reading. Swipe from an edge to see them."
+						checked={settings?.readerFullscreen ?? DEFAULT_SETTINGS.READER_FULLSCREEN}
+						onCheckedChange={(on) => save({ readerFullscreen: on })}
+					/>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Orientation</span>
+							<span className="text-muted-foreground text-xs">
+								While a book is open. Auto follows the phone.
+							</span>
+						</div>
+						<SegmentedControl
+							aria-label="Orientation"
+							value={readerOrientationFor(settings?.readerOrientation)}
+							onValueChange={(orientation) => save({ readerOrientation: orientation })}
+							options={ORIENTATION_OPTIONS}
+						/>
+					</SettingsRow>
+					{!settings?.einkMode && (
+						<SettingsRow stacked className="gap-1">
+							<span className="text-foreground text-sm">Brightness while reading</span>
+							<BrightnessControl labelClassName="text-foreground text-sm" livePreview={false} />
+						</SettingsRow>
+					)}
+				</>
+			)}
+		</SettingsSection>
+	);
+}
+
+const BOOK_FORMATTING_OPTIONS: { value: BookFormatting; label: string }[] = [
+	{ value: "full", label: "Full" },
+	{ value: "reduced", label: "Reduced" },
+	{ value: "off", label: "Off" },
+];
+
+function BookFormattingRow() {
+	const formatting = useBookFormatting();
+	return (
+		<SettingsRow stacked className="gap-2">
+			<div className="flex flex-col">
+				<span className="text-foreground text-sm">Book formatting</span>
+				<span className="text-muted-foreground text-xs">
+					The book's own alignment, indents and styles. Your font and size always stay. On this
+					device only.
+				</span>
+			</div>
+			<SegmentedControl
+				aria-label="Book formatting"
+				value={formatting}
+				onValueChange={setBookFormatting}
+				options={BOOK_FORMATTING_OPTIONS}
+				{...WRAPPING_SEGMENTS}
+			/>
+		</SettingsRow>
 	);
 }

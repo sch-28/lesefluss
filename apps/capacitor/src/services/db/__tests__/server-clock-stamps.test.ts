@@ -20,13 +20,17 @@ const {
 	applyBookMerge,
 	deleteBook,
 	getBooksForSync,
+	shiftBookStamps,
 	updateBook,
 	writeReaderPosition,
 } = await import("../queries/books");
 const { commitChapter } = await import("../../serial-scrapers/commit");
-const { getSettings, saveSettings } = await import("../queries/settings");
+const { recoverPendingWord } = await import("../../pending-position");
+const { getSettings, saveSettings, shiftSettingsStamp } = await import("../queries/settings");
 const { buildBookMergeUpdate } = await import("../../sync/book-merge");
-const { recordServerTime, _resetForTests } = await import("../../sync/server-clock");
+const { aheadOnFirstMeasurement, recordServerTime, _resetForTests } = await import(
+	"../../sync/server-clock"
+);
 
 const MINUTE = 60_000;
 /** Real (server) time 10:00. */
@@ -60,6 +64,7 @@ async function readOffline(word: number): Promise<number> {
 		wordPosition: wordPos(word),
 		lastRead: Date.now(),
 		baseRev: row().updated_at,
+		contentRev: 1,
 	});
 	return stamp;
 }
@@ -126,11 +131,8 @@ describe("a fast clock that has synced once", () => {
 		expect((await getSettings()).updatedAt).toBe(TEN);
 	});
 
-	it("stamps an offline delete and a fetched chapter with server time", async () => {
+	it("stamps an offline delete with server time", async () => {
 		deviceClock(TEN, HOUR_AHEAD);
-		await commitChapter("b1", { status: "locked" });
-		expect(row().updated_at).toBe(TEN);
-
 		await deleteBook("b1");
 		expect(row().updated_at).toBe(TEN);
 	});
@@ -141,6 +143,31 @@ describe("a fast clock that has synced once", () => {
 		const second = await readOffline(310);
 		expect(second).toBeGreaterThan(first);
 		expect(row()).toMatchObject({ word_position: 310, updated_at: second });
+	});
+});
+
+describe("N16: commitChapter writes lastRead device-local", () => {
+	const lastRead = () =>
+		(raw.prepare("SELECT last_read FROM books WHERE id = 'b1'").get() as { last_read: number })
+			.last_read;
+
+	it.each([
+		["fetched", { status: "fetched", content: "One two three." }],
+		["locked", { status: "locked" }],
+		["error", { status: "error", reason: "offline" }],
+	] as const)("a %s chapter leaves updated_at unchanged", async (_, result) => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await commitChapter("b1", result);
+		expect(row().updated_at).toBe(SERVER_STAMP);
+		expect(lastRead()).toBe(TEN + HOUR_AHEAD);
+	});
+
+	it("L11c: a word the reader could not save is still recovered after a chapter commit", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		const pending = { word: 620, at: SERVER_STAMP + MINUTE, rev: 1, stamp: SERVER_STAMP + MINUTE };
+		await commitChapter("b1", { status: "fetched", content: "One two three." });
+		const stored = { updatedAt: row().updated_at, lastRead: lastRead() };
+		expect(recoverPendingWord(100, stored, 1, 1000, pending)).toBe(620);
 	});
 });
 
@@ -172,6 +199,89 @@ describe("a fast clock with no offset yet", () => {
 		);
 
 		expect(row()).toMatchObject({ word_position: 300, updated_at: TEN + 40 * MINUTE });
+	});
+});
+
+describe("a fast clock measured for the first time", () => {
+	/** The pull's stamp correction on a first measurement, without the cache and reader notices. */
+	async function firstPull(realMs: number, ahead: number): Promise<void> {
+		deviceClock(realMs, ahead);
+		const sample = {
+			serverTime: realMs,
+			sentAt: realMs + ahead - 100,
+			receivedAt: realMs + ahead + 100,
+		};
+		const offset = await aheadOnFirstMeasurement(sample);
+		if (offset < 0) {
+			await shiftBookStamps(offset);
+			await shiftSettingsStamp(offset);
+		}
+		recordServerTime(sample);
+	}
+
+	it("moves an offline position back, so another device's newer one wins", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		expect(await readOffline(300)).toBe(TEN + HOUR_AHEAD);
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+		expect(row().updated_at).toBe(TEN);
+
+		await pullBook(tablet({ wordPosition: 500, updatedAt: TEN + 20 * MINUTE }));
+		expect(row()).toMatchObject({ word_position: 500, updated_at: TEN + 20 * MINUTE });
+	});
+
+	it("still wins over a position another device read before it", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await readOffline(300);
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+
+		await pullBook(tablet({ wordPosition: 500, updatedAt: TEN - 20 * MINUTE }));
+		expect(row().word_position).toBe(300);
+	});
+
+	it("moves offline metadata and settings back", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await updateBook("b1", { rating: 4 });
+		await getSettings();
+		await saveSettings({ readerFontSize: 20 });
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+
+		expect(row().metadata_updated_at).toBe(TEN);
+		expect((await getSettings()).updatedAt).toBe(TEN);
+	});
+
+	it("moves nothing on a later measurement", async () => {
+		await firstPull(TEN - 10 * MINUTE, HOUR_AHEAD);
+		deviceClock(TEN, HOUR_AHEAD);
+		const stamp = await readOffline(300);
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+		expect(row().updated_at).toBe(stamp);
+	});
+
+	it("never moves a stamp below 0", async () => {
+		raw.exec("UPDATE books SET updated_at = 1000, metadata_updated_at = 1000");
+		const [shifted] = await shiftBookStamps(-HOUR_AHEAD);
+		expect(row()).toMatchObject({ updated_at: 0, metadata_updated_at: 0 });
+		expect(shifted?.after).toMatchObject({ updatedAt: 0, metadataUpdatedAt: 0 });
+	});
+
+	it("reports the stamps it wrote", async () => {
+		const [shifted] = await shiftBookStamps(-HOUR_AHEAD);
+		expect(shifted?.before.updatedAt).toBe(SERVER_STAMP);
+		expect(shifted?.after.updatedAt).toBe(row().updated_at);
+		expect(shifted?.after.metadataUpdatedAt).toBe(row().metadata_updated_at);
+	});
+});
+
+describe("a clock measured behind or in sync for the first time", () => {
+	it("moves nothing", async () => {
+		const behind = TEN - HOUR_AHEAD;
+		const sample = { serverTime: TEN, sentAt: behind - 100, receivedAt: behind + 100 };
+		expect(await aheadOnFirstMeasurement(sample)).toBe(0);
+		const inSync = { serverTime: TEN, sentAt: TEN + 900, receivedAt: TEN + 1100 };
+		expect(await aheadOnFirstMeasurement(inSync)).toBe(0);
 	});
 });
 

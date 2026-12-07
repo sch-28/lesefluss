@@ -2,6 +2,7 @@ import {
 	bookStatus,
 	computeSpeedModel,
 	deriveMilestones,
+	hasWords,
 	MIN_MODEL_ACTIVE_MS,
 	type Milestones,
 	type ProfileSpeeds,
@@ -110,6 +111,7 @@ export async function profileStatsFor(
 			status: syncBooks.status,
 			finishedAt: syncBooks.finishedAt,
 			firstSittingAt: syncBooks.firstSittingAt,
+			positionUnit: syncBooks.positionUnit,
 		})
 		.from(syncBooks)
 		.where(visible);
@@ -118,11 +120,15 @@ export async function profileStatsFor(
 	let wordsRead = 0;
 	for (const b of books) {
 		const wordCount = b.wordCount ?? 0;
-		wordsRead += Math.min(b.wordPosition, wordCount > 0 ? wordCount : b.wordPosition);
+		// A page book's position counts pages, never words read.
+		if (hasWords(b)) {
+			wordsRead += Math.min(b.wordPosition, wordCount > 0 ? wordCount : b.wordPosition);
+		}
 		const isFinished =
 			bookStatus({
 				wordCount,
 				wordPosition: b.wordPosition,
+				positionUnit: b.positionUnit,
 				status: b.status,
 				finishedAt: b.finishedAt,
 				firstSittingAt: b.firstSittingAt,
@@ -136,6 +142,7 @@ export async function profileStatsFor(
 			wordsRead: syncReadingSessions.wordsRead,
 			durationMs: syncReadingSessions.durationMs,
 			startedAt: syncReadingSessions.startedAt,
+			positionUnit: syncBooks.positionUnit,
 		})
 		.from(syncReadingSessions)
 		.innerJoin(
@@ -160,8 +167,9 @@ export async function profileStatsFor(
 		.from(syncSettings)
 		.where(eq(syncSettings.userId, userId))
 		.limit(1);
+	// Time on a page book reads no words, so it would only slow the speed down.
 	const model = computeSpeedModel(
-		sessions.map((s) => ({ ...s, startedAt: s.startedAt.getTime() })),
+		sessions.filter(hasWords).map((s) => ({ ...s, startedAt: s.startedAt.getTime() })),
 		{ window: ownerWindow(owner?.speedWindow), now: now.getTime() },
 	);
 	const streak =
@@ -203,6 +211,7 @@ export async function profileMilestonesFor(
 				status: syncBooks.status,
 				finishedAt: syncBooks.finishedAt,
 				firstSittingAt: syncBooks.firstSittingAt,
+				positionUnit: syncBooks.positionUnit,
 			})
 			.from(syncBooks)
 			// A serial chapter is a books row: counting each one would turn a web novel into dozens of books.
@@ -237,6 +246,7 @@ export async function profileMilestonesFor(
 				bookStatus({
 					wordCount: b.wordCount ?? 0,
 					wordPosition: b.wordPosition,
+					positionUnit: b.positionUnit,
 					status: b.status,
 					finishedAt: b.finishedAt,
 					firstSittingAt: b.firstSittingAt,

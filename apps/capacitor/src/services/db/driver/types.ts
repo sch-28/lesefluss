@@ -1,11 +1,12 @@
-export type DbDriverKind = "native" | "opfs" | "legacy";
+export type DbDriverKind = "native" | "opfs" | "legacy" | "desktop";
 
 export type DbRow = Record<string, unknown>;
 
 /**
  * The SQLite connection the app runs on. `kind` says which storage is active:
- * native (Android), "opfs" (web, SQLite WASM on OPFS) or "legacy" (web, the
- * jeep-sqlite store in IndexedDB, kept as the fallback).
+ * native (Android), "opfs" (web, SQLite WASM on OPFS), "legacy" (web, the
+ * jeep-sqlite store in IndexedDB, kept as the fallback) or "desktop" (a SQLite
+ * file in the desktop app's main process).
  */
 export interface DbDriver {
 	readonly kind: DbDriverKind;

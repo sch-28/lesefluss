@@ -8,6 +8,9 @@ export type ImportExtras = {
 	source?: string | null;
 	catalogId?: string | null;
 	sourceUrl?: string | null;
+	/** A book from the user's own storage: the connection and the file's path inside it. */
+	sourceConnectorId?: string;
+	sourcePath?: string;
 	/** BCP 47 tag from the originating service, verbatim. */
 	language?: string | null;
 };
@@ -35,6 +38,15 @@ export type ImportSeriesChoice =
 	| { kind: "new"; name: string; index: number | null }
 	| { kind: "none" };
 
+/** A page file already copied into the originals store before its parse; the row records it on insert. */
+export type StoredOriginal = {
+	filePath: string;
+	sha256: string;
+	format: string;
+	/** The picked file's hash when the stored one was converted from it (a CBR); else `sha256`. */
+	sourceSha256?: string;
+};
+
 /**
  * A parsed book that has not been written yet.
  *
@@ -54,4 +66,8 @@ export type StagedImport = {
 	cleanup?: () => void;
 	/** The collection the import was started from; the book joins it on commit or attach. */
 	targetCollectionId?: string;
+	/** Held until `cleanup`, which drops it again unless a book row names it by then. */
+	stored?: StoredOriginal;
+	/** The browser did not grant persistent storage, so it may delete stored files. */
+	mayBeCleared?: boolean;
 };

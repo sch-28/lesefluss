@@ -52,3 +52,26 @@ export function computeToolbarPosition({
 
 	return { top, left };
 }
+
+/**
+ * Places a fixed `.selection-toolbar` over the selection's first and last line,
+ * inside the safe-area insets its scroll-margin carries (see monochrome.css).
+ */
+export function placeToolbar(toolbar: HTMLElement, startRect: WordRect, endRect: WordRect) {
+	const style = getComputedStyle(toolbar);
+	const { top, left } = computeToolbarPosition({
+		startRect,
+		endRect,
+		toolbar: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+		viewport: { width: window.innerWidth, height: window.innerHeight },
+		safeTop: Math.max(Number.parseFloat(style.scrollMarginTop) || 0, browseStripBottom()),
+		safeBottom: Number.parseFloat(style.scrollMarginBottom) || 0,
+	});
+	toolbar.style.top = `${top}px`;
+	toolbar.style.left = `${left}px`;
+}
+
+/** The reader's browse strip stays uncovered: the toolbar goes below the selection instead. */
+function browseStripBottom() {
+	return document.querySelector("[data-browse-strip]")?.getBoundingClientRect().bottom ?? 0;
+}

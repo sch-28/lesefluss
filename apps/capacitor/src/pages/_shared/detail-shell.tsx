@@ -17,6 +17,7 @@ import type React from "react";
 import { useState } from "react";
 import { Card } from "@/components/card";
 import { PageBody } from "@/components/page-body";
+import type { PageWidth } from "@/components/page-container";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PageHeader } from "../../components/app-shell/page-header";
 import CoverImage from "../../components/cover-image";
@@ -45,6 +46,10 @@ export interface DetailShellProps {
 	// Hero
 	cover: string | null | undefined;
 	coverFallback?: React.ReactNode;
+	/** Replaces the single cover, as a collection's fan of covers does; also drawn while loading. */
+	coverArt?: React.ReactNode;
+	/** A page whose body is a cover grid takes the grid width. */
+	width?: PageWidth;
 	eyebrow?: string | null;
 	title: string;
 	author?: string | null;
@@ -99,6 +104,8 @@ const SMALL_CHIP = "h-8 px-3 text-xs";
 export const DetailShell: React.FC<DetailShellProps> = ({
 	cover,
 	coverFallback,
+	coverArt,
+	width = "text",
 	eyebrow,
 	title,
 	author,
@@ -131,7 +138,7 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 		<>
 			<PageHeader
 				title={hasHero ? undefined : title}
-				width="text"
+				width={width}
 				right={
 					<div className="flex items-center gap-1">
 						{externalLink && (
@@ -171,10 +178,13 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 			)}
 
 			{isLoading ? (
-				<DetailFrame>
-					<section className="flex gap-4" aria-busy="true">
-						<div className="aspect-2/3 w-28 shrink-0 rounded-md border border-border bg-muted" />
-						<div className="flex flex-1 items-center justify-center">
+				<DetailFrame width={width}>
+					{/* The loaded hero's boxes and wrap, so its cover lands where this one stood. */}
+					<section className="flex flex-wrap gap-4" aria-busy="true">
+						{coverArt ?? (
+							<div className="aspect-2/3 w-28 shrink-0 rounded-md border border-border bg-muted" />
+						)}
+						<div className="flex min-w-0 flex-[1_1_10rem] items-center justify-center">
 							<Loader2 className="size-8 animate-spin text-muted-foreground" />
 						</div>
 					</section>
@@ -204,23 +214,25 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 					{errorMessage}
 				</EmptyState>
 			) : (
-				<DetailFrame>
+				<DetailFrame width={width}>
 					{/* Wraps: at a large font scale the text drops below the cover rather than squeeze. */}
 					<section className="flex flex-wrap gap-4">
-						<div className="aspect-2/3 w-28 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
-							<CoverImage
-								src={cover}
-								alt=""
-								priority
-								fallback={
-									coverFallback ?? (
-										<div className="flex h-full items-center justify-center text-muted-foreground">
-											<BookOpen className="size-8" />
-										</div>
-									)
-								}
-							/>
-						</div>
+						{coverArt ?? (
+							<div className="aspect-2/3 w-28 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+								<CoverImage
+									src={cover}
+									alt=""
+									priority
+									fallback={
+										coverFallback ?? (
+											<div className="flex h-full items-center justify-center text-muted-foreground">
+												<BookOpen className="size-8" />
+											</div>
+										)
+									}
+								/>
+							</div>
+						)}
 						<div className="flex min-w-0 flex-[1_1_10rem] flex-col">
 							{eyebrow && (
 								<span className="font-semibold text-muted-foreground text-xs">{eyebrow}</span>
@@ -315,9 +327,10 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 	);
 };
 
-const DetailFrame: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-	<PageBody width="text">{children}</PageBody>
-);
+const DetailFrame: React.FC<{ children: React.ReactNode; width: PageWidth }> = ({
+	children,
+	width,
+}) => <PageBody width={width}>{children}</PageBody>;
 
 /** Without `onTagTap` the tags are plain labels in the same chip shape. */
 const TagList: React.FC<{

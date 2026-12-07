@@ -9,6 +9,7 @@ tags:
 ---
 > Status (2026-10-26): REFERENCE ONLY, not scheduled. Owner chose targeted fixes for the 6 confirmed position bugs (TASK-206 subtasks) instead of this full refactor. Reviewed over 3 rounds by independent agents.
 > Part 4 of 4. Parts: part 1 (§1-6: problem, decisions, architecture, register, writer, gate), part 2 (§7-13: intent, non-intent, page mode, owners, externals, lifecycle, durability), part 3 (§14-17: content changes, constants, guard removal, case matrix), part 4 (§18-23: harness, telemetry, alternatives, subtasks, risks, review response).
+> Since LESE-302: `BookReader` and `pages/reader/position` below name the classic reader, which is gone; `apps/capacitor/src/reader/position/` implements these rules.
 
 ## 18. Test harness
 
@@ -329,7 +330,7 @@ Every subtask:
 ### 206.16 Web single DB-writer tab ◆ (L)
 - **Scope:** §13.2: the lock gating bootstrap, the fence before every write and save, explicit `saveToStore`, the TOCTOU-safe pending clear, takeover and steal, the "Lesefluss is open in another tab" / "Use here" screen.
 - **ACs:**
-  - [ ] Rows N19, N19b, N19c are green.
+  - [ ] Rows N19 and N19c are green; N19b is a known 3.0 limit (part 3, exit checklist).
 - **Depends on:** 206.10
 
 ### 206.17 Guard removal + mutation runner + full matrix

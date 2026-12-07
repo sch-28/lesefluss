@@ -1,5 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
+import { getDesktopBridge } from "../../desktop";
+import { desktopBackend } from "../../originals/desktop";
+import { nameOfPath } from "../../originals/paths";
+import { webBackend } from "../../originals/web";
 
 /**
  * Upper bound on importable file size. `readData`-style whole-file base64
@@ -7,7 +12,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
  * straight into the WebView raises the ceiling, but a truly huge file can still
  * exhaust the renderer heap, so reject it up front with a toast instead.
  */
-export const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = TEXT_IMPORT_MAX_BYTES;
 
 const READ_TIMEOUT_MS = 60_000;
 
@@ -47,11 +52,16 @@ export function readWebFile(file: File): Promise<ArrayBuffer> {
 }
 
 /**
- * Read a book's original file (`books.filePath`, under `Directory.Data`).
- * Not `Filesystem.readFile`: base64-marshalling a whole EPUB over the bridge
- * allocates hundreds of MB natively and OOMs on a 5 MB file.
+ * Read a book's original file (`books.filePath`): under `Directory.Data` on
+ * native, in userData/originals on the desktop, in OPFS on web. Not `Filesystem.readFile`: base64-marshalling a whole
+ * EPUB over the bridge allocates hundreds of MB natively and OOMs on a 5 MB file.
  */
 export async function readOriginalFile(filePath: string): Promise<ArrayBuffer> {
+	if (!Capacitor.isNativePlatform()) {
+		const name = nameOfPath(filePath);
+		if (!name) throw new Error("FILE_READ_FAILED");
+		return (getDesktopBridge() ? desktopBackend : webBackend).read(name);
+	}
 	const { uri } = await Filesystem.getUri({ path: filePath, directory: Directory.Data });
 	return readNativeFile(uri);
 }

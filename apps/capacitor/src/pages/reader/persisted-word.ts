@@ -9,22 +9,26 @@
  */
 export type PersistedWord = {
 	get(): number | null;
-	/** The row's word as read or written by someone else (seed, BLE device), or null to reset. */
-	set(word: number | null): void;
+	/** The row's word as read or written by someone else (seed, BLE device) at `rev`, or null to reset. */
+	set(word: number | null, rev?: number): void;
 	needsWrite(word: number): boolean;
 	/** Records a write of `word` about to start; pass the token to `fail` if it does. */
 	begin(word: number): number;
-	/** The write failed: a later flush of its word must write again. */
-	fail(token: number): void;
+	/** The write failed: a later flush of its word must write again. False when a set came after it. */
+	fail(token: number): boolean;
+	/** The write landed over the row at `over`: a word set on its way at or below `over` is under it now. */
+	landed(token: number, word: number, over: number): void;
 };
 
 export function createPersistedWord(): PersistedWord {
 	let word: number | null = null;
 	let token = 0;
+	let setRev = Number.NEGATIVE_INFINITY;
 	return {
 		get: () => word,
-		set(next) {
+		set(next, rev = Number.NEGATIVE_INFINITY) {
 			word = next;
+			setRev = rev;
 			token++;
 		},
 		needsWrite: (next) => next !== word,
@@ -33,7 +37,12 @@ export function createPersistedWord(): PersistedWord {
 			return ++token;
 		},
 		fail(failed) {
-			if (failed === token) word = null;
+			if (failed !== token) return false;
+			word = null;
+			return true;
+		},
+		landed(written, writtenWord, over) {
+			if (written !== token && setRev <= over) word = writtenWord;
 		},
 	};
 }

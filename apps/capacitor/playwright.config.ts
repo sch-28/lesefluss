@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FRAMED_SPECS, RENDERER_SPECS } from "./scripts/gate-specs.mjs";
 
 /** E2E_PORT when something else already serves 3001 (on the host; `pnpm e2e` runs in its own network namespace). */
 function portFromEnv(value: string | undefined): number {
@@ -17,12 +18,13 @@ function workersFromEnv(value: string | undefined): number | string | undefined 
 }
 
 /**
- * Lanes that take minutes per test run only on their own: `pnpm e2e:lowfps` (1 fps
- * BeginFrameControl) and `pnpm e2e:dbscale` (a ~200 MB library, LESE-121.6).
+ * Lanes that take minutes per test run only on their own: `pnpm e2e:lowfps` and the
+ * release gate's framed part (1 fps BeginFrameControl), and `pnpm e2e:dbscale`
+ * (a ~200 MB library, LESE-121.6).
  */
 function optInLanesOff(): RegExp | undefined {
 	const off = [
-		process.env.E2E_LOWFPS ? null : "@lowfps",
+		process.env.E2E_LOWFPS || process.env.E2E_FRAMED ? null : "@lowfps",
 		process.env.E2E_DBSCALE ? null : "@dbscale",
 	].filter(Boolean);
 	return off.length ? new RegExp(off.join("|")) : undefined;
@@ -36,6 +38,19 @@ export default defineConfig({
 	fullyParallel: true,
 	workers: workersFromEnv(process.env.E2E_WORKERS) ?? 4,
 	grepInvert: optInLanesOff(),
+	forbidOnly: !!(process.env.CI || process.env.E2E_FORBID_ONLY),
+	// Timed specs under four parallel workers measure the load, not the renderer.
+	// The position harness times rests and 1 fps frames too: it runs alone in `pnpm e2e:position`.
+	// So do the framed specs: in the release gate (E2E_FRAMED) and in `pnpm e2e:lowfps`.
+	testIgnore: [
+		"**/position/**",
+		...(process.env.E2E_RENDERER_PERF
+			? []
+			: RENDERER_SPECS.map((spec) => `**/${spec.split("/").pop()}`)),
+		...(process.env.E2E_FRAMED || process.env.E2E_LOWFPS
+			? []
+			: FRAMED_SPECS.map((spec) => `**/${spec.split("/").pop()}`)),
+	],
 	reporter: process.env.CI ? "line" : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,
@@ -44,7 +59,7 @@ export default defineConfig({
 	webServer: {
 		command: `pnpm dev --no-open --port ${PORT} --strictPort`,
 		port: PORT,
-		env: { E2E_SERVER: "1" },
+		env: { E2E_SERVER: "1", VITE_APP_VARIANT: "dev" },
 		// Reuse only on request (E2E_REUSE): whatever answers on the port would be
 		// taken for the app, even another project's server. A reused dev server also
 		// runs without E2E_SERVER, so HMR and on-demand pre-bundling stay on.

@@ -10,6 +10,7 @@ import { Virtualizer } from "virtua";
 import { applyLibraryView, buildLibraryItems } from "../../pages/library/sort-filter";
 import { useGridColumns, useScroller } from "../../pages/library/virtual-book-grid";
 import type { Book } from "../../services/db/schema";
+import { bookTitle } from "../../utils/entry-title";
 import BookCover from "../book-cover";
 
 export type QuickFilter = { id: string; label: string; matches: (book: Book) => boolean };
@@ -151,11 +152,17 @@ export const BookSelection: React.FC<Props> = ({
 					locked ? "opacity-60" : "",
 				)}
 			>
-				<div className={layout === "grid" ? "aspect-[2/3] w-full" : "h-15 w-10 shrink-0"}>
+				<div
+					className={
+						layout === "grid"
+							? "aspect-[2/3] w-full overflow-hidden"
+							: "h-15 w-10 shrink-0 overflow-hidden"
+					}
+				>
 					<BookCover book={book} size="full" cover={covers?.get(book.id) ?? null} />
 				</div>
 				<div className="min-w-0 flex-1">
-					<p className="m-0 truncate font-medium text-sm">{book.title}</p>
+					<p className="m-0 truncate font-medium text-sm">{bookTitle(book)}</p>
 					<p className="m-0 truncate text-muted-foreground text-xs">
 						{locked ? lockedLabel : book.author}
 					</p>

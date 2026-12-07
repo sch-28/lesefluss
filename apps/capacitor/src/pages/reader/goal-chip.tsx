@@ -22,7 +22,7 @@ type Props = {
 export function GoalChip({ plan, today, onOpenDetails }: Props) {
 	const figure = todayFigure(today);
 	const label = today.isMet
-		? `Today's target met: ${figure.target}`
+		? `Today's target met: ${figure.done} of ${figure.target}`
 		: `Today's target: ${figure.done} of ${figure.target}`;
 	const daysMet = daysMetWithToday(plan, today);
 	return (

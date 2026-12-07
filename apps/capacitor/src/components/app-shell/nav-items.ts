@@ -40,11 +40,33 @@ function activeNavTo(pathname: string): NavTarget["to"] | null {
 	);
 }
 
+const COLLECTION_PAGE = /^\/tabs\/library\/collections\/([^/]+)/;
+
+/** The collection the sidebar marks: its page (and the pages under it) or the library filtered to it. */
+export function activeCollectionId(pathname: string, search: unknown): string | undefined {
+	if (pathname === "/tabs/library") return (search as { collection?: string }).collection;
+	const id = COLLECTION_PAGE.exec(pathname)?.[1];
+	return id && id !== "new" ? decodeOrRaw(id) : undefined;
+}
+
+/** A hand-typed URL may carry a malformed escape; the sidebar must still render. */
+function decodeOrRaw(segment: string): string {
+	try {
+		return decodeURIComponent(segment);
+	} catch {
+		return segment;
+	}
+}
+
 /** A page the desktop sidebar lists as its own row (a collection, shelf or series); that row
  *  carries the highlight, not Library as well. */
 export function isSidebarListPage(pathname: string, search: Record<string, unknown>): boolean {
 	if (pathname === "/tabs/library") return !!(search.collection || search.shelf);
-	return pathname === "/tabs/library/all-series" || pathname.startsWith("/tabs/library/series/");
+	return (
+		activeCollectionId(pathname, search) !== undefined ||
+		pathname === "/tabs/library/all-series" ||
+		pathname.startsWith("/tabs/library/series/")
+	);
 }
 
 /** Badges per tab. Hidden while signed out, when sync is off, and when the count request fails. */

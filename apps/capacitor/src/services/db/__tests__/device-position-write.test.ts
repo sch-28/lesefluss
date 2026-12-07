@@ -1,6 +1,6 @@
 import { wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { recoverPendingWord } from "../../../pages/reader/pending-position";
+import { recoverPendingWord } from "../../pending-position";
 import { devicePositionWrite } from "../queries/books";
 
 describe("devicePositionWrite", () => {
@@ -17,10 +17,10 @@ describe("devicePositionWrite", () => {
 	});
 
 	it("leaves a later unsaved read on a clock-behind device recoverable", () => {
-		const { wordPosition, lastRead } = devicePositionWrite(wordPos(500), now, rowRevision);
+		const { wordPosition, ...seed } = devicePositionWrite(wordPos(500), now, rowRevision);
 		// The reader moved on and the app was killed before its write landed.
-		const pending = { word: 620, at: now + 5_000 };
+		const pending = { word: 620, at: now + 5_000, rev: 1 };
 
-		expect(recoverPendingWord(wordPosition, lastRead, pending)).toBe(620);
+		expect(recoverPendingWord(wordPosition, seed, 1, 1000, pending)).toBe(620);
 	});
 });

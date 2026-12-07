@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- No browser zoom: comic and PDF pages zoom themselves, and system font size and magnification still apply. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Lesefluss</title>
@@ -18,42 +19,14 @@
          because engines 99-110 still apply the app's layered reset. */
       #engine-notice, #engine-notice [data-platform] { display: none; }
       html.engine-unsupported #engine-notice,
-      #engine-notice [data-platform="%ENGINE_PLATFORM%"] { display: block; }
+      html[data-engine-platform="android"] #engine-notice [data-platform="android"],
+      html[data-engine-platform="web"] #engine-notice [data-platform="web"] { display: block; }
       html.engine-unsupported, html.engine-unsupported body {
         background: #fff; height: auto; overflow: auto;
       }
       html.engine-unsupported #root { display: none; }
     </style>
-    <script>
-      // Apply cached theme synchronously so the first paint matches the user's
-      // saved choice without waiting for the async DB hydrate in ThemeProvider.
-      // Falls back to system dark mode if no cached value. E-ink mode overrides
-      // the theme with light, as theme-context does once settings load.
-      (() => {
-        try {
-          const cached = localStorage.getItem("app-theme");
-          const sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          const eink = localStorage.getItem("app-eink") === "1";
-          const t = eink ? "light" : cached || sys;
-          // Only <html>: <body> does not exist yet while <head> is parsed.
-          // theme-context puts the same classes on both once it mounts.
-          // High contrast is also a dark theme, as themeClasses() in theme-context says.
-          if (t === "high-contrast") document.documentElement.classList.add("dark");
-          document.documentElement.classList.add(t === "sepia" ? "theme-sepia" : t);
-          if (eink) document.documentElement.classList.add("eink");
-          // The installed app's title bar shows from launch, long before theme-context runs.
-          const themeColor = document.querySelector('meta[name="theme-color"]');
-          if (themeColor) themeColor.content = getComputedStyle(document.documentElement).backgroundColor;
-        } catch (_e) {}
-        // Mirrors the OS reduce-motion setting (Android "Remove animations") into
-        // a class, so theme/motion.css can switch motion off with e-ink's rule.
-        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-        const applyReduceMotion = () =>
-          document.documentElement.classList.toggle("reduce-motion", reduceMotion.matches);
-        applyReduceMotion();
-        reduceMotion.addEventListener("change", applyReduceMotion);
-      })();
-    </script>
+    <script vite-ignore src="%THEME_SCRIPT%"></script>
   </head>
   <body>
     <div id="engine-notice" style="max-width: 34em; margin: 0 auto; padding: 32px 20px; font-family: sans-serif; font-size: 18px; line-height: 1.5; color: #000; background: #fff;">

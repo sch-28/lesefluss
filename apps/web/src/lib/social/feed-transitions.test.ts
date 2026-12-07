@@ -15,6 +15,7 @@ function book(patch: Partial<FeedBookState> = {}): FeedBookState {
 		deleted: false,
 		seriesId: null,
 		source: null,
+		positionUnit: "word",
 		...patch,
 	};
 }
@@ -39,9 +40,20 @@ describe("feedTransitions", () => {
 		).toEqual(["started"]);
 	});
 
-	test("finishing emits finished, by progress, by status or by a new finish date", () => {
+	test("a place at the end is not a finish; the stored finish is (LESE-327)", () => {
+		const page = { positionUnit: "page", wordCount: 200_000 };
+		const reading = book({ ...page, wordPosition: 100_000, status: "reading" });
+		expect(run(reading, book({ ...page, wordPosition: 199_000 }))).toEqual([]);
+		expect(run(book({ wordPosition: 300 }), book({ wordPosition: 990 }))).toEqual([]);
+		const finishedAt = new Date(NOW.getTime() - HOUR);
+		expect(run(reading, book({ ...page, wordPosition: 199_000, finishedAt }))).toEqual([
+			"finished",
+		]);
+	});
+
+	test("finishing emits finished, by a new finish date or by status", () => {
 		const reading = book({ wordPosition: 300 });
-		expect(run(reading, book({ wordPosition: 990 }))).toEqual(["finished"]);
+		expect(run(reading, book({ wordPosition: 990, finishedAt: NOW }))).toEqual(["finished"]);
 		expect(run(reading, book({ wordPosition: 300, status: "finished" }))).toEqual(["finished"]);
 		expect(
 			run(
@@ -52,7 +64,7 @@ describe("feedTransitions", () => {
 	});
 
 	test("a book read in one go from want to finished emits only finished", () => {
-		expect(run(book(), book({ wordPosition: 1000 }))).toEqual(["finished"]);
+		expect(run(book(), book({ wordPosition: 1000, finishedAt: NOW }))).toEqual(["finished"]);
 	});
 
 	test("a reset finished book keeps its finish date, so reading it again is not news", () => {

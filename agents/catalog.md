@@ -28,11 +28,11 @@ pnpm dev
 | `GET /genres?lang=` | Every genre id + label + book count for a language. The client's only source of genre labels. Cached 10 min. |
 | `GET /languages` | Primary language subtags (`en` covers `en-GB`) with book counts. Cached 10 min. |
 | `GET /landing?lang=en` | Aggregated landing payload: `featured_se`, `classics` (hero), `most_read`, `recently_added` (by `added_at`) and three genre shelves that rotate daily (`genresForDay`). Each shelf loads independently; a failed one comes back empty and is named in `failed` so the client can show a per-shelf error. Language-filtered; invalid `lang` is 400. |
-| `GET /shelves/random?count=8&lang=en&source=se` | Random books for the "shuffle" shelf. `count` ≤ 20, `source` defaults to SE. No server cache — each call reshuffles. |
+| `GET /shelves/random?count=12&lang=en&source=se` | Random books for the "shuffle" shelf. `count` defaults to 12, ≤ 20, `source` defaults to SE. No server cache — each call reshuffles. |
 | `GET /books/:id{.+}` | Single book detail — full metadata + download URL. Named-wildcard so SE ids with `/` match. |
 | `GET /books/similar/:id{.+}` | Up to 12 books sharing the most tags with the given book, same primary language, excluding the book and its author (by author key), then by popularity. Registered before the detail wildcard so `similar/...` is not read as an id. |
 | `GET /books/epub/:id{.+}` | EPUB proxy — streams upstream EPUB bytes to the client. Avoids CORS issues hitting Gutenberg/SE directly from the browser and keeps all catalog traffic same-origin. |
-| `GET /covers/:source/:rest{.+}` | Cover proxy for all sources. Strips `Referer`, caches aggressively. Wildcard segment carries the source-specific id (SE ids contain `/`). |
+| `GET /covers/:source/:rest{.+}` | Cover proxy for all sources, served from a server-side cache (see Cover Images). Strips `Referer`. Wildcard segment carries the source-specific id (SE ids contain `/`). |
 | `GET /dictionary?w=&lang=` | Word lookup. `w` is the word with its original casing, unnormalised — the server owns the lookup-key rule. `lang` is the book's own language, passed through unvalidated. An unknown word is **200 with `entry: null`**, never 404, so the client's error state keeps meaning "network or server broke". Own 240/min rate-limit bucket. |
 | `GET /dictionary/languages` | Loaded editions, entry counts, and the CC BY-SA statement. Counts cached 60s — the underlying `GROUP BY` scans millions of rows. |
 | `GET /health` | Simple health check — returns 200 immediately, does not wait for sync. |
@@ -176,6 +176,14 @@ Returns 202 immediately; poll `GET /admin/stats` for the `dict` key. Run one lan
 
 All covers served via `/covers/:source/:id` — consistent for the client, no hotlinking logic needed in the app. Proxy strips the `Referer` header and returns images with `Cache-Control: public, max-age=604800`.
 
+**Server-side cache** (`lib/cover-cache.ts`, store `lib/cover-store.ts`): the first request for a cover fetches it upstream and writes it to the directory `COVER_CACHE_DIR`, one file per book, tagged with the `cover_url` the bytes came from. Later requests are served from the file, so covers survive an upstream outage (Gutenberg was down with 503s on 2026-11-17, LESE-212). When the book's `cover_url` changed or the cover is older than its refresh age (30 days plus up to 10 days of jitter, stable per book, so covers fetched together don't go stale together), the old copy is served at once and refetched in the background (stale-while-revalidate); unchanged bytes only bump the fetch time, and a failed refetch keeps the old copy. A failed fetch for an uncached cover is never stored: it answers 502 with `Cache-Control: no-store`. After any failed fetch the book waits 2 minutes before the upstream is tried again. Concurrent requests for the same cover share one upstream fetch; at most 8 upstream fetches run at once, up to 64 uncached covers wait for a slot and the rest fail fast, and a background refresh only takes a free slot, never a queue place.
+
+Upstream fetches go through `safeFetch` (SSRF checks per redirect hop), only to `gutenberg.org` and `standardebooks.org` hosts (checked on the first and the final URL), with a 10 s timeout and the `lesefluss-catalog/1.0 cover cache` User-Agent. Only `image/jpeg`, `png`, `webp` and `gif` up to 2 MB are accepted (no SVG: it could run script on the catalog origin); responses carry `X-Content-Type-Options: nosniff`.
+
+**On disk:** each file is a JSON header line (`coverUrl`, `contentType`, `size`) followed by the bytes; its mtime is the fetch time. File names are the SHA-256 of the book id, so no id or URL becomes a path. Writes go to a temp file renamed into place, so a crash never leaves a torn cover; damaged covers are deleted, and so are temp files older than 10 minutes at startup (a younger one may be the write of the instance a rolling deploy replaces). The whole cache is capped at 4 GB: a new cover evicts the oldest-fetched covers until it fits. The size total and the eviction order live in memory, seeded once from the directory at startup, so only one catalog process may write a directory; during a rolling deploy the two overlapping instances briefly undercount each other's writes, which the next restart corrects. Store failures are logged each time but reported to error tracking once per process. Covers of deleted books are not removed; eviction takes them in time.
+
+Disk, not Postgres or the bucket the handbook's `assets` concern prescribes: the user chose a Coolify volume (2026-11-19) so rebuildable cover bytes stay out of the Postgres instance shared with `apps/web` and its dumps. Migration `0008` created a `catalog_cover_cache` table for an earlier version; `0009` drops it.
+
 ## Rate Limiting
 
 IP-based, in Hono middleware: 60 requests/min per IP. Simple in-memory token bucket (single instance, resets on restart).
@@ -213,11 +221,12 @@ SE_EMAIL                # Standard Ebooks patron account email
 SE_PASSWORD             # Standard Ebooks patron account password
 CATALOG_ADMIN_SECRET    # shared secret for admin trigger endpoint
 PORT                    # default 2999
+COVER_CACHE_DIR         # cover cache directory; production mounts a Coolify volume here (default: a temp dir, lost with the container)
 ```
 
 ## Deployment
 
-Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/catalog/Dockerfile`.
+Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/catalog/Dockerfile`. A persistent volume mounted at `/data/covers` with `COVER_CACHE_DIR=/data/covers` holds the cover cache.
 
 **Migrations:** committed SQL files applied via `drizzle-kit migrate` on startup (not `push`) — `apps/web` shares this Postgres and schema drift from `push` would be dangerous. Generated-column migrations (tsvector) are authored as raw SQL since drizzle-kit doesn't emit `GENERATED ALWAYS AS (to_tsvector(...)) STORED` natively.
 
@@ -235,7 +244,7 @@ Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/cata
 - [x] SE deduplication (pg_trgm similarity + SE slug author hint, single-query CTE + LATERAL pass, 0.8 threshold)
 - [x] `GET /search?q=&lang=&page=&limit=` — tsvector + pg_trgm, BCP-47 language prefix match (`en` covers `en-GB`/`en-US`), pagination
 - [x] `GET /books/:id{.+}` — single book detail (named-wildcard route for slash-containing ids)
-- [x] `GET /covers/:source/:rest{.+}` — cover proxy, streams upstream body, `Cache-Control: public, max-age=604800` (Node `fetch` doesn't send `Referer`)
+- [x] `GET /covers/:source/:rest{.+}` — cover proxy with a server-side cache, `Cache-Control: public, max-age=604800`
 - [x] `GET /health` — returns 200 immediately, does not wait on sync
 - [x] `POST /admin/sync` — bearer-auth with `timingSafeEqual`, enqueues manual sync, optional `{source}` body
 - [x] `GET /admin/stats` — sync state (running / last started / last finished / last error), plus dictionary import state under `dict`

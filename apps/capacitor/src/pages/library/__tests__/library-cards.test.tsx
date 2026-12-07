@@ -196,7 +196,7 @@ describe.each([
 		expect(view.text()).not.toContain("read");
 		view.unmount();
 		view = await render(<Card {...unread} fields={["author", "timeToRead", "progress"]} />);
-		expect(description(card())).toContain("9h 12m read");
+		expect(description(card())).toContain("9h 12m to read");
 		expect(description(card())).not.toContain("%");
 		view.unmount();
 		view = await render(<Card {...bookProps({ status: { kind: "finished" } })} />);

@@ -22,12 +22,13 @@ let position = 0;
 let markActivity: () => void = () => {};
 let summary: ReturnType<typeof useSessionSummary> = null;
 
-function Reader({ bookId }: { bookId: string }) {
+function Reader({ bookId, pages = false }: { bookId: string; pages?: boolean }) {
 	markActivity = useReadingSession({
 		bookId,
-		mode: "scroll",
+		mode: pages ? "page" : "scroll",
 		isReading: true,
 		getPosition: () => position,
+		countsWords: !pages,
 	}).markActivity;
 	return null;
 }
@@ -57,6 +58,8 @@ let views: Rendered[] = [];
 beforeEach(() => {
 	vi.useFakeTimers({
 		toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+		// Midday, so no test's session crosses midnight into a new reading day.
+		now: new Date(2026, 5, 15, 12, 0, 0),
 	});
 	resetSummaryStore();
 	position = 0;
@@ -87,6 +90,18 @@ describe("useReadingSession and the session summary", () => {
 		reader.unmount();
 		await settle();
 		expect(summary).toBeNull();
+	});
+
+	it("publishes a page book's sitting too, with no words or speed in it (LESE-280)", async () => {
+		persistRow.mockClear();
+		views.push(await render(<Summary />));
+		const reader = await render(<Reader bookId="b1" pages />);
+		read(3);
+		reader.unmount();
+		await settle();
+		expect(summary?.sittings).toHaveLength(1);
+		expect(summary?.sittings[0]).toMatchObject({ mode: "page", wordsRead: 0, wpmAvg: null });
+		expect(persistRow).toHaveBeenCalled();
 	});
 
 	it("waits out the router's re-mount on the way out", async () => {

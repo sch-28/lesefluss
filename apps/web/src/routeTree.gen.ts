@@ -9,110 +9,129 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
-import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
-import { Route as CustomScriptDotjsRouteImport } from './routes/customScript[.]js'
-import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TermsIndexRouteImport } from './routes/terms/index'
-import { Route as ResetPasswordIndexRouteImport } from './routes/reset-password/index'
-import { Route as ReportIndexRouteImport } from './routes/report/index'
-import { Route as PrivacyIndexRouteImport } from './routes/privacy/index'
-import { Route as OrderIndexRouteImport } from './routes/order/index'
-import { Route as LoginIndexRouteImport } from './routes/login/index'
-import { Route as LinkIndexRouteImport } from './routes/link/index'
-import { Route as ImprintIndexRouteImport } from './routes/imprint/index'
-import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
-import { Route as DownloadIndexRouteImport } from './routes/download/index'
-import { Route as DocsIndexRouteImport } from './routes/docs/index'
-import { Route as DiyIndexRouteImport } from './routes/diy/index'
-import { Route as DeviceIndexRouteImport } from './routes/device/index'
-import { Route as ChangelogIndexRouteImport } from './routes/changelog/index'
-import { Route as AppIndexRouteImport } from './routes/app/index'
-import { Route as InviteTokenRouteImport } from './routes/invite/$token'
-import { Route as AuthMobileCallbackRouteImport } from './routes/auth/mobile-callback'
-import { Route as AuthExtensionCallbackRouteImport } from './routes/auth/extension-callback'
-import { Route as AppSplatRouteImport } from './routes/app/$'
-import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
-import { Route as ApiSyncRouteImport } from './routes/api/sync'
-import { Route as ApiReportRouteImport } from './routes/api/report'
-import { Route as ApiLatestVersionRouteImport } from './routes/api/latest-version'
-import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as CustomScriptDotjsRouteImport } from './routes/customScript[.]js'
+import { Route as PairRouteImport } from './routes/pair'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
-import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
-import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
+import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiLatestVersionRouteImport } from './routes/api/latest-version'
+import { Route as ApiReportRouteImport } from './routes/api/report'
+import { Route as ApiSyncRouteImport } from './routes/api/sync'
+import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
+import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppSplatRouteImport } from './routes/app/$'
+import { Route as AuthAppCallbackRouteImport } from './routes/auth/app-callback'
+import { Route as AuthExtensionCallbackRouteImport } from './routes/auth/extension-callback'
+import { Route as AuthMobileCallbackRouteImport } from './routes/auth/mobile-callback'
+import { Route as ChangelogIndexRouteImport } from './routes/changelog/index'
+import { Route as DeviceIndexRouteImport } from './routes/device/index'
+import { Route as DiyIndexRouteImport } from './routes/diy/index'
+import { Route as DocsIndexRouteImport } from './routes/docs/index'
+import { Route as DownloadIndexRouteImport } from './routes/download/index'
+import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
+import { Route as ImprintIndexRouteImport } from './routes/imprint/index'
+import { Route as InviteTokenRouteImport } from './routes/invite/$token'
+import { Route as LinkIndexRouteImport } from './routes/link/index'
+import { Route as LoginIndexRouteImport } from './routes/login/index'
+import { Route as OrderIndexRouteImport } from './routes/order/index'
+import { Route as PrivacyIndexRouteImport } from './routes/privacy/index'
+import { Route as ReportIndexRouteImport } from './routes/report/index'
+import { Route as ResetPasswordIndexRouteImport } from './routes/reset-password/index'
+import { Route as TermsIndexRouteImport } from './routes/terms/index'
 import { Route as AuthenticatedAccountIndexRouteImport } from './routes/_authenticated/account/index'
-import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
-import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/delete-sessions'
-import { Route as ApiSyncDeleteSessionRouteImport } from './routes/api/sync/delete-session'
-import { Route as ApiSocialUnblockRouteImport } from './routes/api/social/unblock'
-import { Route as ApiSocialSharesForBookRouteImport } from './routes/api/social/shares-for-book'
-import { Route as ApiSocialShareRevokeRouteImport } from './routes/api/social/share-revoke'
-import { Route as ApiSocialShareRespondRouteImport } from './routes/api/social/share-respond'
-import { Route as ApiSocialShareRouteImport } from './routes/api/social/share'
-import { Route as ApiSocialReportRouteImport } from './routes/api/social/report'
-import { Route as ApiSocialRelationshipsRouteImport } from './routes/api/social/relationships'
-import { Route as ApiSocialProfileViewRouteImport } from './routes/api/social/profile-view'
-import { Route as ApiSocialProfileRouteImport } from './routes/api/social/profile'
-import { Route as ApiSocialLiveStreamRouteImport } from './routes/api/social/live-stream'
-import { Route as ApiSocialLiveRouteImport } from './routes/api/social/live'
-import { Route as ApiSocialInviteRevokeRouteImport } from './routes/api/social/invite-revoke'
-import { Route as ApiSocialInviteRedeemRouteImport } from './routes/api/social/invite-redeem'
-import { Route as ApiSocialInvitePreviewSignedOutRouteImport } from './routes/api/social/invite-preview-signed-out'
-import { Route as ApiSocialInvitePreviewRouteImport } from './routes/api/social/invite-preview'
-import { Route as ApiSocialInviteRouteImport } from './routes/api/social/invite'
-import { Route as ApiSocialInboxUnreadCountRouteImport } from './routes/api/social/inbox-unread-count'
-import { Route as ApiSocialInboxReadAllRouteImport } from './routes/api/social/inbox-read-all'
-import { Route as ApiSocialInboxReadRouteImport } from './routes/api/social/inbox-read'
-import { Route as ApiSocialInboxRouteImport } from './routes/api/social/inbox'
-import { Route as ApiSocialHandleCheckRouteImport } from './routes/api/social/handle-check'
-import { Route as ApiSocialHandleRouteImport } from './routes/api/social/handle'
-import { Route as ApiSocialFriendRequestRespondRouteImport } from './routes/api/social/friend-request-respond'
-import { Route as ApiSocialFriendRequestCancelRouteImport } from './routes/api/social/friend-request-cancel'
-import { Route as ApiSocialFriendRequestRouteImport } from './routes/api/social/friend-request'
-import { Route as ApiSocialFriendRemoveRouteImport } from './routes/api/social/friend-remove'
-import { Route as ApiSocialFeedDeleteRouteImport } from './routes/api/social/feed-delete'
-import { Route as ApiSocialFeedRouteImport } from './routes/api/social/feed'
-import { Route as ApiSocialBuddyReadsRouteImport } from './routes/api/social/buddy-reads'
-import { Route as ApiSocialBuddyReadTargetDateRouteImport } from './routes/api/social/buddy-read-target-date'
-import { Route as ApiSocialBuddyReadRemoveMemberRouteImport } from './routes/api/social/buddy-read-remove-member'
-import { Route as ApiSocialBuddyReadReactionRemoveRouteImport } from './routes/api/social/buddy-read-reaction-remove'
-import { Route as ApiSocialBuddyReadReactionRouteImport } from './routes/api/social/buddy-read-reaction'
-import { Route as ApiSocialBuddyReadProgressRouteImport } from './routes/api/social/buddy-read-progress'
-import { Route as ApiSocialBuddyReadLeaveRouteImport } from './routes/api/social/buddy-read-leave'
-import { Route as ApiSocialBuddyReadInviteRespondRouteImport } from './routes/api/social/buddy-read-invite-respond'
-import { Route as ApiSocialBuddyReadInviteCancelRouteImport } from './routes/api/social/buddy-read-invite-cancel'
-import { Route as ApiSocialBuddyReadInviteRouteImport } from './routes/api/social/buddy-read-invite'
-import { Route as ApiSocialBuddyReadHighlightUnshareRouteImport } from './routes/api/social/buddy-read-highlight-unshare'
-import { Route as ApiSocialBuddyReadHighlightShareRouteImport } from './routes/api/social/buddy-read-highlight-share'
-import { Route as ApiSocialBuddyReadDiscussionSettingsRouteImport } from './routes/api/social/buddy-read-discussion-settings'
-import { Route as ApiSocialBuddyReadDiscussionRouteImport } from './routes/api/social/buddy-read-discussion'
-import { Route as ApiSocialBuddyReadDetailRouteImport } from './routes/api/social/buddy-read-detail'
-import { Route as ApiSocialBuddyReadCommentReplyRouteImport } from './routes/api/social/buddy-read-comment-reply'
-import { Route as ApiSocialBuddyReadCommentEditRouteImport } from './routes/api/social/buddy-read-comment-edit'
-import { Route as ApiSocialBuddyReadCommentDeleteRouteImport } from './routes/api/social/buddy-read-comment-delete'
-import { Route as ApiSocialBuddyReadCommentRouteImport } from './routes/api/social/buddy-read-comment'
-import { Route as ApiSocialBuddyReadRouteImport } from './routes/api/social/buddy-read'
-import { Route as ApiSocialBlockRouteImport } from './routes/api/social/block'
-import { Route as ApiSocialAvatarSourceRouteImport } from './routes/api/social/avatar-source'
-import { Route as ApiSocialAvatarRouteImport } from './routes/api/social/avatar'
-import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
-import { Route as ApiPushPreferencesRouteImport } from './routes/api/push/preferences'
-import { Route as ApiImportArticleRouteImport } from './routes/api/import/article'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
+import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminNoticesRouteImport } from './routes/_authenticated/admin/notices'
-import { Route as ApiSocialCoverImageTokenRouteImport } from './routes/api/social/cover-image/$token'
+import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
+import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiImportArticleRouteImport } from './routes/api/import/article'
+import { Route as ApiPairActionRouteImport } from './routes/api/pair/$action'
+import { Route as ApiPushPreferencesRouteImport } from './routes/api/push/preferences'
+import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
+import { Route as ApiSocialAvatarRouteImport } from './routes/api/social/avatar'
+import { Route as ApiSocialAvatarSourceRouteImport } from './routes/api/social/avatar-source'
+import { Route as ApiSocialBlockRouteImport } from './routes/api/social/block'
+import { Route as ApiSocialBuddyReadRouteImport } from './routes/api/social/buddy-read'
+import { Route as ApiSocialBuddyReadCommentRouteImport } from './routes/api/social/buddy-read-comment'
+import { Route as ApiSocialBuddyReadCommentDeleteRouteImport } from './routes/api/social/buddy-read-comment-delete'
+import { Route as ApiSocialBuddyReadCommentEditRouteImport } from './routes/api/social/buddy-read-comment-edit'
+import { Route as ApiSocialBuddyReadCommentReplyRouteImport } from './routes/api/social/buddy-read-comment-reply'
+import { Route as ApiSocialBuddyReadDetailRouteImport } from './routes/api/social/buddy-read-detail'
+import { Route as ApiSocialBuddyReadDiscussionRouteImport } from './routes/api/social/buddy-read-discussion'
+import { Route as ApiSocialBuddyReadDiscussionSettingsRouteImport } from './routes/api/social/buddy-read-discussion-settings'
+import { Route as ApiSocialBuddyReadHighlightShareRouteImport } from './routes/api/social/buddy-read-highlight-share'
+import { Route as ApiSocialBuddyReadHighlightUnshareRouteImport } from './routes/api/social/buddy-read-highlight-unshare'
+import { Route as ApiSocialBuddyReadInviteRouteImport } from './routes/api/social/buddy-read-invite'
+import { Route as ApiSocialBuddyReadInviteCancelRouteImport } from './routes/api/social/buddy-read-invite-cancel'
+import { Route as ApiSocialBuddyReadInviteRespondRouteImport } from './routes/api/social/buddy-read-invite-respond'
+import { Route as ApiSocialBuddyReadLeaveRouteImport } from './routes/api/social/buddy-read-leave'
+import { Route as ApiSocialBuddyReadProgressRouteImport } from './routes/api/social/buddy-read-progress'
+import { Route as ApiSocialBuddyReadReactionRouteImport } from './routes/api/social/buddy-read-reaction'
+import { Route as ApiSocialBuddyReadReactionRemoveRouteImport } from './routes/api/social/buddy-read-reaction-remove'
+import { Route as ApiSocialBuddyReadRemoveMemberRouteImport } from './routes/api/social/buddy-read-remove-member'
+import { Route as ApiSocialBuddyReadTargetDateRouteImport } from './routes/api/social/buddy-read-target-date'
+import { Route as ApiSocialBuddyReadsRouteImport } from './routes/api/social/buddy-reads'
+import { Route as ApiSocialCollectionReadRouteImport } from './routes/api/social/collection-read'
+import { Route as ApiSocialCollectionReadStartRouteImport } from './routes/api/social/collection-read-start'
+import { Route as ApiSocialCollectionShareRouteImport } from './routes/api/social/collection-share'
+import { Route as ApiSocialCollectionShareRespondRouteImport } from './routes/api/social/collection-share-respond'
+import { Route as ApiSocialCollectionShareRevokeRouteImport } from './routes/api/social/collection-share-revoke'
+import { Route as ApiSocialCollectionSharesRouteImport } from './routes/api/social/collection-shares'
+import { Route as ApiSocialFeedRouteImport } from './routes/api/social/feed'
+import { Route as ApiSocialFeedDeleteRouteImport } from './routes/api/social/feed-delete'
+import { Route as ApiSocialFriendRemoveRouteImport } from './routes/api/social/friend-remove'
+import { Route as ApiSocialFriendRequestRouteImport } from './routes/api/social/friend-request'
+import { Route as ApiSocialFriendRequestCancelRouteImport } from './routes/api/social/friend-request-cancel'
+import { Route as ApiSocialFriendRequestRespondRouteImport } from './routes/api/social/friend-request-respond'
+import { Route as ApiSocialHandleRouteImport } from './routes/api/social/handle'
+import { Route as ApiSocialHandleCheckRouteImport } from './routes/api/social/handle-check'
+import { Route as ApiSocialInboxRouteImport } from './routes/api/social/inbox'
+import { Route as ApiSocialInboxReadRouteImport } from './routes/api/social/inbox-read'
+import { Route as ApiSocialInboxReadAllRouteImport } from './routes/api/social/inbox-read-all'
+import { Route as ApiSocialInboxUnreadCountRouteImport } from './routes/api/social/inbox-unread-count'
+import { Route as ApiSocialInviteRouteImport } from './routes/api/social/invite'
+import { Route as ApiSocialInvitePreviewRouteImport } from './routes/api/social/invite-preview'
+import { Route as ApiSocialInvitePreviewSignedOutRouteImport } from './routes/api/social/invite-preview-signed-out'
+import { Route as ApiSocialInviteRedeemRouteImport } from './routes/api/social/invite-redeem'
+import { Route as ApiSocialInviteRevokeRouteImport } from './routes/api/social/invite-revoke'
+import { Route as ApiSocialLiveRouteImport } from './routes/api/social/live'
+import { Route as ApiSocialLiveStreamRouteImport } from './routes/api/social/live-stream'
+import { Route as ApiSocialProfileRouteImport } from './routes/api/social/profile'
+import { Route as ApiSocialProfileViewRouteImport } from './routes/api/social/profile-view'
+import { Route as ApiSocialRelationshipsRouteImport } from './routes/api/social/relationships'
+import { Route as ApiSocialReportRouteImport } from './routes/api/social/report'
+import { Route as ApiSocialShareRouteImport } from './routes/api/social/share'
+import { Route as ApiSocialShareRespondRouteImport } from './routes/api/social/share-respond'
+import { Route as ApiSocialShareRevokeRouteImport } from './routes/api/social/share-revoke'
+import { Route as ApiSocialSharesForBookRouteImport } from './routes/api/social/shares-for-book'
+import { Route as ApiSocialUnblockRouteImport } from './routes/api/social/unblock'
+import { Route as ApiSyncDeleteSessionRouteImport } from './routes/api/sync/delete-session'
+import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/delete-sessions'
+import { Route as ApiSyncPullRouteImport } from './routes/api/sync/pull'
+import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
 import { Route as ApiSocialAvatarImageIdRouteImport } from './routes/api/social/avatar-image/$id'
+import { Route as ApiSocialCoverImageTokenRouteImport } from './routes/api/social/cover-image/$token'
+import { Route as ApiSyncBlobsSha256RouteImport } from './routes/api/sync/blobs/$sha256'
+import { Route as ApiSyncBlobsFinalizeRouteImport } from './routes/api/sync/blobs/finalize'
+import { Route as ApiSyncBlobsPrepareRouteImport } from './routes/api/sync/blobs/prepare'
+import { Route as ApiSyncOriginalsCompleteRouteImport } from './routes/api/sync/originals/complete'
+import { Route as ApiSyncOriginalsDownloadRouteImport } from './routes/api/sync/originals/download'
+import { Route as ApiSyncOriginalsListRouteImport } from './routes/api/sync/originals/list'
+import { Route as ApiSyncOriginalsPartsRouteImport } from './routes/api/sync/originals/parts'
+import { Route as ApiSyncOriginalsRemoveRouteImport } from './routes/api/sync/originals/remove'
+import { Route as ApiSyncOriginalsReserveRouteImport } from './routes/api/sync/originals/reserve'
 
-const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
-  id: '/sitemap.xml',
-  path: '/sitemap.xml',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
-  id: '/robots.txt',
-  path: '/robots.txt',
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomScriptDotjsRoute = CustomScriptDotjsRouteImport.update({
@@ -120,133 +139,19 @@ const CustomScriptDotjsRoute = CustomScriptDotjsRouteImport.update({
   path: '/customScript.js',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
+const PairRoute = PairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsIndexRoute = TermsIndexRouteImport.update({
-  id: '/terms/',
-  path: '/terms/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordIndexRoute = ResetPasswordIndexRouteImport.update({
-  id: '/reset-password/',
-  path: '/reset-password/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReportIndexRoute = ReportIndexRouteImport.update({
-  id: '/report/',
-  path: '/report/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyIndexRoute = PrivacyIndexRouteImport.update({
-  id: '/privacy/',
-  path: '/privacy/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrderIndexRoute = OrderIndexRouteImport.update({
-  id: '/order/',
-  path: '/order/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginIndexRoute = LoginIndexRouteImport.update({
-  id: '/login/',
-  path: '/login/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LinkIndexRoute = LinkIndexRouteImport.update({
-  id: '/link/',
-  path: '/link/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ImprintIndexRoute = ImprintIndexRouteImport.update({
-  id: '/imprint/',
-  path: '/imprint/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FeedbackIndexRoute = FeedbackIndexRouteImport.update({
-  id: '/feedback/',
-  path: '/feedback/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DownloadIndexRoute = DownloadIndexRouteImport.update({
-  id: '/download/',
-  path: '/download/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsIndexRoute = DocsIndexRouteImport.update({
-  id: '/docs/',
-  path: '/docs/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DiyIndexRoute = DiyIndexRouteImport.update({
-  id: '/diy/',
-  path: '/diy/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DeviceIndexRoute = DeviceIndexRouteImport.update({
-  id: '/device/',
-  path: '/device/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChangelogIndexRoute = ChangelogIndexRouteImport.update({
-  id: '/changelog/',
-  path: '/changelog/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppIndexRoute = AppIndexRouteImport.update({
-  id: '/app/',
-  path: '/app/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InviteTokenRoute = InviteTokenRouteImport.update({
-  id: '/invite/$token',
-  path: '/invite/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthMobileCallbackRoute = AuthMobileCallbackRouteImport.update({
-  id: '/auth/mobile-callback',
-  path: '/auth/mobile-callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthExtensionCallbackRoute = AuthExtensionCallbackRouteImport.update({
-  id: '/auth/extension-callback',
-  path: '/auth/extension-callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppSplatRoute = AppSplatRouteImport.update({
-  id: '/app/$',
-  path: '/app/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
-  id: '/api/telemetry',
-  path: '/api/telemetry',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSyncRoute = ApiSyncRouteImport.update({
-  id: '/api/sync',
-  path: '/api/sync',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiReportRoute = ApiReportRouteImport.update({
-  id: '/api/report',
-  path: '/api/report',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiLatestVersionRoute = ApiLatestVersionRouteImport.update({
-  id: '/api/latest-version',
-  path: '/api/latest-version',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiFeedbackRoute = ApiFeedbackRouteImport.update({
-  id: '/api/feedback',
-  path: '/api/feedback',
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownAssetlinksDotjsonRoute =
@@ -255,16 +160,135 @@ const DotwellKnownAssetlinksDotjsonRoute =
     path: '/.well-known/assetlinks.json',
     getParentRoute: () => rootRouteImport,
   } as any)
-const AuthenticatedProfileIndexRoute =
-  AuthenticatedProfileIndexRouteImport.update({
-    id: '/profile/',
-    path: '/profile/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
-  id: '/admin/',
-  path: '/admin/',
-  getParentRoute: () => AuthenticatedRouteRoute,
+const ApiFeedbackRoute = ApiFeedbackRouteImport.update({
+  id: '/api/feedback',
+  path: '/api/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLatestVersionRoute = ApiLatestVersionRouteImport.update({
+  id: '/api/latest-version',
+  path: '/api/latest-version',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReportRoute = ApiReportRouteImport.update({
+  id: '/api/report',
+  path: '/api/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncRoute = ApiSyncRouteImport.update({
+  id: '/api/sync',
+  path: '/api/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
+  id: '/api/telemetry',
+  path: '/api/telemetry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/app/',
+  path: '/app/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/app/$',
+  path: '/app/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthAppCallbackRoute = AuthAppCallbackRouteImport.update({
+  id: '/auth/app-callback',
+  path: '/auth/app-callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthExtensionCallbackRoute = AuthExtensionCallbackRouteImport.update({
+  id: '/auth/extension-callback',
+  path: '/auth/extension-callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthMobileCallbackRoute = AuthMobileCallbackRouteImport.update({
+  id: '/auth/mobile-callback',
+  path: '/auth/mobile-callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangelogIndexRoute = ChangelogIndexRouteImport.update({
+  id: '/changelog/',
+  path: '/changelog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeviceIndexRoute = DeviceIndexRouteImport.update({
+  id: '/device/',
+  path: '/device/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiyIndexRoute = DiyIndexRouteImport.update({
+  id: '/diy/',
+  path: '/diy/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/docs/',
+  path: '/docs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadIndexRoute = DownloadIndexRouteImport.update({
+  id: '/download/',
+  path: '/download/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackIndexRoute = FeedbackIndexRouteImport.update({
+  id: '/feedback/',
+  path: '/feedback/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImprintIndexRoute = ImprintIndexRouteImport.update({
+  id: '/imprint/',
+  path: '/imprint/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LinkIndexRoute = LinkIndexRouteImport.update({
+  id: '/link/',
+  path: '/link/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginIndexRoute = LoginIndexRouteImport.update({
+  id: '/login/',
+  path: '/login/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrderIndexRoute = OrderIndexRouteImport.update({
+  id: '/order/',
+  path: '/order/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyIndexRoute = PrivacyIndexRouteImport.update({
+  id: '/privacy/',
+  path: '/privacy/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportIndexRoute = ReportIndexRouteImport.update({
+  id: '/report/',
+  path: '/report/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordIndexRoute = ResetPasswordIndexRouteImport.update({
+  id: '/reset-password/',
+  path: '/reset-password/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsIndexRoute = TermsIndexRouteImport.update({
+  id: '/terms/',
+  path: '/terms/',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAccountIndexRoute =
   AuthenticatedAccountIndexRouteImport.update({
@@ -272,263 +296,77 @@ const AuthenticatedAccountIndexRoute =
     path: '/account/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const ApiSyncWipeSessionsRoute = ApiSyncWipeSessionsRouteImport.update({
-  id: '/wipe-sessions',
-  path: '/wipe-sessions',
-  getParentRoute: () => ApiSyncRoute,
+const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ApiSyncDeleteSessionsRoute = ApiSyncDeleteSessionsRouteImport.update({
-  id: '/delete-sessions',
-  path: '/delete-sessions',
-  getParentRoute: () => ApiSyncRoute,
-} as any)
-const ApiSyncDeleteSessionRoute = ApiSyncDeleteSessionRouteImport.update({
-  id: '/delete-session',
-  path: '/delete-session',
-  getParentRoute: () => ApiSyncRoute,
-} as any)
-const ApiSocialUnblockRoute = ApiSocialUnblockRouteImport.update({
-  id: '/api/social/unblock',
-  path: '/api/social/unblock',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialSharesForBookRoute = ApiSocialSharesForBookRouteImport.update({
-  id: '/api/social/shares-for-book',
-  path: '/api/social/shares-for-book',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialShareRevokeRoute = ApiSocialShareRevokeRouteImport.update({
-  id: '/api/social/share-revoke',
-  path: '/api/social/share-revoke',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialShareRespondRoute = ApiSocialShareRespondRouteImport.update({
-  id: '/api/social/share-respond',
-  path: '/api/social/share-respond',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialShareRoute = ApiSocialShareRouteImport.update({
-  id: '/api/social/share',
-  path: '/api/social/share',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialReportRoute = ApiSocialReportRouteImport.update({
-  id: '/api/social/report',
-  path: '/api/social/report',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialRelationshipsRoute = ApiSocialRelationshipsRouteImport.update({
-  id: '/api/social/relationships',
-  path: '/api/social/relationships',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialProfileViewRoute = ApiSocialProfileViewRouteImport.update({
-  id: '/api/social/profile-view',
-  path: '/api/social/profile-view',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialProfileRoute = ApiSocialProfileRouteImport.update({
-  id: '/api/social/profile',
-  path: '/api/social/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialLiveStreamRoute = ApiSocialLiveStreamRouteImport.update({
-  id: '/api/social/live-stream',
-  path: '/api/social/live-stream',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialLiveRoute = ApiSocialLiveRouteImport.update({
-  id: '/api/social/live',
-  path: '/api/social/live',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialInviteRevokeRoute = ApiSocialInviteRevokeRouteImport.update({
-  id: '/api/social/invite-revoke',
-  path: '/api/social/invite-revoke',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialInviteRedeemRoute = ApiSocialInviteRedeemRouteImport.update({
-  id: '/api/social/invite-redeem',
-  path: '/api/social/invite-redeem',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialInvitePreviewSignedOutRoute =
-  ApiSocialInvitePreviewSignedOutRouteImport.update({
-    id: '/api/social/invite-preview-signed-out',
-    path: '/api/social/invite-preview-signed-out',
-    getParentRoute: () => rootRouteImport,
+const AuthenticatedAdminNoticesRoute =
+  AuthenticatedAdminNoticesRouteImport.update({
+    id: '/admin/notices',
+    path: '/admin/notices',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const ApiSocialInvitePreviewRoute = ApiSocialInvitePreviewRouteImport.update({
-  id: '/api/social/invite-preview',
-  path: '/api/social/invite-preview',
+const AuthenticatedProfileIndexRoute =
+  AuthenticatedProfileIndexRouteImport.update({
+    id: '/profile/',
+    path: '/profile/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const ApiAccountDeleteRoute = ApiAccountDeleteRouteImport.update({
+  id: '/api/account/delete',
+  path: '/api/account/delete',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialInviteRoute = ApiSocialInviteRouteImport.update({
-  id: '/api/social/invite',
-  path: '/api/social/invite',
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialInboxUnreadCountRoute =
-  ApiSocialInboxUnreadCountRouteImport.update({
-    id: '/api/social/inbox-unread-count',
-    path: '/api/social/inbox-unread-count',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialInboxReadAllRoute = ApiSocialInboxReadAllRouteImport.update({
-  id: '/api/social/inbox-read-all',
-  path: '/api/social/inbox-read-all',
+const ApiImportArticleRoute = ApiImportArticleRouteImport.update({
+  id: '/api/import/article',
+  path: '/api/import/article',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialInboxReadRoute = ApiSocialInboxReadRouteImport.update({
-  id: '/api/social/inbox-read',
-  path: '/api/social/inbox-read',
+const ApiPairActionRoute = ApiPairActionRouteImport.update({
+  id: '/api/pair/$action',
+  path: '/api/pair/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialInboxRoute = ApiSocialInboxRouteImport.update({
-  id: '/api/social/inbox',
-  path: '/api/social/inbox',
+const ApiPushPreferencesRoute = ApiPushPreferencesRouteImport.update({
+  id: '/api/push/preferences',
+  path: '/api/push/preferences',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialHandleCheckRoute = ApiSocialHandleCheckRouteImport.update({
-  id: '/api/social/handle-check',
-  path: '/api/social/handle-check',
+const ApiPushRegisterRoute = ApiPushRegisterRouteImport.update({
+  id: '/api/push/register',
+  path: '/api/push/register',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialHandleRoute = ApiSocialHandleRouteImport.update({
-  id: '/api/social/handle',
-  path: '/api/social/handle',
+const ApiSocialAvatarRoute = ApiSocialAvatarRouteImport.update({
+  id: '/api/social/avatar',
+  path: '/api/social/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialFriendRequestRespondRoute =
-  ApiSocialFriendRequestRespondRouteImport.update({
-    id: '/api/social/friend-request-respond',
-    path: '/api/social/friend-request-respond',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialFriendRequestCancelRoute =
-  ApiSocialFriendRequestCancelRouteImport.update({
-    id: '/api/social/friend-request-cancel',
-    path: '/api/social/friend-request-cancel',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialFriendRequestRoute = ApiSocialFriendRequestRouteImport.update({
-  id: '/api/social/friend-request',
-  path: '/api/social/friend-request',
+const ApiSocialAvatarSourceRoute = ApiSocialAvatarSourceRouteImport.update({
+  id: '/api/social/avatar-source',
+  path: '/api/social/avatar-source',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialFriendRemoveRoute = ApiSocialFriendRemoveRouteImport.update({
-  id: '/api/social/friend-remove',
-  path: '/api/social/friend-remove',
+const ApiSocialBlockRoute = ApiSocialBlockRouteImport.update({
+  id: '/api/social/block',
+  path: '/api/social/block',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialFeedDeleteRoute = ApiSocialFeedDeleteRouteImport.update({
-  id: '/api/social/feed-delete',
-  path: '/api/social/feed-delete',
+const ApiSocialBuddyReadRoute = ApiSocialBuddyReadRouteImport.update({
+  id: '/api/social/buddy-read',
+  path: '/api/social/buddy-read',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSocialFeedRoute = ApiSocialFeedRouteImport.update({
-  id: '/api/social/feed',
-  path: '/api/social/feed',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialBuddyReadsRoute = ApiSocialBuddyReadsRouteImport.update({
-  id: '/api/social/buddy-reads',
-  path: '/api/social/buddy-reads',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialBuddyReadTargetDateRoute =
-  ApiSocialBuddyReadTargetDateRouteImport.update({
-    id: '/api/social/buddy-read-target-date',
-    path: '/api/social/buddy-read-target-date',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadRemoveMemberRoute =
-  ApiSocialBuddyReadRemoveMemberRouteImport.update({
-    id: '/api/social/buddy-read-remove-member',
-    path: '/api/social/buddy-read-remove-member',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadReactionRemoveRoute =
-  ApiSocialBuddyReadReactionRemoveRouteImport.update({
-    id: '/api/social/buddy-read-reaction-remove',
-    path: '/api/social/buddy-read-reaction-remove',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadReactionRoute =
-  ApiSocialBuddyReadReactionRouteImport.update({
-    id: '/api/social/buddy-read-reaction',
-    path: '/api/social/buddy-read-reaction',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadProgressRoute =
-  ApiSocialBuddyReadProgressRouteImport.update({
-    id: '/api/social/buddy-read-progress',
-    path: '/api/social/buddy-read-progress',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadLeaveRoute = ApiSocialBuddyReadLeaveRouteImport.update({
-  id: '/api/social/buddy-read-leave',
-  path: '/api/social/buddy-read-leave',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialBuddyReadInviteRespondRoute =
-  ApiSocialBuddyReadInviteRespondRouteImport.update({
-    id: '/api/social/buddy-read-invite-respond',
-    path: '/api/social/buddy-read-invite-respond',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadInviteCancelRoute =
-  ApiSocialBuddyReadInviteCancelRouteImport.update({
-    id: '/api/social/buddy-read-invite-cancel',
-    path: '/api/social/buddy-read-invite-cancel',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadInviteRoute =
-  ApiSocialBuddyReadInviteRouteImport.update({
-    id: '/api/social/buddy-read-invite',
-    path: '/api/social/buddy-read-invite',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadHighlightUnshareRoute =
-  ApiSocialBuddyReadHighlightUnshareRouteImport.update({
-    id: '/api/social/buddy-read-highlight-unshare',
-    path: '/api/social/buddy-read-highlight-unshare',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadHighlightShareRoute =
-  ApiSocialBuddyReadHighlightShareRouteImport.update({
-    id: '/api/social/buddy-read-highlight-share',
-    path: '/api/social/buddy-read-highlight-share',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadDiscussionSettingsRoute =
-  ApiSocialBuddyReadDiscussionSettingsRouteImport.update({
-    id: '/api/social/buddy-read-discussion-settings',
-    path: '/api/social/buddy-read-discussion-settings',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadDiscussionRoute =
-  ApiSocialBuddyReadDiscussionRouteImport.update({
-    id: '/api/social/buddy-read-discussion',
-    path: '/api/social/buddy-read-discussion',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadDetailRoute =
-  ApiSocialBuddyReadDetailRouteImport.update({
-    id: '/api/social/buddy-read-detail',
-    path: '/api/social/buddy-read-detail',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadCommentReplyRoute =
-  ApiSocialBuddyReadCommentReplyRouteImport.update({
-    id: '/api/social/buddy-read-comment-reply',
-    path: '/api/social/buddy-read-comment-reply',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiSocialBuddyReadCommentEditRoute =
-  ApiSocialBuddyReadCommentEditRouteImport.update({
-    id: '/api/social/buddy-read-comment-edit',
-    path: '/api/social/buddy-read-comment-edit',
+const ApiSocialBuddyReadCommentRoute =
+  ApiSocialBuddyReadCommentRouteImport.update({
+    id: '/api/social/buddy-read-comment',
+    path: '/api/social/buddy-read-comment',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiSocialBuddyReadCommentDeleteRoute =
@@ -537,87 +375,379 @@ const ApiSocialBuddyReadCommentDeleteRoute =
     path: '/api/social/buddy-read-comment-delete',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSocialBuddyReadCommentRoute =
-  ApiSocialBuddyReadCommentRouteImport.update({
-    id: '/api/social/buddy-read-comment',
-    path: '/api/social/buddy-read-comment',
+const ApiSocialBuddyReadCommentEditRoute =
+  ApiSocialBuddyReadCommentEditRouteImport.update({
+    id: '/api/social/buddy-read-comment-edit',
+    path: '/api/social/buddy-read-comment-edit',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSocialBuddyReadRoute = ApiSocialBuddyReadRouteImport.update({
-  id: '/api/social/buddy-read',
-  path: '/api/social/buddy-read',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialBlockRoute = ApiSocialBlockRouteImport.update({
-  id: '/api/social/block',
-  path: '/api/social/block',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialAvatarSourceRoute = ApiSocialAvatarSourceRouteImport.update({
-  id: '/api/social/avatar-source',
-  path: '/api/social/avatar-source',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiSocialAvatarRoute = ApiSocialAvatarRouteImport.update({
-  id: '/api/social/avatar',
-  path: '/api/social/avatar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPushRegisterRoute = ApiPushRegisterRouteImport.update({
-  id: '/api/push/register',
-  path: '/api/push/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPushPreferencesRoute = ApiPushPreferencesRouteImport.update({
-  id: '/api/push/preferences',
-  path: '/api/push/preferences',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiImportArticleRoute = ApiImportArticleRouteImport.update({
-  id: '/api/import/article',
-  path: '/api/import/article',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAccountDeleteRoute = ApiAccountDeleteRouteImport.update({
-  id: '/api/account/delete',
-  path: '/api/account/delete',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedAdminNoticesRoute =
-  AuthenticatedAdminNoticesRouteImport.update({
-    id: '/admin/notices',
-    path: '/admin/notices',
-    getParentRoute: () => AuthenticatedRouteRoute,
+const ApiSocialBuddyReadCommentReplyRoute =
+  ApiSocialBuddyReadCommentReplyRouteImport.update({
+    id: '/api/social/buddy-read-comment-reply',
+    path: '/api/social/buddy-read-comment-reply',
+    getParentRoute: () => rootRouteImport,
   } as any)
+const ApiSocialBuddyReadDetailRoute =
+  ApiSocialBuddyReadDetailRouteImport.update({
+    id: '/api/social/buddy-read-detail',
+    path: '/api/social/buddy-read-detail',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadDiscussionRoute =
+  ApiSocialBuddyReadDiscussionRouteImport.update({
+    id: '/api/social/buddy-read-discussion',
+    path: '/api/social/buddy-read-discussion',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadDiscussionSettingsRoute =
+  ApiSocialBuddyReadDiscussionSettingsRouteImport.update({
+    id: '/api/social/buddy-read-discussion-settings',
+    path: '/api/social/buddy-read-discussion-settings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadHighlightShareRoute =
+  ApiSocialBuddyReadHighlightShareRouteImport.update({
+    id: '/api/social/buddy-read-highlight-share',
+    path: '/api/social/buddy-read-highlight-share',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadHighlightUnshareRoute =
+  ApiSocialBuddyReadHighlightUnshareRouteImport.update({
+    id: '/api/social/buddy-read-highlight-unshare',
+    path: '/api/social/buddy-read-highlight-unshare',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadInviteRoute =
+  ApiSocialBuddyReadInviteRouteImport.update({
+    id: '/api/social/buddy-read-invite',
+    path: '/api/social/buddy-read-invite',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadInviteCancelRoute =
+  ApiSocialBuddyReadInviteCancelRouteImport.update({
+    id: '/api/social/buddy-read-invite-cancel',
+    path: '/api/social/buddy-read-invite-cancel',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadInviteRespondRoute =
+  ApiSocialBuddyReadInviteRespondRouteImport.update({
+    id: '/api/social/buddy-read-invite-respond',
+    path: '/api/social/buddy-read-invite-respond',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadLeaveRoute = ApiSocialBuddyReadLeaveRouteImport.update({
+  id: '/api/social/buddy-read-leave',
+  path: '/api/social/buddy-read-leave',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialBuddyReadProgressRoute =
+  ApiSocialBuddyReadProgressRouteImport.update({
+    id: '/api/social/buddy-read-progress',
+    path: '/api/social/buddy-read-progress',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadReactionRoute =
+  ApiSocialBuddyReadReactionRouteImport.update({
+    id: '/api/social/buddy-read-reaction',
+    path: '/api/social/buddy-read-reaction',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadReactionRemoveRoute =
+  ApiSocialBuddyReadReactionRemoveRouteImport.update({
+    id: '/api/social/buddy-read-reaction-remove',
+    path: '/api/social/buddy-read-reaction-remove',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadRemoveMemberRoute =
+  ApiSocialBuddyReadRemoveMemberRouteImport.update({
+    id: '/api/social/buddy-read-remove-member',
+    path: '/api/social/buddy-read-remove-member',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadTargetDateRoute =
+  ApiSocialBuddyReadTargetDateRouteImport.update({
+    id: '/api/social/buddy-read-target-date',
+    path: '/api/social/buddy-read-target-date',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialBuddyReadsRoute = ApiSocialBuddyReadsRouteImport.update({
+  id: '/api/social/buddy-reads',
+  path: '/api/social/buddy-reads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialCollectionReadRoute = ApiSocialCollectionReadRouteImport.update({
+  id: '/api/social/collection-read',
+  path: '/api/social/collection-read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialCollectionReadStartRoute =
+  ApiSocialCollectionReadStartRouteImport.update({
+    id: '/api/social/collection-read-start',
+    path: '/api/social/collection-read-start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialCollectionShareRoute =
+  ApiSocialCollectionShareRouteImport.update({
+    id: '/api/social/collection-share',
+    path: '/api/social/collection-share',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialCollectionShareRespondRoute =
+  ApiSocialCollectionShareRespondRouteImport.update({
+    id: '/api/social/collection-share-respond',
+    path: '/api/social/collection-share-respond',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialCollectionShareRevokeRoute =
+  ApiSocialCollectionShareRevokeRouteImport.update({
+    id: '/api/social/collection-share-revoke',
+    path: '/api/social/collection-share-revoke',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialCollectionSharesRoute =
+  ApiSocialCollectionSharesRouteImport.update({
+    id: '/api/social/collection-shares',
+    path: '/api/social/collection-shares',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialFeedRoute = ApiSocialFeedRouteImport.update({
+  id: '/api/social/feed',
+  path: '/api/social/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialFeedDeleteRoute = ApiSocialFeedDeleteRouteImport.update({
+  id: '/api/social/feed-delete',
+  path: '/api/social/feed-delete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialFriendRemoveRoute = ApiSocialFriendRemoveRouteImport.update({
+  id: '/api/social/friend-remove',
+  path: '/api/social/friend-remove',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialFriendRequestRoute = ApiSocialFriendRequestRouteImport.update({
+  id: '/api/social/friend-request',
+  path: '/api/social/friend-request',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialFriendRequestCancelRoute =
+  ApiSocialFriendRequestCancelRouteImport.update({
+    id: '/api/social/friend-request-cancel',
+    path: '/api/social/friend-request-cancel',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialFriendRequestRespondRoute =
+  ApiSocialFriendRequestRespondRouteImport.update({
+    id: '/api/social/friend-request-respond',
+    path: '/api/social/friend-request-respond',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialHandleRoute = ApiSocialHandleRouteImport.update({
+  id: '/api/social/handle',
+  path: '/api/social/handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialHandleCheckRoute = ApiSocialHandleCheckRouteImport.update({
+  id: '/api/social/handle-check',
+  path: '/api/social/handle-check',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInboxRoute = ApiSocialInboxRouteImport.update({
+  id: '/api/social/inbox',
+  path: '/api/social/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInboxReadRoute = ApiSocialInboxReadRouteImport.update({
+  id: '/api/social/inbox-read',
+  path: '/api/social/inbox-read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInboxReadAllRoute = ApiSocialInboxReadAllRouteImport.update({
+  id: '/api/social/inbox-read-all',
+  path: '/api/social/inbox-read-all',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInboxUnreadCountRoute =
+  ApiSocialInboxUnreadCountRouteImport.update({
+    id: '/api/social/inbox-unread-count',
+    path: '/api/social/inbox-unread-count',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialInviteRoute = ApiSocialInviteRouteImport.update({
+  id: '/api/social/invite',
+  path: '/api/social/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInvitePreviewRoute = ApiSocialInvitePreviewRouteImport.update({
+  id: '/api/social/invite-preview',
+  path: '/api/social/invite-preview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInvitePreviewSignedOutRoute =
+  ApiSocialInvitePreviewSignedOutRouteImport.update({
+    id: '/api/social/invite-preview-signed-out',
+    path: '/api/social/invite-preview-signed-out',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialInviteRedeemRoute = ApiSocialInviteRedeemRouteImport.update({
+  id: '/api/social/invite-redeem',
+  path: '/api/social/invite-redeem',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInviteRevokeRoute = ApiSocialInviteRevokeRouteImport.update({
+  id: '/api/social/invite-revoke',
+  path: '/api/social/invite-revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialLiveRoute = ApiSocialLiveRouteImport.update({
+  id: '/api/social/live',
+  path: '/api/social/live',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialLiveStreamRoute = ApiSocialLiveStreamRouteImport.update({
+  id: '/api/social/live-stream',
+  path: '/api/social/live-stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialProfileRoute = ApiSocialProfileRouteImport.update({
+  id: '/api/social/profile',
+  path: '/api/social/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialProfileViewRoute = ApiSocialProfileViewRouteImport.update({
+  id: '/api/social/profile-view',
+  path: '/api/social/profile-view',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialRelationshipsRoute = ApiSocialRelationshipsRouteImport.update({
+  id: '/api/social/relationships',
+  path: '/api/social/relationships',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialReportRoute = ApiSocialReportRouteImport.update({
+  id: '/api/social/report',
+  path: '/api/social/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialShareRoute = ApiSocialShareRouteImport.update({
+  id: '/api/social/share',
+  path: '/api/social/share',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialShareRespondRoute = ApiSocialShareRespondRouteImport.update({
+  id: '/api/social/share-respond',
+  path: '/api/social/share-respond',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialShareRevokeRoute = ApiSocialShareRevokeRouteImport.update({
+  id: '/api/social/share-revoke',
+  path: '/api/social/share-revoke',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialSharesForBookRoute = ApiSocialSharesForBookRouteImport.update({
+  id: '/api/social/shares-for-book',
+  path: '/api/social/shares-for-book',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialUnblockRoute = ApiSocialUnblockRouteImport.update({
+  id: '/api/social/unblock',
+  path: '/api/social/unblock',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncDeleteSessionRoute = ApiSyncDeleteSessionRouteImport.update({
+  id: '/delete-session',
+  path: '/delete-session',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncDeleteSessionsRoute = ApiSyncDeleteSessionsRouteImport.update({
+  id: '/delete-sessions',
+  path: '/delete-sessions',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncPullRoute = ApiSyncPullRouteImport.update({
+  id: '/pull',
+  path: '/pull',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncWipeSessionsRoute = ApiSyncWipeSessionsRouteImport.update({
+  id: '/wipe-sessions',
+  path: '/wipe-sessions',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSocialAvatarImageIdRoute = ApiSocialAvatarImageIdRouteImport.update({
+  id: '/api/social/avatar-image/$id',
+  path: '/api/social/avatar-image/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSocialCoverImageTokenRoute =
   ApiSocialCoverImageTokenRouteImport.update({
     id: '/api/social/cover-image/$token',
     path: '/api/social/cover-image/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSocialAvatarImageIdRoute = ApiSocialAvatarImageIdRouteImport.update({
-  id: '/api/social/avatar-image/$id',
-  path: '/api/social/avatar-image/$id',
-  getParentRoute: () => rootRouteImport,
+const ApiSyncBlobsSha256Route = ApiSyncBlobsSha256RouteImport.update({
+  id: '/blobs/$sha256',
+  path: '/blobs/$sha256',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncBlobsFinalizeRoute = ApiSyncBlobsFinalizeRouteImport.update({
+  id: '/blobs/finalize',
+  path: '/blobs/finalize',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncBlobsPrepareRoute = ApiSyncBlobsPrepareRouteImport.update({
+  id: '/blobs/prepare',
+  path: '/blobs/prepare',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsCompleteRoute =
+  ApiSyncOriginalsCompleteRouteImport.update({
+    id: '/originals/complete',
+    path: '/originals/complete',
+    getParentRoute: () => ApiSyncRoute,
+  } as any)
+const ApiSyncOriginalsDownloadRoute =
+  ApiSyncOriginalsDownloadRouteImport.update({
+    id: '/originals/download',
+    path: '/originals/download',
+    getParentRoute: () => ApiSyncRoute,
+  } as any)
+const ApiSyncOriginalsListRoute = ApiSyncOriginalsListRouteImport.update({
+  id: '/originals/list',
+  path: '/originals/list',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsPartsRoute = ApiSyncOriginalsPartsRouteImport.update({
+  id: '/originals/parts',
+  path: '/originals/parts',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsRemoveRoute = ApiSyncOriginalsRemoveRouteImport.update({
+  id: '/originals/remove',
+  path: '/originals/remove',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
+  id: '/originals/reserve',
+  path: '/originals/reserve',
+  getParentRoute: () => ApiSyncRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -640,6 +770,7 @@ export interface FileRoutesByFullPath {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -665,6 +796,12 @@ export interface FileRoutesByFullPath {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
+  '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
+  '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
+  '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
+  '/api/social/collection-shares': typeof ApiSocialCollectionSharesRoute
   '/api/social/feed': typeof ApiSocialFeedRoute
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
@@ -695,25 +832,38 @@ export interface FileRoutesByFullPath {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -736,6 +886,7 @@ export interface FileRoutesByTo {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -761,6 +912,12 @@ export interface FileRoutesByTo {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
+  '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
+  '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
+  '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
+  '/api/social/collection-shares': typeof ApiSocialCollectionSharesRoute
   '/api/social/feed': typeof ApiSocialFeedRoute
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
@@ -791,27 +948,40 @@ export interface FileRoutesByTo {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -834,6 +1004,7 @@ export interface FileRoutesById {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -859,6 +1030,12 @@ export interface FileRoutesById {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
+  '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
+  '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
+  '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
+  '/api/social/collection-shares': typeof ApiSocialCollectionSharesRoute
   '/api/social/feed': typeof ApiSocialFeedRoute
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
@@ -889,27 +1066,40 @@ export interface FileRoutesById {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -932,6 +1122,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -957,6 +1148,12 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
+    | '/api/social/collection-share'
+    | '/api/social/collection-share-respond'
+    | '/api/social/collection-share-revoke'
+    | '/api/social/collection-shares'
     | '/api/social/feed'
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
@@ -987,25 +1184,38 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account/'
     | '/admin/'
     | '/profile/'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
+    | '/api/sync/originals/reserve'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -1028,6 +1238,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -1053,6 +1264,12 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
+    | '/api/social/collection-share'
+    | '/api/social/collection-share-respond'
+    | '/api/social/collection-share-revoke'
+    | '/api/social/collection-shares'
     | '/api/social/feed'
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
@@ -1083,26 +1300,39 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account'
     | '/admin'
     | '/profile'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
+    | '/api/sync/originals/reserve'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -1125,6 +1355,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -1150,6 +1381,12 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
+    | '/api/social/collection-share'
+    | '/api/social/collection-share-respond'
+    | '/api/social/collection-share-revoke'
+    | '/api/social/collection-shares'
     | '/api/social/feed'
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
@@ -1180,27 +1417,40 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/_authenticated/account/'
     | '/_authenticated/admin/'
     | '/_authenticated/profile/'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
+    | '/api/sync/originals/reserve'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   CustomScriptDotjsRoute: typeof CustomScriptDotjsRoute
+  PairRoute: typeof PairRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   ApiFeedbackRoute: typeof ApiFeedbackRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiLatestVersionRoute: typeof ApiLatestVersionRoute
   ApiReportRoute: typeof ApiReportRoute
   ApiSyncRoute: typeof ApiSyncRouteWithChildren
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   AppSplatRoute: typeof AppSplatRoute
+  AuthAppCallbackRoute: typeof AuthAppCallbackRoute
   AuthExtensionCallbackRoute: typeof AuthExtensionCallbackRoute
   AuthMobileCallbackRoute: typeof AuthMobileCallbackRoute
   InviteTokenRoute: typeof InviteTokenRoute
@@ -1222,6 +1472,7 @@ export interface RootRouteChildren {
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiImportArticleRoute: typeof ApiImportArticleRoute
+  ApiPairActionRoute: typeof ApiPairActionRoute
   ApiPushPreferencesRoute: typeof ApiPushPreferencesRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiSocialAvatarRoute: typeof ApiSocialAvatarRoute
@@ -1247,6 +1498,12 @@ export interface RootRouteChildren {
   ApiSocialBuddyReadRemoveMemberRoute: typeof ApiSocialBuddyReadRemoveMemberRoute
   ApiSocialBuddyReadTargetDateRoute: typeof ApiSocialBuddyReadTargetDateRoute
   ApiSocialBuddyReadsRoute: typeof ApiSocialBuddyReadsRoute
+  ApiSocialCollectionReadRoute: typeof ApiSocialCollectionReadRoute
+  ApiSocialCollectionReadStartRoute: typeof ApiSocialCollectionReadStartRoute
+  ApiSocialCollectionShareRoute: typeof ApiSocialCollectionShareRoute
+  ApiSocialCollectionShareRespondRoute: typeof ApiSocialCollectionShareRespondRoute
+  ApiSocialCollectionShareRevokeRoute: typeof ApiSocialCollectionShareRevokeRoute
+  ApiSocialCollectionSharesRoute: typeof ApiSocialCollectionSharesRoute
   ApiSocialFeedRoute: typeof ApiSocialFeedRoute
   ApiSocialFeedDeleteRoute: typeof ApiSocialFeedDeleteRoute
   ApiSocialFriendRemoveRoute: typeof ApiSocialFriendRemoveRoute
@@ -1281,25 +1538,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/sitemap.xml': {
-      id: '/sitemap.xml'
-      path: '/sitemap.xml'
-      fullPath: '/sitemap.xml'
-      preLoaderRoute: typeof SitemapDotxmlRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/robots.txt': {
-      id: '/robots.txt'
-      path: '/robots.txt'
-      fullPath: '/robots.txt'
-      preLoaderRoute: typeof RobotsDottxtRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/customScript.js': {
-      id: '/customScript.js'
-      path: '/customScript.js'
-      fullPath: '/customScript.js'
-      preLoaderRoute: typeof CustomScriptDotjsRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated': {
@@ -1309,179 +1552,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/customScript.js': {
+      id: '/customScript.js'
+      path: '/customScript.js'
+      fullPath: '/customScript.js'
+      preLoaderRoute: typeof CustomScriptDotjsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms/': {
-      id: '/terms/'
-      path: '/terms'
-      fullPath: '/terms/'
-      preLoaderRoute: typeof TermsIndexRouteImport
+    '/pair': {
+      id: '/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reset-password/': {
-      id: '/reset-password/'
-      path: '/reset-password'
-      fullPath: '/reset-password/'
-      preLoaderRoute: typeof ResetPasswordIndexRouteImport
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/report/': {
-      id: '/report/'
-      path: '/report'
-      fullPath: '/report/'
-      preLoaderRoute: typeof ReportIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/privacy/': {
-      id: '/privacy/'
-      path: '/privacy'
-      fullPath: '/privacy/'
-      preLoaderRoute: typeof PrivacyIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/order/': {
-      id: '/order/'
-      path: '/order'
-      fullPath: '/order/'
-      preLoaderRoute: typeof OrderIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login/': {
-      id: '/login/'
-      path: '/login'
-      fullPath: '/login/'
-      preLoaderRoute: typeof LoginIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/link/': {
-      id: '/link/'
-      path: '/link'
-      fullPath: '/link/'
-      preLoaderRoute: typeof LinkIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/imprint/': {
-      id: '/imprint/'
-      path: '/imprint'
-      fullPath: '/imprint/'
-      preLoaderRoute: typeof ImprintIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/feedback/': {
-      id: '/feedback/'
-      path: '/feedback'
-      fullPath: '/feedback/'
-      preLoaderRoute: typeof FeedbackIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/download/': {
-      id: '/download/'
-      path: '/download'
-      fullPath: '/download/'
-      preLoaderRoute: typeof DownloadIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs/': {
-      id: '/docs/'
-      path: '/docs'
-      fullPath: '/docs/'
-      preLoaderRoute: typeof DocsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/diy/': {
-      id: '/diy/'
-      path: '/diy'
-      fullPath: '/diy/'
-      preLoaderRoute: typeof DiyIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/device/': {
-      id: '/device/'
-      path: '/device'
-      fullPath: '/device/'
-      preLoaderRoute: typeof DeviceIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/changelog/': {
-      id: '/changelog/'
-      path: '/changelog'
-      fullPath: '/changelog/'
-      preLoaderRoute: typeof ChangelogIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/app/': {
-      id: '/app/'
-      path: '/app'
-      fullPath: '/app/'
-      preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/invite/$token': {
-      id: '/invite/$token'
-      path: '/invite/$token'
-      fullPath: '/invite/$token'
-      preLoaderRoute: typeof InviteTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth/mobile-callback': {
-      id: '/auth/mobile-callback'
-      path: '/auth/mobile-callback'
-      fullPath: '/auth/mobile-callback'
-      preLoaderRoute: typeof AuthMobileCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth/extension-callback': {
-      id: '/auth/extension-callback'
-      path: '/auth/extension-callback'
-      fullPath: '/auth/extension-callback'
-      preLoaderRoute: typeof AuthExtensionCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/app/$': {
-      id: '/app/$'
-      path: '/app/$'
-      fullPath: '/app/$'
-      preLoaderRoute: typeof AppSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/telemetry': {
-      id: '/api/telemetry'
-      path: '/api/telemetry'
-      fullPath: '/api/telemetry'
-      preLoaderRoute: typeof ApiTelemetryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/sync': {
-      id: '/api/sync'
-      path: '/api/sync'
-      fullPath: '/api/sync'
-      preLoaderRoute: typeof ApiSyncRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/report': {
-      id: '/api/report'
-      path: '/api/report'
-      fullPath: '/api/report'
-      preLoaderRoute: typeof ApiReportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/latest-version': {
-      id: '/api/latest-version'
-      path: '/api/latest-version'
-      fullPath: '/api/latest-version'
-      preLoaderRoute: typeof ApiLatestVersionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/feedback': {
-      id: '/api/feedback'
-      path: '/api/feedback'
-      fullPath: '/api/feedback'
-      preLoaderRoute: typeof ApiFeedbackRouteImport
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/assetlinks.json': {
@@ -1491,11 +1587,193 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownAssetlinksDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/profile/': {
-      id: '/_authenticated/profile/'
-      path: '/profile'
-      fullPath: '/profile/'
-      preLoaderRoute: typeof AuthenticatedProfileIndexRouteImport
+    '/api/feedback': {
+      id: '/api/feedback'
+      path: '/api/feedback'
+      fullPath: '/api/feedback'
+      preLoaderRoute: typeof ApiFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/latest-version': {
+      id: '/api/latest-version'
+      path: '/api/latest-version'
+      fullPath: '/api/latest-version'
+      preLoaderRoute: typeof ApiLatestVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/report': {
+      id: '/api/report'
+      path: '/api/report'
+      fullPath: '/api/report'
+      preLoaderRoute: typeof ApiReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync': {
+      id: '/api/sync'
+      path: '/api/sync'
+      fullPath: '/api/sync'
+      preLoaderRoute: typeof ApiSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/telemetry': {
+      id: '/api/telemetry'
+      path: '/api/telemetry'
+      fullPath: '/api/telemetry'
+      preLoaderRoute: typeof ApiTelemetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/app'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/$': {
+      id: '/app/$'
+      path: '/app/$'
+      fullPath: '/app/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/app-callback': {
+      id: '/auth/app-callback'
+      path: '/auth/app-callback'
+      fullPath: '/auth/app-callback'
+      preLoaderRoute: typeof AuthAppCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/extension-callback': {
+      id: '/auth/extension-callback'
+      path: '/auth/extension-callback'
+      fullPath: '/auth/extension-callback'
+      preLoaderRoute: typeof AuthExtensionCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/mobile-callback': {
+      id: '/auth/mobile-callback'
+      path: '/auth/mobile-callback'
+      fullPath: '/auth/mobile-callback'
+      preLoaderRoute: typeof AuthMobileCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changelog/': {
+      id: '/changelog/'
+      path: '/changelog'
+      fullPath: '/changelog/'
+      preLoaderRoute: typeof ChangelogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/device/': {
+      id: '/device/'
+      path: '/device'
+      fullPath: '/device/'
+      preLoaderRoute: typeof DeviceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/diy/': {
+      id: '/diy/'
+      path: '/diy'
+      fullPath: '/diy/'
+      preLoaderRoute: typeof DiyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs/': {
+      id: '/docs/'
+      path: '/docs'
+      fullPath: '/docs/'
+      preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download/': {
+      id: '/download/'
+      path: '/download'
+      fullPath: '/download/'
+      preLoaderRoute: typeof DownloadIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback/': {
+      id: '/feedback/'
+      path: '/feedback'
+      fullPath: '/feedback/'
+      preLoaderRoute: typeof FeedbackIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/imprint/': {
+      id: '/imprint/'
+      path: '/imprint'
+      fullPath: '/imprint/'
+      preLoaderRoute: typeof ImprintIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/link/': {
+      id: '/link/'
+      path: '/link'
+      fullPath: '/link/'
+      preLoaderRoute: typeof LinkIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login/': {
+      id: '/login/'
+      path: '/login'
+      fullPath: '/login/'
+      preLoaderRoute: typeof LoginIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/order/': {
+      id: '/order/'
+      path: '/order'
+      fullPath: '/order/'
+      preLoaderRoute: typeof OrderIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy/': {
+      id: '/privacy/'
+      path: '/privacy'
+      fullPath: '/privacy/'
+      preLoaderRoute: typeof PrivacyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/report/': {
+      id: '/report/'
+      path: '/report'
+      fullPath: '/report/'
+      preLoaderRoute: typeof ReportIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password/': {
+      id: '/reset-password/'
+      path: '/reset-password'
+      fullPath: '/reset-password/'
+      preLoaderRoute: typeof ResetPasswordIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms/': {
+      id: '/terms/'
+      path: '/terms'
+      fullPath: '/terms/'
+      preLoaderRoute: typeof TermsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/account/': {
+      id: '/_authenticated/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AuthenticatedAccountIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/admin/': {
@@ -1505,410 +1783,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/account/': {
-      id: '/_authenticated/account/'
-      path: '/account'
-      fullPath: '/account/'
-      preLoaderRoute: typeof AuthenticatedAccountIndexRouteImport
+    '/_authenticated/admin/notices': {
+      id: '/_authenticated/admin/notices'
+      path: '/admin/notices'
+      fullPath: '/admin/notices'
+      preLoaderRoute: typeof AuthenticatedAdminNoticesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/api/sync/wipe-sessions': {
-      id: '/api/sync/wipe-sessions'
-      path: '/wipe-sessions'
-      fullPath: '/api/sync/wipe-sessions'
-      preLoaderRoute: typeof ApiSyncWipeSessionsRouteImport
-      parentRoute: typeof ApiSyncRoute
+    '/_authenticated/profile/': {
+      id: '/_authenticated/profile/'
+      path: '/profile'
+      fullPath: '/profile/'
+      preLoaderRoute: typeof AuthenticatedProfileIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/api/sync/delete-sessions': {
-      id: '/api/sync/delete-sessions'
-      path: '/delete-sessions'
-      fullPath: '/api/sync/delete-sessions'
-      preLoaderRoute: typeof ApiSyncDeleteSessionsRouteImport
-      parentRoute: typeof ApiSyncRoute
-    }
-    '/api/sync/delete-session': {
-      id: '/api/sync/delete-session'
-      path: '/delete-session'
-      fullPath: '/api/sync/delete-session'
-      preLoaderRoute: typeof ApiSyncDeleteSessionRouteImport
-      parentRoute: typeof ApiSyncRoute
-    }
-    '/api/social/unblock': {
-      id: '/api/social/unblock'
-      path: '/api/social/unblock'
-      fullPath: '/api/social/unblock'
-      preLoaderRoute: typeof ApiSocialUnblockRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/shares-for-book': {
-      id: '/api/social/shares-for-book'
-      path: '/api/social/shares-for-book'
-      fullPath: '/api/social/shares-for-book'
-      preLoaderRoute: typeof ApiSocialSharesForBookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/share-revoke': {
-      id: '/api/social/share-revoke'
-      path: '/api/social/share-revoke'
-      fullPath: '/api/social/share-revoke'
-      preLoaderRoute: typeof ApiSocialShareRevokeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/share-respond': {
-      id: '/api/social/share-respond'
-      path: '/api/social/share-respond'
-      fullPath: '/api/social/share-respond'
-      preLoaderRoute: typeof ApiSocialShareRespondRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/share': {
-      id: '/api/social/share'
-      path: '/api/social/share'
-      fullPath: '/api/social/share'
-      preLoaderRoute: typeof ApiSocialShareRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/report': {
-      id: '/api/social/report'
-      path: '/api/social/report'
-      fullPath: '/api/social/report'
-      preLoaderRoute: typeof ApiSocialReportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/relationships': {
-      id: '/api/social/relationships'
-      path: '/api/social/relationships'
-      fullPath: '/api/social/relationships'
-      preLoaderRoute: typeof ApiSocialRelationshipsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/profile-view': {
-      id: '/api/social/profile-view'
-      path: '/api/social/profile-view'
-      fullPath: '/api/social/profile-view'
-      preLoaderRoute: typeof ApiSocialProfileViewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/profile': {
-      id: '/api/social/profile'
-      path: '/api/social/profile'
-      fullPath: '/api/social/profile'
-      preLoaderRoute: typeof ApiSocialProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/live-stream': {
-      id: '/api/social/live-stream'
-      path: '/api/social/live-stream'
-      fullPath: '/api/social/live-stream'
-      preLoaderRoute: typeof ApiSocialLiveStreamRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/live': {
-      id: '/api/social/live'
-      path: '/api/social/live'
-      fullPath: '/api/social/live'
-      preLoaderRoute: typeof ApiSocialLiveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/invite-revoke': {
-      id: '/api/social/invite-revoke'
-      path: '/api/social/invite-revoke'
-      fullPath: '/api/social/invite-revoke'
-      preLoaderRoute: typeof ApiSocialInviteRevokeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/invite-redeem': {
-      id: '/api/social/invite-redeem'
-      path: '/api/social/invite-redeem'
-      fullPath: '/api/social/invite-redeem'
-      preLoaderRoute: typeof ApiSocialInviteRedeemRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/invite-preview-signed-out': {
-      id: '/api/social/invite-preview-signed-out'
-      path: '/api/social/invite-preview-signed-out'
-      fullPath: '/api/social/invite-preview-signed-out'
-      preLoaderRoute: typeof ApiSocialInvitePreviewSignedOutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/invite-preview': {
-      id: '/api/social/invite-preview'
-      path: '/api/social/invite-preview'
-      fullPath: '/api/social/invite-preview'
-      preLoaderRoute: typeof ApiSocialInvitePreviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/invite': {
-      id: '/api/social/invite'
-      path: '/api/social/invite'
-      fullPath: '/api/social/invite'
-      preLoaderRoute: typeof ApiSocialInviteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/inbox-unread-count': {
-      id: '/api/social/inbox-unread-count'
-      path: '/api/social/inbox-unread-count'
-      fullPath: '/api/social/inbox-unread-count'
-      preLoaderRoute: typeof ApiSocialInboxUnreadCountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/inbox-read-all': {
-      id: '/api/social/inbox-read-all'
-      path: '/api/social/inbox-read-all'
-      fullPath: '/api/social/inbox-read-all'
-      preLoaderRoute: typeof ApiSocialInboxReadAllRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/inbox-read': {
-      id: '/api/social/inbox-read'
-      path: '/api/social/inbox-read'
-      fullPath: '/api/social/inbox-read'
-      preLoaderRoute: typeof ApiSocialInboxReadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/inbox': {
-      id: '/api/social/inbox'
-      path: '/api/social/inbox'
-      fullPath: '/api/social/inbox'
-      preLoaderRoute: typeof ApiSocialInboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/handle-check': {
-      id: '/api/social/handle-check'
-      path: '/api/social/handle-check'
-      fullPath: '/api/social/handle-check'
-      preLoaderRoute: typeof ApiSocialHandleCheckRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/handle': {
-      id: '/api/social/handle'
-      path: '/api/social/handle'
-      fullPath: '/api/social/handle'
-      preLoaderRoute: typeof ApiSocialHandleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/friend-request-respond': {
-      id: '/api/social/friend-request-respond'
-      path: '/api/social/friend-request-respond'
-      fullPath: '/api/social/friend-request-respond'
-      preLoaderRoute: typeof ApiSocialFriendRequestRespondRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/friend-request-cancel': {
-      id: '/api/social/friend-request-cancel'
-      path: '/api/social/friend-request-cancel'
-      fullPath: '/api/social/friend-request-cancel'
-      preLoaderRoute: typeof ApiSocialFriendRequestCancelRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/friend-request': {
-      id: '/api/social/friend-request'
-      path: '/api/social/friend-request'
-      fullPath: '/api/social/friend-request'
-      preLoaderRoute: typeof ApiSocialFriendRequestRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/friend-remove': {
-      id: '/api/social/friend-remove'
-      path: '/api/social/friend-remove'
-      fullPath: '/api/social/friend-remove'
-      preLoaderRoute: typeof ApiSocialFriendRemoveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/feed-delete': {
-      id: '/api/social/feed-delete'
-      path: '/api/social/feed-delete'
-      fullPath: '/api/social/feed-delete'
-      preLoaderRoute: typeof ApiSocialFeedDeleteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/feed': {
-      id: '/api/social/feed'
-      path: '/api/social/feed'
-      fullPath: '/api/social/feed'
-      preLoaderRoute: typeof ApiSocialFeedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-reads': {
-      id: '/api/social/buddy-reads'
-      path: '/api/social/buddy-reads'
-      fullPath: '/api/social/buddy-reads'
-      preLoaderRoute: typeof ApiSocialBuddyReadsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-target-date': {
-      id: '/api/social/buddy-read-target-date'
-      path: '/api/social/buddy-read-target-date'
-      fullPath: '/api/social/buddy-read-target-date'
-      preLoaderRoute: typeof ApiSocialBuddyReadTargetDateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-remove-member': {
-      id: '/api/social/buddy-read-remove-member'
-      path: '/api/social/buddy-read-remove-member'
-      fullPath: '/api/social/buddy-read-remove-member'
-      preLoaderRoute: typeof ApiSocialBuddyReadRemoveMemberRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-reaction-remove': {
-      id: '/api/social/buddy-read-reaction-remove'
-      path: '/api/social/buddy-read-reaction-remove'
-      fullPath: '/api/social/buddy-read-reaction-remove'
-      preLoaderRoute: typeof ApiSocialBuddyReadReactionRemoveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-reaction': {
-      id: '/api/social/buddy-read-reaction'
-      path: '/api/social/buddy-read-reaction'
-      fullPath: '/api/social/buddy-read-reaction'
-      preLoaderRoute: typeof ApiSocialBuddyReadReactionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-progress': {
-      id: '/api/social/buddy-read-progress'
-      path: '/api/social/buddy-read-progress'
-      fullPath: '/api/social/buddy-read-progress'
-      preLoaderRoute: typeof ApiSocialBuddyReadProgressRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-leave': {
-      id: '/api/social/buddy-read-leave'
-      path: '/api/social/buddy-read-leave'
-      fullPath: '/api/social/buddy-read-leave'
-      preLoaderRoute: typeof ApiSocialBuddyReadLeaveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-invite-respond': {
-      id: '/api/social/buddy-read-invite-respond'
-      path: '/api/social/buddy-read-invite-respond'
-      fullPath: '/api/social/buddy-read-invite-respond'
-      preLoaderRoute: typeof ApiSocialBuddyReadInviteRespondRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-invite-cancel': {
-      id: '/api/social/buddy-read-invite-cancel'
-      path: '/api/social/buddy-read-invite-cancel'
-      fullPath: '/api/social/buddy-read-invite-cancel'
-      preLoaderRoute: typeof ApiSocialBuddyReadInviteCancelRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-invite': {
-      id: '/api/social/buddy-read-invite'
-      path: '/api/social/buddy-read-invite'
-      fullPath: '/api/social/buddy-read-invite'
-      preLoaderRoute: typeof ApiSocialBuddyReadInviteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-highlight-unshare': {
-      id: '/api/social/buddy-read-highlight-unshare'
-      path: '/api/social/buddy-read-highlight-unshare'
-      fullPath: '/api/social/buddy-read-highlight-unshare'
-      preLoaderRoute: typeof ApiSocialBuddyReadHighlightUnshareRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-highlight-share': {
-      id: '/api/social/buddy-read-highlight-share'
-      path: '/api/social/buddy-read-highlight-share'
-      fullPath: '/api/social/buddy-read-highlight-share'
-      preLoaderRoute: typeof ApiSocialBuddyReadHighlightShareRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-discussion-settings': {
-      id: '/api/social/buddy-read-discussion-settings'
-      path: '/api/social/buddy-read-discussion-settings'
-      fullPath: '/api/social/buddy-read-discussion-settings'
-      preLoaderRoute: typeof ApiSocialBuddyReadDiscussionSettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-discussion': {
-      id: '/api/social/buddy-read-discussion'
-      path: '/api/social/buddy-read-discussion'
-      fullPath: '/api/social/buddy-read-discussion'
-      preLoaderRoute: typeof ApiSocialBuddyReadDiscussionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-detail': {
-      id: '/api/social/buddy-read-detail'
-      path: '/api/social/buddy-read-detail'
-      fullPath: '/api/social/buddy-read-detail'
-      preLoaderRoute: typeof ApiSocialBuddyReadDetailRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-comment-reply': {
-      id: '/api/social/buddy-read-comment-reply'
-      path: '/api/social/buddy-read-comment-reply'
-      fullPath: '/api/social/buddy-read-comment-reply'
-      preLoaderRoute: typeof ApiSocialBuddyReadCommentReplyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-comment-edit': {
-      id: '/api/social/buddy-read-comment-edit'
-      path: '/api/social/buddy-read-comment-edit'
-      fullPath: '/api/social/buddy-read-comment-edit'
-      preLoaderRoute: typeof ApiSocialBuddyReadCommentEditRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-comment-delete': {
-      id: '/api/social/buddy-read-comment-delete'
-      path: '/api/social/buddy-read-comment-delete'
-      fullPath: '/api/social/buddy-read-comment-delete'
-      preLoaderRoute: typeof ApiSocialBuddyReadCommentDeleteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read-comment': {
-      id: '/api/social/buddy-read-comment'
-      path: '/api/social/buddy-read-comment'
-      fullPath: '/api/social/buddy-read-comment'
-      preLoaderRoute: typeof ApiSocialBuddyReadCommentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/buddy-read': {
-      id: '/api/social/buddy-read'
-      path: '/api/social/buddy-read'
-      fullPath: '/api/social/buddy-read'
-      preLoaderRoute: typeof ApiSocialBuddyReadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/block': {
-      id: '/api/social/block'
-      path: '/api/social/block'
-      fullPath: '/api/social/block'
-      preLoaderRoute: typeof ApiSocialBlockRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/avatar-source': {
-      id: '/api/social/avatar-source'
-      path: '/api/social/avatar-source'
-      fullPath: '/api/social/avatar-source'
-      preLoaderRoute: typeof ApiSocialAvatarSourceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/social/avatar': {
-      id: '/api/social/avatar'
-      path: '/api/social/avatar'
-      fullPath: '/api/social/avatar'
-      preLoaderRoute: typeof ApiSocialAvatarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/push/register': {
-      id: '/api/push/register'
-      path: '/api/push/register'
-      fullPath: '/api/push/register'
-      preLoaderRoute: typeof ApiPushRegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/push/preferences': {
-      id: '/api/push/preferences'
-      path: '/api/push/preferences'
-      fullPath: '/api/push/preferences'
-      preLoaderRoute: typeof ApiPushPreferencesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/import/article': {
-      id: '/api/import/article'
-      path: '/api/import/article'
-      fullPath: '/api/import/article'
-      preLoaderRoute: typeof ApiImportArticleRouteImport
+    '/api/account/delete': {
+      id: '/api/account/delete'
+      path: '/api/account/delete'
+      fullPath: '/api/account/delete'
+      preLoaderRoute: typeof ApiAccountDeleteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -1918,19 +1811,467 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/account/delete': {
-      id: '/api/account/delete'
-      path: '/api/account/delete'
-      fullPath: '/api/account/delete'
-      preLoaderRoute: typeof ApiAccountDeleteRouteImport
+    '/api/import/article': {
+      id: '/api/import/article'
+      path: '/api/import/article'
+      fullPath: '/api/import/article'
+      preLoaderRoute: typeof ApiImportArticleRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/admin/notices': {
-      id: '/_authenticated/admin/notices'
-      path: '/admin/notices'
-      fullPath: '/admin/notices'
-      preLoaderRoute: typeof AuthenticatedAdminNoticesRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+    '/api/pair/$action': {
+      id: '/api/pair/$action'
+      path: '/api/pair/$action'
+      fullPath: '/api/pair/$action'
+      preLoaderRoute: typeof ApiPairActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/push/preferences': {
+      id: '/api/push/preferences'
+      path: '/api/push/preferences'
+      fullPath: '/api/push/preferences'
+      preLoaderRoute: typeof ApiPushPreferencesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/push/register': {
+      id: '/api/push/register'
+      path: '/api/push/register'
+      fullPath: '/api/push/register'
+      preLoaderRoute: typeof ApiPushRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/avatar': {
+      id: '/api/social/avatar'
+      path: '/api/social/avatar'
+      fullPath: '/api/social/avatar'
+      preLoaderRoute: typeof ApiSocialAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/avatar-source': {
+      id: '/api/social/avatar-source'
+      path: '/api/social/avatar-source'
+      fullPath: '/api/social/avatar-source'
+      preLoaderRoute: typeof ApiSocialAvatarSourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/block': {
+      id: '/api/social/block'
+      path: '/api/social/block'
+      fullPath: '/api/social/block'
+      preLoaderRoute: typeof ApiSocialBlockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read': {
+      id: '/api/social/buddy-read'
+      path: '/api/social/buddy-read'
+      fullPath: '/api/social/buddy-read'
+      preLoaderRoute: typeof ApiSocialBuddyReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-comment': {
+      id: '/api/social/buddy-read-comment'
+      path: '/api/social/buddy-read-comment'
+      fullPath: '/api/social/buddy-read-comment'
+      preLoaderRoute: typeof ApiSocialBuddyReadCommentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-comment-delete': {
+      id: '/api/social/buddy-read-comment-delete'
+      path: '/api/social/buddy-read-comment-delete'
+      fullPath: '/api/social/buddy-read-comment-delete'
+      preLoaderRoute: typeof ApiSocialBuddyReadCommentDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-comment-edit': {
+      id: '/api/social/buddy-read-comment-edit'
+      path: '/api/social/buddy-read-comment-edit'
+      fullPath: '/api/social/buddy-read-comment-edit'
+      preLoaderRoute: typeof ApiSocialBuddyReadCommentEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-comment-reply': {
+      id: '/api/social/buddy-read-comment-reply'
+      path: '/api/social/buddy-read-comment-reply'
+      fullPath: '/api/social/buddy-read-comment-reply'
+      preLoaderRoute: typeof ApiSocialBuddyReadCommentReplyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-detail': {
+      id: '/api/social/buddy-read-detail'
+      path: '/api/social/buddy-read-detail'
+      fullPath: '/api/social/buddy-read-detail'
+      preLoaderRoute: typeof ApiSocialBuddyReadDetailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-discussion': {
+      id: '/api/social/buddy-read-discussion'
+      path: '/api/social/buddy-read-discussion'
+      fullPath: '/api/social/buddy-read-discussion'
+      preLoaderRoute: typeof ApiSocialBuddyReadDiscussionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-discussion-settings': {
+      id: '/api/social/buddy-read-discussion-settings'
+      path: '/api/social/buddy-read-discussion-settings'
+      fullPath: '/api/social/buddy-read-discussion-settings'
+      preLoaderRoute: typeof ApiSocialBuddyReadDiscussionSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-highlight-share': {
+      id: '/api/social/buddy-read-highlight-share'
+      path: '/api/social/buddy-read-highlight-share'
+      fullPath: '/api/social/buddy-read-highlight-share'
+      preLoaderRoute: typeof ApiSocialBuddyReadHighlightShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-highlight-unshare': {
+      id: '/api/social/buddy-read-highlight-unshare'
+      path: '/api/social/buddy-read-highlight-unshare'
+      fullPath: '/api/social/buddy-read-highlight-unshare'
+      preLoaderRoute: typeof ApiSocialBuddyReadHighlightUnshareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-invite': {
+      id: '/api/social/buddy-read-invite'
+      path: '/api/social/buddy-read-invite'
+      fullPath: '/api/social/buddy-read-invite'
+      preLoaderRoute: typeof ApiSocialBuddyReadInviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-invite-cancel': {
+      id: '/api/social/buddy-read-invite-cancel'
+      path: '/api/social/buddy-read-invite-cancel'
+      fullPath: '/api/social/buddy-read-invite-cancel'
+      preLoaderRoute: typeof ApiSocialBuddyReadInviteCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-invite-respond': {
+      id: '/api/social/buddy-read-invite-respond'
+      path: '/api/social/buddy-read-invite-respond'
+      fullPath: '/api/social/buddy-read-invite-respond'
+      preLoaderRoute: typeof ApiSocialBuddyReadInviteRespondRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-leave': {
+      id: '/api/social/buddy-read-leave'
+      path: '/api/social/buddy-read-leave'
+      fullPath: '/api/social/buddy-read-leave'
+      preLoaderRoute: typeof ApiSocialBuddyReadLeaveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-progress': {
+      id: '/api/social/buddy-read-progress'
+      path: '/api/social/buddy-read-progress'
+      fullPath: '/api/social/buddy-read-progress'
+      preLoaderRoute: typeof ApiSocialBuddyReadProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-reaction': {
+      id: '/api/social/buddy-read-reaction'
+      path: '/api/social/buddy-read-reaction'
+      fullPath: '/api/social/buddy-read-reaction'
+      preLoaderRoute: typeof ApiSocialBuddyReadReactionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-reaction-remove': {
+      id: '/api/social/buddy-read-reaction-remove'
+      path: '/api/social/buddy-read-reaction-remove'
+      fullPath: '/api/social/buddy-read-reaction-remove'
+      preLoaderRoute: typeof ApiSocialBuddyReadReactionRemoveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-remove-member': {
+      id: '/api/social/buddy-read-remove-member'
+      path: '/api/social/buddy-read-remove-member'
+      fullPath: '/api/social/buddy-read-remove-member'
+      preLoaderRoute: typeof ApiSocialBuddyReadRemoveMemberRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-read-target-date': {
+      id: '/api/social/buddy-read-target-date'
+      path: '/api/social/buddy-read-target-date'
+      fullPath: '/api/social/buddy-read-target-date'
+      preLoaderRoute: typeof ApiSocialBuddyReadTargetDateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/buddy-reads': {
+      id: '/api/social/buddy-reads'
+      path: '/api/social/buddy-reads'
+      fullPath: '/api/social/buddy-reads'
+      preLoaderRoute: typeof ApiSocialBuddyReadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-read': {
+      id: '/api/social/collection-read'
+      path: '/api/social/collection-read'
+      fullPath: '/api/social/collection-read'
+      preLoaderRoute: typeof ApiSocialCollectionReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-read-start': {
+      id: '/api/social/collection-read-start'
+      path: '/api/social/collection-read-start'
+      fullPath: '/api/social/collection-read-start'
+      preLoaderRoute: typeof ApiSocialCollectionReadStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-share': {
+      id: '/api/social/collection-share'
+      path: '/api/social/collection-share'
+      fullPath: '/api/social/collection-share'
+      preLoaderRoute: typeof ApiSocialCollectionShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-share-respond': {
+      id: '/api/social/collection-share-respond'
+      path: '/api/social/collection-share-respond'
+      fullPath: '/api/social/collection-share-respond'
+      preLoaderRoute: typeof ApiSocialCollectionShareRespondRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-share-revoke': {
+      id: '/api/social/collection-share-revoke'
+      path: '/api/social/collection-share-revoke'
+      fullPath: '/api/social/collection-share-revoke'
+      preLoaderRoute: typeof ApiSocialCollectionShareRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-shares': {
+      id: '/api/social/collection-shares'
+      path: '/api/social/collection-shares'
+      fullPath: '/api/social/collection-shares'
+      preLoaderRoute: typeof ApiSocialCollectionSharesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/feed': {
+      id: '/api/social/feed'
+      path: '/api/social/feed'
+      fullPath: '/api/social/feed'
+      preLoaderRoute: typeof ApiSocialFeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/feed-delete': {
+      id: '/api/social/feed-delete'
+      path: '/api/social/feed-delete'
+      fullPath: '/api/social/feed-delete'
+      preLoaderRoute: typeof ApiSocialFeedDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/friend-remove': {
+      id: '/api/social/friend-remove'
+      path: '/api/social/friend-remove'
+      fullPath: '/api/social/friend-remove'
+      preLoaderRoute: typeof ApiSocialFriendRemoveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/friend-request': {
+      id: '/api/social/friend-request'
+      path: '/api/social/friend-request'
+      fullPath: '/api/social/friend-request'
+      preLoaderRoute: typeof ApiSocialFriendRequestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/friend-request-cancel': {
+      id: '/api/social/friend-request-cancel'
+      path: '/api/social/friend-request-cancel'
+      fullPath: '/api/social/friend-request-cancel'
+      preLoaderRoute: typeof ApiSocialFriendRequestCancelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/friend-request-respond': {
+      id: '/api/social/friend-request-respond'
+      path: '/api/social/friend-request-respond'
+      fullPath: '/api/social/friend-request-respond'
+      preLoaderRoute: typeof ApiSocialFriendRequestRespondRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/handle': {
+      id: '/api/social/handle'
+      path: '/api/social/handle'
+      fullPath: '/api/social/handle'
+      preLoaderRoute: typeof ApiSocialHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/handle-check': {
+      id: '/api/social/handle-check'
+      path: '/api/social/handle-check'
+      fullPath: '/api/social/handle-check'
+      preLoaderRoute: typeof ApiSocialHandleCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/inbox': {
+      id: '/api/social/inbox'
+      path: '/api/social/inbox'
+      fullPath: '/api/social/inbox'
+      preLoaderRoute: typeof ApiSocialInboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/inbox-read': {
+      id: '/api/social/inbox-read'
+      path: '/api/social/inbox-read'
+      fullPath: '/api/social/inbox-read'
+      preLoaderRoute: typeof ApiSocialInboxReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/inbox-read-all': {
+      id: '/api/social/inbox-read-all'
+      path: '/api/social/inbox-read-all'
+      fullPath: '/api/social/inbox-read-all'
+      preLoaderRoute: typeof ApiSocialInboxReadAllRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/inbox-unread-count': {
+      id: '/api/social/inbox-unread-count'
+      path: '/api/social/inbox-unread-count'
+      fullPath: '/api/social/inbox-unread-count'
+      preLoaderRoute: typeof ApiSocialInboxUnreadCountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/invite': {
+      id: '/api/social/invite'
+      path: '/api/social/invite'
+      fullPath: '/api/social/invite'
+      preLoaderRoute: typeof ApiSocialInviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/invite-preview': {
+      id: '/api/social/invite-preview'
+      path: '/api/social/invite-preview'
+      fullPath: '/api/social/invite-preview'
+      preLoaderRoute: typeof ApiSocialInvitePreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/invite-preview-signed-out': {
+      id: '/api/social/invite-preview-signed-out'
+      path: '/api/social/invite-preview-signed-out'
+      fullPath: '/api/social/invite-preview-signed-out'
+      preLoaderRoute: typeof ApiSocialInvitePreviewSignedOutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/invite-redeem': {
+      id: '/api/social/invite-redeem'
+      path: '/api/social/invite-redeem'
+      fullPath: '/api/social/invite-redeem'
+      preLoaderRoute: typeof ApiSocialInviteRedeemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/invite-revoke': {
+      id: '/api/social/invite-revoke'
+      path: '/api/social/invite-revoke'
+      fullPath: '/api/social/invite-revoke'
+      preLoaderRoute: typeof ApiSocialInviteRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/live': {
+      id: '/api/social/live'
+      path: '/api/social/live'
+      fullPath: '/api/social/live'
+      preLoaderRoute: typeof ApiSocialLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/live-stream': {
+      id: '/api/social/live-stream'
+      path: '/api/social/live-stream'
+      fullPath: '/api/social/live-stream'
+      preLoaderRoute: typeof ApiSocialLiveStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/profile': {
+      id: '/api/social/profile'
+      path: '/api/social/profile'
+      fullPath: '/api/social/profile'
+      preLoaderRoute: typeof ApiSocialProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/profile-view': {
+      id: '/api/social/profile-view'
+      path: '/api/social/profile-view'
+      fullPath: '/api/social/profile-view'
+      preLoaderRoute: typeof ApiSocialProfileViewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/relationships': {
+      id: '/api/social/relationships'
+      path: '/api/social/relationships'
+      fullPath: '/api/social/relationships'
+      preLoaderRoute: typeof ApiSocialRelationshipsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/report': {
+      id: '/api/social/report'
+      path: '/api/social/report'
+      fullPath: '/api/social/report'
+      preLoaderRoute: typeof ApiSocialReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/share': {
+      id: '/api/social/share'
+      path: '/api/social/share'
+      fullPath: '/api/social/share'
+      preLoaderRoute: typeof ApiSocialShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/share-respond': {
+      id: '/api/social/share-respond'
+      path: '/api/social/share-respond'
+      fullPath: '/api/social/share-respond'
+      preLoaderRoute: typeof ApiSocialShareRespondRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/share-revoke': {
+      id: '/api/social/share-revoke'
+      path: '/api/social/share-revoke'
+      fullPath: '/api/social/share-revoke'
+      preLoaderRoute: typeof ApiSocialShareRevokeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/shares-for-book': {
+      id: '/api/social/shares-for-book'
+      path: '/api/social/shares-for-book'
+      fullPath: '/api/social/shares-for-book'
+      preLoaderRoute: typeof ApiSocialSharesForBookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/unblock': {
+      id: '/api/social/unblock'
+      path: '/api/social/unblock'
+      fullPath: '/api/social/unblock'
+      preLoaderRoute: typeof ApiSocialUnblockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync/delete-session': {
+      id: '/api/sync/delete-session'
+      path: '/delete-session'
+      fullPath: '/api/sync/delete-session'
+      preLoaderRoute: typeof ApiSyncDeleteSessionRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/delete-sessions': {
+      id: '/api/sync/delete-sessions'
+      path: '/delete-sessions'
+      fullPath: '/api/sync/delete-sessions'
+      preLoaderRoute: typeof ApiSyncDeleteSessionsRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/pull': {
+      id: '/api/sync/pull'
+      path: '/pull'
+      fullPath: '/api/sync/pull'
+      preLoaderRoute: typeof ApiSyncPullRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/wipe-sessions': {
+      id: '/api/sync/wipe-sessions'
+      path: '/wipe-sessions'
+      fullPath: '/api/sync/wipe-sessions'
+      preLoaderRoute: typeof ApiSyncWipeSessionsRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/social/avatar-image/$id': {
+      id: '/api/social/avatar-image/$id'
+      path: '/api/social/avatar-image/$id'
+      fullPath: '/api/social/avatar-image/$id'
+      preLoaderRoute: typeof ApiSocialAvatarImageIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/social/cover-image/$token': {
       id: '/api/social/cover-image/$token'
@@ -1939,12 +2280,68 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialCoverImageTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/social/avatar-image/$id': {
-      id: '/api/social/avatar-image/$id'
-      path: '/api/social/avatar-image/$id'
-      fullPath: '/api/social/avatar-image/$id'
-      preLoaderRoute: typeof ApiSocialAvatarImageIdRouteImport
-      parentRoute: typeof rootRouteImport
+    '/api/sync/blobs/$sha256': {
+      id: '/api/sync/blobs/$sha256'
+      path: '/blobs/$sha256'
+      fullPath: '/api/sync/blobs/$sha256'
+      preLoaderRoute: typeof ApiSyncBlobsSha256RouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/blobs/finalize': {
+      id: '/api/sync/blobs/finalize'
+      path: '/blobs/finalize'
+      fullPath: '/api/sync/blobs/finalize'
+      preLoaderRoute: typeof ApiSyncBlobsFinalizeRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/blobs/prepare': {
+      id: '/api/sync/blobs/prepare'
+      path: '/blobs/prepare'
+      fullPath: '/api/sync/blobs/prepare'
+      preLoaderRoute: typeof ApiSyncBlobsPrepareRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/complete': {
+      id: '/api/sync/originals/complete'
+      path: '/originals/complete'
+      fullPath: '/api/sync/originals/complete'
+      preLoaderRoute: typeof ApiSyncOriginalsCompleteRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/download': {
+      id: '/api/sync/originals/download'
+      path: '/originals/download'
+      fullPath: '/api/sync/originals/download'
+      preLoaderRoute: typeof ApiSyncOriginalsDownloadRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/list': {
+      id: '/api/sync/originals/list'
+      path: '/originals/list'
+      fullPath: '/api/sync/originals/list'
+      preLoaderRoute: typeof ApiSyncOriginalsListRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/parts': {
+      id: '/api/sync/originals/parts'
+      path: '/originals/parts'
+      fullPath: '/api/sync/originals/parts'
+      preLoaderRoute: typeof ApiSyncOriginalsPartsRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/remove': {
+      id: '/api/sync/originals/remove'
+      path: '/originals/remove'
+      fullPath: '/api/sync/originals/remove'
+      preLoaderRoute: typeof ApiSyncOriginalsRemoveRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/reserve': {
+      id: '/api/sync/originals/reserve'
+      path: '/originals/reserve'
+      fullPath: '/api/sync/originals/reserve'
+      preLoaderRoute: typeof ApiSyncOriginalsReserveRouteImport
+      parentRoute: typeof ApiSyncRoute
     }
   }
 }
@@ -1969,13 +2366,33 @@ const AuthenticatedRouteRouteWithChildren =
 interface ApiSyncRouteChildren {
   ApiSyncDeleteSessionRoute: typeof ApiSyncDeleteSessionRoute
   ApiSyncDeleteSessionsRoute: typeof ApiSyncDeleteSessionsRoute
+  ApiSyncPullRoute: typeof ApiSyncPullRoute
   ApiSyncWipeSessionsRoute: typeof ApiSyncWipeSessionsRoute
+  ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
+  ApiSyncBlobsFinalizeRoute: typeof ApiSyncBlobsFinalizeRoute
+  ApiSyncBlobsPrepareRoute: typeof ApiSyncBlobsPrepareRoute
+  ApiSyncOriginalsCompleteRoute: typeof ApiSyncOriginalsCompleteRoute
+  ApiSyncOriginalsDownloadRoute: typeof ApiSyncOriginalsDownloadRoute
+  ApiSyncOriginalsListRoute: typeof ApiSyncOriginalsListRoute
+  ApiSyncOriginalsPartsRoute: typeof ApiSyncOriginalsPartsRoute
+  ApiSyncOriginalsRemoveRoute: typeof ApiSyncOriginalsRemoveRoute
+  ApiSyncOriginalsReserveRoute: typeof ApiSyncOriginalsReserveRoute
 }
 
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncDeleteSessionRoute: ApiSyncDeleteSessionRoute,
   ApiSyncDeleteSessionsRoute: ApiSyncDeleteSessionsRoute,
+  ApiSyncPullRoute: ApiSyncPullRoute,
   ApiSyncWipeSessionsRoute: ApiSyncWipeSessionsRoute,
+  ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,
+  ApiSyncBlobsFinalizeRoute: ApiSyncBlobsFinalizeRoute,
+  ApiSyncBlobsPrepareRoute: ApiSyncBlobsPrepareRoute,
+  ApiSyncOriginalsCompleteRoute: ApiSyncOriginalsCompleteRoute,
+  ApiSyncOriginalsDownloadRoute: ApiSyncOriginalsDownloadRoute,
+  ApiSyncOriginalsListRoute: ApiSyncOriginalsListRoute,
+  ApiSyncOriginalsPartsRoute: ApiSyncOriginalsPartsRoute,
+  ApiSyncOriginalsRemoveRoute: ApiSyncOriginalsRemoveRoute,
+  ApiSyncOriginalsReserveRoute: ApiSyncOriginalsReserveRoute,
 }
 
 const ApiSyncRouteWithChildren =
@@ -1985,15 +2402,18 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   CustomScriptDotjsRoute: CustomScriptDotjsRoute,
+  PairRoute: PairRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   ApiFeedbackRoute: ApiFeedbackRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiLatestVersionRoute: ApiLatestVersionRoute,
   ApiReportRoute: ApiReportRoute,
   ApiSyncRoute: ApiSyncRouteWithChildren,
   ApiTelemetryRoute: ApiTelemetryRoute,
   AppSplatRoute: AppSplatRoute,
+  AuthAppCallbackRoute: AuthAppCallbackRoute,
   AuthExtensionCallbackRoute: AuthExtensionCallbackRoute,
   AuthMobileCallbackRoute: AuthMobileCallbackRoute,
   InviteTokenRoute: InviteTokenRoute,
@@ -2015,6 +2435,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiImportArticleRoute: ApiImportArticleRoute,
+  ApiPairActionRoute: ApiPairActionRoute,
   ApiPushPreferencesRoute: ApiPushPreferencesRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiSocialAvatarRoute: ApiSocialAvatarRoute,
@@ -2042,6 +2463,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSocialBuddyReadRemoveMemberRoute: ApiSocialBuddyReadRemoveMemberRoute,
   ApiSocialBuddyReadTargetDateRoute: ApiSocialBuddyReadTargetDateRoute,
   ApiSocialBuddyReadsRoute: ApiSocialBuddyReadsRoute,
+  ApiSocialCollectionReadRoute: ApiSocialCollectionReadRoute,
+  ApiSocialCollectionReadStartRoute: ApiSocialCollectionReadStartRoute,
+  ApiSocialCollectionShareRoute: ApiSocialCollectionShareRoute,
+  ApiSocialCollectionShareRespondRoute: ApiSocialCollectionShareRespondRoute,
+  ApiSocialCollectionShareRevokeRoute: ApiSocialCollectionShareRevokeRoute,
+  ApiSocialCollectionSharesRoute: ApiSocialCollectionSharesRoute,
   ApiSocialFeedRoute: ApiSocialFeedRoute,
   ApiSocialFeedDeleteRoute: ApiSocialFeedDeleteRoute,
   ApiSocialFriendRemoveRoute: ApiSocialFriendRemoveRoute,
@@ -2078,10 +2505,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

@@ -17,6 +17,13 @@ export const USERS = {
 	eve: { id: "e2e-eve", name: "Eve", email: "eve@e2e.lesefluss.test", handle: "eve_e2e" },
 	/** Signs in from onboarding and on the website's link-device page. */
 	fay: { id: "e2e-fay", name: "Fay", email: "fay@e2e.lesefluss.test", handle: null },
+	/** Exports a backup that hal, a fresh account, restores. */
+	gus: { id: "e2e-gus", name: "Gus", email: "gus@e2e.lesefluss.test", handle: null },
+	hal: { id: "e2e-hal", name: "Hal", email: "hal@e2e.lesefluss.test", handle: null },
+	/** Reads one book on two devices: the reading-position sync specs. */
+	ivy: { id: "e2e-ivy", name: "Ivy", email: "ivy@e2e.lesefluss.test", handle: null },
+	/** The same, with one device's clock running ahead. */
+	jay: { id: "e2e-jay", name: "Jay", email: "jay@e2e.lesefluss.test", handle: null },
 };
 
 export const DB_PREFIX = "lesefluss_e2e_app_";

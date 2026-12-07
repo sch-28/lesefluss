@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	getTrustedAuthOrigins,
 	isAllowedCorsOrigin,
 	isAllowedExtensionOrigin,
 	isAllowedExtensionRedirectUri,
@@ -70,5 +71,63 @@ describe("production extension redirect URI allowlist", () => {
 		expect(isAllowedExtensionRedirectUri(`https://${chromeId}.chromiumapp.org/`)).toBe(false);
 		vi.stubEnv("LESEFLUSS_CHROME_EXTENSION_IDS", chromeId);
 		expect(isAllowedExtensionRedirectUri(`https://${chromeId}.chromiumapp.org/`)).toBe(true);
+	});
+});
+
+describe("better-auth trusted origins (LESE-249)", () => {
+	// A DOM test environment drops `origin` from a Request's headers.
+	const fromOrigin = (origin: string) =>
+		({ headers: new Map([["origin", origin]]) }) as unknown as Request;
+
+	it("lists only http(s) origins, so no custom scheme passes as a redirect prefix", () => {
+		const trusted = getTrustedAuthOrigins();
+		expect(trusted).toContain("https://localhost");
+		expect(trusted.every((origin) => /^https?:\/\//.test(origin))).toBe(true);
+	});
+
+	it("adds an allowed extension origin and nothing else from the request", () => {
+		vi.stubEnv("LESEFLUSS_CHROME_EXTENSION_IDS", chromeId);
+		expect(getTrustedAuthOrigins(fromOrigin(`chrome-extension://${chromeId}`))).toContain(
+			`chrome-extension://${chromeId}`,
+		);
+		expect(getTrustedAuthOrigins(fromOrigin("lesefluss://"))).not.toContain("lesefluss://");
+	});
+
+	it("keeps the app schemes allowed for CORS", () => {
+		expect(isAllowedCorsOrigin("capacitor://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("https://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("lesefluss://")).toBe(true);
+	});
+
+	it("lets the desktop app's page call the API but never trusts it as a redirect (LESE-126)", () => {
+		expect(isAllowedCorsOrigin("app://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("app://localhost.evil")).toBe(false);
+		expect(isAllowedCorsOrigin("app://evil")).toBe(false);
+		expect(getTrustedAuthOrigins()).not.toContain("app://localhost");
+		expect(getTrustedAuthOrigins(fromOrigin("app://localhost"))).not.toContain("app://localhost");
+	});
+
+	it("trusts the desktop app's origin for its password sign-in POST only (LESE-387)", () => {
+		// The test DOM's Request drops a forbidden origin header.
+		const request = (url: string, origin: string, method = "POST") =>
+			({ url, method, headers: new Map([["origin", origin]]) }) as unknown as Request;
+		const signIn = "https://lesefluss.test/api/auth/sign-in/email";
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost"))).toContain("app://localhost");
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost.evil"))).not.toContain(
+			"app://localhost.evil",
+		);
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost", "GET"))).not.toContain(
+			"app://localhost",
+		);
+		for (const path of [
+			"/api/auth/request-password-reset",
+			"/api/auth/sign-up/email",
+			"/api/auth/send-verification-email",
+			"/api/auth/sign-in/email/x",
+		]) {
+			expect(
+				getTrustedAuthOrigins(request(`https://lesefluss.test${path}`, "app://localhost")),
+			).not.toContain("app://localhost");
+		}
 	});
 });

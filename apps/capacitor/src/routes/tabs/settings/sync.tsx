@@ -15,10 +15,15 @@ import { SignInPanel } from "@/components/sync/sign-in-panel";
 import { toast } from "@/components/toast";
 import { useSyncContext } from "@/contexts/sync-context";
 import { queryHooks } from "@/services/db/hooks";
-import { IS_WEB_BUILD } from "@/services/sync";
+import { syncKeys } from "@/services/db/hooks/query-keys";
+import { queryClient } from "@/services/query-client";
+import { getCloudStorage, IS_WEB_BUILD } from "@/services/sync";
 import { formatAgo } from "@/utils/date-utils";
 
 export const Route = createFileRoute("/tabs/settings/sync")({
+	// Cloud storage renders nothing until its query resolves; warming it keeps the page from shifting.
+	loader: () =>
+		queryClient.prefetchQuery({ queryKey: syncKeys.cloudStorage, queryFn: getCloudStorage }),
 	component: SyncSettings,
 });
 

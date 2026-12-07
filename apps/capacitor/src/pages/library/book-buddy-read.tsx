@@ -1,10 +1,17 @@
-import { type BuddyReadSummary, isOnPace, isSyncEligible, readingProgress } from "@lesefluss/core";
+import {
+	type BuddyReadSummary,
+	hasWords,
+	isOnPace,
+	isSyncEligible,
+	progressPercent,
+} from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Users } from "lucide-react";
+import type React from "react";
 import { useState } from "react";
 import { CARD, CARD_BODY } from "@/components/card";
 import { SECTION_TITLE } from "@/components/section-header";
@@ -24,13 +31,19 @@ import {
 import { formatPercent } from "@/utils/format-percent";
 import { SignedOutSocial } from "../social/signed-out";
 
-/** The buddy read this book belongs to: the running one, else the latest finished one. */
+/**
+ * The buddy read this book belongs to: the running one, else the latest
+ * finished one. A page book joined with its own file has another origin than
+ * the read, so it matches as the member's linked book too.
+ */
 export function useBookBuddyRead(
-	book: Pick<Book, "originKey">,
+	book: Pick<Book, "id" | "originKey">,
 	enabled: boolean,
 ): BuddyReadSummary | null {
 	const reads = useBuddyReads(enabled && book.originKey !== null);
-	const matching = (reads.data ?? []).filter((r) => r.originKey === book.originKey);
+	const matching = (reads.data ?? []).filter(
+		(r) => r.originKey === book.originKey || r.myBookId === book.id,
+	);
 	return matching.find((r) => r.status === "in_progress") ?? matching[0] ?? null;
 }
 
@@ -40,13 +53,10 @@ export function BookBuddyRead({
 	book,
 }: {
 	read: BuddyReadSummary;
-	book: Pick<Book, "wordCount" | "wordPosition">;
+	book: Pick<Book, "wordCount" | "wordPosition" | "positionUnit">;
 }) {
 	const detail = useBuddyRead(read.id);
-	const myPercent =
-		book.wordCount > 0
-			? readingProgress({ wordCount: book.wordCount, wordPosition: book.wordPosition })
-			: null;
+	const myPercent = book.wordCount > 0 ? progressPercent(book) : null;
 	const onPace =
 		read.status === "in_progress"
 			? isOnPace({
@@ -127,6 +137,37 @@ export function shareBlockerFor(
 	return serverContentIds.has(book.id) ? null : "not_synced";
 }
 
+/**
+ * Why a buddy read cannot start on this book yet. A page book's entry syncs
+ * without text, so nothing here blocks it: its synced file only decides whether
+ * friends without the file get a copy (`pageBuddyReadNote`). A book in the
+ * user's storage has its own blocker (`useStorageReadBlocker`).
+ */
+export function buddyReadBlockerFor(
+	book: Pick<Book, "id" | "seriesId" | "positionUnit"> & Parameters<typeof isSyncEligible>[0],
+	serverContentIds: Set<string> | undefined,
+	notBackedUpIds?: ReadonlySet<string>,
+): ShareBlocker | null {
+	if (!hasWords(book)) return null;
+	return shareBlockerFor(book, serverContentIds, notBackedUpIds);
+}
+
+export const PAGE_FILE_NOT_SYNCED_NOTE =
+	"This book's file isn't synced, so only friends who have the same file can join. Turn on Sync this file in Book details so friends without it get a copy.";
+
+/**
+ * The start sheet's note for a page book whose own file is not synced. A copy's
+ * file is its origin owner's, which this device cannot see, so it gets none;
+ * `syncedShas` is undefined while loading.
+ */
+export function pageBuddyReadNote(
+	book: Pick<Book, "positionUnit" | "sourceSha256" | "isCopy">,
+	syncedShas: ReadonlySet<string> | undefined,
+): string | null {
+	if (hasWords(book) || book.isCopy || syncedShas === undefined) return null;
+	return book.sourceSha256 && syncedShas.has(book.sourceSha256) ? null : PAGE_FILE_NOT_SYNCED_NOTE;
+}
+
 /** Starts a buddy read on this book. Signed out, it explains sign-in instead. */
 export function StartBuddyReadSheet({
 	isOpen,
@@ -135,13 +176,15 @@ export function StartBuddyReadSheet({
 	bookId,
 	bookTitle,
 	blocker,
+	note = null,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
 	isLoggedIn: boolean;
 	bookId: string;
 	bookTitle: string;
-	blocker: string | null;
+	blocker: React.ReactNode;
+	note?: React.ReactNode;
 }) {
 	const router = useRouter();
 	const create = useCreateBuddyRead();
@@ -174,6 +217,7 @@ export function StartBuddyReadSheet({
 					<Users className="mr-1 inline size-3.5" />
 					Invite friends to read this book with you. Everyone who joins sees each other's progress
 					on it; friends without the book get their own copy. Up to 8 people, you included.
+					{note && <span className="mt-2 block">{note}</span>}
 				</>
 			}
 			blocker={blocker}

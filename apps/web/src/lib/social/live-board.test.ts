@@ -5,6 +5,7 @@ import { LiveBoard } from "./live-board";
 const READ = "read-1";
 const T0 = 1_000_000;
 const SEC = 1000;
+const BOOK = { wordCount: 10_000, contentRev: 1 };
 
 function board() {
 	const changes: string[] = [];
@@ -31,7 +32,7 @@ function readAt(
 			READ,
 			user,
 			{ position: Math.round(pos), mode: opts.mode ?? "scroll", dialWpm: opts.dial ?? null },
-			10_000,
+			BOOK,
 			start + t * SEC,
 		);
 		pos += (opts.wpm * 2) / 60;
@@ -51,7 +52,7 @@ function pauseFor(
 			READ,
 			user,
 			{ position, mode: opts.mode ?? "scroll", dialWpm: opts.dial ?? null },
-			10_000,
+			BOOK,
 			opts.start + t * SEC,
 		);
 	}
@@ -67,7 +68,7 @@ const within5Percent = (actual: number | null | undefined, expected: number | nu
 describe("live board", () => {
 	test("shows an honest reader's speed once the sitting has run long enough", () => {
 		const { board: b } = board();
-		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, 10_000, T0);
+		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, BOOK, T0);
 		expect(b.members(READ)[0]?.wpm).toBeNull();
 		readAt(b, "ann", { seconds: 60, wpm: 250 });
 		const [ann] = b.members(READ);
@@ -112,12 +113,12 @@ describe("live board", () => {
 		const { board: b } = board();
 		let now = T0;
 		let position = 0;
-		b.report(READ, "ann", { position, mode: "page", dialWpm: null }, 10_000, now);
+		b.report(READ, "ann", { position, mode: "page", dialWpm: null }, BOOK, now);
 		// A 250-word page a minute, the position moving only on the turn.
 		for (let turn = 0; turn < 4; turn++) {
 			now = pauseFor(b, "ann", { start: now, seconds: 60, mode: "page" }).end;
 			position += 250;
-			b.report(READ, "ann", { position, mode: "page", dialWpm: null }, 10_000, now);
+			b.report(READ, "ann", { position, mode: "page", dialWpm: null }, BOOK, now);
 		}
 		within5Percent(b.members(READ)[0]?.wpm, 250);
 	});
@@ -137,7 +138,7 @@ describe("live board", () => {
 		let t = T0;
 		const report = (mode: "listen" | "scroll", wpm: number, seconds: number) => {
 			for (let s = 0; s < seconds; s += 2, t += 2 * SEC) {
-				b.report(READ, "ann", { position: Math.round(pos), mode, dialWpm: null }, 10_000, t);
+				b.report(READ, "ann", { position: Math.round(pos), mode, dialWpm: null }, BOOK, t);
 				pos += (wpm * 2) / 60;
 			}
 		};
@@ -150,9 +151,9 @@ describe("live board", () => {
 
 	test("a jump, a backward move or a forged dial cannot show more than the cap", () => {
 		const { board: b } = board();
-		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, 10_000, T0);
-		b.report(READ, "ann", { position: 9_000, mode: "scroll", dialWpm: null }, 10_000, T0 + 2 * SEC);
-		b.report(READ, "ann", { position: 100, mode: "scroll", dialWpm: null }, 10_000, T0 + 4 * SEC);
+		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, BOOK, T0);
+		b.report(READ, "ann", { position: 9_000, mode: "scroll", dialWpm: null }, BOOK, T0 + 2 * SEC);
+		b.report(READ, "ann", { position: 100, mode: "scroll", dialWpm: null }, BOOK, T0 + 4 * SEC);
 		const scroll = b.members(READ)[0]?.wpm ?? 0;
 		expect(scroll).toBeLessThanOrEqual(SANE_WPM_CEILING);
 
@@ -163,14 +164,8 @@ describe("live board", () => {
 
 	test("a pause does not bank credit for a jump afterwards", () => {
 		const { board: b } = board();
-		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, 10_000, T0);
-		b.report(
-			READ,
-			"ann",
-			{ position: 5_000, mode: "scroll", dialWpm: null },
-			10_000,
-			T0 + 28 * SEC,
-		);
+		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, BOOK, T0);
+		b.report(READ, "ann", { position: 5_000, mode: "scroll", dialWpm: null }, BOOK, T0 + 28 * SEC);
 		// At most the capped refill (10 s at 800 wpm) is credited.
 		const credited = (b.members(READ)[0]?.wpm ?? 0) * (28 / 60);
 		expect(credited).toBeLessThanOrEqual((SANE_WPM_CEILING * 10) / 60 + 1);
@@ -187,7 +182,7 @@ describe("live board", () => {
 		expect(changes.at(-1)).toBe(READ);
 
 		const later = end + LIVE_IDLE_MS + 5 * SEC;
-		b.report(READ, "ann", { position: 400, mode: "scroll", dialWpm: null }, 10_000, later);
+		b.report(READ, "ann", { position: 400, mode: "scroll", dialWpm: null }, BOOK, later);
 		// The old sitting's minute of reading would already show a speed.
 		expect(b.members(READ)[0]?.wpm).toBeNull();
 	});
@@ -200,21 +195,21 @@ describe("live board", () => {
 			dialWpm: null,
 			sentAt,
 		});
-		b.report(READ, "ann", at(5_000), 10_000, T0);
+		b.report(READ, "ann", at(5_000), BOOK, T0);
 		b.stop(READ, "ann", 4_000);
 		expect(b.members(READ)).toHaveLength(1);
 		b.stop(READ, "ann", 6_000);
 		expect(b.members(READ)).toHaveLength(0);
 
-		b.report(READ, "ann", at(7_000), 10_000, T0);
+		b.report(READ, "ann", at(7_000), BOOK, T0);
 		b.stop(READ, "ann");
 		expect(b.members(READ)).toHaveLength(0);
 	});
 
 	test("stop ends reading now at once, for one read or everywhere", () => {
 		const { board: b } = board();
-		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, 10_000, T0);
-		b.report("read-2", "ann", { position: 0, mode: "scroll", dialWpm: null }, 10_000, T0);
+		b.report(READ, "ann", { position: 0, mode: "scroll", dialWpm: null }, BOOK, T0);
+		b.report("read-2", "ann", { position: 0, mode: "scroll", dialWpm: null }, BOOK, T0);
 		b.stop(READ, "ann");
 		expect(b.members(READ)).toHaveLength(0);
 		expect(b.members("read-2")).toHaveLength(1);

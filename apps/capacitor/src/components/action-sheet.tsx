@@ -210,7 +210,7 @@ const ActionDrawer: React.FC<ActionSheetProps> = ({ open, onOpenChange, title, i
 	};
 	return (
 		<Drawer open={open} onOpenChange={onOpenChange}>
-			<DrawerContent>
+			<DrawerContent aria-describedby={undefined}>
 				{title && (
 					<DrawerHeader>
 						<DrawerTitle className="truncate">{title}</DrawerTitle>

@@ -8,7 +8,13 @@
  */
 
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { SearchField } from "@lesefluss/ui/search-field";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,9 +24,12 @@ export interface SearchModalProps {
 	isOpen: boolean;
 	onClose: () => void;
 	content: string;
-	onJump: (byteOffset: number) => void;
+	/** The match's char offset and the query it matched, for hit navigation. */
+	onJump: (charOffset: number, query: string) => void;
 	theme?: string;
 	initialQuery?: string;
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 interface SearchResult {
@@ -31,11 +40,23 @@ interface SearchResult {
 	parts: { text: string; highlight: boolean }[];
 }
 
-const MAX_RESULTS = 100;
+export const MAX_RESULTS = 100;
 const SNIPPET_BEFORE = 40;
 const SNIPPET_AFTER = 60;
 
-function buildResults(content: string, query: string): SearchResult[] {
+const HEADING_MARKER = /(^|\n)#{1,6} /g;
+
+/** The text without `# ` line markers: in an old book the readers hide them; elsewhere such a line is rare enough to drop from a snippet. */
+function snippetText(content: string, from: number, to: number): string {
+	const atLineStart = from === 0 || content[from - 1] === "\n";
+	return content
+		.slice(from, to)
+		.replace(HEADING_MARKER, (marker, lead: string, at: number) =>
+			at === 0 && !atLineStart ? marker : lead,
+		);
+}
+
+export function buildResults(content: string, query: string): SearchResult[] {
 	if (!query) return [];
 	const lower = content.toLowerCase();
 	const lowerQuery = query.toLowerCase();
@@ -50,9 +71,10 @@ function buildResults(content: string, query: string): SearchResult[] {
 
 		const snippetStart = Math.max(0, idx - SNIPPET_BEFORE);
 		const snippetEnd = Math.min(contentLen, idx + qLen + SNIPPET_AFTER);
-		const before = (snippetStart > 0 ? "…" : "") + content.slice(snippetStart, idx);
+		const before = (snippetStart > 0 ? "…" : "") + snippetText(content, snippetStart, idx);
 		const match = content.slice(idx, idx + qLen);
-		const after = content.slice(idx + qLen, snippetEnd) + (snippetEnd < contentLen ? "…" : "");
+		const after =
+			snippetText(content, idx + qLen, snippetEnd) + (snippetEnd < contentLen ? "…" : "");
 
 		results.push({
 			offset: idx,
@@ -77,6 +99,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
 	onJump,
 	theme,
 	initialQuery,
+	onCloseAutoFocus,
 }) => {
 	const [query, setQuery] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -102,10 +125,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
 
 	const handleResultTap = useCallback(
 		(charOffset: number) => {
-			onJump(charOffset);
+			onJump(charOffset, query.trim());
 			onClose();
 		},
-		[onJump, onClose],
+		[onJump, onClose, query],
 	);
 
 	const resultCount = results.length;
@@ -121,16 +144,23 @@ const SearchModal: React.FC<SearchModalProps> = ({
 				}
 			}}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
-				<DrawerHeader className="flex flex-row items-center justify-between gap-2">
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
+				<DrawerHeader className="flex flex-row items-center justify-between gap-2 pb-2">
 					<DrawerTitle className="flex-1">Search</DrawerTitle>
+					<DrawerDescription className="sr-only">
+						Find a word or phrase in this book and jump to it
+					</DrawerDescription>
 					<Button variant="ghost" size="sm" onClick={onClose}>
 						Close
 					</Button>
 				</DrawerHeader>
 
 				<div className="flex flex-col overflow-hidden">
-					<div className="px-5 pb-3">
+					{/* pt-1: the column clips, and the focus ring reaches 3px above the field. */}
+					<div className="px-5 pt-1 pb-3">
 						<SearchField
 							ref={inputRef}
 							aria-label="Search in book"

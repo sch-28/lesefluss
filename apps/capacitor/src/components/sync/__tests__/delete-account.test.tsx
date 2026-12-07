@@ -6,8 +6,10 @@ const deleteAccount = vi.hoisted(() => vi.fn<(password: string) => Promise<void>
 const deleteLibrary = vi.hoisted(() => vi.fn(async () => {}));
 const logout = vi.hoisted(() => vi.fn(async () => {}));
 const showToast = vi.hoisted(() => vi.fn());
+const abandonBackup = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("@/contexts/sync-context", () => ({ useSyncContext: () => ({ logout }) }));
+vi.mock("@/services/backup", () => ({ abandonBackup }));
 vi.mock("@/components/toast", () => ({ useToast: () => ({ showToast }) }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: { useDeleteLibrary: () => ({ mutateAsync: deleteLibrary }) },
@@ -34,6 +36,7 @@ afterEach(() => {
 	deleteLibrary.mockReset();
 	logout.mockClear();
 	showToast.mockClear();
+	abandonBackup.mockClear();
 });
 
 const dialogButton = (name: string) => {
@@ -105,6 +108,17 @@ describe("DeleteAccountRow", () => {
 			logout.mock.invocationCallOrder[0] ?? 0,
 		);
 		expect(showToast).toHaveBeenCalledWith("Your account was deleted", "success");
+	});
+
+	it("cancels a running backup before the delete, so the delete does not wait behind it", async () => {
+		deleteAccount.mockResolvedValue();
+		await openDialog();
+		await submit();
+
+		expect(abandonBackup).toHaveBeenCalled();
+		expect(abandonBackup.mock.invocationCallOrder[0]).toBeLessThan(
+			deleteAccount.mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 
 	it("keeps the books on this device when the checkbox is left unchecked", async () => {

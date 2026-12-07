@@ -1,15 +1,22 @@
+import { hasWords } from "@lesefluss/core";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import CoverImage from "@/components/cover-image";
 import {
 	BUDDY_READ_BLOCKER_TEXT,
+	buddyReadBlockerFor,
+	pageBuddyReadNote,
 	StartBuddyReadSheet,
-	shareBlockerFor,
 } from "@/pages/library/book-buddy-read";
+import {
+	isReadFromStorage,
+	StorageReadNote,
+	useStorageReadBlocker,
+} from "@/pages/library/storage-read-note";
 import { queryHooks } from "@/services/db/hooks";
 import { syncKeys } from "@/services/db/hooks/query-keys";
-import { useCloudStorage } from "@/services/db/hooks/use-cloud-storage";
+import { useCloudStorage, useSyncedFiles } from "@/services/db/hooks/use-cloud-storage";
 import type { Book } from "@/services/db/schema";
 import { useBuddyReads } from "@/services/social/buddy-reads";
 import { getServerContentIds } from "@/services/sync/server-content-cache";
@@ -42,8 +49,20 @@ export function StartBuddyReadPicker({
 	);
 	const books = (library?.books ?? []).filter((b) => !b.originKey || !running.has(b.originKey));
 	const { data: cloudStorage } = useCloudStorage(picked !== null);
+	const syncedFiles = useSyncedFiles(picked !== null && !hasWords(picked) && !picked.isCopy);
+	const storageReadBlocker = useStorageReadBlocker(picked, picked !== null);
 	const blocker = picked
-		? shareBlockerFor(picked, serverContentIds, new Set(cloudStorage?.notBackedUp.map((b) => b.id)))
+		? buddyReadBlockerFor(
+				picked,
+				serverContentIds,
+				new Set(cloudStorage?.notBackedUp.map((b) => b.id)),
+			)
+		: null;
+	const note = picked
+		? pageBuddyReadNote(
+				picked,
+				syncedFiles.data ? new Set(syncedFiles.data.files.map((f) => f.sha256)) : undefined,
+			)
 		: null;
 
 	return (
@@ -95,7 +114,10 @@ export function StartBuddyReadPicker({
 					isLoggedIn
 					bookId={picked.id}
 					bookTitle={picked.title}
-					blocker={blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null}
+					blocker={storageReadBlocker ?? (blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null)}
+					note={
+						isReadFromStorage(picked) ? <StorageReadNote book={picked} fallback={note} /> : note
+					}
 				/>
 			)}
 		</>
