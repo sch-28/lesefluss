@@ -3,9 +3,8 @@ import { Button } from "@lesefluss/ui/button";
 const RELEASES = "https://github.com/sch-28/lesefluss/releases";
 
 /**
- * The release whose GitHub page carries the desktop files, set by hand once its
- * release CI has attached them. Until then the page offers no download link, so
- * none can point at a file that does not exist yet.
+ * A release known to carry the desktop files, offered only while GitHub cannot be
+ * asked for the newest one (`lib/desktop-release.ts`).
  */
 export const DESKTOP_RELEASE: string | null = "3.0.0";
 

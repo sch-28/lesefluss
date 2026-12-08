@@ -73,7 +73,7 @@ The release workflow signs each AppImage for the tag's version with `scripts/sig
 
 ## Download page
 
-The website's download page (`apps/web/src/components/desktop-section.tsx`) lists the AppImage, the deb and the Windows installer with their caveats. `DESKTOP_RELEASE` stays `null`, and the page links no file, until a release's CI has attached the desktop files; then set it to that version, and the links follow electron-builder's file names (`Lesefluss-<v>-x86_64.AppImage`, `lesefluss_<v>_amd64.deb`, `Lesefluss-Setup-<v>.exe` under `releases/download/v<v>/`).
+The website's download page (`apps/web/src/components/desktop-section.tsx`) lists the AppImage, the deb and the Windows installer with their caveats. It links the newest published GitHub release that carries all three files (`apps/web/src/lib/desktop-release.ts`, cached 10 min), so a release whose desktop jobs failed is skipped; `DESKTOP_RELEASE` is only the fallback while GitHub cannot be asked. The links follow electron-builder's file names (`Lesefluss-<v>-x86_64.AppImage`, `lesefluss_<v>_amd64.deb`, `Lesefluss-Setup-<v>.exe` under `releases/download/v<v>/`).
 
 ## Platform sites (audit of LESE-126.3)
 

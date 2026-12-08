@@ -5,10 +5,12 @@ import { FeatureCard } from "~/components/feature-card";
 import { GooglePlayBadge } from "~/components/google-play-badge";
 import { IphoneSection } from "~/components/iphone-section";
 import { StatCard } from "~/components/stat-card";
+import { getDesktopRelease } from "~/lib/desktop-release";
 import { seo } from "~/utils/seo";
 
 export const Route = createFileRoute("/download/")({
 	component: DownloadPage,
+	loader: async () => ({ desktopRelease: await getDesktopRelease() }),
 	head: () =>
 		seo({
 			title: "Download - Lesefluss",
@@ -64,6 +66,7 @@ const requirements = [
 ];
 
 function DownloadPage() {
+	const { desktopRelease } = Route.useLoaderData();
 	return (
 		<div>
 			{/* ── Hero ─────────────────────────────────────────────────── */}
@@ -121,7 +124,7 @@ function DownloadPage() {
 
 			<IphoneSection />
 
-			<DesktopSection />
+			<DesktopSection release={desktopRelease} />
 
 			{/* ── Feature Grid ─────────────────────────────────────────── */}
 			<section className="bg-muted/30 py-20">
