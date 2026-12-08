@@ -40,6 +40,7 @@ import {
 	redeemPastedCode,
 	signInWithPassword as requestPasswordSignIn,
 	retryPendingSignOut,
+	runHandoffSignIn,
 	SYNC_ENABLED,
 	sessionTokenFromCallback,
 	syncedWithBlockedMessage,
@@ -273,6 +274,25 @@ function useMobileAuthCallback(
 	// surface the same URL on some devices; only process each URL once.
 	const lastHandledUrl = useRef<string | null>(null);
 
+	const signInFromCallback = useCallback(
+		async (params: URLSearchParams) => {
+			const expectedState = await consumeAuthLoginHandoffState();
+			// No sign-in pending while signed in: a late link of a sign-in that already finished.
+			if (!expectedState && (await getToken())) return;
+			if (!expectedState || expectedState !== params.get("state")) {
+				// A forged state spends the pending sign-in, so its verifier goes too. With no
+				// state left, a concurrent delivery is still redeeming and needs the verifier.
+				if (expectedState) await consumeAuthLoginVerifier().catch(() => null);
+				throw new Error("Sign-in rejected: invalid state");
+			}
+			setSyncError(null);
+			await Browser.close().catch(() => {});
+			const verifier = await consumeAuthLoginVerifier();
+			await completeLogin(await sessionTokenFromCallback(params, verifier));
+		},
+		[completeLogin, setSyncError],
+	);
+
 	const handleUrl = useCallback(
 		async (url: string) => {
 			if (lastHandledUrl.current === url) return;
@@ -281,24 +301,9 @@ function useMobileAuthCallback(
 			const params = authCallbackParams(url);
 			if (!params) return;
 
-			const expectedState = await consumeAuthLoginHandoffState();
-			const receivedState = params.get("state");
-			if (!expectedState || expectedState !== receivedState) {
-				// A forged state spends the pending sign-in, so its verifier goes too. With no
-				// state left, a concurrent delivery is still redeeming and needs the verifier.
-				if (expectedState) await consumeAuthLoginVerifier().catch(() => null);
-				const msg = "Sign-in rejected: invalid state";
-				setSyncError(msg);
-				toast.error(msg);
-				log.warn("auth", "mobile login state mismatch");
-				return;
-			}
-
-			setSyncError(null);
-			await Browser.close().catch(() => {});
 			try {
-				const verifier = await consumeAuthLoginVerifier();
-				await completeLogin(await sessionTokenFromCallback(params, verifier));
+				// Joins a pasted code or an earlier delivery already redeeming this sign-in (LESE-405).
+				await runHandoffSignIn(params.get("code") ?? "", () => signInFromCallback(params));
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : "Sign-in failed";
 				setSyncError(msg);
@@ -306,7 +311,7 @@ function useMobileAuthCallback(
 				log.error("auth", "mobile login failed:", err);
 			}
 		},
-		[completeLogin, setSyncError],
+		[signInFromCallback, setSyncError],
 	);
 
 	useAppUrlOpenListener((url) => void handleUrl(url), NATIVE_SYNC_ENABLED);
@@ -435,7 +440,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	const signInWithCode = useCallback(
 		async (pasted: string) => {
 			setSyncError(null);
-			await completeLogin(await redeemPastedCode(pasted));
+			await redeemPastedCode(pasted, completeLogin);
 		},
 		[completeLogin],
 	);

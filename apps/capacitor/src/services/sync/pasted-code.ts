@@ -1,5 +1,7 @@
 import { exchangeHandoffCode, HandoffCodeRefusedError } from "@lesefluss/core";
+import { SecretStorageUnavailableError } from "../secure-store";
 import { SYNC_URL } from "./auth-client";
+import { runHandoffSignIn } from "./mobile-handoff";
 import {
 	consumeAuthLoginHandoffState,
 	consumeAuthLoginVerifier,
@@ -20,6 +22,8 @@ export const PASTED_CODE_MESSAGES = {
 		"Start with Continue in your browser first. The code only works in the app that started the sign-in.",
 	"other-sign-in": "This code is from another sign-in. Start again with Continue in your browser.",
 	refused: "This code has expired or was already used. Start the sign-in again.",
+	unconfirmed:
+		"The code was used, but the app couldn't confirm the sign-in. Check your connection and press Sign in again.",
 	offline: SIGN_IN_OFFLINE_MESSAGE,
 } as const;
 
@@ -37,34 +41,48 @@ export function parsePastedCode(raw: string): { code: string; state: string } | 
 	return match ? { code: match[1], state: match[2] } : null;
 }
 
-let inFlight: Promise<string> | null = null;
+const unconfirmedTokens = new Map<string, string>();
 
 /**
- * Exchanges a pasted code for a session token. The pending sign-in is spent only on
- * success, so a typo or a code from another sign-in leaves the user free to paste the
- * right one. A second submit while one is in flight joins it: the server burns a code
- * on its first use, so a parallel exchange could only fail.
+ * Exchanges a pasted code for a session token and signs in with it. The pending sign-in
+ * is spent only on success, so a typo or a code from another sign-in leaves the user free
+ * to paste the right one. A code already being redeemed, by this field or by the deep
+ * link, is joined: the server burns a code on its first use.
  */
-export function redeemPastedCode(raw: string): Promise<string> {
-	if (!inFlight) {
-		inFlight = redeem(raw).finally(() => {
-			inFlight = null;
-		});
-	}
-	return inFlight;
+export function redeemPastedCode(
+	raw: string,
+	completeLogin: (token: string) => Promise<void>,
+): Promise<void> {
+	const parsed = parsePastedCode(raw);
+	if (!parsed) return Promise.reject(new PastedCodeError("not-a-code"));
+	return runHandoffSignIn(parsed.code, () => redeem(parsed, completeLogin));
 }
 
-async function redeem(raw: string): Promise<string> {
-	const parsed = parsePastedCode(raw);
-	if (!parsed) throw new PastedCodeError("not-a-code");
+async function redeem(
+	parsed: { code: string; state: string },
+	completeLogin: (token: string) => Promise<void>,
+): Promise<void> {
+	const token = unconfirmedTokens.get(parsed.code) ?? (await exchange(parsed));
+	try {
+		await completeLogin(token);
+	} catch (err) {
+		// That device lost the session already (endUnstoredSession); a retry cannot keep it.
+		if (err instanceof SecretStorageUnavailableError) throw err;
+		// The code is spent on the server; the session it bought may still be good.
+		unconfirmedTokens.set(parsed.code, token);
+		throw new PastedCodeError("unconfirmed");
+	}
+	unconfirmedTokens.delete(parsed.code);
+}
 
+async function exchange({ code, state }: { code: string; state: string }): Promise<string> {
 	const pending = await peekAuthLoginHandoff();
 	if (!pending.state || !pending.verifier) throw new PastedCodeError("no-pending");
-	if (pending.state !== parsed.state) throw new PastedCodeError("other-sign-in");
+	if (pending.state !== state) throw new PastedCodeError("other-sign-in");
 
 	let token: string;
 	try {
-		token = await exchangeHandoffCode(SYNC_URL, parsed.code, pending.verifier);
+		token = await exchangeHandoffCode(SYNC_URL, code, pending.verifier);
 	} catch (err) {
 		throw new PastedCodeError(err instanceof HandoffCodeRefusedError ? "refused" : "offline");
 	}

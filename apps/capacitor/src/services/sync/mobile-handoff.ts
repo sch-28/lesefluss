@@ -22,3 +22,22 @@ export async function sessionTokenFromCallback(
 		);
 	}
 }
+
+const handoffSignIns = new Map<string, Promise<void>>();
+
+/**
+ * One sign-in per hand-over code (LESE-405). The deep link and a pasted code carry the
+ * same single-use code, so a second redeem could only be refused: a later caller joins
+ * the running sign-in, and a finished one stays, so a late deep link is a no-op. A failed
+ * one is dropped, so the user can try again.
+ */
+export function runHandoffSignIn(code: string, signIn: () => Promise<void>): Promise<void> {
+	const running = handoffSignIns.get(code);
+	if (running) return running;
+	const attempt = signIn().catch((err: unknown) => {
+		handoffSignIns.delete(code);
+		throw err;
+	});
+	handoffSignIns.set(code, attempt);
+	return attempt;
+}

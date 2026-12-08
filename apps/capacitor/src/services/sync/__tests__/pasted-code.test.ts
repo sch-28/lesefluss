@@ -33,11 +33,25 @@ vi.mock("../auth-client", () => ({
 	syncAuthClient: null,
 }));
 
-const { parsePastedCode, redeemPastedCode, PastedCodeError, PASTED_CODE_MESSAGES } = await import(
-	"../pasted-code"
-);
+const {
+	parsePastedCode,
+	redeemPastedCode: redeemWith,
+	PastedCodeError,
+	PASTED_CODE_MESSAGES,
+} = await import("../pasted-code");
+const { SecretStorageUnavailableError } = await import("../../secure-store");
 
-const CODE = "Kq7dX2pVb9sLmN4tR8wYc1eF6gH3jA0zQ5uIoP2sDfG";
+const completeLogin = vi.fn(async (_token: string) => {});
+const redeemPastedCode = (raw: string) => redeemWith(raw, completeLogin);
+
+let codeCount = 0;
+/** A fresh code per test: a code that signed in stays joined for the whole run. */
+function freshCode(): string {
+	codeCount += 1;
+	return `${String(codeCount).padStart(3, "0")}${"k".repeat(40)}`;
+}
+
+let CODE = "Kq7dX2pVb9sLmN4tR8wYc1eF6gH3jA0zQ5uIoP2sDfG";
 const STATE = "0b7e4d1c-2f9a-4e8b-9c3d-5a6f7e8d9c0b";
 
 function pending(state = STATE, verifier = "v".repeat(43)) {
@@ -61,6 +75,9 @@ async function problemOf(promise: Promise<unknown>) {
 beforeEach(() => {
 	preferenceStore.clear();
 	secretStore.clear();
+	completeLogin.mockReset();
+	completeLogin.mockResolvedValue();
+	CODE = freshCode();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -130,23 +147,36 @@ describe("redeemPastedCode (LESE-399)", () => {
 		expect(stillPending()).toBe(true);
 	});
 
-	it("redeems the code with this app's verifier, then spends the pending sign-in", async () => {
+	it("redeems the code with this app's verifier, signs in, then spends the pending sign-in", async () => {
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValue({ ok: true, json: async () => ({ token: "fresh" }) });
 		vi.stubGlobal("fetch", fetchMock);
 		pending(STATE, "my-verifier".padEnd(43, "x"));
 
-		await expect(redeemPastedCode(` ${CODE}.${STATE} `)).resolves.toBe("fresh");
+		await redeemPastedCode(` ${CODE}.${STATE} `);
 		expect(fetchMock).toHaveBeenCalledWith(
 			"https://lesefluss.app/api/auth/mobile-handoff/exchange",
 			expect.objectContaining({
 				body: JSON.stringify({ code: CODE, verifier: "my-verifier".padEnd(43, "x") }),
 			}),
 		);
+		expect(completeLogin).toHaveBeenCalledWith("fresh");
 		expect(preferenceStore.has("sync_auth_state")).toBe(false);
 		expect(secretStore.has("sync_auth_verifier")).toBe(false);
-		expect(await problemOf(redeemPastedCode(`${CODE}.${STATE}`))).toBe("no-pending");
+		expect(await problemOf(redeemPastedCode(`${freshCode()}.${STATE}`))).toBe("no-pending");
+	});
+
+	it("the same code again after it signed in does nothing and says nothing (LESE-405)", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValue({ ok: true, json: async () => ({ token: "fresh" }) });
+		vi.stubGlobal("fetch", fetchMock);
+		pending();
+		await redeemPastedCode(`${CODE}.${STATE}`);
+		await expect(redeemPastedCode(`${CODE}.${STATE}`)).resolves.toBeUndefined();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(completeLogin).toHaveBeenCalledTimes(1);
 	});
 
 	it("a double submit makes one exchange, since the server burns a code on first use", async () => {
@@ -162,8 +192,51 @@ describe("redeemPastedCode (LESE-399)", () => {
 		const second = redeemPastedCode(`${CODE}.${STATE}`);
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 		resolve({ ok: true, json: async () => ({ token: "fresh" }) });
-		await expect(Promise.all([first, second])).resolves.toEqual(["fresh", "fresh"]);
+		await Promise.all([first, second]);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(completeLogin).toHaveBeenCalledTimes(1);
+	});
+
+	it("a different code is never joined to one in flight (LESE-405)", async () => {
+		const fetchMock = vi.fn().mockReturnValue(new Promise(() => {}));
+		vi.stubGlobal("fetch", fetchMock);
+		pending();
+		const other = freshCode();
+		void redeemPastedCode(`${CODE}.${STATE}`);
+		void redeemPastedCode(`${other}.${STATE}`);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).code);
+		expect(sent).toEqual([CODE, other]);
+	});
+
+	it("says the code was used when the session check fails, and a retry signs in without a new exchange (LESE-405)", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValue({ ok: true, json: async () => ({ token: "fresh" }) });
+		vi.stubGlobal("fetch", fetchMock);
+		pending();
+		completeLogin.mockRejectedValueOnce(new Error("Failed to verify session (503)"));
+
+		const err = await redeemPastedCode(`${CODE}.${STATE}`).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(PastedCodeError);
+		expect((err as Error).message).toBe(PASTED_CODE_MESSAGES.unconfirmed);
+		expect((err as Error).message).not.toContain("Start with Continue");
+
+		await redeemPastedCode(`${CODE}.${STATE}`);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(completeLogin.mock.calls).toEqual([["fresh"], ["fresh"]]);
+	});
+
+	it("keeps a keyring failure as it is: that session was ended and a retry cannot use it", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({ ok: true, json: async () => ({ token: "fresh" }) }),
+		);
+		pending();
+		const keyring = new SecretStorageUnavailableError("no keyring");
+		completeLogin.mockRejectedValueOnce(keyring);
+		await expect(redeemPastedCode(`${CODE}.${STATE}`)).rejects.toBe(keyring);
+		expect(await problemOf(redeemPastedCode(`${CODE}.${STATE}`))).toBe("no-pending");
 	});
 
 	it("words every problem for the field", () => {

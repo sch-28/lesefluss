@@ -349,7 +349,8 @@ function EmailForm({ onPendingChange }: { onPendingChange: (pending: boolean) =>
 			<Button
 				type="button"
 				variant="link"
-				className="self-center md:self-start"
+				// Flush with the fields on desktop: the button's padding and border would indent it.
+				className="self-center md:self-start md:border-0 md:px-0"
 				disabled={isPending}
 				onClick={() => {
 					setIsResetMode(!isResetMode);

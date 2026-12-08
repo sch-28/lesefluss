@@ -2,7 +2,7 @@
  * SeriesCard — library grid item for an imported web-novel/serial.
  *
  * Interaction model is identical to BookCard (both use `useLongPress`):
- *   Short tap  → onOpen  (navigate to last-read or chapter 0)
+ *   Short tap  → onOpen  (navigate to last-read or chapter 0); Ctrl / Cmd-click → onToggle
  *   Long press → onMenu  (action sheet: Delete)
  *
  * `chapterCount` is passed in from the page-level batched query rather than
@@ -29,7 +29,7 @@ interface SeriesCardProps {
 	chapterLengths: readonly SeriesChapterLength[] | undefined;
 	onOpen: () => void;
 	onMenu: () => void;
-	/** Selection mode is active: a tap picks this series instead of opening it. */
+	/** Selection mode is active: a tap picks this series instead of opening it, as Ctrl / Cmd-click always does. */
 	selectable?: boolean;
 	selected?: boolean;
 	onToggle?: () => void;
@@ -49,7 +49,10 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
 	fields = DEFAULT_CARD_FIELDS.grid,
 }) => {
 	const handlers = useLongPress({
-		onTap: selectable ? (onToggle ?? onOpen) : onOpen,
+		onTap: (e) => {
+			if (onToggle && (selectable || e.ctrlKey || e.metaKey)) onToggle();
+			else onOpen();
+		},
 		onMenu,
 		enabled: !selectable,
 	});

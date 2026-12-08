@@ -27,9 +27,11 @@ vi.mock("../../queries", () => ({ queries: {} }));
 const { bulkBookHooks } = await import("../use-bulk-books");
 
 type Run = ReturnType<typeof bulkBookHooks.useBulkBookActions>["run"];
+type Progress = ReturnType<typeof bulkBookHooks.useBulkBookActions>["progress"];
 let run: Run;
+let progress: Progress;
 function Harness() {
-	run = bulkBookHooks.useBulkBookActions().run;
+	({ run, progress } = bulkBookHooks.useBulkBookActions());
 	return null;
 }
 
@@ -82,5 +84,26 @@ describe("a bulk delete with series", () => {
 			await run({ kind: "rating", rating: 4 }, [], [gifted]);
 		});
 		expect(removeSerial).not.toHaveBeenCalled();
+	});
+
+	it("counts books and series in one progress while a mixed delete runs (LESE-405)", async () => {
+		let release!: () => void;
+		removeSerial.mockImplementation(
+			(id) =>
+				new Promise<void>((resolve) => {
+					if (id === "s1") release = resolve;
+					else resolve();
+				}),
+		);
+		let running!: Promise<BulkOutcome>;
+		await act(async () => {
+			running = run({ kind: "delete" }, [dune], [gifted, worm]);
+		});
+		await vi.waitFor(() => expect(removeSerial).toHaveBeenCalledWith("s1"));
+		expect(progress).toMatchObject({ done: 1, total: 3, current: "Gifted" });
+		await act(async () => {
+			release();
+			await running;
+		});
 	});
 });

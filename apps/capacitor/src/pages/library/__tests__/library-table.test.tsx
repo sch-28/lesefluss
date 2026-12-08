@@ -329,4 +329,24 @@ describe("LibraryTable", () => {
 		expect(calls.openSeries).toHaveBeenCalledWith("s1");
 		expect(calls.toggleSeries).not.toHaveBeenCalled();
 	});
+
+	it("toggles a series row on Ctrl or Cmd-click and on its checkbox outside selection (LESE-405)", async () => {
+		const serial = (id: string) =>
+			({ id, title: `Serial ${id}`, author: null, coverImage: null }) as Series;
+		const calls = await mount({ extra: buildLibraryItems([], [serial("s1")], new Map()) });
+		const seriesButton = rendered.container.querySelector(
+			'button[aria-label="Serial s1"]',
+		) as HTMLElement;
+		for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+			act(() => {
+				seriesButton.dispatchEvent(new MouseEvent("click", { bubbles: true, ...modifier }));
+			});
+		}
+		const box = seriesButton
+			.closest("[data-table-row]")
+			?.querySelector<HTMLInputElement>("input[type=checkbox]");
+		act(() => box?.click());
+		expect(calls.toggleSeries.mock.calls).toEqual([["s1"], ["s1"], ["s1"]]);
+		expect(calls.openSeries).not.toHaveBeenCalled();
+	});
 });

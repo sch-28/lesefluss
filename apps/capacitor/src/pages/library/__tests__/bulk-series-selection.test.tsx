@@ -1,4 +1,5 @@
 import type React from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Book, Series } from "../../../services/db/schema";
 import { makeBook } from "../../../test/book-fixture";
@@ -195,5 +196,30 @@ describe.each([
 		await click(view.getButton("Gifted"));
 		expect(onOpen).toHaveBeenCalledTimes(1);
 		expect(view.getButton("Gifted").hasAttribute("aria-pressed")).toBe(false);
+	});
+
+	it.each([
+		["Ctrl", { ctrlKey: true }],
+		["Cmd", { metaKey: true }],
+	])("toggles on a %s-click outside selection instead of opening (LESE-405)", async (_key, modifier) => {
+		const onOpen = vi.fn();
+		const onToggle = vi.fn();
+		view = await render(
+			<Item
+				series={gifted}
+				chapterCount={143}
+				chapterLengths={undefined}
+				onOpen={onOpen}
+				onMenu={vi.fn()}
+				onToggle={onToggle}
+			/>,
+		);
+		await act(async () => {
+			view
+				?.getButton("Gifted")
+				.dispatchEvent(new MouseEvent("click", { bubbles: true, ...modifier }));
+		});
+		expect(onToggle).toHaveBeenCalledTimes(1);
+		expect(onOpen).not.toHaveBeenCalled();
 	});
 });

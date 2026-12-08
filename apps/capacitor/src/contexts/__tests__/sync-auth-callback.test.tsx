@@ -47,8 +47,22 @@ vi.mock("../../services/social/cache", () => ({
 vi.mock("../../services/sync/original-upload", () => ({
 	resumeOriginalUploads: vi.fn(async () => {}),
 }));
-vi.mock("../../services/sync/session", () => ({ beginAuthLoginHandoff: vi.fn() }));
-vi.mock("../../services/sync", () => ({
+const pendingSignIn = vi.hoisted(() => ({ state: "nonce" as string | null }));
+vi.mock("../../services/sync/session", () => ({
+	beginAuthLoginHandoff: vi.fn(),
+	peekAuthLoginHandoff: vi.fn(async () => ({ state: pendingSignIn.state, verifier: "verifier" })),
+	consumeAuthLoginHandoffState: vi.fn(async () => {
+		pendingSignIn.state = null;
+	}),
+	consumeAuthLoginVerifier: vi.fn(async () => "verifier"),
+}));
+vi.mock("../../services/sync", async () => ({
+	...(await vi.importActual<object>("../../services/sync/mobile-handoff")),
+	redeemPastedCode: (
+		await vi.importActual<typeof import("../../services/sync/pasted-code")>(
+			"../../services/sync/pasted-code",
+		)
+	).redeemPastedCode,
 	adoptSyncIdentity: vi.fn(() => Promise.resolve()),
 	consumeAuthLoginHandoffState: vi.fn(),
 	consumeAuthLoginVerifier: vi.fn(async () => "verifier"),
@@ -72,14 +86,30 @@ vi.mock("../../services/sync", () => ({
 	signOut: vi.fn(),
 }));
 
-const { SyncProvider } = await import("../sync-context");
-const { consumeAuthLoginHandoffState, consumeAuthLoginVerifier, sessionTokenFromCallback } =
-	await import("../../services/sync");
+const { SyncProvider, useSyncContext } = await import("../sync-context");
+const {
+	consumeAuthLoginHandoffState,
+	consumeAuthLoginVerifier,
+	finalizeVerifiedAuthLoginHandoff,
+	getToken,
+	sessionTokenFromCallback,
+} = await import("../../services/sync");
+
+let signInWithCode: (pasted: string) => Promise<void> = async () => {};
+function PasteField() {
+	signInWithCode = useSyncContext().signInWithCode;
+	return null;
+}
 
 let view: Rendered | null = null;
 beforeEach(async () => {
+	pendingSignIn.state = "nonce";
 	vi.mocked(consumeAuthLoginHandoffState).mockResolvedValue("nonce");
-	view = await render(<SyncProvider>{null}</SyncProvider>);
+	view = await render(
+		<SyncProvider>
+			<PasteField />
+		</SyncProvider>,
+	);
 	await act(async () => {});
 });
 afterEach(() => {
@@ -89,6 +119,9 @@ afterEach(() => {
 	vi.mocked(sessionTokenFromCallback).mockClear();
 	vi.mocked(consumeAuthLoginHandoffState).mockClear();
 	vi.mocked(consumeAuthLoginVerifier).mockClear();
+	vi.mocked(finalizeVerifiedAuthLoginHandoff).mockClear();
+	vi.mocked(getToken).mockResolvedValue(null);
+	vi.unstubAllGlobals();
 });
 
 async function deliver(map: Map<string, Listener>, event: string, payload: unknown) {
@@ -145,5 +178,90 @@ describe("SyncProvider finishing the app sign-in (LESE-272)", () => {
 		});
 		expect(redeemed()).toBeNull();
 		expect(consumeAuthLoginHandoffState).not.toHaveBeenCalled();
+	});
+});
+
+describe("a pasted code and the deep link of the same sign-in (LESE-405)", () => {
+	const STATE = "nonce";
+	let n = 0;
+	const freshCode = () => `${String(++n).padStart(3, "0")}${"p".repeat(40)}`;
+	const link = (code: string) => ({
+		url: `https://lesefluss.app/auth/app-callback#code=${code}&state=${STATE}`,
+	});
+	const exchangeAnswer = () => ({ ok: true, json: async () => ({ token: "pasted-token" }) });
+
+	it("a deep link arriving after the paste signed in changes nothing and shows no error", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(exchangeAnswer()));
+		const code = freshCode();
+		await act(async () => {
+			await signInWithCode(`${code}.${STATE}`);
+		});
+		expect(finalizeVerifiedAuthLoginHandoff).toHaveBeenCalledWith("pasted-token");
+		vi.mocked(getToken).mockResolvedValue("pasted-token");
+
+		await deliver(appListeners, "appUrlOpen", link(code));
+		expect(toastError).not.toHaveBeenCalled();
+		expect(sessionTokenFromCallback).not.toHaveBeenCalled();
+		expect(finalizeVerifiedAuthLoginHandoff).toHaveBeenCalledOnce();
+	});
+
+	it("a deep link while the paste is still redeeming joins it: one exchange, one sign-in", async () => {
+		let answer!: (value: unknown) => void;
+		const fetchMock = vi.fn().mockReturnValue(
+			new Promise((r) => {
+				answer = r;
+			}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const code = freshCode();
+		let pasted!: Promise<void>;
+		await act(async () => {
+			pasted = signInWithCode(`${code}.${STATE}`);
+		});
+		await deliver(appListeners, "appUrlOpen", link(code));
+		await act(async () => {
+			answer(exchangeAnswer());
+			await pasted;
+		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(sessionTokenFromCallback).not.toHaveBeenCalled();
+		expect(consumeAuthLoginHandoffState).not.toHaveBeenCalled();
+		expect(finalizeVerifiedAuthLoginHandoff).toHaveBeenCalledOnce();
+		expect(toastError).not.toHaveBeenCalled();
+	});
+
+	it("a paste while the deep link is redeeming joins it instead of saying no sign-in is pending", async () => {
+		let answer!: (token: string) => void;
+		vi.mocked(sessionTokenFromCallback).mockReturnValueOnce(
+			new Promise((r) => {
+				answer = r;
+			}),
+		);
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		const code = freshCode();
+		await deliver(appListeners, "appUrlOpen", link(code));
+		pendingSignIn.state = null;
+
+		let pasted!: Promise<void>;
+		await act(async () => {
+			pasted = signInWithCode(`${code}.${STATE}`);
+		});
+		await act(async () => {
+			answer("link-token");
+			await pasted;
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(finalizeVerifiedAuthLoginHandoff).toHaveBeenCalledOnce();
+		expect(finalizeVerifiedAuthLoginHandoff).toHaveBeenCalledWith("link-token");
+		expect(toastError).not.toHaveBeenCalled();
+	});
+
+	it("a late link with no sign-in pending says nothing while the app is signed in", async () => {
+		vi.mocked(consumeAuthLoginHandoffState).mockResolvedValueOnce(null);
+		vi.mocked(getToken).mockResolvedValue("earlier-token");
+		await deliver(appListeners, "appUrlOpen", link(freshCode()));
+		expect(toastError).not.toHaveBeenCalled();
+		expect(sessionTokenFromCallback).not.toHaveBeenCalled();
 	});
 });

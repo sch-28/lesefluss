@@ -16,7 +16,7 @@ interface SeriesListItemProps {
 	chapterLengths: readonly SeriesChapterLength[] | undefined;
 	onOpen: () => void;
 	onMenu: () => void;
-	/** Selection mode is active: a tap picks this series instead of opening it. */
+	/** Selection mode is active: a tap picks this series instead of opening it, as Ctrl / Cmd-click always does. */
 	selectable?: boolean;
 	selected?: boolean;
 	onToggle?: () => void;
@@ -36,7 +36,10 @@ const SeriesListItem: React.FC<SeriesListItemProps> = ({
 	fields = DEFAULT_CARD_FIELDS.list,
 }) => {
 	const handlers = useLongPress({
-		onTap: selectable ? (onToggle ?? onOpen) : onOpen,
+		onTap: (e) => {
+			if (onToggle && (selectable || e.ctrlKey || e.metaKey)) onToggle();
+			else onOpen();
+		},
 		onMenu,
 		enabled: !selectable,
 	});

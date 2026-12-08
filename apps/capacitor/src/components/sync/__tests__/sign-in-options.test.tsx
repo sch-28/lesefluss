@@ -186,6 +186,10 @@ describe("SignInOptions", () => {
 			expect(scrolled).toHaveLength(1);
 			expect(scrolled[0]?.contains(form)).toBe(true);
 			expect(view.getButton("Forgot password?").getAttribute("data-variant")).toBe("link");
+			// Desktop: flush with the fields' left edge, no padding or border indent (LESE-405).
+			expect(view.getButton("Forgot password?").className.split(" ")).toEqual(
+				expect.arrayContaining(["md:self-start", "md:px-0", "md:border-0"]),
+			);
 		} finally {
 			scrollIntoView.mockRestore();
 		}
