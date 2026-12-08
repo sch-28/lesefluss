@@ -5,7 +5,12 @@ import {
 	type SpeedModel,
 	wpmFrom,
 } from "@lesefluss/core";
-import { formatDuration, formatMonth, formatWeekdayTime } from "../../utils/date-utils";
+import {
+	formatDuration,
+	formatMonth,
+	formatWeekdayTime,
+	shownDurationMs,
+} from "../../utils/date-utils";
 import { formatCompactCount } from "../../utils/format-number";
 import { formatPercent } from "../../utils/format-percent";
 import { hasWords, pageCountOf } from "../page-books";
@@ -89,7 +94,7 @@ export function finishedCardData(input: {
 	const rsvp = { words: 0, ms: 0 };
 	const days = new Set<string>();
 	for (const s of sessions) {
-		activeMs += s.durationMs;
+		activeMs += shownDurationMs(s.durationMs);
 		if (s.durationMs > 0) for (const day of readingDaysOfSitting(s.startedAt)) days.add(day);
 		if (!isMeasurableSitting(s)) continue;
 		const side = s.mode === "rsvp" ? rsvp : reading;

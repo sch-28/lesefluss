@@ -13,6 +13,7 @@ import {
 	ratingStars,
 	readingProgress,
 	sharedStatus,
+	sittingMinutes,
 	statusAfterRealSitting,
 } from "../books";
 
@@ -256,5 +257,20 @@ describe("progressPercent", () => {
 	it("leaves words at plain division", () => {
 		expect(progressPercent({ wordCount: 1000, wordPosition: 960 })).toBe(96);
 		expect(progressPercent({ wordCount: 1000, wordPosition: 960, positionUnit: "word" })).toBe(96);
+	});
+});
+
+describe("sittingMinutes", () => {
+	it("rounds a sitting to its nearest minute, a half minute up", () => {
+		const cases: [number, number][] = [
+			[0, 0],
+			[29_999, 0],
+			[30_000, 1],
+			[89_999, 1],
+			[90_000, 2],
+			[100_000, 2],
+			[-5_000, 0],
+		];
+		for (const [ms, minutes] of cases) expect(sittingMinutes(ms)).toBe(minutes);
 	});
 });

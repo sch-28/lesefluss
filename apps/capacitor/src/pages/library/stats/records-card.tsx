@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ReservedCard } from "../../../components/reserved-card";
 import { queryHooks } from "../../../services/db/hooks";
 import { queries } from "../../../services/db/queries";
-import { formatDuration, formatRelative } from "../../../utils/date-utils";
+import { formatDuration, formatRelative, shownDurationMs } from "../../../utils/date-utils";
 import { formatCompactCount } from "../../../utils/format-number";
 import { STAT_ROW_HEIGHT, StatCard, StatRow, StatsSection } from "./section-header";
 import { SessionDetailSheet } from "./session-detail-sheet";
@@ -35,7 +35,7 @@ export function RecordsCard() {
 	if (data?.longestSitting) {
 		items.push({
 			label: "Longest sitting",
-			value: formatDuration(data.longestSitting.durationMs),
+			value: formatDuration(shownDurationMs(data.longestSitting.durationMs)),
 			detail: `${data.longestSitting.title} · ${formatRelative(data.longestSitting.at)}`,
 			onOpen: () => {
 				setSheetMounted(true);

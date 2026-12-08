@@ -11,7 +11,7 @@ import { useBackHandler } from "../../../hooks/use-back-handler";
 import { queryHooks } from "../../../services/db/hooks";
 import type { Book, ReadingSession } from "../../../services/db/schema";
 import { lostReadingDays } from "../../../services/stats/session-delete-impact";
-import { formatClock, formatDuration } from "../../../utils/date-utils";
+import { formatClock, formatDuration, shownDurationMs } from "../../../utils/date-utils";
 import { useLongPress } from "../use-long-press";
 import { useSessionRange } from "./session-range";
 import {
@@ -338,7 +338,9 @@ function SessionItem({
 					</span>
 				</span>
 				<span className="shrink-0 text-right text-foreground/80 text-xs tabular-nums">
-					<span className="block whitespace-nowrap">{formatDuration(session.durationMs)}</span>
+					<span className="block whitespace-nowrap">
+						{formatDuration(shownDurationMs(session.durationMs))}
+					</span>
 					{wpm != null && <span className="block text-muted-foreground">{wpm} wpm</span>}
 					{isSkimmed && <span className="block text-muted-foreground">skimmed</span>}
 				</span>

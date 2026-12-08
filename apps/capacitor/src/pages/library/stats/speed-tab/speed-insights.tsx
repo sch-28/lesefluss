@@ -15,7 +15,7 @@ import { SpeedTestButton } from "../../../../components/speed-test-button";
 import { queryHooks } from "../../../../services/db/hooks";
 import type { Insight, InsightId, LockedInsight } from "../../../../services/stats/insights";
 import { type SpeedView, timeSavedMs } from "../../../../services/stats/speed-tab";
-import { formatDate, formatDuration } from "../../../../utils/date-utils";
+import { formatDate, formatDuration, shownDurationMs } from "../../../../utils/date-utils";
 import { formatCompactCount } from "../../../../utils/format-number";
 import { STAT_ROW_HEIGHT, StatCard, StatRow, StatsSection } from "../section-header";
 import { deliveredPercent } from "./rsvp-dial";
@@ -271,7 +271,7 @@ export function PersonalBests() {
 					{records?.longestRsvpRun && (
 						<BestRow
 							label="Longest RSVP run"
-							value={formatDuration(records.longestRsvpRun.durationMs)}
+							value={formatDuration(shownDurationMs(records.longestRsvpRun.durationMs))}
 							detail={`${records.longestRsvpRun.title} · ${formatDate(records.longestRsvpRun.at)}`}
 						/>
 					)}

@@ -1,11 +1,8 @@
-import { REAL_SITTING_MS } from "@lesefluss/core";
+import { REAL_SITTING_MS, sittingMinutes as roundedMinutes } from "@lesefluss/core";
 
-/**
- * A sitting's whole minutes as every total counts them: cut down per sitting, and none
- * for one under the one-minute bar, as the period totals' query does.
- */
+/** A sitting's minutes as every total counts them, and none under the one-minute bar. */
 export function sittingMinutes(durationMs: number): number {
-	return durationMs >= REAL_SITTING_MS ? Math.floor(durationMs / 60_000) : 0;
+	return durationMs >= REAL_SITTING_MS ? roundedMinutes(durationMs) : 0;
 }
 
 /**

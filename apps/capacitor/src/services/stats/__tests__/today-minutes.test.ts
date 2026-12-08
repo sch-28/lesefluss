@@ -9,8 +9,9 @@ describe("todayMinutes", () => {
 		expect(todayMinutes(52, 34 * MIN)).toBe(52);
 	});
 
-	it("counts whole minutes of a sitting down, as Sessions shows them", () => {
-		expect(todayMinutes(0, 106_000)).toBe(1);
+	it("rounds a sitting to its nearest minute, as Sessions shows it", () => {
+		expect(todayMinutes(0, 106_000)).toBe(2);
+		expect(todayMinutes(0, 80_000)).toBe(1);
 	});
 
 	it("counts the sitting before its write reaches today's totals", () => {

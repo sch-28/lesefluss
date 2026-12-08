@@ -66,19 +66,19 @@ beforeEach(async () => {
 });
 
 describe("today's goal minutes and today's total", () => {
-	it("count every sitting's whole minutes alike and drop a short sitting from both", async () => {
+	it("count every sitting's rounded minutes alike and drop a short sitting from both", async () => {
 		insertSitting("goal", DAY_START + 8 * 60 * MIN, 5.5 * MIN);
 		insertSitting("goal", DAY_START + 9 * 60 * MIN, 4.6 * MIN);
 		insertSitting("goal", DAY_START + 10 * 60 * MIN, 40_000);
 
 		const { summary, today } = await goalAndToday();
-		expect(today).toBe(9);
+		expect(today).toBe(11);
 		expect(summary.minutesRead).toBe(today);
-		expect(formatGoalProgress(summary)).toBe("9 of 30 min");
+		expect(formatGoalProgress(summary)).toBe("11 of 30 min");
 	});
 
 	it("meet a minute goal only once today's total reaches it", async () => {
-		for (let i = 0; i < 6; i++) insertSitting("goal", DAY_START + (8 + i) * 60 * MIN, 5.9 * MIN);
+		for (let i = 0; i < 6; i++) insertSitting("goal", DAY_START + (8 + i) * 60 * MIN, 4.6 * MIN);
 
 		const { summary, today } = await goalAndToday();
 		expect(today).toBe(30);
@@ -87,7 +87,7 @@ describe("today's goal minutes and today's total", () => {
 	});
 
 	it("leave a goal unmet while today's total is under it, though the raw time is over", async () => {
-		for (let i = 0; i < 4; i++) insertSitting("goal", DAY_START + (8 + i) * 60 * MIN, 7.9 * MIN);
+		for (let i = 0; i < 4; i++) insertSitting("goal", DAY_START + (8 + i) * 60 * MIN, 7.4 * MIN);
 
 		const { summary, today } = await goalAndToday();
 		expect(today).toBe(28);

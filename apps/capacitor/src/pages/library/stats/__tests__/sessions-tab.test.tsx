@@ -273,12 +273,12 @@ describe("SessionsTab", () => {
 		state.rows = [{ ...session("a", "mm", at(7, 9)), durationMs: 100_000 }];
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const v = await show();
-		expect(v.text()).toContain("1 min");
+		expect(v.text()).toContain("2 min");
 		const row = v.container.querySelector<HTMLElement>("li > button:first-child");
 		if (!row) throw new Error("no row");
 		await click(row);
 		const input = document.body.querySelector<HTMLInputElement>("input[inputmode=numeric]");
-		expect(input?.value).toBe("1");
+		expect(input?.value).toBe("2");
 		const button = (label: string) =>
 			[...document.body.querySelectorAll("button")].find((b) => b.textContent === label);
 		await click(button("RSVP") as HTMLElement);

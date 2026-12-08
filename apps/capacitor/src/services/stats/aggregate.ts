@@ -12,7 +12,12 @@ import {
 	streakFromDays,
 	wpmFrom,
 } from "@lesefluss/core";
-import { localDateKey, previousLocalDayStart, startOfLocalDay } from "../../utils/date-utils";
+import {
+	localDateKey,
+	previousLocalDayStart,
+	shownDurationMs,
+	startOfLocalDay,
+} from "../../utils/date-utils";
 
 const MS_PER_DAY = 86_400_000;
 
@@ -51,7 +56,7 @@ export function sumDurationByLocalDay(rows: SessionTiming[]): Map<string, number
 	const msByDay = new Map<string, number>();
 	for (const row of rows) {
 		const key = localDateKey(row.startedAt);
-		msByDay.set(key, (msByDay.get(key) ?? 0) + row.durationMs);
+		msByDay.set(key, (msByDay.get(key) ?? 0) + shownDurationMs(row.durationMs));
 	}
 	return msByDay;
 }

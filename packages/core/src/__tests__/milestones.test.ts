@@ -56,6 +56,16 @@ describe("deriveMilestones", () => {
 		expect(m.next.find((n) => n.kind === "hours")).toMatchObject({ threshold: 25, current: 10 });
 	});
 
+	test("hours: a hundred hours of one-minute sittings reach 100h, no float drift under the tier", () => {
+		const sessions = Array.from({ length: 6000 }, (_, i) =>
+			sitting(0, { startedAt: T0 + i * 60_000, durationMs: 60_000, wordsRead: 10 }),
+		);
+		expect(derive(sessions).reached.find((r) => r.kind === "hours")).toMatchObject({
+			threshold: 100,
+			reachedAt: sessions[5999].startedAt,
+		});
+	});
+
 	test("books: tiers count finished books in finish order", () => {
 		const finished = [5, 1, 4, 2, 3].map((d) => T0 + d * DAY);
 		const m = derive([], finished);

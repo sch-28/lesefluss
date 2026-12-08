@@ -155,6 +155,14 @@ export function isBookStatus(value: unknown): value is BookStatus {
 export const REAL_SITTING_MS = 60_000;
 
 /**
+ * A sitting's reading time in whole minutes, rounded to the nearest: the one
+ * count every list, total and milestone adds up, so they agree to the minute
+ * without losing half a minute per sitting.
+ */
+export const sittingMinutes = (durationMs: number): number =>
+	Math.max(0, Math.round(durationMs / 60_000));
+
+/**
  * Shelf a book belongs on, from its own `status` when the reader set one and
  * from reading progress otherwise.
  *

@@ -17,7 +17,7 @@ import {
 } from "@lesefluss/core";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { formatPercent } from "@/utils/format-percent";
-import { formatDate } from "../../../utils/date-utils";
+import { formatDate, shownDurationMs } from "../../../utils/date-utils";
 import {
 	bucketMinutesByHour,
 	buildWpmTrend,
@@ -67,8 +67,11 @@ export async function getPeriodTotals(
 ): Promise<PeriodTotals> {
 	const sessionsRow = await db
 		.select({
-			// Each sitting cut to its whole minutes, as Stats › Sessions adds up the minutes it lists.
-			minutes: sql<number>`COALESCE(SUM(${readingSessions.durationMs} / 60000), 0)`.as("minutes"),
+			// sittingMinutes per sitting, so Overview, Sessions and milestones add up the same minutes.
+			minutes:
+				sql<number>`COALESCE(SUM(CAST(ROUND(${readingSessions.durationMs} / 60000.0) AS INTEGER)), 0)`.as(
+					"minutes",
+				),
 			words: sql<number>`COALESCE(SUM(${readingSessions.wordsRead}), 0)`.as("words"),
 		})
 		.from(readingSessions)
@@ -156,7 +159,10 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			wordCount: books.wordCount,
 			wordPosition: books.wordPosition,
 			positionUnit: books.positionUnit,
-			durationMs: sql<number>`SUM(${readingSessions.durationMs})`.as("duration_ms"),
+			durationMs:
+				sql<number>`SUM(CAST(ROUND(${readingSessions.durationMs} / 60000.0) AS INTEGER) * 60000)`.as(
+					"duration_ms",
+				),
 		})
 		.from(readingSessions)
 		.innerJoin(books, eq(books.id, readingSessions.bookId))
@@ -650,7 +656,7 @@ export async function getBookStats(bookId: string): Promise<BookStats> {
 	);
 	const measured = new Set<(typeof rows)[number]>(speedSittings(rows, cutoff));
 	for (const r of rows) {
-		totalDurationMs += r.durationMs;
+		totalDurationMs += shownDurationMs(r.durationMs);
 		if (r.startedAt > lastReadAt) lastReadAt = r.startedAt;
 		if (r.durationMs > longestSessionMs) {
 			longestSessionMs = r.durationMs;

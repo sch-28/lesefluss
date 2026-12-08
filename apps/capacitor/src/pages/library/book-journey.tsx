@@ -4,7 +4,7 @@ import { STAT_CAPTION } from "@/components/stat-tile";
 import { queryHooks } from "../../services/db/hooks";
 import type { Book } from "../../services/db/schema";
 import { buildJourney } from "../../services/stats/journey";
-import { formatDate, formatDuration } from "../../utils/date-utils";
+import { formatDate, formatDuration, shownDurationMs } from "../../utils/date-utils";
 
 /** The journey once the book has one: null while it was only added, or while stats load. */
 export function useBookJourney(book: Book) {
@@ -75,7 +75,7 @@ export function BookJourney({ book }: { book: Book }) {
 				{longestSessionAt != null && longestSessionMs > 0 && (
 					<>
 						{" · longest "}
-						{formatDuration(longestSessionMs)} on {formatDate(longestSessionAt)}
+						{formatDuration(shownDurationMs(longestSessionMs))} on {formatDate(longestSessionAt)}
 					</>
 				)}
 			</p>

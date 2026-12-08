@@ -83,7 +83,7 @@ const Caption = ({ children }: { children: ReactNode }) => (
 export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMinutes: number }) {
 	return (
 		<Tile icon={<Clock className="size-3" />} label="Time" testId="summary-time">
-			<Value>{formatMinutes(Math.max(1, Math.floor(activeMs / 60_000)))}</Value>
+			<Value>{formatMinutes(Math.max(1, Math.round(activeMs / 60_000)))}</Value>
 			<Caption>Today {formatMinutes(todayMinutes)}</Caption>
 		</Tile>
 	);

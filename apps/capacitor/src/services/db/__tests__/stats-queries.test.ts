@@ -119,7 +119,7 @@ describe("getBookStats", () => {
 
 		const s = await getBookStats(BOOK_ID);
 		// Totals are what the reader spent and covered: both sittings count.
-		expect(s.totalDurationMs).toBe(HONEST.durationMs + JUMP.durationMs);
+		expect(s.totalDurationMs).toBe(HONEST.durationMs + shownDurationMs(JUMP.durationMs));
 		expect(s.sessionCount).toBe(2);
 		// The rate is only the honest sitting. Including the jump would give
 		// roughly 2400 wpm.
@@ -159,7 +159,7 @@ describe("getBookStats", () => {
 		insertSession({ startedAt: 1000, ...JUMP });
 
 		const s = await getBookStats(BOOK_ID);
-		expect(s.totalDurationMs).toBe(JUMP.durationMs);
+		expect(s.totalDurationMs).toBe(shownDurationMs(JUMP.durationMs));
 		expect(s.sessionCount).toBe(1);
 		expect(s.measuredWpm).toBeNull();
 		expect(s.speedSeries).toEqual([]);
@@ -175,11 +175,8 @@ describe("getPeriodTotals", () => {
 
 		const totals = await getPeriodTotals(0, 10_000);
 		expect(totals.words).toBe(HONEST.wordsRead + 22_488);
-		// 10min + 1.5min, floored as Stats › Sessions floors its total; rounding gave 12.
-		expect(totals.minutes).toBe(11);
-		expect(formatDuration(totals.minutes * MINUTE)).toBe(
-			formatDuration(HONEST.durationMs + 90_000),
-		);
+		// 10min + 1.5min, the 1.5 rounded up as its Stats › Sessions row shows it.
+		expect(totals.minutes).toBe(12);
 	});
 
 	it("adds each sitting's whole minutes, the sum Stats › Sessions shows (AC-6)", async () => {
@@ -190,8 +187,8 @@ describe("getPeriodTotals", () => {
 		});
 
 		const totals = await getPeriodTotals(0, 10_000);
-		// 1 + 1 + 2 as listed; the sum of the raw times would floor to 5.
-		expect(totals.minutes).toBe(4);
+		// 2 + 2 + 3 as listed; the sum of the raw times would floor to 5.
+		expect(totals.minutes).toBe(7);
 		const listed = sittings.reduce((ms, d) => ms + shownDurationMs(d), 0);
 		expect(formatDuration(totals.minutes * MINUTE)).toBe(formatDuration(listed));
 	});
@@ -204,6 +201,18 @@ describe("getPeriodTotals", () => {
 		const totals = await getPeriodTotals(0, 10_000);
 		expect(totals.words).toBe(HONEST.wordsRead);
 		expect(totals.minutes).toBe(10);
+	});
+
+	it("counts the same hours as the hours milestone", async () => {
+		insertBook();
+		// 300 sittings of 1m40s: 10h as each row shows it, 8h20m to the millisecond.
+		for (let i = 0; i < 300; i++) {
+			insertSession({ startedAt: 1000 + i, durationMs: 100_000, wordsRead: 100 });
+		}
+		const totals = await getPeriodTotals(0, 10_000);
+		expect(totals.minutes).toBe(600);
+		const milestones = await getMilestones();
+		expect(milestones.reached.find((m) => m.kind === "hours")).toMatchObject({ threshold: 10 });
 	});
 
 	it("excludes sittings on either side of the window", async () => {
@@ -336,6 +345,15 @@ describe("getTopBooks", () => {
 		const [top] = await getTopBooks({ since: 4000 });
 		expect(top?.wordPosition).toBe(40_000);
 		expect(top?.wordCount).toBe(100_000);
+	});
+
+	it("adds each sitting's minutes as Stats › Sessions lists them", async () => {
+		insertBook();
+		insertSession({ startedAt: 5000, durationMs: 100_000, wordsRead: 10 });
+		insertSession({ startedAt: 6000, durationMs: 100_000, wordsRead: 10 });
+
+		const [top] = await getTopBooks({ since: 4000 });
+		expect(top?.durationMs).toBe(4 * MINUTE);
 	});
 
 	it("marks a page book, whose count is in pages", async () => {

@@ -1,3 +1,4 @@
+import { sittingMinutes } from "./books";
 import type { ReadingMode } from "./reading-credit";
 import { isMeasurableSitting } from "./reading-rates";
 import { wpmFrom } from "./speed-model";
@@ -123,9 +124,10 @@ function streakPoints(input: MilestoneInput): {
 export function deriveMilestones(input: MilestoneInput): Milestones {
 	const sessions = input.sessions.filter((s) => s.durationMs > 0 || s.wordsRead > 0);
 	const words = cumulative(sessions.map((s) => ({ at: s.startedAt, amount: s.wordsRead })));
+	// Whole minutes summed, then hours: summing fractions of an hour drifts under a tier.
 	const hours = cumulative(
-		sessions.map((s) => ({ at: s.startedAt, amount: s.durationMs / 3_600_000 })),
-	);
+		sessions.map((s) => ({ at: s.startedAt, amount: sittingMinutes(s.durationMs) })),
+	).map((p) => ({ at: p.at, value: p.value / 60 }));
 	const books = cumulative(input.finishedAt.map((at) => ({ at, amount: 1 })));
 	const rsvp = runningBest(
 		input.sessions

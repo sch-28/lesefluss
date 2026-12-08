@@ -3,7 +3,7 @@
  * All inputs are epoch ms; "local" means the device's current timezone.
  */
 
-import { dayNumberOf } from "@lesefluss/core";
+import { dayNumberOf, sittingMinutes } from "@lesefluss/core";
 
 const MS_PER_DAY = 86_400_000;
 const TWELVE_HOURS_MS = 12 * 3_600_000;
@@ -64,9 +64,9 @@ export function formatCountdown(ms: number): string {
 	return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
-/** `ms` cut to the whole minutes `formatDuration` shows, so a total of shown rows adds up to their sum. */
+/** A sitting's time as every list and total counts it, so shown rows add up to their total. */
 export function shownDurationMs(ms: number): number {
-	return Math.max(0, Math.floor(ms / 60_000)) * 60_000;
+	return sittingMinutes(ms) * 60_000;
 }
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });

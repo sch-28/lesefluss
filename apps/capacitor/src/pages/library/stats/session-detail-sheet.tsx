@@ -66,7 +66,7 @@ function SessionDetailForm({
 }: Omit<Props, "session"> & { session: ReadingSession }) {
 	const update = queryHooks.useUpdateReadingSession();
 	const durationId = useId();
-	// Floored like the list's "1 min", so the field shows the figure the row does (LESE-310).
+	// The figure the row shows, so the field and the list agree (LESE-310).
 	const shownMinutes = Math.max(1, shownDurationMs(session.durationMs) / 60_000);
 	const [minutesText, setMinutesText] = useState(String(shownMinutes));
 	const [mode, setMode] = useState<ReadingMode>(session.mode);

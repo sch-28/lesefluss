@@ -12,6 +12,7 @@ import {
 	SPEED_WINDOWS,
 	type SpeedModel,
 	type SpeedWindow,
+	sittingMinutes,
 	streakFromDays,
 } from "@lesefluss/core";
 import { and, eq, isNull } from "drizzle-orm";
@@ -181,7 +182,9 @@ export async function profileStatsFor(
 		booksFinishedThisYear,
 		wordsRead,
 		readingTimeMs:
-			sessions.length > 0 ? realSittings.reduce((sum, s) => sum + s.durationMs, 0) : null,
+			sessions.length > 0
+				? realSittings.reduce((sum, s) => sum + sittingMinutes(s.durationMs) * 60_000, 0)
+				: null,
 		readingSpeedWpm: model.pace.source === "measured" ? model.pace.wpm : null,
 		speeds: profileSpeeds(model),
 		currentStreakDays: streak?.current ?? null,

@@ -93,13 +93,14 @@ describe("totalsOf", () => {
 		expect(totals).toEqual({ count: 2, totalMs: 1_200_000, wpm: 240 });
 	});
 
-	it("adds up the whole minutes each row shows, so 1 min + 1 min is 2 min (LESE-310)", () => {
+	it("adds up the minutes each row shows, each rounded to the nearest (LESE-310)", () => {
 		const rows = [
 			session({ id: "a", durationMs: 100_000 }),
 			session({ id: "b", durationMs: 100_000 }),
+			session({ id: "c", durationMs: 80_000 }),
 		];
-		expect(totalsOf(rows).totalMs).toBe(120_000);
-		expect(groupByDay(rows, NOW)[0]?.totalMs).toBe(120_000);
+		expect(totalsOf(rows).totalMs).toBe(300_000);
+		expect(groupByDay(rows, NOW)[0]?.totalMs).toBe(300_000);
 	});
 
 	it("has no speed without a measured sitting", () => {
@@ -151,12 +152,12 @@ describe("delete copy", () => {
 		});
 	});
 
-	it("names the minutes the doomed rows show, so two rows of 1 min remove 2 min (LESE-310)", () => {
+	it("names the minutes the doomed rows show, so two rows of 2 min remove 4 min (LESE-310)", () => {
 		const doomed = [
 			session({ id: "a", durationMs: 100_000 }),
 			session({ id: "b", durationMs: 100_000 }),
 		];
-		expect(deleteConfirmCopy(doomed, null, false).description).toMatch(/^2 min of reading/);
+		expect(deleteConfirmCopy(doomed, null, false).description).toMatch(/^4 min of reading/);
 	});
 
 	it("speaks of books when the sessions span several, and warns about the streak", () => {

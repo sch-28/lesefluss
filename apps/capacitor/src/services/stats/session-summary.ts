@@ -5,6 +5,7 @@ import {
 	type SpeedModel,
 	wpmFrom,
 } from "@lesefluss/core";
+import { shownDurationMs } from "../../utils/date-utils";
 import { pageIndexAt } from "../page-books";
 import type { SessionRow } from "../reading-sessions/rules";
 import { modeAverage } from "./speed-tab";
@@ -74,7 +75,7 @@ function summarizePages(
 	const to = position ?? sittings[sittings.length - 1]?.endWord ?? 0;
 	return {
 		isRsvp: false,
-		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
+		activeMs: sittings.reduce((sum, s) => sum + shownDurationMs(s.durationMs), 0),
 		words: 0,
 		pages: {
 			turned: pagesTurned(sittings, pageOf),
@@ -132,7 +133,7 @@ export function summarize(
 	}
 	return {
 		isRsvp,
-		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
+		activeMs: sittings.reduce((sum, s) => sum + shownDurationMs(s.durationMs), 0),
 		words,
 		pages: null,
 		wpm,
