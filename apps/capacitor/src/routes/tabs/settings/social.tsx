@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { UserRound } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
+import { SignInPanel } from "@/components/sync/sign-in-panel";
 import { useSyncContext } from "@/contexts/sync-context";
 import { SocialProfileEdit } from "@/pages/settings/social-profile-edit";
 import { SocialGate } from "@/pages/social/social-gate";
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/tabs/settings/social")({
 });
 
 function EditProfileRoute() {
-	const { isLoggedIn } = useSyncContext();
+	const { isLoggedIn, isSessionResolved } = useSyncContext();
 	const profile = useOwnSocialProfile(isLoggedIn);
 	if (isLoggedIn && profile.data?.handle) {
 		return <SocialProfileEdit key={profile.data.userId} profile={profile.data} />;
@@ -22,16 +23,12 @@ function EditProfileRoute() {
 		<div className="bg-background">
 			<PageHeader width="text" title="Edit profile" icon={UserRound} />
 			<PageBody width="text">
-				<SocialGate
-					returnTo="/tabs/settings/social"
-					signedOut={{
-						title: "Your social profile",
-						message:
-							"Pick a handle and a picture, add friends through your invite link, read books together and choose what friends see.",
-					}}
-				>
-					{null}
-				</SocialGate>
+				{isSessionResolved && !isLoggedIn ? (
+					// The settings page's own sign-in panel: the social hero art does not fit at large text sizes.
+					<SignInPanel benefit="Pick a handle and a picture, add friends through your invite link, read books together and choose what friends see." />
+				) : (
+					<SocialGate returnTo="/tabs/settings/social">{null}</SocialGate>
+				)}
 			</PageBody>
 		</div>
 	);

@@ -1,17 +1,26 @@
+import { changelog } from "@lesefluss/core";
 import { expect, type Page, test } from "@playwright/test";
+import { whatsNewLayout } from "../src/components/whats-new-layout";
 import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
+
+const LAST_SEEN = "2026-11-01";
+// Derived from the real changelog, so each release's entries need no edit here.
+const { tiles } = whatsNewLayout(
+	changelog.filter((e) => e.date > LAST_SEEN && e.tags.some((t) => t === "App" || t === "ESP32")),
+);
+const linkedTile = tiles.find((e) => e.link);
 
 /** Marks the changelog unseen, as an update does, and reloads so the popup opens on its own. */
 async function openAfterUpdate(page: Page) {
-	await page.evaluate(() => {
+	await page.evaluate((lastSeen) => {
 		const db = window.__lesefluss_e2e_db;
 		if (!db) throw new Error("No __lesefluss_e2e_db hook");
 		return db.execute(
-			"UPDATE settings SET last_seen_changelog_date = '2026-11-01', onboarding_completed = 1",
+			`UPDATE settings SET last_seen_changelog_date = '${lastSeen}', onboarding_completed = 1`,
 		);
-	});
+	}, LAST_SEEN);
 	await page.reload();
-	await expect(page.getByTestId("whats-new-tile")).toHaveCount(3);
+	await expect(page.getByTestId("whats-new-tile")).toHaveCount(tiles.length);
 }
 
 const scrollOverflow = (page: Page) =>
@@ -42,7 +51,8 @@ test("Show me over the open book closes the popup and opens that page", async ({
 	await openBookFromLibrary(page, title);
 
 	await openAfterUpdate(page);
-	await page.getByRole("button", { name: "Show me: Read from your own storage" }).click();
+	if (!linkedTile?.link) throw new Error("The newest release has no tile with Show me");
+	await page.getByRole("button", { name: `Show me: ${linkedTile.title}` }).click();
 	await expect(page.getByTestId("whats-new")).toBeHidden();
-	await expect(page).toHaveURL(/\/tabs\/settings\/storage$/);
+	await expect(page).toHaveURL(new RegExp(`${linkedTile.link}$`));
 });
