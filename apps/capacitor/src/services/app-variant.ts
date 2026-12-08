@@ -53,10 +53,12 @@ export function authCallbackParams(url: string): URLSearchParams | null {
 }
 
 // Prefix match, not URL parsing: older Android WebViews (the Ayn Thor) leave
-// the host of a non-special scheme empty.
+// the host of a non-special scheme empty. Windows hands the desktop the link
+// with a slash after the host (`auth-callback/?code=…`).
 function schemeCallbackParams(url: string, callback: string): URLSearchParams | null {
-	if (!url.startsWith(`${callback}?`)) return null;
-	return new URLSearchParams(url.slice(callback.length + 1).split("#")[0]);
+	const prefix = [`${callback}?`, `${callback}/?`].find((p) => url.startsWith(p));
+	if (!prefix) return null;
+	return new URLSearchParams(url.slice(prefix.length).split("#")[0]);
 }
 
 export const isAuthCallbackUrl = (url: string): boolean => authCallbackParams(url) !== null;

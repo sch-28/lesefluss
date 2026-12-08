@@ -44,9 +44,15 @@ describe("sign-in in the desktop app (LESE-126.5)", () => {
 		expect(params?.get("state")).toBe("s");
 	});
 
+	it("reads the callback Windows hands over, with a slash after the host", () => {
+		const params = authCallbackParams("lesefluss://auth-callback/?code=c%2B1&state=s#x");
+		expect(params?.get("code")).toBe("c+1");
+		expect(params?.get("state")).toBe("s");
+	});
+
 	it.each([
 		"lesefluss://auth-callbackx?code=c&state=s",
-		"lesefluss://auth-callback/?code=c&state=s",
+		"lesefluss://auth-callback/x?code=c&state=s",
 		"lesefluss://invite?code=c",
 		"lesefluss-dev://auth-callback?code=c&state=s",
 		"https://lesefluss.app/auth/app-callback#code=c&state=s",
