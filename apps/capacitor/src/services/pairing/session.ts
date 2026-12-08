@@ -44,6 +44,8 @@ export type PairState =
 const RETRY_MS = 2_000;
 const SEND_REFUSED = "This device refused to send. Nothing was sent. Start again with a new code.";
 const MAX_POLL_FAILURES = 3;
+// The server forgets live sessions on a restart, long before the code would expire.
+const SESSION_LOST = "The connection to the other device was lost. Start again with a new code.";
 const NOT_YOU = "The server named another account than yours. Nothing was shared.";
 
 type Deps = {
@@ -74,6 +76,7 @@ export class PairSession {
 	private code: PairCode | null = null;
 	private sid: string | null = null;
 	private token: string | null = null;
+	private expiresAt: number | null = null;
 	private role: "initiator" | "responder" = "initiator";
 	private scope: PairScope = "self";
 	private consumed = 0;
@@ -129,6 +132,7 @@ export class PairSession {
 			const created = await this.deps.transport.create(commitment, scope);
 			this.sid = created.sid;
 			this.token = created.token;
+			this.expiresAt = created.expiresAt;
 			if (await this.closedMeanwhile()) return;
 			this.code = { sid: created.sid, secret: newPairSecret() };
 			this.set({
@@ -152,6 +156,7 @@ export class PairSession {
 		this.code = code;
 		try {
 			const opened = await this.deps.transport.open(code.sid);
+			this.expiresAt = opened.expiresAt;
 			if (this.ended) return;
 			if (opened.scope !== "account") return await this.answer(code, opened.commitment);
 			const { peer, you } = opened;
@@ -308,7 +313,10 @@ export class PairSession {
 	private async fail(err: unknown) {
 		if (this.ended) return;
 		if (err instanceof PairServerError) {
-			if (err.problem === "gone") return this.finish("expired");
+			if (err.problem === "gone") {
+				const isLost = this.expiresAt !== null && this.now() < this.expiresAt;
+				return isLost ? this.finish("failed", SESSION_LOST) : this.finish("expired");
+			}
 			if (err.problem === "answered") return this.finish("used");
 			if (err.problem === "limit") {
 				return this.finish("failed", "Too many tries. Wait a few minutes, then start again.");

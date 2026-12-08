@@ -6,9 +6,7 @@ import { handlePairRequest } from "./http";
 import {
 	createMemoryPairingStore,
 	PAIR_ANSWERS_PER_WINDOW,
-	PAIR_CREATES_PER_WINDOW,
 	PAIR_LIMIT_WINDOW_MS,
-	PAIR_MAX_OPEN_PER_USER,
 	PAIR_TTL_MS,
 } from "./store";
 
@@ -150,32 +148,52 @@ describe("pairing store", () => {
 		expect(store.size()).toBe(0);
 	});
 
-	it("limits open sessions and creates per user", () => {
-		const { store, advance } = setup();
-		const first = created(store);
-		created(store);
-		expect(store.create("u1", COMMITMENT)).toEqual({ error: "limit" });
-		expect("sid" in store.create("u2", COMMITMENT)).toBe(true);
-		const b = answered(store, first.sid);
-		store.close("u1", first.sid, b.token, "done");
-		for (let i = 2; i < PAIR_CREATES_PER_WINDOW; i++) {
-			const session = created(store);
-			store.close("u1", session.sid, session.token, "cancelled");
+	it("a new code replaces the user's older open one, so retrying never runs into a limit", async () => {
+		const { store } = setup();
+		let last = created(store);
+		for (let i = 0; i < 50; i++) {
+			const next = created(store);
+			expect(store.open("u1", last.sid)).toEqual({ error: "gone" });
+			last = next;
 		}
-		expect(store.create("u1", COMMITMENT)).toEqual({ error: "limit" });
-		advance(PAIR_LIMIT_WINDOW_MS);
-		expect("sid" in store.create("u1", COMMITMENT)).toBe(true);
+		expect(store.size()).toBe(1);
+		expect(store.open("u1", last.sid)).toMatchObject({ commitment: COMMITMENT });
+		expect("sid" in store.create("u2", COMMITMENT)).toBe(true);
+		expect(store.open("u1", last.sid)).toMatchObject({ commitment: COMMITMENT });
 	});
 
-	it("limits answers per user, not for everyone", () => {
+	it("tells the device still showing a replaced code at once, not when its poll times out", async () => {
+		let t = 1_000_000;
+		const store = createMemoryPairingStore({ now: () => t, pollMs: 60_000 });
+		const a = store.create("u1", COMMITMENT);
+		if ("error" in a) throw new Error(a.error);
+		const waiting = store.poll("u1", a.sid, a.token, 0);
+		t += 1;
+		store.create("u1", COMMITMENT);
+		expect(await waiting).toEqual({ state: "closed", reason: "cancelled", byPeer: false });
+	});
+
+	it("tells the device that answered a replaced code that the other side cancelled", async () => {
 		const { store } = setup();
-		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW; i++) {
+		const a = created(store);
+		const b = answered(store, a.sid);
+		created(store);
+		expect(await store.poll("u1", a.sid, b.token, 0)).toEqual({
+			state: "closed",
+			reason: "cancelled",
+			byPeer: true,
+		});
+	});
+
+	it("never limits answers to one's own codes", () => {
+		const { store } = setup();
+		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW * 2; i++) {
 			expect(store.answer("u1", "NOSUCHID", KEY)).toEqual({ error: "gone" });
 		}
-		const a = created(store);
-		expect(store.answer("u1", a.sid, KEY)).toEqual({ error: "limit" });
-		const b = created(store, "u2");
-		expect("token" in store.answer("u2", b.sid, KEY)).toBe(true);
+		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW * 2; i++) {
+			const a = created(store);
+			expect("token" in store.answer("u1", a.sid, KEY)).toBe(true);
+		}
 	});
 });
 
@@ -413,46 +431,108 @@ describe("pairing between two accounts", () => {
 		expect(asked).toEqual([]);
 	});
 
-	it("shares the answer limit across both scopes and charges it before the gate", async () => {
-		const { store } = setup();
+	it("limits joins to another account's codes, charged before the gate, never one's own", async () => {
+		const { store, advance } = setup();
 		const { gate, asked } = friends();
 		const a = await accountSession(store, gate);
-		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW - 1; i++) {
-			await handlePairRequest(store, gate, "u3", "open", post({ sid: a.sid, ...ACCEPTS }));
-		}
 		const own = created(store, "u3");
 		answered(store, own.sid, "u3");
-		for (const sid of [a.sid, randomCodeText(8)]) {
-			for (const action of ["open", "answer"]) {
-				const limited = await handlePairRequest(
-					store,
-					gate,
-					"u3",
-					action,
-					post({ sid, key: KEY, ...ACCEPTS }),
-				);
-				expect(limited.status).toBe(429);
-			}
+		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW; i++) {
+			await handlePairRequest(store, gate, "u3", "open", post({ sid: a.sid, ...ACCEPTS }));
 		}
-		expect(asked).toHaveLength(PAIR_ANSWERS_PER_WINDOW - 1);
+		const limited = [
+			["open", a.sid],
+			["answer", a.sid],
+			["open", randomCodeText(8)],
+			// A spent budget refuses every sid alike, so it never tells which codes are live.
+			["answer", randomCodeText(8)],
+		];
+		for (const [action, sid] of limited) {
+			const response = await handlePairRequest(
+				store,
+				gate,
+				"u3",
+				action,
+				post({ sid, key: KEY, ...ACCEPTS }),
+			);
+			expect(response.status).toBe(429);
+		}
+		expect(asked).toHaveLength(PAIR_ANSWERS_PER_WINDOW);
 		const other = created(store, "u3");
-		expect(store.answer("u3", other.sid, KEY)).toEqual({ error: "limit" });
+		const open = await handlePairRequest(store, gate, "u3", "open", post({ sid: other.sid }));
+		expect(open.status).toBe(200);
+		const answer = await handlePairRequest(
+			store,
+			gate,
+			"u3",
+			"answer",
+			post({ sid: other.sid, key: KEY }),
+		);
+		expect(answer.status).toBe(200);
+		const ownShare = await handlePairRequest(
+			store,
+			gate,
+			"u3",
+			"create",
+			post({ commitment: COMMITMENT, scope: "account" }),
+		);
+		const { sid: ownShareSid } = (await ownShare.json()) as { sid: string };
+		const ownShareAnswer = await handlePairRequest(
+			store,
+			gate,
+			"u3",
+			"answer",
+			post({ sid: ownShareSid, key: KEY }),
+		);
+		expect(ownShareAnswer.status).toBe(410);
+		const friend = await handlePairRequest(
+			store,
+			gate,
+			"u2",
+			"open",
+			post({ sid: a.sid, ...ACCEPTS }),
+		);
+		expect(friend.status).toBe(200);
+		advance(PAIR_LIMIT_WINDOW_MS);
+		const fresh = await accountSession(store, gate);
+		const later = await handlePairRequest(
+			store,
+			gate,
+			"u3",
+			"open",
+			post({ sid: fresh.sid, ...ACCEPTS }),
+		);
+		expect(later.status).toBe(410);
+		expect(asked).toHaveLength(PAIR_ANSWERS_PER_WINDOW + 2);
 	});
 
-	it("counts account sessions toward the same open and create limits", async () => {
+	it("a new friend share replaces the older one and leaves the own-devices code alone", async () => {
 		const { store } = setup();
 		const { gate } = friends();
-		for (let i = 0; i < PAIR_MAX_OPEN_PER_USER - 1; i++) created(store);
-		await accountSession(store, gate);
-		const over = await handlePairRequest(
+		const own = created(store);
+		const first = await accountSession(store, gate);
+		const second = await accountSession(store, gate);
+		expect(store.peekAccountInitiator(first.sid)).toBeNull();
+		expect(store.peekAccountInitiator(second.sid)).toEqual({ initiatorUserId: "u1" });
+		expect(store.open("u1", own.sid)).toMatchObject({ commitment: COMMITMENT });
+		expect(store.size()).toBe(2);
+	});
+
+	it("keeps one open code per scope: a new own-devices code leaves a friend's share alone", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const own = created(store);
+		const shared = await accountSession(store, gate);
+		const again = await handlePairRequest(
 			store,
 			gate,
 			"u1",
 			"create",
-			post({ commitment: COMMITMENT, scope: "account" }),
+			post({ commitment: COMMITMENT }),
 		);
-		expect(over.status).toBe(429);
-		expect(store.create("u1", COMMITMENT)).toEqual({ error: "limit" });
+		expect(again.status).toBe(200);
+		expect(store.open("u1", own.sid)).toEqual({ error: "gone" });
+		expect(store.peekAccountInitiator(shared.sid)).toEqual({ initiatorUserId: "u1" });
 	});
 
 	it("keeps a same-account session out of reach of an account session's responder", async () => {

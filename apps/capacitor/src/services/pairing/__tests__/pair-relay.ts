@@ -162,7 +162,12 @@ export function relay(
 		if (s) s.closed = { reason: "expired", by: null };
 		wake(sid);
 	};
-	return { transport, sessions, expire };
+	const restart = () => {
+		const waiting = [...sessions.values()].flatMap((s) => [...s.wake]);
+		sessions.clear();
+		for (const w of waiting) w();
+	};
+	return { transport, sessions, expire, restart };
 }
 
 export function engineWith(

@@ -132,6 +132,55 @@ describe("pair session", () => {
 		expect(b.current).toMatchObject({ end: "expired" });
 	});
 
+	it("a session the server lost while the code runs ends as lost on both sides, not as expired", async () => {
+		const r = relay();
+		const now = () => 0;
+		const a = new PairSession({
+			engine: engineWith({ [ID]: s3 }).engine,
+			transport: r.transport,
+			now,
+		});
+		const b = new PairSession({ engine: engineWith({}).engine, transport: r.transport, now });
+		await a.show();
+		if (a.current.step !== "showing") throw new Error("not showing");
+		await b.join(parsePairLink(a.current.link) as PairCode);
+		await until(a, "check");
+		await until(b, "check");
+		r.restart();
+		const lost = { step: "ended", end: "failed", detail: expect.stringContaining("was lost") };
+		expect(await until(a, "ended")).toEqual(lost);
+		expect(await until(b, "ended")).toEqual(lost);
+	});
+
+	it("a code the server lost before anyone scanned it ends as lost, not as expired", async () => {
+		const r = relay();
+		const a = new PairSession({
+			engine: engineWith({}).engine,
+			transport: r.transport,
+			now: () => 0,
+		});
+		await a.show();
+		r.restart();
+		expect(await until(a, "ended")).toMatchObject({
+			end: "failed",
+			detail: expect.stringContaining("was lost"),
+		});
+	});
+
+	it("a code the server no longer knows after its countdown ran out still ends as expired", async () => {
+		const r = relay();
+		let now = 0;
+		const a = new PairSession({
+			engine: engineWith({}).engine,
+			transport: r.transport,
+			now: () => now,
+		});
+		await a.show();
+		now = 1_000_000;
+		r.restart();
+		expect(await until(a, "ended")).toMatchObject({ end: "expired" });
+	});
+
 	it("expires on the showing side's own clock", async () => {
 		const r = relay();
 		let now = 0;

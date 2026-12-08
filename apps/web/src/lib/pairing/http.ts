@@ -118,10 +118,8 @@ async function run(
 		case "answer": {
 			const body = bodies.answer.safeParse(raw);
 			if (!body.success) return null;
-			// A same-account answer is counted inside store.answer, before its own lookup.
-			if (store.peekAccountInitiator(body.data.sid) && !store.takeJoinBudget(userId)) {
-				return { error: "limit" };
-			}
+			const own = store.isOwnSession(userId, body.data.sid);
+			if (!own && !store.takeJoinBudget(userId)) return { error: "limit" };
 			const admitted = await admitToAccount(store, gate, userId, body.data.sid);
 			if (!admitted) return store.answer(userId, body.data.sid, body.data.key);
 			if ("error" in admitted) return admitted;

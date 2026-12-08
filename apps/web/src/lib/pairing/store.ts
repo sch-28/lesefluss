@@ -4,9 +4,8 @@ import { PAIR_MESSAGES_PER_SIDE, type PairScope, randomCodeText } from "@leseflu
 
 export const PAIR_TTL_MS = 5 * 60_000;
 export const PAIR_POLL_MS = 20_000;
-export const PAIR_MAX_OPEN_PER_USER = 2;
-export const PAIR_CREATES_PER_WINDOW = 5;
-export const PAIR_ANSWERS_PER_WINDOW = 10;
+// Joins to another account's code only; one's own devices are never counted.
+export const PAIR_ANSWERS_PER_WINDOW = 30;
 export const PAIR_LIMIT_WINDOW_MS = 10 * 60_000;
 // A closed session keeps only why it closed, long enough for the other side's next poll.
 const CLOSED_GRACE_MS = 60_000;
@@ -50,6 +49,9 @@ type Session = {
  * never a secret. Sessions live in memory only and are gone on a restart; a
  * table could replace this behind the same interface.
  *
+ * A user holds at most one open code per scope: a new one replaces the older,
+ * so retrying never runs into a limit and no one can pile sessions up.
+ *
  * The store knows nothing of friends: an account session is opened or
  * answered by another account only when the caller passes `admitted` after
  * its own checks, and only after charging the caller's join budget.
@@ -64,17 +66,14 @@ export interface PairingStore {
 	peekAccountInitiator(sid: string): { initiatorUserId: string } | null;
 	/** Whether the caller started this live session; says nothing about anyone else's. */
 	isOwnSession(userId: string, sid: string): boolean;
-	/** Counts one open or answer against the caller's answer limit. */
+	/** Counts one join to another account's code against the caller's limit. */
 	takeJoinBudget(userId: string): boolean;
 	open(
 		userId: string,
 		sid: string,
 		admitted?: boolean,
 	): { commitment: string; expiresAt: number } | { error: PairError };
-	/**
-	 * `admitted` lets another account answer an account session, and was
-	 * counted by takeJoinBudget; every other answer is counted here.
-	 */
+	/** `admitted` lets another account answer an account session, counted by takeJoinBudget. */
 	answer(
 		userId: string,
 		sid: string,
@@ -124,7 +123,8 @@ export function createMemoryPairingStore(
 	const now = options.now ?? Date.now;
 	const pollMs = options.pollMs ?? PAIR_POLL_MS;
 	const sessions = new Map<string, Session>();
-	const creates = new Map<string, number[]>();
+	/** The sid of each user's newest code per scope, so a new one finds the older without a scan. */
+	const newest = new Map<string, string>();
 	const answers = new Map<string, number[]>();
 
 	const wake = (session: Session) => {
@@ -177,27 +177,28 @@ export function createMemoryPairingStore(
 		return null;
 	};
 
-	const withinLimit = (counts: Map<string, number[]>, userId: string, max: number): boolean => {
+	const withinLimit = (userId: string): boolean => {
 		const t = now();
-		const recent = (counts.get(userId) ?? []).filter((at) => at > t - PAIR_LIMIT_WINDOW_MS);
-		if (recent.length >= max) {
-			counts.set(userId, recent);
+		const recent = (answers.get(userId) ?? []).filter((at) => at > t - PAIR_LIMIT_WINDOW_MS);
+		if (recent.length >= PAIR_ANSWERS_PER_WINDOW) {
+			answers.set(userId, recent);
 			return false;
 		}
 		recent.push(t);
-		counts.set(userId, recent);
+		answers.set(userId, recent);
 		return true;
 	};
 
 	return {
 		create(userId, commitment, scope = "self") {
-			let open = 0;
-			for (const sid of [...sessions.keys()]) {
-				const session = current(sid);
-				if (session && session.initiatorUserId === userId && !session.closed) open++;
+			const owner = `${scope}:${userId}`;
+			const olderSid = newest.get(owner);
+			const older = olderSid ? current(olderSid) : null;
+			if (olderSid && older) {
+				closeSession(older, "cancelled", "initiator");
+				// Its waiting polls were just told; nobody else can have joined it, so it need not linger.
+				if (!older.responderToken) sessions.delete(olderSid);
 			}
-			if (open >= PAIR_MAX_OPEN_PER_USER) return { error: "limit" };
-			if (!withinLimit(creates, userId, PAIR_CREATES_PER_WINDOW)) return { error: "limit" };
 			let sid = randomCodeText(8);
 			while (sessions.has(sid)) sid = randomCodeText(8);
 			const session: Session = {
@@ -217,6 +218,7 @@ export function createMemoryPairingStore(
 				waiters: new Set(),
 			};
 			sessions.set(sid, session);
+			newest.set(owner, sid);
 			return { sid, token: session.initiatorToken, expiresAt: session.expiresAt };
 		},
 
@@ -228,7 +230,7 @@ export function createMemoryPairingStore(
 
 		isOwnSession: (userId, sid) => current(sid)?.initiatorUserId === userId,
 
-		takeJoinBudget: (userId) => withinLimit(answers, userId, PAIR_ANSWERS_PER_WINDOW),
+		takeJoinBudget: (userId) => withinLimit(userId),
 
 		open(userId, sid, admitted = false) {
 			const session = current(sid);
@@ -238,9 +240,6 @@ export function createMemoryPairingStore(
 		},
 
 		answer(userId, sid, responderKey, admitted) {
-			if (!admitted && !withinLimit(answers, userId, PAIR_ANSWERS_PER_WINDOW)) {
-				return { error: "limit" };
-			}
 			const session = current(sid);
 			if (!session?.open || !mayJoin(session, userId, Boolean(admitted))) return { error: "gone" };
 			if (session.responderToken) return { error: "answered" };
@@ -326,11 +325,10 @@ export function createMemoryPairingStore(
 
 		sweep() {
 			for (const sid of [...sessions.keys()]) current(sid);
+			for (const [owner, sid] of newest) if (!sessions.has(sid)) newest.delete(owner);
 			const since = now() - PAIR_LIMIT_WINDOW_MS;
-			for (const counts of [creates, answers]) {
-				for (const [userId, times] of counts) {
-					if (times.every((at) => at <= since)) counts.delete(userId);
-				}
+			for (const [userId, times] of answers) {
+				if (times.every((at) => at <= since)) answers.delete(userId);
 			}
 		},
 
