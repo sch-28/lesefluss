@@ -57,6 +57,9 @@ export type CollectionPageMode =
 const noop = () => {};
 const NO_MEMBERS: readonly string[] = [];
 
+const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+	a.size === b.size && [...a].every((id) => b.has(id));
+
 const books = (n: number) => `${n} ${n === 1 ? "book" : "books"}`;
 
 /** Create, add-to and edit for a collection: one page, one book picker. */
@@ -66,15 +69,20 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 	const collections = queryHooks.useCollections();
 	const members = queryHooks.useCollectionBookIds(collectionId);
 	const memberships = queryHooks.useCollectionMemberships();
+	// Only the first members fetch holds the form: a refetch while editing must not remount it.
+	const formShown = useRef(false);
 
 	if (
 		library.isPending ||
 		collections.isPending ||
 		memberships.isPending ||
-		(collectionId !== null && members.isPending)
+		(collectionId !== null &&
+			(members.isPending ||
+				(!formShown.current && members.isFetching && !members.isFetchedAfterMount)))
 	) {
 		return <CollectionBooksLoading mode={mode} />;
 	}
+	formShown.current = true;
 	const collection = collections.data?.find((c) => c.id === collectionId) ?? null;
 	if (collectionId !== null && !collection) {
 		return (
@@ -87,7 +95,6 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 		);
 	}
 	return (
-		// Seeded once: a sync pull refreshing members mid-edit must not drop the picks.
 		<CollectionBooksForm
 			mode={mode}
 			collection={collection}
@@ -160,7 +167,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 }) => {
 	const router = useRouter();
 	const isWide = useIsWideLayout();
-	const [memberIds] = useState(() => new Set(members));
+	const [memberIds, setMemberIds] = useState(() => new Set(members));
 	const [name, setName] = useState(collection?.name ?? "");
 	const opensAsSeries = mode.kind === "create" && mode.series === true;
 	const [asSeries, setAsSeries] = useState(opensAsSeries);
@@ -184,6 +191,27 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const [selected, setSelected] = useState<Set<string>>(() =>
 		mode.kind === "edit" ? new Set(members) : new Set(),
 	);
+	// Members that change later (an import still adding, a sync pull) carry their change into
+	// the picks, so the user's own picks stay and the save never undoes the refresh.
+	const seenMembers = useRef(memberIds);
+	useEffect(() => {
+		const prev = seenMembers.current;
+		const next = new Set(members);
+		if (sameIds(prev, next)) return;
+		seenMembers.current = next;
+		const joined = [...next].filter((id) => !prev.has(id));
+		const left = [...prev].filter((id) => !next.has(id));
+		setMemberIds(next);
+		setSelected((picks) => {
+			const out = new Set(picks);
+			for (const id of joined) {
+				if (mode.kind === "edit") out.add(id);
+				else out.delete(id);
+			}
+			if (mode.kind === "edit") for (const id of left) out.delete(id);
+			return out;
+		});
+	}, [members, mode.kind]);
 	const create = queryHooks.useCreateCollectionWithBooks();
 	const edit = queryHooks.useEditCollection();
 	const isSaving = create.isPending || edit.isPending;

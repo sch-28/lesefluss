@@ -8,6 +8,7 @@ import { makeBook } from "@/test/book-fixture";
 import type { StagedImport } from "../../book-import/types";
 import type { BytesAnswer } from "../connector-http";
 import type { ReadBytesOptions, StorageFile, StorageSource } from "../storage-source";
+import { PART7_LISTING } from "./part7-listing";
 
 const MB = 1024 * 1024;
 
@@ -406,5 +407,70 @@ describe("cover previews in the storage browser (LESE-363)", () => {
 		expect(await coverPreviewOf(s, fileOf("scan.pdf"))).toBeNull();
 		parsing.fail = "BROKEN_ARCHIVE";
 		await expect(coverPreviewOf(s, fileOf("scan.pdf"))).rejects.toThrow("BROKEN_ARCHIVE");
+	});
+});
+
+describe("a folder import of files whose covers were never read (LESE-402)", () => {
+	const s = source as unknown as StorageSource;
+	const listed = PART7_LISTING.map(([name, mb]) => ({
+		...fileOf(name, mb * MB),
+		sourcePath: `marvel/part-7/${name}`,
+	}));
+
+	beforeEach(async () => {
+		const body = new Uint8Array(
+			await buildCbz({
+				entries: [1, 2].map((n) => ({ name: `p${n}.png`, data: pngHeader(800, 1200) })),
+			}),
+		);
+		for (const file of listed) state.files[file.href] = body;
+	});
+
+	it("imports all 110, in order, when only the first 24 rows had their covers read", async () => {
+		for (const file of listed.slice(0, 24)) await coverPreviewOf(s, file);
+		const result = await importRemoteFiles({
+			source: s,
+			files: listed,
+			collectionName: "part-7",
+			folderPath: "marvel/part-7/",
+			mode: "stream",
+			describeError: String,
+		});
+		expect(result).toMatchObject({ imported: 110, failures: [], cancelled: false });
+		expect(state.committed.map((c) => c.extras.sourcePath)).toEqual(
+			listed.map((f) => f.sourcePath),
+		);
+	});
+
+	it("names a file it could not import, and a run broken off is imported to the end by the next", async () => {
+		const broken = listed[40];
+		state.files[broken.href] = new Uint8Array(4096);
+		const stop = new AbortController();
+		const first = await importRemoteFiles({
+			source: s,
+			files: listed,
+			collectionName: "part-7",
+			folderPath: "marvel/part-7/",
+			mode: "stream",
+			describeError: (err) => (err instanceof Error ? err.message : String(err)),
+			signal: stop.signal,
+			onProgress: ({ done }) => {
+				if (done === 30) stop.abort();
+			},
+		});
+		expect(first).toMatchObject({ imported: 30, failures: [], cancelled: true });
+		const second = await importRemoteFiles({
+			source: s,
+			files: listed,
+			collectionName: "part-7",
+			folderPath: "marvel/part-7/",
+			mode: "stream",
+			describeError: (err) => (err instanceof Error ? err.message : String(err)),
+		});
+		expect(second).toMatchObject({ imported: 79, alreadyHad: 30, cancelled: false });
+		expect(second.failures).toEqual([{ file: broken, reason: expect.stringMatching(/^[A-Z_]+$/) }]);
+		expect(state.committed.map((c) => c.extras.sourcePath)).toEqual(
+			listed.filter((f) => f !== broken).map((f) => f.sourcePath),
+		);
 	});
 });

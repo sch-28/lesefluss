@@ -1,5 +1,6 @@
 import { cn } from "@lesefluss/ui/utils";
 import { ChevronRight, FileText, Folder, Loader2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { extensionOf } from "@/services/connectors/formats";
 import type { FolderStats, StorageFile, StorageFolder } from "@/services/connectors/storage-source";
@@ -77,30 +78,40 @@ export function FileRow({
 	checked: boolean;
 	inLibrary: boolean;
 	disabled: boolean;
-	onToggle: () => void;
+	/** `extend`: a shift-click, which picks the range from the last row clicked. */
+	onToggle: (extend: boolean) => void;
 	preview: LazyPart<string | null> | null;
 }) {
-	const blocked = !!file.unavailable;
+	const blocked = !!file.unavailable || inLibrary;
+	// The change event carries no modifier keys; the press before it does (a label's forwarded click may not).
+	const shiftClick = useRef(false);
 	const format = extensionOf(file.name).toUpperCase();
 	const detail = inLibrary
 		? "In your library"
 		: file.size !== null
 			? formatBytes(file.size)
 			: "Size unknown";
-	const sub = blocked ? file.unavailable : format ? `${format} · ${detail}` : detail;
+	const sub = file.unavailable ? file.unavailable : format ? `${format} · ${detail}` : detail;
 	const cover = preview?.loaded?.status === "done" ? preview.loaded.value : null;
 	return (
 		<label
 			ref={preview?.ref}
 			className={cn(LIST_ROW, blocked ? "opacity-60" : "cursor-pointer hover:bg-muted")}
 			data-testid="storage-file"
+			onMouseDown={(e) => {
+				shiftClick.current = e.shiftKey;
+				if (e.shiftKey) e.preventDefault();
+			}}
+			onKeyDown={() => {
+				shiftClick.current = false;
+			}}
 		>
 			<input
 				type="checkbox"
 				className="size-5 shrink-0 accent-primary"
 				checked={checked && !blocked}
 				disabled={blocked || disabled}
-				onChange={onToggle}
+				onChange={() => onToggle(shiftClick.current)}
 			/>
 			{/* Every file row keeps the cover's box, so names line up with or without a preview. */}
 			<span className="flex h-10 w-7 shrink-0 items-center justify-center overflow-hidden rounded-sm">
@@ -125,6 +136,46 @@ export function FileRow({
 				<div className={cn("truncate", LIST_ROW_LABEL)}>{file.name}</div>
 				<div className={LIST_ROW_SUB}>{sub}</div>
 			</div>
+		</label>
+	);
+}
+
+/** Picks every importable file of the folder, or with all picked, none. */
+export function PickAllRow({
+	state,
+	busy,
+	disabled,
+	onToggle,
+}: {
+	state: "all" | "some" | "none";
+	busy: boolean;
+	disabled: boolean;
+	onToggle: () => void;
+}) {
+	const box = useRef<HTMLInputElement>(null);
+	// Every render: a click clears the browser's own indeterminate flag even when the state stays "some".
+	useEffect(() => {
+		if (box.current) box.current.indeterminate = state === "some";
+	});
+	return (
+		<label
+			className={cn(LIST_ROW, disabled ? "opacity-60" : "cursor-pointer hover:bg-muted")}
+			data-testid="storage-pick-all"
+		>
+			<input
+				ref={box}
+				type="checkbox"
+				className="size-5 shrink-0 accent-primary"
+				checked={state === "all"}
+				disabled={disabled || busy}
+				onChange={onToggle}
+			/>
+			{/* The file rows' cover box, so the label lines up with their names. */}
+			<span className="w-7 shrink-0" />
+			<span className={cn("flex-1", LIST_ROW_LABEL)}>Select all books</span>
+			{busy && (
+				<Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Listing" />
+			)}
 		</label>
 	);
 }

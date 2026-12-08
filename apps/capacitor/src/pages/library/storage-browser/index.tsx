@@ -4,7 +4,7 @@ import { SearchField } from "@lesefluss/ui/search-field";
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ChevronRight, HardDrive, Loader2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -21,7 +21,7 @@ import {
 	sourceIdentityOf,
 } from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
-import { FileRow, FolderRow } from "./entry-rows";
+import { FileRow, FolderRow, PickAllRow } from "./entry-rows";
 import { ImportFooter } from "./import-footer";
 import { ImportResult } from "./import-result";
 import { ImportSheet } from "./import-sheet";
@@ -241,7 +241,6 @@ function Browser({
 	const browser = useStorageBrowser(connection.id, connection.label);
 	const [query, setQuery] = useState("");
 	const files = browser.entries.filter((e): e is StorageFile => e.kind === "file");
-	const picked = files.filter((f) => browser.picked.has(f.key) && !f.unavailable);
 	const isOpds = connection.kind === "opds";
 	const bar = useFixedBarHeight();
 	const previews = useInViewLoads<string | null>(PREVIEWS_AT_ONCE, COVER_TIMEOUT_MS);
@@ -343,24 +342,33 @@ function Browser({
 										onOpen={() => browser.open({ location: entry.location, title: entry.name })}
 									/>
 								) : (
-									<FileRow
-										key={entry.key}
-										file={entry}
-										checked={browser.picked.has(entry.key)}
-										inLibrary={browser.inLibrary.has(sourceIdentityOf(entry.sourcePath))}
-										disabled={!!browser.run}
-										onToggle={() => browser.toggle(entry)}
-										preview={
-											source && hasCoverPreview(entry)
-												? {
-														ref: previews.observe(entry.key, (signal) =>
-															coverPreviewOf(source, entry, signal),
-														),
-														loaded: previews.get(entry.key),
-													}
-												: null
-										}
-									/>
+									<Fragment key={entry.key}>
+										{entry === files[0] && (
+											<PickAllRow
+												state={browser.pickAll}
+												busy={browser.pickingAll}
+												disabled={!!browser.run || !browser.canPickAll}
+												onToggle={browser.togglePickAll}
+											/>
+										)}
+										<FileRow
+											file={entry}
+											checked={browser.picked.has(entry.key)}
+											inLibrary={browser.inLibrary.has(sourceIdentityOf(entry.sourcePath))}
+											disabled={!!browser.run}
+											onToggle={(extend) => browser.toggle(entry, extend)}
+											preview={
+												source && hasCoverPreview(entry)
+													? {
+															ref: previews.observe(entry.key, (signal) =>
+																coverPreviewOf(source, entry, signal),
+															),
+															loaded: previews.get(entry.key),
+														}
+													: null
+											}
+										/>
+									</Fragment>
 								),
 							)}
 							{browser.hasMore && (
@@ -392,7 +400,7 @@ function Browser({
 						<PageContainer width="text" className="px-4 py-3">
 							<ImportFooter
 								files={files}
-								picked={picked}
+								picked={browser.pickedFiles}
 								loading={browser.loading}
 								hasFolders={browser.entries.some((e) => e.kind === "folder")}
 								isOpds={isOpds}

@@ -8,7 +8,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import type React from "react";
-import { act } from "react";
+import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { click, flush, type Rendered, render } from "../../../test/render";
@@ -83,10 +83,16 @@ vi.mock("../../../services/db/hooks", () => ({
 			],
 			isPending: false,
 		}),
-		useCollectionBookIds: (id: string | null) => ({
-			data: id === "c1" ? ["b2"] : [],
-			isPending: false,
-		}),
+		useCollectionBookIds: (id: string | null) => {
+			const query = useSyncExternalStore(
+				(listener) => {
+					members.listeners.add(listener);
+					return () => members.listeners.delete(listener);
+				},
+				() => members.query,
+			);
+			return id === "c1" ? query : { data: [], isPending: false };
+		},
 		useCollectionMemberships: () => ({ data: new Map([["b2", ["c1"]]]), isPending: false }),
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
 		useImportReadingList: () => ({ mutateAsync: importList, reset: () => {}, isPending: false }),
@@ -100,6 +106,24 @@ vi.mock("../../../services/db/hooks", () => ({
 		}),
 	},
 }));
+
+type MembersQuery = {
+	data: string[];
+	isPending: boolean;
+	isFetching?: boolean;
+	isFetchedAfterMount?: boolean;
+};
+const C1_MEMBERS: MembersQuery = { data: ["b2"], isPending: false };
+const members = vi.hoisted(() => ({
+	query: undefined as unknown as MembersQuery,
+	listeners: new Set<() => void>(),
+}));
+members.query = C1_MEMBERS;
+const setMembers = (query: MembersQuery) =>
+	act(async () => {
+		members.query = query;
+		for (const listener of members.listeners) listener();
+	});
 
 const { default: CollectionBooksPage } = await import("../collection-books-page");
 
@@ -172,6 +196,7 @@ async function type(id: string, text: string) {
 }
 
 beforeEach(() => {
+	members.query = C1_MEMBERS;
 	createWithBooks.mockClear();
 	editCollection.mockClear();
 	editMutate.mockClear();
@@ -356,6 +381,56 @@ describe("CollectionBooksPage", () => {
 			(el) => el.dataset.bookId,
 		);
 		expect(ids).toEqual(["b2", "b1", "b3"]);
+	});
+
+	it("waits for the members' refetch before seeding the edit form (LESE-402)", async () => {
+		members.query = {
+			data: ["b2"],
+			isPending: false,
+			isFetching: true,
+			isFetchedAfterMount: false,
+		};
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.body.querySelector("[data-book-id]")).toBeNull();
+		await setMembers({
+			data: ["b2", "b3"],
+			isPending: false,
+			isFetching: false,
+			isFetchedAfterMount: true,
+		});
+		expect(row("b2").getAttribute("aria-pressed")).toBe("true");
+		expect(row("b3").getAttribute("aria-pressed")).toBe("true");
+		expect(button("Save").disabled).toBe(true);
+	});
+
+	it("keeps the form and its picks through a members refetch while editing", async () => {
+		members.query = { data: ["b2"], isPending: false, isFetchedAfterMount: false };
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Renamed");
+		await click(row("b1"));
+		await setMembers({
+			data: ["b2"],
+			isPending: false,
+			isFetching: true,
+			isFetchedAfterMount: false,
+		});
+		expect(row("b1").getAttribute("aria-pressed")).toBe("true");
+		expect((document.getElementById("collection-name") as HTMLInputElement).value).toBe("Renamed");
+	});
+
+	it("takes members that arrive later while the picks are untouched, and keeps picks once changed", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await setMembers({ data: ["b2", "b3"], isPending: false });
+		expect(row("b3").getAttribute("aria-pressed")).toBe("true");
+		expect(button("Save").disabled).toBe(true);
+		await click(row("b1"));
+		await setMembers({ data: ["b2"], isPending: false });
+		expect(row("b1").getAttribute("aria-pressed")).toBe("true");
+		expect(row("b3").getAttribute("aria-pressed")).toBe("false");
+		await click(button("Save"));
+		expect(editCollection).toHaveBeenCalledWith(
+			expect.objectContaining({ edit: expect.objectContaining({ add: ["b1"], remove: [] }) }),
+		);
 	});
 
 	it("edits name, order and members in one save", async () => {
