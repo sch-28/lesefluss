@@ -36,14 +36,26 @@ describe("whatsNewLayout", () => {
 		expect(titles(layout.alsoNew)).toEqual(["D"]);
 	});
 
-	it("tiles only the newest of several unseen releases", () => {
+	it("tiles the highlights of skipped releases too, newest first", () => {
 		const layout = whatsNewLayout([
 			entry("New", "2026-11-15", true),
 			entry("Old highlight", "2026-10-29", true),
 			entry("Old", "2026-10-29"),
 		]);
-		expect(titles(layout.tiles)).toEqual(["New"]);
-		expect(titles(layout.alsoNew)).toEqual(["Old highlight", "Old"]);
+		expect(titles(layout.tiles)).toEqual(["New", "Old highlight"]);
+		expect(titles(layout.alsoNew)).toEqual(["Old"]);
+	});
+
+	it("fills the tiles from older releases only up to three, newest first", () => {
+		const layout = whatsNewLayout([
+			entry("Fixes", "2026-12-09"),
+			entry("Older A", "2026-12-07", true),
+			entry("Newest", "2026-12-09", true),
+			entry("Older B", "2026-12-07", true),
+			entry("Oldest", "2026-11-01", true),
+		]);
+		expect(titles(layout.tiles)).toEqual(["Newest", "Older A", "Older B"]);
+		expect(titles(layout.alsoNew)).toEqual(["Fixes", "Oldest"]);
 	});
 
 	it("is empty with no entries", () => {
