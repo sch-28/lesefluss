@@ -112,8 +112,13 @@ export type DesktopSettingsApi = {
 	get(): Promise<DesktopSettings>;
 	/** Rejects for a shortcut Lesefluss may not take; resolves with every setting. */
 	set(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
-	/** `tray` false: the desktop shows no tray, so closing the window quits. */
-	status(): Promise<{ tray: boolean; hotkey: HotkeyStatus }>;
+	/**
+	 * `tray` false: the desktop shows no tray, so closing the window quits. `appMenu`:
+	 * whether the AppImage's app menu entry exists; null outside an AppImage.
+	 */
+	status(): Promise<{ tray: boolean; hotkey: HotkeyStatus; appMenu: boolean | null }>;
+	/** Adds or removes the AppImage's app menu entry; resolves with whether it exists now. */
+	setAppMenu(enabled: boolean): Promise<boolean>;
 };
 
 export type DesktopTray = {

@@ -12,6 +12,8 @@ export type Prefs = {
 	runInBackground?: boolean;
 	launchOnLogin?: boolean;
 	toggleHotkey?: string;
+	/** The AppImage's first-start "Add to the app menu" question was asked (LESE-398). */
+	appMenuOffered?: boolean;
 };
 
 export function readPrefs(dir: string): Prefs {
