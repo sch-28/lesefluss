@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +15,8 @@ import { readPrefs, writePrefs } from "./prefs-file";
 
 const MENU_DESKTOP_FILE = "lesefluss.desktop";
 const ICON_NAME = "lesefluss";
+/** Marks the entry as this switch's own: a lesefluss.desktop without it (a package's, the user's) is never touched. */
+const OWN_MARKER = "X-Lesefluss-AppImage=true";
 
 export type AppMenuPaths = { appsDir: string; entry: string; iconDir: string; icon: string };
 
@@ -42,6 +44,7 @@ export function appMenuEntry(appImage: string): string | null {
 		"Terminal=false",
 		"Categories=Office;Viewer;",
 		"StartupWMClass=lesefluss",
+		OWN_MARKER,
 		"",
 	].join("\n");
 }
@@ -54,6 +57,8 @@ export async function writeAppMenuEntry(
 	const content = appMenuEntry(appImage);
 	if (!content)
 		throw new Error("app menu: the AppImage's path cannot be written to a .desktop file");
+	if (existsSync(paths.entry) && !hasAppMenuEntry(paths))
+		throw new Error("app menu: another lesefluss.desktop is in the way");
 	await mkdir(paths.iconDir, { recursive: true });
 	await writeFile(paths.icon, icon);
 	await mkdir(paths.appsDir, { recursive: true });
@@ -61,12 +66,18 @@ export async function writeAppMenuEntry(
 }
 
 export async function removeAppMenuEntry(paths: AppMenuPaths): Promise<void> {
+	if (!hasAppMenuEntry(paths)) return;
 	await rm(paths.entry, { force: true });
 	await rm(paths.icon, { force: true });
 }
 
+/** Only an entry this switch wrote counts as on. */
 export function hasAppMenuEntry(paths: AppMenuPaths): boolean {
-	return existsSync(paths.entry);
+	try {
+		return readFileSync(paths.entry, "utf8").split("\n").includes(OWN_MARKER);
+	} catch {
+		return false;
+	}
 }
 
 let appImagePath: string | null = null;
@@ -141,7 +152,7 @@ async function askToAddAppMenu(win: BrowserWindow): Promise<boolean> {
 export function offerAppMenuOnce(win: BrowserWindow, userData: string, startHidden: boolean): void {
 	const due = shouldOfferAppMenu({
 		appImage: appImagePath,
-		hasEntry: appMenuStatus() === true,
+		hasEntry: existsSync(paths().entry),
 		wasOffered: readPrefs(userData).appMenuOffered === true,
 		startHidden,
 	});

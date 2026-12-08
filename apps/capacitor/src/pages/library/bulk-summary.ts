@@ -42,19 +42,32 @@ function listFailures(failures: BulkOutcome["failures"]): string {
 	return briefList(failures.map((failure) => `"${failure.title}" — ${failure.reason}`));
 }
 
+/** "2 books", "1 series", "2 books and 1 series". */
+function itemCount(total: number, series: number): string {
+	const books = total - series;
+	if (series === 0) return bookCount(books);
+	if (books === 0) return seriesCount(series);
+	return `${bookCount(books)} and ${seriesCount(series)}`;
+}
+
 export function bulkSummary(outcome: BulkOutcome): BulkSummary {
 	const { succeeded, failures, kind } = outcome;
+	const series = outcome.series ?? { succeeded: 0, failed: 0 };
 
 	if (failures.length === 0) {
-		return { headline: `${verb(kind)} ${bookCount(succeeded)}`, hasFailures: false };
+		return {
+			headline: `${verb(kind)} ${itemCount(succeeded, series.succeeded)}`,
+			hasFailures: false,
+		};
 	}
 
 	if (succeeded === 0) {
+		const one = series.failed === 1 ? "this series" : "this book";
 		return {
 			headline:
 				failures.length === 1
-					? `Couldn't ${failedVerb(kind)} this book`
-					: `Couldn't ${failedVerb(kind)} ${bookCount(failures.length)}`,
+					? `Couldn't ${failedVerb(kind)} ${one}`
+					: `Couldn't ${failedVerb(kind)} ${itemCount(failures.length, series.failed)}`,
 			detail: listFailures(failures),
 			hasFailures: true,
 		};

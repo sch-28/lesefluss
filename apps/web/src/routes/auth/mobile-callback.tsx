@@ -1,10 +1,11 @@
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import * as React from "react";
 import { HandoverCode, useStillHere } from "~/components/handover-code";
-import { mobileCallbackPath } from "~/lib/mobile-callback";
+import { HANDOFF_CODE_LENGTH, handoverCodeFor, mobileCallbackPath } from "~/lib/mobile-callback";
 import {
 	MOBILE_FLOW_COOKIE,
 	type MobileSearch,
@@ -100,6 +101,20 @@ function CodeIfAppMissed({ code }: { code: string | undefined }) {
 	return <HandoverCode code={code} isPhone={!isDesktop} isShown={isDesktop || isStillHere} />;
 }
 
+const reservedCodeFor = (state: string | undefined) =>
+	state ? handoverCodeFor({ code: "0".repeat(HANDOFF_CODE_LENGTH) }, state) : undefined;
+
+function OpenHint() {
+	const isDesktop = Route.useSearch().app === "desktop";
+	return (
+		<p className="mt-2 text-muted-foreground text-sm">
+			{isDesktop
+				? "If the app doesn't open on its own, click the button below."
+				: "If the app doesn't open automatically, tap the button below."}
+		</p>
+	);
+}
+
 function MobileCallback() {
 	const data = Route.useLoaderData();
 	const deepLink = data.kind === "ok" ? data.deepLink : undefined;
@@ -124,15 +139,19 @@ function MobileCallback() {
 
 	return (
 		<Shell title="Returning to Lesefluss…">
-			<p className="mt-2 text-muted-foreground text-sm">
-				If the app doesn't open automatically, tap the button below.
-			</p>
+			<OpenHint />
 			<Button asChild className="mt-6 w-full">
 				<a href={deepLink}>Open Lesefluss</a>
 			</Button>
 			<CodeIfAppMissed code={data.kind === "ok" ? data.handoverCode : undefined} />
 		</Shell>
 	);
+}
+
+/** The confirm step holds the code block's place, so neither Open Lesefluss nor a failure moves Continue. */
+function ReservedCode({ state }: { state: string | undefined }) {
+	const code = reservedCodeFor(state);
+	return code ? <HandoverCode code={code} isPhone isShown={false} /> : null;
 }
 
 function ConfirmHandoff({ email }: { email: string }) {
@@ -170,11 +189,16 @@ function ConfirmHandoff({ email }: { email: string }) {
 					<CodeIfAppMissed code={handoverCode} />
 				</>
 			) : (
-				<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
-					{pending ? "Signing in…" : "Continue to the app"}
-				</Button>
+				<>
+					<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
+						<BusyLabel isBusy={pending} label="Continue to the app" busyLabel="Signing in…" />
+					</Button>
+					<div className="grid *:[grid-area:1/1]">
+						<ReservedCode state={search.state} />
+						{failed && <p className="mt-3 text-destructive text-sm">{RESTART_COPY}</p>}
+					</div>
+				</>
 			)}
-			{failed && <p className="mt-3 text-destructive text-sm">{RESTART_COPY}</p>}
 		</Shell>
 	);
 }

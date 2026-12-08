@@ -52,13 +52,17 @@ test("browser sign-in opens the system browser and redeems the returned code wit
 	expect(stored.sync_token).toMatch(/^enc:v1:/);
 	expect(Object.keys(stored)).toEqual(["sync_token"]);
 
-	// The same code and state delivered again (a second launch, another handler) redeem nothing.
+	// The same code and state delivered again (a second launch, another handler) redeem nothing,
+	// and a late link while signed in passes silently (LESE-405): no error, still signed in.
 	await returnFromBrowser(app, `${callback}&again=1`);
-	await expect(page.getByText("Sign-in rejected: invalid state").first()).toBeVisible();
+	// Nothing visible marks a dropped link, so give it the time a handled one takes to show.
+	await page.waitForTimeout(1500);
+	await expect(page.getByText("Sign-in rejected: invalid state")).toHaveCount(0);
+	await expect(page.getByText(ACCOUNT).first()).toBeVisible();
 	expect(server.exchanges).toHaveLength(1);
 });
 
-test("a callback with a state the app did not issue is rejected and never exchanged", async () => {
+test("signed out, a callback with a state the app did not issue is rejected and never exchanged", async () => {
 	launched = await launchApp();
 	const { app } = launched;
 	const page = await appWindow(app);

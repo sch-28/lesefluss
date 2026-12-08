@@ -143,7 +143,13 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 
 	const refreshLibrary = useCallback(async () => {
 		const known = await getBookIdsBySource(connectionId);
-		setInLibrary(new Set([...known.keys()].map(sourceIdentityOf)));
+		const now = new Set([...known.keys()].map(sourceIdentityOf));
+		setInLibrary(now);
+		// A pick that landed meanwhile (another device, a run that ran on) would import twice.
+		setPicked((prev) => {
+			const kept = [...prev].filter(([, f]) => !now.has(sourceIdentityOf(f.sourcePath)));
+			return kept.length === prev.size ? prev : new Map(kept);
+		});
 	}, [connectionId]);
 
 	// A run started by an earlier visit refreshes that visit's state, not this one's.

@@ -14,8 +14,10 @@ export function useActiveRowInView(activeKey: string | undefined | null, rowCoun
 			if (!row) return;
 			const listBox = list.getBoundingClientRect();
 			const rowBox = row.getBoundingClientRect();
-			if (rowBox.top < listBox.top) list.scrollTop -= listBox.top - rowBox.top;
-			else if (rowBox.bottom > listBox.bottom) list.scrollTop += rowBox.bottom - listBox.bottom;
+			// Whole pixels, rounded away from the row: a scroll position snaps, and a rounded-down one leaves it cut.
+			if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
+			else if (rowBox.bottom > listBox.bottom)
+				list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
 		};
 		reveal();
 		if (typeof ResizeObserver === "undefined") return;

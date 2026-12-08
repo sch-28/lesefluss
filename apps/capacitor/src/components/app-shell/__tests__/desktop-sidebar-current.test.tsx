@@ -142,8 +142,8 @@ describe("the desktop sidebar's footer (LESE-369, LESE-401)", () => {
 			"Command palette",
 			"Keyboard shortcuts",
 		]);
-		const logo = rendered?.container.querySelector('a[aria-label="Lesefluss"]');
-		expect(names(logo?.parentElement, "button")).toEqual(["Expand sidebar"]);
+		const expand = rendered?.container.querySelector('button[aria-label="Expand sidebar"]');
+		expect(names(expand?.parentElement, "a, button")).toEqual(["Expand sidebar"]);
 	});
 
 	it("shows neither keyboard tool on a touch screen (LESE-384)", async () => {

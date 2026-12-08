@@ -69,31 +69,27 @@ export function DesktopSidebar() {
 			data-desktop-sidebar
 			className="hidden md:fixed md:top-[var(--title-bar-h,0px)] md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
 		>
-			<div
-				className={cn(
-					"flex pb-6 short:pb-3",
-					isCollapsed ? "flex-col items-start gap-2" : "items-center pr-2",
-				)}
-			>
-				<Link
-					to="/tabs/library"
-					activeOptions={ONLY_ITSELF}
-					className="flex min-w-0 flex-1 items-center justify-start text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-					aria-label="Lesefluss"
-				>
-					<span className="flex w-16 shrink-0 items-center justify-center">
-						<img
-							src={`${import.meta.env.BASE_URL}logo.svg`}
-							alt=""
-							width={28}
-							height={28}
-							className="size-7"
-						/>
-					</span>
-					{!isCollapsed && (
+			{/* One row tall in both states, so collapsing never moves the nav rows; the rail has no room for the logo beside its toggle. */}
+			<div className={cn("mb-6 short:mb-3 flex h-8 shrink-0 items-center", !isCollapsed && "pr-2")}>
+				{!isCollapsed && (
+					<Link
+						to="/tabs/library"
+						activeOptions={ONLY_ITSELF}
+						className="flex min-w-0 flex-1 items-center justify-start text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+						aria-label="Lesefluss"
+					>
+						<span className="flex w-16 shrink-0 items-center justify-center">
+							<img
+								src={`${import.meta.env.BASE_URL}logo.svg`}
+								alt=""
+								width={28}
+								height={28}
+								className="size-7"
+							/>
+						</span>
 						<span className="whitespace-nowrap font-semibold text-base">Lesefluss</span>
-					)}
-				</Link>
+					</Link>
+				)}
 				<SidebarTool
 					icon={isCollapsed ? ChevronRight : ChevronLeft}
 					label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}

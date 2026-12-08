@@ -114,3 +114,25 @@ describe("bulkSummary", () => {
 		);
 	});
 });
+
+describe("bulkSummary with series (LESE-406)", () => {
+	it("names series that were deleted, alone or beside books", () => {
+		expect(
+			bulkSummary(outcome({ succeeded: 1, series: { succeeded: 1, failed: 0 } })).headline,
+		).toBe("Deleted 1 series");
+		expect(
+			bulkSummary(outcome({ succeeded: 3, series: { succeeded: 1, failed: 0 } })).headline,
+		).toBe("Deleted 2 books and 1 series");
+	});
+
+	it("names the series that could not be deleted", () => {
+		const one = [{ title: "Worm", reason: "Couldn't delete this series" }];
+		expect(
+			bulkSummary(outcome({ failures: one, series: { succeeded: 0, failed: 1 } })).headline,
+		).toBe("Couldn't delete this series");
+		expect(
+			bulkSummary(outcome({ failures: [...one, ...one], series: { succeeded: 0, failed: 2 } }))
+				.headline,
+		).toBe("Couldn't delete 2 series");
+	});
+});

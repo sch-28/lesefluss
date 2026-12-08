@@ -52,6 +52,7 @@ vi.mock("../../push", () => ({
 	clearDeliveredPushes: vi.fn(async () => {}),
 }));
 
+import { trackImport } from "../../connectors/running-imports";
 import { SecretStorageUnavailableError } from "../../secure-store";
 import {
 	beginAuthLoginHandoff,
@@ -158,6 +159,29 @@ describe("sign-in on the desktop", () => {
 		expect(secrets.get("connector-secret:nas")).toBe("pw");
 		expect(connectorStore.clear).not.toHaveBeenCalled();
 		expect(connectorStore.remove).not.toHaveBeenCalled();
+	});
+
+	it("stops a running folder import before the token goes, so no book lands signed out (LESE-406)", async () => {
+		secrets.set("sync_token", "tok-live");
+		answer({ "/api/auth/sign-out": () => new Response(null, { status: 200 }) });
+		let tokenWhenStopped: string | undefined;
+		const run = trackImport(
+			"nas",
+			undefined,
+			(signal) =>
+				new Promise<void>((resolve) => {
+					signal.addEventListener("abort", () =>
+						setTimeout(() => {
+							tokenWhenStopped = secrets.get("sync_token");
+							resolve();
+						}),
+					);
+				}),
+		);
+		await signOut();
+		await run;
+		expect(tokenWhenStopped).toBe("tok-live");
+		expect(secrets.has("sync_token")).toBe(false);
 	});
 
 	it("ends the session at once when the keyring can no longer keep its sign-out", async () => {

@@ -43,6 +43,9 @@ export function mobileCallbackBase(
  * `code` for an app that sent a PKCE challenge; `token` only for the released 2.2 app,
  * which cannot exchange one.
  */
+/** A hand-over code is base64url of 32 random bytes. */
+export const HANDOFF_CODE_LENGTH = 43;
+
 export type MobileHandoffCredential = { code: string } | { token: string };
 
 /**

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { removeBook } from "../../book-import";
+import { stopImports } from "../../connectors/running-imports";
 import { scheduleSyncPush, wipeAllReadingStats } from "../../sync";
 import { queries } from "../queries";
 import { bookKeys, glossaryKeys, readingSessionKeys, serialKeys, statsKeys } from "./query-keys";
@@ -53,6 +54,7 @@ function useDeleteAllReadingSessions() {
  * the tombstones to the cloud.
  */
 async function deleteLibrary(): Promise<void> {
+	await stopImports();
 	const seriesList = await queries.getSeriesList();
 	for (const s of seriesList) {
 		await queries.deleteSeries(s.id);
@@ -83,6 +85,7 @@ function useDeleteLibrary() {
  * partial failure leaves a consistent local state.
  */
 async function deleteEverything(): Promise<void> {
+	await stopImports();
 	await wipeAllReadingStats();
 	await queries.deleteAllHighlights();
 	await queries.deleteAllEntries();

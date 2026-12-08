@@ -134,9 +134,23 @@ describe("redeemPastedCode (LESE-399)", () => {
 	});
 
 	it("an expired or used code signs nothing in and leaves the pending sign-in for the right code", async () => {
-		vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) }),
+		);
 		pending();
 		expect(await problemOf(redeemPastedCode(`${CODE}.${STATE}`))).toBe("refused");
+		expect(stillPending()).toBe(true);
+	});
+
+	it.each([
+		["a server error", { ok: false, status: 503, json: async () => null }],
+		["a rate limit", { ok: false, status: 429, json: async () => null }],
+		["an answer without a session", { ok: true, status: 200, json: async () => ({}) }],
+	])("says the server failed, not offline or expired, on %s (LESE-406)", async (_, answer) => {
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer));
+		pending();
+		expect(await problemOf(redeemPastedCode(`${CODE}.${STATE}`))).toBe("server");
 		expect(stillPending()).toBe(true);
 	});
 

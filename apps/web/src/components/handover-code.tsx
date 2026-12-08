@@ -74,9 +74,7 @@ export function HandoverCode({
 			<div className="flex items-center gap-3">
 				<span className="h-px flex-1 bg-border" />
 				<h2 className="m-0 font-medium text-muted-foreground text-xs">
-					{isPhone
-						? "Still here? Paste this code in the app"
-						: "App didn't open? Paste this code in the app"}
+					{isPhone ? "Still here? Paste this code in the app" : "Or paste this code in the app"}
 				</h2>
 				<span className="h-px flex-1 bg-border" />
 			</div>

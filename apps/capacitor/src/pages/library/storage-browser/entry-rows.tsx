@@ -172,7 +172,7 @@ export function PickAllRow({
 			/>
 			{/* The file rows' cover box, so the label lines up with their names. */}
 			<span className="w-7 shrink-0" />
-			<span className={cn("flex-1", LIST_ROW_LABEL)}>Select all books</span>
+			<span className={cn("flex-1", LIST_ROW_LABEL)}>Select all</span>
 			{busy && (
 				<Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Listing" />
 			)}

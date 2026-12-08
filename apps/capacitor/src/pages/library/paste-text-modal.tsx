@@ -54,7 +54,7 @@ const PasteTextModal: React.FC<PasteTextModalProps> = ({
 					className={`${textareaClass} max-h-[50dvh] resize-y`}
 				/>
 				<Button type="submit" disabled={!canSubmit} className="w-full md:ml-auto md:w-auto">
-					<BusyLabel isBusy={isImporting} label="Import" busyLabel="Importing…" />
+					<BusyLabel isBusy={isImporting} label="Import" busyLabel="Importing…" hasSpinner />
 				</Button>
 			</form>
 		</EntryDialog>

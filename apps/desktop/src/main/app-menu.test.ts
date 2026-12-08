@@ -13,7 +13,8 @@ vi.mock("electron", () => ({
 }));
 vi.mock("./window", () => ({ getMainWindow: () => null }));
 vi.mock("./protocol", () => ({ APP_ORIGIN: "app://localhost" }));
-vi.mock("./ipc", () => ({ senderWindow: () => null }));
+const senderWindow = vi.fn((_event: unknown): unknown => null);
+vi.mock("./ipc", () => ({ senderWindow }));
 
 let iconFile = "";
 vi.mock("./app-icon", () => ({ appIconPath: () => iconFile }));
@@ -128,6 +129,25 @@ describe("the switch in an AppImage", () => {
 		);
 	});
 
+	it("never rewrites or removes a lesefluss.desktop it did not write (LESE-406)", async () => {
+		const foreign = "[Desktop Entry]\nName=Lesefluss\nExec=/usr/bin/lesefluss %U\n";
+		mkdirSync(path.dirname(entryFile()), { recursive: true });
+		writeFileSync(entryFile(), foreign);
+		await appMenu.initAppMenu("/opt/Lesefluss.AppImage");
+		expect(appMenu.appMenuStatus()).toBe(false);
+		await expect(appMenu.setAppMenuEntry(false)).resolves.toBe(false);
+		await expect(appMenu.setAppMenuEntry(true)).rejects.toThrow(/in the way/);
+		expect(readFileSync(entryFile(), "utf8")).toBe(foreign);
+		appMenu.offerAppMenuOnce(fakeWindow() as unknown as Win, userData, false);
+		expect(showMessageBox).not.toHaveBeenCalled();
+	});
+
+	it("marks its own entry", async () => {
+		await appMenu.initAppMenu("/opt/Lesefluss.AppImage");
+		await appMenu.setAppMenuEntry(true);
+		expect(readFileSync(entryFile(), "utf8")).toContain("\nX-Lesefluss-AppImage=true\n");
+	});
+
 	it("a start without an entry adds none", async () => {
 		await appMenu.initAppMenu("/opt/Lesefluss.AppImage");
 		expect(existsSync(entryFile())).toBe(false);
@@ -196,4 +216,17 @@ it("the page's switch takes only a boolean", async () => {
 	appMenu.registerAppMenuHandler();
 	const handler = handle.mock.calls.at(-1)?.[1] as (event: unknown, value: unknown) => unknown;
 	expect(() => handler({}, "yes")).toThrow();
+});
+
+it("the page's switch refuses a caller outside the app before it writes (LESE-406)", async () => {
+	await appMenu.initAppMenu("/opt/Lesefluss.AppImage");
+	appMenu.registerAppMenuHandler();
+	const handler = handle.mock.calls.at(-1)?.[1] as (event: unknown, value: unknown) => unknown;
+	const event = { senderFrame: { url: "https://evil.example" } };
+	senderWindow.mockImplementationOnce(() => {
+		throw new Error("ipc: refused a call from outside the app");
+	});
+	expect(() => handler(event, true)).toThrow(/outside the app/);
+	expect(senderWindow).toHaveBeenCalledWith(event);
+	expect(existsSync(entryFile())).toBe(false);
 });

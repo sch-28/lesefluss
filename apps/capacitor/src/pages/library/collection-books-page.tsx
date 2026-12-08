@@ -69,16 +69,16 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 	const collections = queryHooks.useCollections();
 	const members = queryHooks.useCollectionBookIds(collectionId);
 	const memberships = queryHooks.useCollectionMemberships();
-	// Only the first members fetch holds the form: a refetch while editing must not remount it.
+	// Only the first fetch holds the form: a refetch while editing must not remount it.
 	const formShown = useRef(false);
+	const isStale = (query: { isFetching: boolean; isFetchedAfterMount: boolean }) =>
+		!formShown.current && query.isFetching && !query.isFetchedAfterMount;
 
 	if (
 		library.isPending ||
 		collections.isPending ||
 		memberships.isPending ||
-		(collectionId !== null &&
-			(members.isPending ||
-				(!formShown.current && members.isFetching && !members.isFetchedAfterMount)))
+		(collectionId !== null && (members.isPending || isStale(members) || isStale(collections)))
 	) {
 		return <CollectionBooksLoading mode={mode} />;
 	}
@@ -184,6 +184,17 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 			: null;
 	const storedWatched = !!collection?.watched;
 	const [watched, setWatched] = useState(storedWatched);
+	useFollowStored(
+		{
+			name: collection?.name ?? "",
+			keepOrder: collection?.ordered ?? false,
+			display: storedDisplay,
+			description: collection?.description ?? "",
+			cover: storedCover,
+			watched: storedWatched,
+		},
+		{ setName, setKeepOrder, setDisplay, setDescription, setCover, setWatched },
+	);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const refreshLabel = useLibraryRefreshLabel();
 	// A series is always numbered.
@@ -640,6 +651,49 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 export default CollectionBooksPage;
 
 const EMPTY_COVERS: ReadonlyMap<string, string> = new Map();
+
+type StoredFields = {
+	name: string;
+	keepOrder: boolean;
+	display: Display;
+	description: string;
+	cover: CollectionCover | null;
+	watched: boolean;
+};
+type Setter<T> = (update: (value: T) => T) => void;
+
+/**
+ * A collection that changes while its form is open (a sync pull, another
+ * device's rename) moves each field the user left alone to the new value, so
+ * the form stays clean and a save never writes the old value back.
+ */
+function useFollowStored(
+	stored: StoredFields,
+	set: {
+		setName: Setter<string>;
+		setKeepOrder: Setter<boolean>;
+		setDisplay: Setter<Display>;
+		setDescription: Setter<string>;
+		setCover: Setter<CollectionCover | null>;
+		setWatched: Setter<boolean>;
+	},
+) {
+	const seen = useRef(stored);
+	const coverKey = JSON.stringify(stored.cover);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on a stored value's change only; coverKey stands for the cover object.
+	useEffect(() => {
+		const prev = seen.current;
+		seen.current = stored;
+		const follow = <T,>(value: T, was: T, now: T, same: (a: T, b: T) => boolean = Object.is) =>
+			same(value, was) ? now : value;
+		set.setName((v) => follow(v, prev.name, stored.name));
+		set.setKeepOrder((v) => follow(v, prev.keepOrder, stored.keepOrder));
+		set.setDisplay((v) => follow(v, prev.display, stored.display));
+		set.setDescription((v) => follow(v, prev.description, stored.description));
+		set.setCover((v) => follow(v, prev.cover, stored.cover, sameCover));
+		set.setWatched((v) => follow(v, prev.watched, stored.watched));
+	}, [stored.name, stored.keepOrder, stored.display, stored.description, coverKey, stored.watched]);
+}
 
 function storedCollectionCover(
 	collection: Pick<CollectionWithCount, "coverBookId" | "coverImage"> | null,

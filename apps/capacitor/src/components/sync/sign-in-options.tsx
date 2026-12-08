@@ -1,3 +1,4 @@
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button, buttonVariants } from "@lesefluss/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@lesefluss/ui/field";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
@@ -115,10 +116,13 @@ function PaneRow({
  */
 export function SignInOptions({
 	beforeBrowserSignIn,
+	offersCode = true,
 	className,
 }: {
 	/** Runs before the browser opens, e.g. to finish onboarding first. */
 	beforeBrowserSignIn?: () => Promise<void> | void;
+	/** Off where the browser sign-in leaves this screen, so a code has nowhere to go. */
+	offersCode?: boolean;
 	className?: string;
 }) {
 	const { isEinkMode } = useTheme();
@@ -182,7 +186,7 @@ export function SignInOptions({
 						"pointer-events-none hidden md:inline-flex",
 					)}
 				>
-					{isOpeningBrowser ? "Opening browser…" : "Open browser"}
+					<BusyLabel isBusy={isOpeningBrowser} label="Open browser" busyLabel="Opening browser…" />
 					<ArrowRight />
 				</span>
 				<ArrowRight className="size-5 shrink-0 text-primary md:hidden" />
@@ -233,15 +237,17 @@ export function SignInOptions({
 				>
 					<EmailForm onPendingChange={setIsFormPending} />
 				</PaneRow>
-				<PaneRow
-					value="code"
-					icon={ClipboardPaste}
-					title="Enter code from your browser"
-					subtitle="When the browser signed you in but the app didn't open."
-					contentRef={codeRef}
-				>
-					<CodeForm onPendingChange={setIsFormPending} />
-				</PaneRow>
+				{offersCode && (
+					<PaneRow
+						value="code"
+						icon={ClipboardPaste}
+						title="Enter code from your browser"
+						subtitle="When the browser signed you in but the app didn't open."
+						contentRef={codeRef}
+					>
+						<CodeForm onPendingChange={setIsFormPending} />
+					</PaneRow>
+				)}
 			</AccordionPrimitive.Root>
 			<PhoneSignInDialog open={isPhoneDialogOpen} onOpenChange={setIsPhoneDialogOpen} />
 		</div>
@@ -284,14 +290,6 @@ function EmailForm({ onPendingChange }: { onPendingChange: (pending: boolean) =>
 			setPending(false);
 		}
 	};
-
-	const submitLabel = isResetMode
-		? isPending
-			? "Sending…"
-			: "Send reset link"
-		: isPending
-			? "Signing in…"
-			: "Sign in";
 
 	return (
 		<form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
@@ -343,7 +341,11 @@ function EmailForm({ onPendingChange }: { onPendingChange: (pending: boolean) =>
 				</p>
 			) : (
 				<Button type="submit" className="w-full md:w-fit" disabled={!canSubmit}>
-					{submitLabel}
+					{isResetMode ? (
+						<BusyLabel isBusy={isPending} label="Send reset link" busyLabel="Sending…" />
+					) : (
+						<BusyLabel isBusy={isPending} label="Sign in" busyLabel="Signing in…" />
+					)}
 				</Button>
 			)}
 			<Button
@@ -368,12 +370,18 @@ function canReadClipboard(): boolean {
 	return typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 }
 
+const CLIPBOARD_ERROR = "Couldn't read the clipboard. Paste the code into the field instead.";
+const LONGEST_CODE_ERROR = [...Object.values(PASTED_CODE_MESSAGES), CLIPBOARD_ERROR].reduce(
+	(a, b) => (b.length > a.length ? b : a),
+);
+
 function CodeForm({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
 	const { signInWithCode } = useSyncContext();
 	const id = useId();
 	const [code, setCode] = useState("");
 	const [isPending, setIsPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const pasteRef = useRef<HTMLButtonElement>(null);
 
 	const check = (value: string) => {
 		if (value.trim() && !parsePastedCode(value)) setError(PASTED_CODE_MESSAGES["not-a-code"]);
@@ -407,7 +415,7 @@ function CodeForm({ onPendingChange }: { onPendingChange: (pending: boolean) => 
 			setError(null);
 			check(text);
 		} catch {
-			setError("Couldn't read the clipboard. Paste the code into the field instead.");
+			setError(CLIPBOARD_ERROR);
 		}
 	};
 
@@ -431,24 +439,39 @@ function CodeForm({ onPendingChange }: { onPendingChange: (pending: boolean) => 
 							setCode(e.target.value);
 							setError(null);
 						}}
-						onBlur={(e) => check(e.target.value)}
+						onBlur={(e) => {
+							// Paste replaces the field, so a half-typed code is not worth an error first.
+							if (e.relatedTarget !== pasteRef.current) check(e.target.value);
+						}}
 						disabled={isPending}
 					/>
 				</InputHitArea>
-				{error ? (
-					<FieldError id={errorId}>{error}</FieldError>
-				) : (
-					<FieldDescription id={`${id}-help`} className="text-xs">
-						Start with Continue in your browser, then copy the code the page shows.
-					</FieldDescription>
-				)}
+				{/* Error and help share one cell, sized for the longest error, so the buttons never move. */}
+				<div className="grid *:[grid-area:1/1]">
+					<div aria-hidden className="invisible text-sm">
+						{LONGEST_CODE_ERROR}
+					</div>
+					{error ? (
+						<FieldError id={errorId}>{error}</FieldError>
+					) : (
+						<FieldDescription id={`${id}-help`} className="text-xs">
+							Start with Continue in your browser, then copy the code the page shows.
+						</FieldDescription>
+					)}
+				</div>
 			</Field>
 			<div className="flex items-center gap-3">
 				<Button type="submit" className="flex-1 md:flex-none" disabled={!code.trim() || isPending}>
-					{isPending ? "Signing in…" : "Sign in"}
+					<BusyLabel isBusy={isPending} label="Sign in" busyLabel="Signing in…" />
 				</Button>
 				{canReadClipboard() && (
-					<Button type="button" variant="ghost" onClick={handlePaste} disabled={isPending}>
+					<Button
+						ref={pasteRef}
+						type="button"
+						variant="ghost"
+						onClick={handlePaste}
+						disabled={isPending}
+					>
 						Paste
 					</Button>
 				)}

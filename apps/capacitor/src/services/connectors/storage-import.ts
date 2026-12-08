@@ -33,6 +33,7 @@ import type { DownloadedFile } from "./connector-http";
 import { extensionOf } from "./formats";
 import { opdsSource } from "./opds-source";
 import { openStreamedFile } from "./remote-file";
+import { trackImport, wasStopped } from "./running-imports";
 import { s3Source } from "./s3-source";
 import { loadConnectorConfig } from "./secrets";
 import { cachedStage, rememberStage } from "./staged-cache";
@@ -274,7 +275,13 @@ export type RemoteBatchOptions = {
  * One file failing leaves the rest running; a cancel stops the one in flight
  * without writing it.
  */
-export async function importRemoteFiles({
+export function importRemoteFiles(options: RemoteBatchOptions): Promise<RemoteImportResult> {
+	return trackImport(options.source.connectorId, options.signal, (signal) =>
+		importEach({ ...options, signal }),
+	);
+}
+
+async function importEach({
 	source,
 	files,
 	collectionName,
@@ -345,7 +352,7 @@ export async function importRemoteFiles({
 
 	const bookIds = files.flatMap((f) => bookIdByKey.get(f.key) ?? []);
 	let collectionId: string | null = null;
-	if (collectionName && bookIds.length > 0) {
+	if (collectionName && bookIds.length > 0 && !wasStopped(signal)) {
 		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;
 		collectionId = await intoOrderedCollection(collectionName, bookIds, folder, {
 			...collectionShape,

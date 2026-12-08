@@ -133,11 +133,13 @@ export function SidebarSection({
 					<Plus className="size-4" />
 				</button>
 			</div>
+			{/* pb-px: the flex share leaves the list a fractional height while scrolling snaps to whole
+			    pixels, so without a pixel of room the last row could never show whole. */}
 			<ul
 				ref={listRef}
 				id={listId}
 				hidden={isCollapsed}
-				className="m-0 min-h-0 list-none cramped:overflow-visible overflow-y-auto overflow-x-hidden p-0"
+				className="m-0 min-h-0 list-none cramped:overflow-visible overflow-y-auto overflow-x-hidden p-0 pb-px"
 			>
 				{children}
 			</ul>

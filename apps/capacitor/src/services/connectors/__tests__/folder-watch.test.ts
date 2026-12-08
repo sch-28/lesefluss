@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
 	connectedHere: true,
 	listFails: false,
 	duringList: null as null | (() => Promise<void>),
+	duringImport: null as null | (() => void),
 	files: [] as string[],
 	/** How the import ends for a path: linked to a book with another path, a bad file, or the network. */
 	outcomes: {} as Record<string, "copy" | string>,
@@ -60,7 +61,11 @@ vi.mock("../storage-import", async (importOriginal) => ({
 			collectionName?: string;
 			folderPath?: string | null;
 			mode: string;
+			signal?: AbortSignal;
 		}) => {
+			state.duringImport?.();
+			if (opts.signal?.aborted)
+				return { imported: 0, alreadyHad: 0, failures: [], cancelled: true };
 			state.modes.push(opts.mode);
 			state.imported.push({
 				paths: opts.files.map((f) => f.sourcePath),
@@ -104,6 +109,7 @@ const {
 	setMembershipOrder,
 } = await import("../../db/queries/collections");
 const { deleteBook, hardDeleteBook } = await import("../../db/queries/books");
+const { stopImports } = await import("../running-imports");
 
 function insertBook(id: string, path: string, deleted = 0) {
 	raw
@@ -124,6 +130,7 @@ beforeEach(() => {
 	state.connectedHere = true;
 	state.listFails = false;
 	state.duringList = null;
+	state.duringImport = null;
 	state.files = [];
 	state.outcomes = {};
 	state.imported = [];
@@ -427,6 +434,30 @@ describe("watching a folder (LESE-270.6)", () => {
 		await checkWatchedFolders(id);
 		expect(state.imported).toEqual([]);
 		expect(watchStatusOf(id)).toBeNull();
+	});
+
+	it("imports nothing when a wipe or sign-out stops the check while the folder is listed (LESE-406)", async () => {
+		const id = await watch();
+		state.files = ["comics/part-7/1.cbz"];
+		state.duringList = async () => {
+			void stopImports();
+		};
+		await checkWatchedFolders(id);
+		expect(state.imported).toEqual([]);
+		expect(watchStatusOf(id)).toBeNull();
+	});
+
+	it("a check stopped mid-import marks no file as seen, so the next check still brings them (LESE-406)", async () => {
+		const id = await watch();
+		state.files = ["comics/part-7/1.cbz", "comics/part-7/2.cbz"];
+		state.duringImport = () => void stopImports();
+		await checkWatchedFolders(id);
+		expect(state.imported).toEqual([]);
+		state.duringImport = null;
+		await checkWatchedFolders(id);
+		expect(state.imported.map((run) => run.paths)).toEqual([
+			["comics/part-7/1.cbz", "comics/part-7/2.cbz"],
+		]);
 	});
 
 	it("does nothing on a device without the connection, and says so", async () => {

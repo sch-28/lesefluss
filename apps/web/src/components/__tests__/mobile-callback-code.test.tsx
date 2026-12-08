@@ -24,7 +24,19 @@ afterEach(() => {
 	document.body.innerHTML = "";
 	vi.useRealTimers();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
+
+async function openConfirm() {
+	vi.spyOn(Route, "useLoaderData").mockReturnValue({ kind: "confirm", email: "m@x.test" } as never);
+	vi.spyOn(Route, "useSearch").mockReturnValue({ state: "s1" } as never);
+	const Page = Route.options.component as () => React.ReactElement;
+	const container = document.body.appendChild(document.createElement("div"));
+	await act(async () => {
+		root = createRoot(container);
+		root.render(<Page />);
+	});
+}
 
 async function openPage(app: string | undefined) {
 	vi.useFakeTimers();
@@ -52,9 +64,9 @@ describe("the code on the hand-over page (LESE-399)", () => {
 	it("shows the desktop app's code at once, since no App Link says whether the app opened", async () => {
 		await openPage("desktop");
 		expect(panel()?.querySelector("code")?.textContent).toBe(CODE);
-		expect(panel()?.querySelector("h2")?.textContent).toBe(
-			"App didn't open? Paste this code in the app",
-		);
+		expect(panel()?.querySelector("h2")?.textContent).toBe("Or paste this code in the app");
+		expect(document.body.textContent).toContain("click the button below");
+		expect(document.body.textContent).not.toContain("tap the button");
 	});
 
 	it("shows a phone's code only once the page stayed in front", async () => {
@@ -65,5 +77,36 @@ describe("the code on the hand-over page (LESE-399)", () => {
 		expect(panel()?.querySelector("h2")?.textContent).toBe(
 			"Still here? Paste this code in the app",
 		);
+	});
+});
+
+describe("the confirm step on the hand-over page (LESE-406)", () => {
+	it("holds the code block's place before Continue, the length of the code it will bring", async () => {
+		await openConfirm();
+		const held = reserved()?.querySelector("code")?.textContent ?? "";
+		expect(held.length).toBe(CODE.length);
+		expect(panel()).toBeNull();
+	});
+
+	it("says a failed Continue over the held place, so the button stays where it was pressed (LESE-406)", async () => {
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+		await openConfirm();
+		const button = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Continue to the app"),
+		);
+		await act(async () => button?.click());
+		await vi.waitFor(() =>
+			expect(document.body.textContent).toContain(
+				"Start the sign-in again from the Lesefluss app.",
+			),
+		);
+		expect(reserved()).not.toBeNull();
+	});
+
+	it("keeps Continue one width while it signs in", async () => {
+		await openConfirm();
+		const label = document.querySelector("[data-slot=busy-label]");
+		expect(label?.textContent).toBe("Continue to the app");
+		expect(label?.getAttribute("data-reserve")).toBe("Signing in…");
 	});
 });

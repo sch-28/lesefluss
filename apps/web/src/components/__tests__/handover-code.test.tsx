@@ -43,9 +43,7 @@ const button = (name: string) =>
 describe("the hand-over code (LESE-399)", () => {
 	it("shows the code with Copy and where it goes in the app", async () => {
 		await mount(<HandoverCode code={CODE} isPhone={false} />);
-		expect(panel()?.querySelector("h2")?.textContent).toBe(
-			"App didn't open? Paste this code in the app",
-		);
+		expect(panel()?.querySelector("h2")?.textContent).toBe("Or paste this code in the app");
 		expect(panel()?.querySelector("code")?.textContent).toBe(CODE);
 		expect(panel()?.textContent).toContain("Settings › Cloud sync › Enter code from your browser");
 		expect(panel()?.textContent).toContain("Works once, for 5 minutes");

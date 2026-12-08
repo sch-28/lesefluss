@@ -357,6 +357,24 @@ describe("a folder import outlives the storage browser (LESE-402)", () => {
 		expect(browser.inLibrary.size).toBe(1);
 	});
 
+	it("drops a pick whose file landed in the library meanwhile, so it is not imported twice (LESE-406)", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await remount();
+		await pick("1.cbz", "2.cbz");
+		inLibrary = new Map([["comics/1.cbz", "b1"]]);
+		await run.finish({
+			imported: 1,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: false,
+			collectionId: "col1",
+		});
+		await flush();
+		expect([...browser.picked.keys()]).toEqual(["2.cbz"]);
+		expect(browser.pickedFiles.map((f) => f.name)).toEqual(["2.cbz"]);
+	});
+
 	it("says a stopped run stopped, with how many were added, when nobody watches it", async () => {
 		const run = pending();
 		await importFolder(settingsOf());
@@ -372,7 +390,7 @@ describe("a folder import outlives the storage browser (LESE-402)", () => {
 		});
 		await flush();
 		expect(toast.warning).toHaveBeenCalledWith(
-			expect.stringMatching(/Added 24 books.*Stopped.*Import again to add the rest/),
+			expect.stringMatching(/Added 24 books.*Stopped.*Start the import again to add the rest/),
 		);
 	});
 

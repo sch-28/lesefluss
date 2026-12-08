@@ -25,6 +25,7 @@ export const PASTED_CODE_MESSAGES = {
 	unconfirmed:
 		"The code was used, but the app couldn't confirm the sign-in. Check your connection and press Sign in again.",
 	offline: SIGN_IN_OFFLINE_MESSAGE,
+	server: "The server couldn't take the code right now. Try again in a moment.",
 } as const;
 
 export type PastedCodeProblem = keyof typeof PASTED_CODE_MESSAGES;
@@ -84,7 +85,8 @@ async function exchange({ code, state }: { code: string; state: string }): Promi
 	try {
 		token = await exchangeHandoffCode(SYNC_URL, code, pending.verifier);
 	} catch (err) {
-		throw new PastedCodeError(err instanceof HandoffCodeRefusedError ? "refused" : "offline");
+		if (!(err instanceof HandoffCodeRefusedError)) throw new PastedCodeError("offline");
+		throw new PastedCodeError(err.isServerFault ? "server" : "refused");
 	}
 	await consumeAuthLoginHandoffState();
 	await consumeAuthLoginVerifier();

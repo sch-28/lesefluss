@@ -60,7 +60,12 @@ describe("a bulk delete with series", () => {
 			outcome = await run({ kind: "delete" }, [dune], [gifted, worm]);
 		});
 		expect(order).toEqual(["b1", "s1", "s2"]);
-		expect(outcome).toEqual({ kind: "delete", succeeded: 3, failures: [] });
+		expect(outcome).toEqual({
+			kind: "delete",
+			succeeded: 3,
+			failures: [],
+			series: { succeeded: 2, failed: 0 },
+		});
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: serialKeys.all });
 	});
 
@@ -76,6 +81,7 @@ describe("a bulk delete with series", () => {
 			kind: "delete",
 			succeeded: 1,
 			failures: [{ title: "Worm", reason: "Couldn't delete this series" }],
+			series: { succeeded: 1, failed: 1 },
 		});
 	});
 

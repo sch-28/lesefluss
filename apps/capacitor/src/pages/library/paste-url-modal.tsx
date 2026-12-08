@@ -96,7 +96,7 @@ const PasteUrlModal: React.FC<PasteUrlModalProps> = ({
 					</p>
 				)}
 				<Button type="submit" disabled={!canSubmit} className="w-full md:ml-auto md:w-auto">
-					<BusyLabel isBusy={isImporting} label="Import" busyLabel="Importing…" />
+					<BusyLabel isBusy={isImporting} label="Import" busyLabel="Importing…" hasSpinner />
 				</Button>
 			</form>
 		</EntryDialog>

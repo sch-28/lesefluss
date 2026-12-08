@@ -290,6 +290,31 @@ describe("SignInOptions", () => {
 		expect(view.getButton("Send reset link").disabled).toBe(false);
 	});
 
+	it("offers no code row where the browser sign-in leaves the screen (onboarding, LESE-406)", async () => {
+		view = await render(<SignInOptions offersCode={false} />);
+		expect(view.queryButton("Enter code from your browser")).toBeNull();
+		expect(view.queryButton(/^Sign in with email and password/)).not.toBeNull();
+	});
+
+	it("keeps each busy label the width of its idle label (LESE-406)", async () => {
+		const labels = () =>
+			[...(view?.container.querySelectorAll("[data-slot=busy-label]") ?? [])].map((l) => [
+				l.textContent,
+				l.getAttribute("data-reserve"),
+			]);
+		view = await render(<SignInOptions />);
+		await openEmailForm();
+		expect(labels()).toEqual([
+			["Open browser", "Opening browser…"],
+			["Sign in", "Signing in…"],
+		]);
+		await openCodePane();
+		expect(labels()).toEqual([
+			["Open browser", "Opening browser…"],
+			["Sign in", "Signing in…"],
+		]);
+	});
+
 	it("does not offer phone sign-in on a phone", async () => {
 		vi.stubGlobal("screen", { width: 412, height: 915 });
 		const matchMedia = window.matchMedia;
@@ -370,6 +395,34 @@ describe("SignInOptions", () => {
 			view = await render(<SignInOptions />);
 			await openCodePane();
 			expect(view.queryButton("Paste")).toBeNull();
+		});
+
+		it("does not call a half-typed code wrong when the user moves on to Paste (LESE-406)", async () => {
+			vi.stubGlobal("navigator", {
+				...navigator,
+				clipboard: { readText: vi.fn(async () => CODE) },
+			});
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			const field = input("Code from the browser page");
+			await type(field, "hel");
+			await act(async () => {
+				field.focus();
+				view?.getButton("Paste").focus();
+			});
+			expect(field.getAttribute("aria-invalid")).toBeNull();
+		});
+
+		it("gives the help line the room of the longest error, so the buttons stay put (LESE-406)", async () => {
+			const { PASTED_CODE_MESSAGES } = await import("@/services/sync");
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			const help = view.container.querySelector("[data-slot=field-description]");
+			const cell = help?.parentElement;
+			const spacer = cell?.querySelector("[aria-hidden]");
+			expect(spacer?.className).toContain("invisible");
+			const longest = Math.max(...Object.values(PASTED_CODE_MESSAGES).map((m) => m.length));
+			expect(spacer?.textContent?.length).toBeGreaterThanOrEqual(longest);
 		});
 	});
 });

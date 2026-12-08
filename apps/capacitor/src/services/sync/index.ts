@@ -50,6 +50,7 @@ import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
 import { AuthedFetchError, type AuthedFetchOptions, authedFetch } from "../authed-fetch";
 import { blobBackend } from "../blobs";
+import { stopImports } from "../connectors/running-imports";
 import { bookKeys, settingsKeys, syncKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type {
@@ -190,6 +191,8 @@ export { dismissWithheldNotice, getWithheldBooks } from "./withheld-books";
 const PENDING_SIGN_OUT_KEY = "sync_pending_sign_out";
 
 export async function signOut(): Promise<void> {
+	// A book landing after the token is gone would push into whoever signs in next.
+	await stopImports();
 	const token = await getToken();
 	unregisterPush().catch((err) => log.warn("push", "unregister failed:", err));
 	clearDeliveredPushes().catch((err) => log.warn("push", "clearing notifications failed:", err));

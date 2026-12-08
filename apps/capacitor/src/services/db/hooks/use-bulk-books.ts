@@ -57,6 +57,8 @@ export type BulkOutcome = {
 	kind: BulkAction["kind"];
 	succeeded: number;
 	failures: BulkFailure[];
+	/** The part of `succeeded` and `failures` that were series, so the summary can name them. */
+	series?: { succeeded: number; failed: number };
 };
 
 /** Raised by the tags action for a book that cannot take another tag. */
@@ -190,6 +192,10 @@ function useBulkBookActions(): UseBulkBookActions {
 						title: item.title,
 						reason,
 					})),
+					series: {
+						succeeded: seriesResult.succeeded,
+						failed: seriesResult.failures.length,
+					},
 				};
 			} finally {
 				setIsRunning(false);
