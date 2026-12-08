@@ -52,6 +52,7 @@ import { Route as TabsLibraryBookIdRouteImport } from './routes/tabs/library/boo
 import { Route as TabsLibraryCollectionsNewRouteImport } from './routes/tabs/library/collections.new'
 import { Route as TabsLibrarySeriesIdRouteImport } from './routes/tabs/library/series.$id'
 import { Route as TabsLibraryShelvesNewRouteImport } from './routes/tabs/library/shelves.new'
+import { Route as TabsSettingsSocialVisibilityRouteImport } from './routes/tabs/settings/social_.visibility'
 import { Route as TabsSocialBuddyReadDiscussionIdRouteImport } from './routes/tabs/social/buddy-read-discussion.$id'
 import { Route as TabsSocialBuddyReadIdRouteImport } from './routes/tabs/social/buddy-read.$id'
 import { Route as TabsSocialInviteTokenRouteImport } from './routes/tabs/social/invite.$token'
@@ -280,6 +281,12 @@ const TabsLibraryShelvesNewRoute = TabsLibraryShelvesNewRouteImport.update({
   path: '/tabs/library/shelves/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsSocialVisibilityRoute =
+  TabsSettingsSocialVisibilityRouteImport.update({
+    id: '/tabs/settings/social_/visibility',
+    path: '/tabs/settings/social/visibility',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const TabsSocialBuddyReadDiscussionIdRoute =
   TabsSocialBuddyReadDiscussionIdRouteImport.update({
     id: '/tabs/social/buddy-read-discussion/$id',
@@ -369,6 +376,7 @@ export interface FileRoutesByFullPath {
   '/tabs/library/collections/new': typeof TabsLibraryCollectionsNewRoute
   '/tabs/library/series/$id': typeof TabsLibrarySeriesIdRoute
   '/tabs/library/shelves/new': typeof TabsLibraryShelvesNewRoute
+  '/tabs/settings/social/visibility': typeof TabsSettingsSocialVisibilityRoute
   '/tabs/social/buddy-read-discussion/$id': typeof TabsSocialBuddyReadDiscussionIdRoute
   '/tabs/social/buddy-read/$id': typeof TabsSocialBuddyReadIdRoute
   '/tabs/social/invite/$token': typeof TabsSocialInviteTokenRoute
@@ -422,6 +430,7 @@ export interface FileRoutesByTo {
   '/tabs/library/collections/new': typeof TabsLibraryCollectionsNewRoute
   '/tabs/library/series/$id': typeof TabsLibrarySeriesIdRoute
   '/tabs/library/shelves/new': typeof TabsLibraryShelvesNewRoute
+  '/tabs/settings/social/visibility': typeof TabsSettingsSocialVisibilityRoute
   '/tabs/social/buddy-read-discussion/$id': typeof TabsSocialBuddyReadDiscussionIdRoute
   '/tabs/social/buddy-read/$id': typeof TabsSocialBuddyReadIdRoute
   '/tabs/social/invite/$token': typeof TabsSocialInviteTokenRoute
@@ -476,6 +485,7 @@ export interface FileRoutesById {
   '/tabs/library/collections/new': typeof TabsLibraryCollectionsNewRoute
   '/tabs/library/series/$id': typeof TabsLibrarySeriesIdRoute
   '/tabs/library/shelves/new': typeof TabsLibraryShelvesNewRoute
+  '/tabs/settings/social_/visibility': typeof TabsSettingsSocialVisibilityRoute
   '/tabs/social/buddy-read-discussion/$id': typeof TabsSocialBuddyReadDiscussionIdRoute
   '/tabs/social/buddy-read/$id': typeof TabsSocialBuddyReadIdRoute
   '/tabs/social/invite/$token': typeof TabsSocialInviteTokenRoute
@@ -531,6 +541,7 @@ export interface FileRouteTypes {
     | '/tabs/library/collections/new'
     | '/tabs/library/series/$id'
     | '/tabs/library/shelves/new'
+    | '/tabs/settings/social/visibility'
     | '/tabs/social/buddy-read-discussion/$id'
     | '/tabs/social/buddy-read/$id'
     | '/tabs/social/invite/$token'
@@ -584,6 +595,7 @@ export interface FileRouteTypes {
     | '/tabs/library/collections/new'
     | '/tabs/library/series/$id'
     | '/tabs/library/shelves/new'
+    | '/tabs/settings/social/visibility'
     | '/tabs/social/buddy-read-discussion/$id'
     | '/tabs/social/buddy-read/$id'
     | '/tabs/social/invite/$token'
@@ -637,6 +649,7 @@ export interface FileRouteTypes {
     | '/tabs/library/collections/new'
     | '/tabs/library/series/$id'
     | '/tabs/library/shelves/new'
+    | '/tabs/settings/social_/visibility'
     | '/tabs/social/buddy-read-discussion/$id'
     | '/tabs/social/buddy-read/$id'
     | '/tabs/social/invite/$token'
@@ -691,6 +704,7 @@ export interface RootRouteChildren {
   TabsLibraryCollectionsNewRoute: typeof TabsLibraryCollectionsNewRoute
   TabsLibrarySeriesIdRoute: typeof TabsLibrarySeriesIdRoute
   TabsLibraryShelvesNewRoute: typeof TabsLibraryShelvesNewRoute
+  TabsSettingsSocialVisibilityRoute: typeof TabsSettingsSocialVisibilityRoute
   TabsSocialBuddyReadDiscussionIdRoute: typeof TabsSocialBuddyReadDiscussionIdRoute
   TabsSocialBuddyReadIdRoute: typeof TabsSocialBuddyReadIdRoute
   TabsSocialInviteTokenRoute: typeof TabsSocialInviteTokenRoute
@@ -1004,6 +1018,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsLibraryShelvesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/settings/social_/visibility': {
+      id: '/tabs/settings/social_/visibility'
+      path: '/tabs/settings/social/visibility'
+      fullPath: '/tabs/settings/social/visibility'
+      preLoaderRoute: typeof TabsSettingsSocialVisibilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/social/buddy-read-discussion/$id': {
       id: '/tabs/social/buddy-read-discussion/$id'
       path: '/tabs/social/buddy-read-discussion/$id'
@@ -1107,6 +1128,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryCollectionsNewRoute: TabsLibraryCollectionsNewRoute,
   TabsLibrarySeriesIdRoute: TabsLibrarySeriesIdRoute,
   TabsLibraryShelvesNewRoute: TabsLibraryShelvesNewRoute,
+  TabsSettingsSocialVisibilityRoute: TabsSettingsSocialVisibilityRoute,
   TabsSocialBuddyReadDiscussionIdRoute: TabsSocialBuddyReadDiscussionIdRoute,
   TabsSocialBuddyReadIdRoute: TabsSocialBuddyReadIdRoute,
   TabsSocialInviteTokenRoute: TabsSocialInviteTokenRoute,

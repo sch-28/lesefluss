@@ -200,9 +200,9 @@ describe("SocialPage", () => {
 		// One way to invite, and progress as a bar rather than a ring that reads as a spinner.
 		expect(view.container.querySelectorAll('a[href="/tabs/social/invite-link"]')).toHaveLength(1);
 		expect(view.text()).toContain("Invite a friend");
-		expect(view.container.querySelector('a[href="/tabs/social/friends"]')?.textContent).toBe(
-			"See all",
-		);
+		// The card's counts lead to the full lists, so the sections carry no See all of their own (LESE-388).
+		expect(view.text()).not.toContain("See all");
+		expect(view.container.querySelector("[data-testid=me-hero-friends]")).not.toBeNull();
 		expect(view.container.querySelector('[style*="conic-gradient"]')).toBeNull();
 	});
 

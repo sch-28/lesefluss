@@ -8,6 +8,7 @@ import {
 	type ProfileView,
 	readingProgress,
 	SOCIAL_API,
+	type SocialIdentity,
 	sharedStatus,
 } from "@lesefluss/core";
 import { and, count, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
@@ -256,6 +257,36 @@ export async function nowReadingFor(
 	return nowReading;
 }
 
+async function friendIdsOf(exec: DbExecutor, userId: string): Promise<string[]> {
+	const rows = await exec
+		.select({ low: socialFriendship.userLow, high: socialFriendship.userHigh })
+		.from(socialFriendship)
+		.where(or(eq(socialFriendship.userLow, userId), eq(socialFriendship.userHigh, userId)));
+	return rows.map((r) => (r.low === userId ? r.high : r.low));
+}
+
+/** The viewer already knows these people, so listing them tells the viewer nothing about strangers. */
+async function mutualFriendsOf(
+	exec: DbExecutor,
+	viewerId: string,
+	targetId: string,
+	now: Date,
+): Promise<SocialIdentity[]> {
+	const [viewerFriends, targetFriends] = await Promise.all([
+		friendIdsOf(exec, viewerId),
+		friendIdsOf(exec, targetId),
+	]);
+	const theirs = new Set(targetFriends);
+	const shared = viewerFriends.filter((id) => theirs.has(id));
+	if (shared.length === 0) return [];
+	const users = await loadSocialUsers(exec, shared);
+	return shared
+		.map((id) => users.get(id))
+		.filter((u): u is NonNullable<typeof u> => u !== undefined && isSociallyVisible(u, now))
+		.map(identityOf)
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 async function friendCountOf(exec: DbExecutor, userId: string): Promise<number> {
 	const [row] = await exec
 		.select({ n: count() })
@@ -338,6 +369,7 @@ export async function resolveProfileView(
 
 	view.bio = profile?.bio ?? null;
 	view.friendCount = await friendCountOf(exec, targetId);
+	if (!isSelf) view.mutualFriends = await mutualFriendsOf(exec, viewerId, targetId, now);
 
 	const isAllowed = (section: ProfileSection) => isSectionShown(profile, section, isShowingAll);
 	if (isAllowed("currentlyReading") || isAllowed("finished")) {

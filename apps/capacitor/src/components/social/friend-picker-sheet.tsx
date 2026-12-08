@@ -24,6 +24,7 @@ export function FriendPickerSheet({
 	intro,
 	blocker,
 	excludeIds = [],
+	initialSelected = [],
 	maxSelected,
 	allowEmpty = false,
 	submitLabel,
@@ -38,6 +39,8 @@ export function FriendPickerSheet({
 	intro: React.ReactNode;
 	blocker?: React.ReactNode;
 	excludeIds?: readonly string[];
+	/** Friends ticked when the sheet opens, e.g. the friend whose profile started it. */
+	initialSelected?: readonly string[];
 	maxSelected: number;
 	allowEmpty?: boolean;
 	submitLabel: string;
@@ -48,10 +51,11 @@ export function FriendPickerSheet({
 }) {
 	// A text blocker stays; a node is the storage read under way, so the friends load meanwhile.
 	const relationships = useRelationships(isOpen && typeof blocker !== "string");
-	const [selected, setSelected] = useState<string[]>([]);
+	const [selected, setSelected] = useState<string[]>([...initialSelected]);
+	const initialKey = initialSelected.join();
 	useEffect(() => {
-		if (isOpen) setSelected([]);
-	}, [isOpen]);
+		if (isOpen) setSelected(initialKey ? initialKey.split(",") : []);
+	}, [isOpen, initialKey]);
 
 	const friends = (relationships.data?.friends ?? []).filter((f) => !excludeIds.includes(f.userId));
 	const isFull = selected.length >= maxSelected;
@@ -159,7 +163,9 @@ export function FriendPickerSheet({
 						<Button
 							className="flex-1 md:flex-none"
 							disabled={!canSubmit}
-							onClick={() => onSubmit(selected)}
+							onClick={() =>
+								onSubmit(selected.filter((id) => friends.some((f) => f.userId === id)))
+							}
 						>
 							{isPending ? pendingLabel : submitLabel}
 						</Button>

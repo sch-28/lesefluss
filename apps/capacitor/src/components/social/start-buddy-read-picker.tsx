@@ -30,9 +30,12 @@ function PickerCover({ bookId }: { bookId: string }) {
 export function StartBuddyReadPicker({
 	isOpen,
 	onClose,
+	inviteeIds,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
+	/** Friends the start sheet ticks from the start. */
+	inviteeIds?: readonly string[];
 }) {
 	const { data: library } = queryHooks.useBooks();
 	const reads = useBuddyReads();
@@ -114,6 +117,7 @@ export function StartBuddyReadPicker({
 					isLoggedIn
 					bookId={picked.id}
 					bookTitle={picked.title}
+					inviteeIds={inviteeIds}
 					blocker={storageReadBlocker ?? (blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null)}
 					note={
 						isReadFromStorage(picked) ? <StorageReadNote book={picked} fallback={note} /> : note

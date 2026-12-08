@@ -565,6 +565,8 @@ export type ProfileView = {
 	};
 	bio?: string | null;
 	friendCount?: number;
+	/** On a friend's profile: their friends who are the viewer's friends too. Absent on one's own and from older servers. */
+	mutualFriends?: SocialIdentity[];
 	sections: {
 		currentlyReading?: ProfileBook[];
 		finished?: ProfileFinishedBook[];

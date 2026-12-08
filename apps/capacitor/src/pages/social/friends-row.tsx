@@ -5,22 +5,16 @@ import { UserPlus } from "lucide-react";
 import { ProgressBar, SECTION_ACTION, SocialSection } from "@/components/social/social-ui";
 import { formatPercent } from "@/utils/format-percent";
 
-/** Friends as faces, each with how far they are in the book they read now; See all lists them. */
+/** Friends as faces, each with how far they are in the book they read now; the card's Friends count lists them. */
 export function FriendsRow({ friends }: { friends: SocialRelationships["friends"] }) {
 	return (
 		<SocialSection
 			title="Friends"
 			action={
-				<div className="flex items-center gap-4">
-					<Link to="/tabs/social/invite-link" className={SECTION_ACTION}>
-						<UserPlus className="size-4" />
-						Invite a friend
-					</Link>
-					{/* The row scrolls only by swipe, so the list page is how a mouse reaches every friend. */}
-					<Link to="/tabs/social/friends" className={SECTION_ACTION}>
-						See all
-					</Link>
-				</div>
+				<Link to="/tabs/social/invite-link" className={SECTION_ACTION}>
+					<UserPlus className="size-4" />
+					Invite a friend
+				</Link>
 			}
 		>
 			<ul className="m-0 -mx-4 flex list-none gap-3 overflow-x-auto px-4 pt-1 pb-2">

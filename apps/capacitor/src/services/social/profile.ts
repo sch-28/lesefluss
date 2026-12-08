@@ -40,6 +40,8 @@ export function checkHandle(handle: string): Promise<HandleAvailability> {
 }
 
 /** The `{ reason, retryAfterDays }` body of a rejected social request, if any. */
+export const SAVE_FAILED_MESSAGE = "Couldn't save. Check your connection.";
+
 export function socialErrorBody(err: unknown): SocialErrorBody {
 	return err instanceof AuthedFetchError ? parseSocialErrorBody(err.body) : {};
 }

@@ -41,7 +41,8 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 	const friend = `test-pv-f-${run}`;
 	const stranger = `test-pv-s-${run}`;
 	const noHandle = `test-pv-n-${run}`;
-	const all = [owner, friend, stranger, noHandle];
+	const mutual = `test-pv-m-${run}`;
+	const all = [owner, friend, stranger, noHandle, mutual];
 	const now = new Date("2026-06-15T12:00:00Z");
 
 	beforeAll(async () => {
@@ -367,12 +368,44 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 		}
 	});
 
+	test("a friend's profile lists the friends both share, one's own lists none", async () => {
+		await claimHandle(mutual, `mutual_${run}`, "Mutual");
+		const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]);
+		// stranger is only the owner's friend, noHandle is shared but not socially visible: both stay out.
+		const links = [
+			pair(mutual, owner),
+			pair(mutual, friend),
+			pair(stranger, owner),
+			pair(noHandle, owner),
+			pair(noHandle, friend),
+		];
+		await db
+			.insert(socialFriendship)
+			.values(links.map(([userLow, userHigh]) => ({ userLow, userHigh, acceptedAt: now })));
+		try {
+			const view = await resolveProfileView(friend, owner, { now });
+			expect(view.mutualFriends?.map((f) => f.userId)).toEqual([mutual]);
+			expect(view.friendCount).toBeGreaterThan(1);
+			const own = await resolveProfileView(owner, owner, { now });
+			expect(own.mutualFriends).toBeUndefined();
+		} finally {
+			for (const [userLow, userHigh] of links) {
+				await db
+					.delete(socialFriendship)
+					.where(
+						and(eq(socialFriendship.userLow, userLow), eq(socialFriendship.userHigh, userHigh)),
+					);
+			}
+		}
+	});
+
 	test("a private profile shows a friend the header only", async () => {
 		await updateOwnProfile(owner, { visibility: "private" });
 		const view = await resolveProfileView(friend, owner, { now });
 		expect(view.header.relation).toBe("friend");
 		expect(view.bio).toBeUndefined();
 		expect(view.friendCount).toBeUndefined();
+		expect(view.mutualFriends).toBeUndefined();
 		expect(view.sections).toEqual({});
 		await updateOwnProfile(owner, { visibility: "friends" });
 	});

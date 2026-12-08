@@ -48,7 +48,8 @@ const NOT_NOTIFIED = "They are not notified.";
 
 const PREVIEW_READS = 3;
 
-function BuddyReadsPreview() {
+/** `hasSeeAll` false when the card above already leads to the full list. */
+function BuddyReadsPreview({ hasSeeAll = true }: { hasSeeAll?: boolean }) {
 	const reads = useBuddyReads();
 	const [isPickerOpen, setIsPickerOpen] = useState(false);
 	const active = (reads.data ?? []).filter((r) => r.status === "in_progress");
@@ -73,7 +74,7 @@ function BuddyReadsPreview() {
 							Start one
 						</button>
 					)}
-					{reads.data && reads.data.length > 0 && (
+					{hasSeeAll && reads.data && reads.data.length > 0 && (
 						<Link to="/tabs/social/buddy-reads" className={SECTION_ACTION}>
 							See all
 						</Link>
@@ -222,7 +223,7 @@ function SocialLists({
 			{hasFriends ? (
 				<>
 					{me?.handle && <MeHero me={me} friendCount={data.friends.length} />}
-					<BuddyReadsPreview />
+					<BuddyReadsPreview hasSeeAll={!me?.handle} />
 					<FriendsRow friends={data.friends} />
 					{data.outgoing.length > 0 && (
 						<SocialSection title="Sent requests">

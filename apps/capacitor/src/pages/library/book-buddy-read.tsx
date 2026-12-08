@@ -177,6 +177,7 @@ export function StartBuddyReadSheet({
 	bookTitle,
 	blocker,
 	note = null,
+	inviteeIds,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
@@ -185,6 +186,8 @@ export function StartBuddyReadSheet({
 	bookTitle: string;
 	blocker: React.ReactNode;
 	note?: React.ReactNode;
+	/** Friends ticked from the start. */
+	inviteeIds?: readonly string[];
 }) {
 	const router = useRouter();
 	const create = useCreateBuddyRead();
@@ -221,6 +224,7 @@ export function StartBuddyReadSheet({
 				</>
 			}
 			blocker={blocker}
+			initialSelected={inviteeIds}
 			maxSelected={7}
 			allowEmpty
 			submitLabel="Start buddy read"

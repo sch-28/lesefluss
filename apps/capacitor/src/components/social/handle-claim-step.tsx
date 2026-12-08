@@ -25,36 +25,16 @@ import {
 } from "@/services/social/profile";
 
 /**
- * Picks a handle and display name and shows exactly what other users will see
- * before anything is committed.
+ * Whether `handle` can be claimed, checked against the server after a pause in
+ * typing; null while empty or unchanged from `currentHandle`.
  */
-export function HandleClaimStep({
-	profile,
-	onClaimed,
-	onSkip,
-	skipLabel = "Not now",
-	focusOnMount = false,
-}: {
-	profile: OwnSocialProfile;
-	onClaimed?: (profile: OwnSocialProfile) => void;
-	onSkip?: () => void;
-	skipLabel?: string;
-	focusOnMount?: boolean;
-}) {
-	const handleInputRef = useRef<HTMLInputElement>(null);
-	const [handle, setHandle] = useState(profile.handle ?? "");
-	const [name, setName] = useState(profile.name);
-	const [isNameTouched, setIsNameTouched] = useState(false);
+export function useHandleAvailability(
+	handle: string,
+	currentHandle: string | null,
+): HandleCheckState | null {
 	const [check, setCheck] = useState<HandleCheckState | null>(null);
-	const claim = useClaimHandle();
-	const isOnline = useIsOnline();
-
-	useEffect(() => {
-		if (focusOnMount) handleInputRef.current?.focus();
-	}, [focusOnMount]);
-
 	const handleValidation = validateHandle(handle);
-	const isCurrentHandle = profile.handle !== null && normalizeHandle(handle) === profile.handle;
+	const isCurrentHandle = currentHandle !== null && normalizeHandle(handle) === currentHandle;
 	const needsCheck = handle !== "" && !isCurrentHandle && handleValidation.ok;
 
 	useEffect(() => {
@@ -89,12 +69,44 @@ export function HandleClaimStep({
 		};
 	}, [handle, needsCheck]);
 
-	const availability: HandleCheckState | null =
-		handle === "" || isCurrentHandle
-			? null
-			: handleValidation.ok
-				? check
-				: { state: "unavailable", reason: "invalid" };
+	return handle === "" || isCurrentHandle
+		? null
+		: handleValidation.ok
+			? check
+			: { state: "unavailable", reason: "invalid" };
+}
+
+/**
+ * Picks a handle and display name and shows exactly what other users will see
+ * before anything is committed.
+ */
+export function HandleClaimStep({
+	profile,
+	onClaimed,
+	onSkip,
+	skipLabel = "Not now",
+	focusOnMount = false,
+}: {
+	profile: OwnSocialProfile;
+	onClaimed?: (profile: OwnSocialProfile) => void;
+	onSkip?: () => void;
+	skipLabel?: string;
+	focusOnMount?: boolean;
+}) {
+	const handleInputRef = useRef<HTMLInputElement>(null);
+	const [handle, setHandle] = useState(profile.handle ?? "");
+	const [name, setName] = useState(profile.name);
+	const [isNameTouched, setIsNameTouched] = useState(false);
+	const claim = useClaimHandle();
+	const isOnline = useIsOnline();
+
+	useEffect(() => {
+		if (focusOnMount) handleInputRef.current?.focus();
+	}, [focusOnMount]);
+
+	const handleValidation = validateHandle(handle);
+	const isCurrentHandle = profile.handle !== null && normalizeHandle(handle) === profile.handle;
+	const availability = useHandleAvailability(handle, profile.handle);
 
 	const nameValidation = validateDisplayName(name.trim());
 	const nameError =
