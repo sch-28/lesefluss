@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
+import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
 import { cn } from "../lib/utils";
 import { SHEET_HEADER_CLASS, SHEET_SUBTITLE_CLASS, SHEET_TITLE_CLASS } from "./sheet-header";
@@ -53,14 +54,16 @@ function Drawer({
 	// vaul dims only from the last snap point by default; every snap of ours is a modal sheet.
 	const snapDim = props.snapPoints ? { fadeFromIndex: props.fadeFromIndex ?? 0 } : {};
 	return (
-		<DrawerPrimitive.Root
-			data-slot="drawer"
-			repositionInputs={repositionInputs ?? !isNativeShell()}
-			open={isOpen}
-			onOpenChange={setOpen}
-			{...props}
-			{...(snapDim as object)}
-		/>
+		<OverlayOpenProvider value={isOpen}>
+			<DrawerPrimitive.Root
+				data-slot="drawer"
+				repositionInputs={repositionInputs ?? !isNativeShell()}
+				open={isOpen}
+				onOpenChange={setOpen}
+				{...props}
+				{...(snapDim as object)}
+			/>
+		</OverlayOpenProvider>
 	);
 }
 
@@ -100,11 +103,13 @@ function DrawerContent({
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
 	showHandle?: boolean;
 }) {
+	const isClosing = useIsOverlayClosing();
 	return (
 		<DrawerPortal>
 			<DrawerOverlay />
 			<DrawerPrimitive.Content
 				data-slot="drawer-content"
+				inert={isClosing || undefined}
 				className={cn(
 					"group/drawer-content data-[state=closed]:pointer-events-none! fixed z-50 flex h-auto flex-col bg-popover text-popover-foreground outline-none",
 					"data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[85vh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl data-[vaul-drawer-direction=bottom]:pb-[var(--safe-bottom)]",
@@ -126,7 +131,7 @@ function DrawerContent({
 						className="mx-auto mt-2 mb-1 hidden h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30 group-data-[vaul-drawer-direction=top]/drawer-content:order-last group-data-[vaul-drawer-direction=top]/drawer-content:mt-1 group-data-[vaul-drawer-direction=top]/drawer-content:mb-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:block group-data-[vaul-drawer-direction=top]/drawer-content:block"
 					/>
 				)}
-				{children}
+				<ClosingContent>{children}</ClosingContent>
 			</DrawerPrimitive.Content>
 		</DrawerPortal>
 	);

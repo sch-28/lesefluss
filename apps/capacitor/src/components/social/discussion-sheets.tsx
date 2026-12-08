@@ -1,4 +1,5 @@
 import type { DiscussionItem } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -229,7 +230,7 @@ export function ShareHighlightSheet({
 							)
 						}
 					>
-						{share.isPending ? "Sharing…" : "Share"}
+						<BusyLabel isBusy={share.isPending} label="Share" busyLabel="Sharing…" />
 					</Button>
 				</DrawerFooter>
 			</DrawerContent>

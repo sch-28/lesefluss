@@ -44,6 +44,8 @@
 		"./header-action": "./src/components/header-action.tsx",
 		"./stepper": "./src/components/stepper.tsx",
 		"./sheet-header": "./src/components/sheet-header.tsx",
+		"./animated-height": "./src/components/animated-height.tsx",
+		"./busy-label": "./src/components/busy-label.tsx",
 		"./icon-button": "./src/components/icon-button.tsx",
 		"./rating-stars": "./src/components/rating-stars.tsx",
 		"./social-avatar": "./src/components/social-avatar.tsx"

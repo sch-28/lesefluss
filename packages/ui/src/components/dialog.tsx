@@ -2,6 +2,7 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 
+import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
 import { cn } from "../lib/utils";
 
@@ -19,7 +20,9 @@ function Dialog({
 	useOverlayBack(isOpen, () => setOpen(false), dismissible);
 	useReleasePageOnClose(isOpen);
 	return (
-		<DialogPrimitive.Root data-slot="dialog" open={isOpen} onOpenChange={setOpen} {...props} />
+		<OverlayOpenProvider value={isOpen}>
+			<DialogPrimitive.Root data-slot="dialog" open={isOpen} onOpenChange={setOpen} {...props} />
+		</OverlayOpenProvider>
 	);
 }
 
@@ -59,11 +62,13 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
 	showCloseButton?: boolean;
 }) {
+	const isClosing = useIsOverlayClosing();
 	return (
 		<DialogPortal>
 			<DialogOverlay />
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
+				inert={isClosing || undefined}
 				className={cn(
 					"fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-2xl outline-none",
 					"data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=open]:animate-in",
@@ -75,7 +80,7 @@ function DialogContent({
 				)}
 				{...props}
 			>
-				{children}
+				<ClosingContent>{children}</ClosingContent>
 				{showCloseButton && (
 					<DialogPrimitive.Close
 						data-slot="dialog-close"

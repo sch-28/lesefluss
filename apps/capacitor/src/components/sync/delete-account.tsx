@@ -7,6 +7,8 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@lesefluss/ui/alert-dialog";
+import { AnimatedHeight } from "@lesefluss/ui/animated-height";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@lesefluss/ui/field";
 import { Input } from "@lesefluss/ui/input";
@@ -103,50 +105,52 @@ export function DeleteAccountRow() {
 
 			<AlertDialog open={isOpen} onOpenChange={close}>
 				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete your account?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Deletes your account, your social profile and everything synced to the cloud: books,
-							highlights, glossary, reading stats and settings. Friends lose you from their lists.
-							This cannot be undone.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<Field>
-						<FieldLabel htmlFor={inputId}>Type {CONFIRM_WORD} to confirm</FieldLabel>
-						<Input
-							id={inputId}
-							value={typed}
-							autoCapitalize="characters"
-							autoComplete="off"
-							autoCorrect="off"
-							spellCheck={false}
-							onChange={(e) => setTyped(e.target.value)}
-							disabled={isPending}
-						/>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor={passwordId}>Password</FieldLabel>
-						<Input
-							id={passwordId}
-							type="password"
-							autoComplete="current-password"
-							value={password}
-							onChange={(e) => setPassword(e.target.value)}
-							disabled={isPending}
-						/>
-						<FieldDescription>Signed up with Google or Discord? Leave it empty.</FieldDescription>
-					</Field>
-					<label className="flex items-center gap-2 text-sm">
-						<input
-							type="checkbox"
-							checked={alsoDeleteBooks}
-							onChange={(e) => setAlsoDeleteBooks(e.target.checked)}
-							disabled={isPending}
-							className="size-4 accent-primary"
-						/>
-						Also delete books on this device
-					</label>
-					{error && <FieldError>{error}</FieldError>}
+					<AnimatedHeight className="grid gap-4">
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete your account?</AlertDialogTitle>
+							<AlertDialogDescription>
+								Deletes your account, your social profile and everything synced to the cloud: books,
+								highlights, glossary, reading stats and settings. Friends lose you from their lists.
+								This cannot be undone.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<Field>
+							<FieldLabel htmlFor={inputId}>Type {CONFIRM_WORD} to confirm</FieldLabel>
+							<Input
+								id={inputId}
+								value={typed}
+								autoCapitalize="characters"
+								autoComplete="off"
+								autoCorrect="off"
+								spellCheck={false}
+								onChange={(e) => setTyped(e.target.value)}
+								disabled={isPending}
+							/>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor={passwordId}>Password</FieldLabel>
+							<Input
+								id={passwordId}
+								type="password"
+								autoComplete="current-password"
+								value={password}
+								onChange={(e) => setPassword(e.target.value)}
+								disabled={isPending}
+							/>
+							<FieldDescription>Signed up with Google or Discord? Leave it empty.</FieldDescription>
+						</Field>
+						<label className="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								checked={alsoDeleteBooks}
+								onChange={(e) => setAlsoDeleteBooks(e.target.checked)}
+								disabled={isPending}
+								className="size-4 accent-primary"
+							/>
+							Also delete books on this device
+						</label>
+						{error && <FieldError>{error}</FieldError>}
+					</AnimatedHeight>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
 						<Button
@@ -154,7 +158,7 @@ export function DeleteAccountRow() {
 							disabled={typed.trim() !== CONFIRM_WORD || isPending}
 							onClick={confirm}
 						>
-							{isPending ? "Deleting…" : "Delete account"}
+							<BusyLabel isBusy={isPending} label="Delete account" busyLabel="Deleting…" />
 						</Button>
 					</AlertDialogFooter>
 				</AlertDialogContent>

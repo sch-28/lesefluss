@@ -79,6 +79,14 @@ async function openDialog() {
 }
 
 describe("DeleteAccountRow", () => {
+	it("says Deleting… in place of the label while the delete runs, keeping its width (LESE-404)", async () => {
+		deleteAccount.mockReturnValue(new Promise(() => {}));
+		await openDialog();
+		await submit();
+		const label = dialogButton("Deleting…").querySelector<HTMLElement>('[data-slot="busy-label"]');
+		expect(label?.dataset.reserve).toBe("Delete account");
+	});
+
 	it("enables the delete only once DELETE is typed", async () => {
 		await openDialog();
 		expect(dialogButton("Delete account").disabled).toBe(true);

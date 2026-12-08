@@ -2,6 +2,7 @@ import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
 
+import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
 import { cn } from "../lib/utils";
 import { SHEET_HEADER_CLASS, SHEET_SUBTITLE_CLASS, SHEET_TITLE_CLASS } from "./sheet-header";
@@ -15,7 +16,11 @@ function Sheet({
 	const [isOpen, setOpen] = useOverlayOpen(open, defaultOpen, onOpenChange);
 	useOverlayBack(isOpen, () => setOpen(false));
 	useReleasePageOnClose(isOpen);
-	return <SheetPrimitive.Root data-slot="sheet" open={isOpen} onOpenChange={setOpen} {...props} />;
+	return (
+		<OverlayOpenProvider value={isOpen}>
+			<SheetPrimitive.Root data-slot="sheet" open={isOpen} onOpenChange={setOpen} {...props} />
+		</OverlayOpenProvider>
+	);
 }
 
 function SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
@@ -61,6 +66,7 @@ function SheetContent({
 	/** Pill-shaped drag indicator for bottom/top sheets. */
 	showHandle?: boolean;
 }) {
+	const isClosing = useIsOverlayClosing();
 	const isBottom = side === "bottom";
 	const isTop = side === "top";
 	return (
@@ -68,6 +74,7 @@ function SheetContent({
 			<SheetOverlay />
 			<SheetPrimitive.Content
 				data-slot="sheet-content"
+				inert={isClosing || undefined}
 				className={cn(
 					"fixed z-50 flex flex-col gap-0 bg-popover text-popover-foreground shadow-2xl outline-none",
 					"data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=open]:animate-in",
@@ -91,7 +98,7 @@ function SheetContent({
 						<span aria-hidden className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
 					</div>
 				)}
-				{children}
+				<ClosingContent>{children}</ClosingContent>
 				{showCloseButton && (
 					<SheetPrimitive.Close className="absolute top-1 right-1 inline-flex size-11 items-center justify-center rounded-full text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/50">
 						<XIcon className="size-5" />

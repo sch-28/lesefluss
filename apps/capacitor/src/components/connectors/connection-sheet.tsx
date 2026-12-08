@@ -1,10 +1,12 @@
 import { CONNECTOR_LABEL_MAX, type ConnectorKind } from "@lesefluss/core";
+import { AnimatedHeight } from "@lesefluss/ui/animated-height";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@lesefluss/ui/field";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { ChevronDown, CircleAlert, CircleCheck, Copy, Loader2, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, Copy, TriangleAlert } from "lucide-react";
 import type React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -300,213 +302,222 @@ const ConnectionForm: React.FC<{
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-				{!IN_BROWSER && (
-					<SegmentedControl
-						aria-label="Connection type"
-						value={draft.kind}
-						onValueChange={(kind) => set("kind", kind)}
-						options={KIND_OPTIONS}
-						disabled={Boolean(existing)}
-					/>
-				)}
+			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
+				<AnimatedHeight className="flex flex-col gap-4">
+					{!IN_BROWSER && (
+						<SegmentedControl
+							aria-label="Connection type"
+							value={draft.kind}
+							onValueChange={(kind) => set("kind", kind)}
+							options={KIND_OPTIONS}
+							disabled={Boolean(existing)}
+						/>
+					)}
 
-				{draft.kind === "s3" ? (
-					<>
-						<TextField
-							id={inputId("endpoint")}
-							label="Endpoint"
-							value={draft.endpoint}
-							placeholder="https://<account>.r2.cloudflarestorage.com"
-							inputMode="url"
-							onChange={(v) => set("endpoint", v)}
-							error={errorAt("endpoint") ?? endpointError}
-							description={IN_BROWSER ? WEB_PROVIDERS_IN_WORDS : undefined}
-						/>
-						<div className="flex gap-3">
+					{draft.kind === "s3" ? (
+						<>
 							<TextField
-								id={inputId("bucket")}
-								error={errorAt("bucket")}
-								label="Bucket"
-								value={draft.bucket}
-								onChange={(v) => set("bucket", v)}
-								className="flex-1"
+								id={inputId("endpoint")}
+								label="Endpoint"
+								value={draft.endpoint}
+								placeholder="https://<account>.r2.cloudflarestorage.com"
+								inputMode="url"
+								onChange={(v) => set("endpoint", v)}
+								error={errorAt("endpoint") ?? endpointError}
+								description={IN_BROWSER ? WEB_PROVIDERS_IN_WORDS : undefined}
 							/>
-							<TextField
-								id={inputId("region")}
-								error={errorAt("region")}
-								label="Region"
-								value={draft.region}
-								onChange={(v) => set("region", v)}
-								className="w-28"
-							/>
-						</div>
-						<TextField
-							id={inputId("accessKeyId")}
-							error={errorAt("accessKeyId")}
-							label="Access key ID"
-							value={draft.accessKeyId}
-							onChange={(v) => set("accessKeyId", v)}
-						/>
-						<TextField
-							id={inputId("secretAccessKey")}
-							error={errorAt("secretAccessKey")}
-							label="Secret access key"
-							type="password"
-							value={draft.secretAccessKey}
-							onChange={(v) => set("secretAccessKey", v)}
-						/>
-						<div
-							className={cn(
-								"rounded-lg px-3 py-2 text-xs",
-								IN_BROWSER
-									? "border border-warning/40 bg-warning/10 text-foreground"
-									: "bg-muted/50 text-muted-foreground",
-							)}
-						>
-							<div className="flex items-center gap-2">
-								<p className="m-0 flex-1">
-									{IN_BROWSER && (
-										<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
-									)}
-									{IN_BROWSER
-										? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
-										: "Use a read-only key for this bucket only."}
-								</p>
-								<Button
-									variant="link"
-									size="sm"
-									className="shrink-0 text-foreground"
-									aria-expanded={showKeyHelp}
-									onClick={() => setShowKeyHelp((v) => !v)}
-								>
-									{showKeyHelp ? "Hide" : "How"}
-								</Button>
-							</div>
-							{showKeyHelp && (
-								<ul ref={keyHelpRef} className="mt-2 flex list-none flex-col gap-1 p-0">
-									<li>R2: an API token with Object Read only, for this bucket.</li>
-									<li>B2: an application key with Read Only access to this bucket.</li>
-									<li>Wasabi: a user whose policy allows only reading and listing this bucket.</li>
-									<li>
-										AWS: an IAM user allowed only s3:GetObject and s3:ListBucket on this bucket.
-									</li>
-									{!IN_BROWSER && (
-										<li>MinIO: an access key with the readonly policy, limited to this bucket.</li>
-									)}
-								</ul>
-							)}
-						</div>
-						{IN_BROWSER && <CorsRule />}
-						{IN_BROWSER && (
-							<div className="-mx-4">
-								<ToggleRow
-									id={`${id}-remember`}
-									title="Remember keys on this browser"
-									subtitle={
-										draft.remember
-											? "Kept until you forget them in Your storage"
-											: "Forgotten when this tab closes"
-									}
-									checked={draft.remember}
-									onCheckedChange={(remember) => onDraftChange((d) => ({ ...d, remember }))}
+							<div className="flex gap-3">
+								<TextField
+									id={inputId("bucket")}
+									error={errorAt("bucket")}
+									label="Bucket"
+									value={draft.bucket}
+									onChange={(v) => set("bucket", v)}
+									className="flex-1"
+								/>
+								<TextField
+									id={inputId("region")}
+									error={errorAt("region")}
+									label="Region"
+									value={draft.region}
+									onChange={(v) => set("region", v)}
+									className="w-28"
 								/>
 							</div>
-						)}
-					</>
-				) : (
-					<>
-						<TextField
-							id={inputId("catalogUrl")}
-							error={errorAt("catalogUrl")}
-							label="Catalog address"
-							value={draft.catalogUrl}
-							placeholder="https://komga.example/opds/v1.2/catalog"
-							inputMode="url"
-							onChange={(v) => set("catalogUrl", v)}
-						/>
-						<TextField
-							id={inputId("username")}
-							error={errorAt("username")}
-							label="User name"
-							value={draft.username}
-							onChange={(v) => set("username", v)}
-						/>
-						<TextField
-							id={`${id}-password`}
-							label="Password"
-							type="password"
-							value={draft.password}
-							onChange={(v) => set("password", v)}
-						/>
-					</>
-				)}
-
-				{plainHttp && (
-					<div role="alert" className={cn(WARNING_SURFACE, "flex flex-col gap-1 overflow-hidden")}>
-						<WarningLine className="px-4 pt-3">
-							Plain http is not encrypted: anyone on the network can read your
-							{draft.kind === "s3" ? " keys" : " password"} and your books.
-						</WarningLine>
-						<ToggleRow
-							id={`${id}-cleartext`}
-							title="Send over plain http"
-							subtitle="Only on a network you trust"
-							checked={draft.plainHttpConfirmed}
-							onCheckedChange={(v) => set("plainHttpConfirmed", v)}
-						/>
-					</div>
-				)}
-
-				<TextField
-					id={`${id}-label`}
-					label="Label"
-					value={draft.label}
-					maxLength={CONNECTOR_LABEL_MAX}
-					placeholder="Defaults to the host"
-					onChange={(v) => set("label", v)}
-					description="Shows on your other devices. Keys and the address stay here."
-				/>
-
-				{draft.kind === "s3" && (
-					<div className="flex flex-col">
-						<Button
-							variant="ghost"
-							size="sm"
-							className="self-start text-muted-foreground"
-							aria-expanded={showAdvanced}
-							onClick={() => setShowAdvanced((v) => !v)}
-						>
-							Advanced
-							<ChevronDown className={cn("transition-transform", showAdvanced && "rotate-180")} />
-						</Button>
-						{showAdvanced && (
-							<div ref={advancedRef} className="-mx-4 mt-2 flex flex-col">
-								<ToggleRow
-									id={`${id}-path-style`}
-									title="Path-style addresses"
-									subtitle="For MinIO and servers without bucket subdomains"
-									checked={draft.pathStyle}
-									onCheckedChange={(v) => set("pathStyle", v)}
-								/>
-								<div className="px-4 pt-2">
-									<TextField
-										id={`${id}-prefix`}
-										label="Folder"
-										value={draft.prefix}
-										placeholder="books/"
-										onChange={(v) => set("prefix", v)}
+							<TextField
+								id={inputId("accessKeyId")}
+								error={errorAt("accessKeyId")}
+								label="Access key ID"
+								value={draft.accessKeyId}
+								onChange={(v) => set("accessKeyId", v)}
+							/>
+							<TextField
+								id={inputId("secretAccessKey")}
+								error={errorAt("secretAccessKey")}
+								label="Secret access key"
+								type="password"
+								value={draft.secretAccessKey}
+								onChange={(v) => set("secretAccessKey", v)}
+							/>
+							<div
+								className={cn(
+									"rounded-lg px-3 py-2 text-xs",
+									IN_BROWSER
+										? "border border-warning/40 bg-warning/10 text-foreground"
+										: "bg-muted/50 text-muted-foreground",
+								)}
+							>
+								<div className="flex items-center gap-2">
+									<p className="m-0 flex-1">
+										{IN_BROWSER && (
+											<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
+										)}
+										{IN_BROWSER
+											? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
+											: "Use a read-only key for this bucket only."}
+									</p>
+									<Button
+										variant="link"
+										size="sm"
+										className="shrink-0 text-foreground"
+										aria-expanded={showKeyHelp}
+										onClick={() => setShowKeyHelp((v) => !v)}
+									>
+										{showKeyHelp ? "Hide" : "How"}
+									</Button>
+								</div>
+								{showKeyHelp && (
+									<ul ref={keyHelpRef} className="mt-2 flex list-none flex-col gap-1 p-0">
+										<li>R2: an API token with Object Read only, for this bucket.</li>
+										<li>B2: an application key with Read Only access to this bucket.</li>
+										<li>
+											Wasabi: a user whose policy allows only reading and listing this bucket.
+										</li>
+										<li>
+											AWS: an IAM user allowed only s3:GetObject and s3:ListBucket on this bucket.
+										</li>
+										{!IN_BROWSER && (
+											<li>
+												MinIO: an access key with the readonly policy, limited to this bucket.
+											</li>
+										)}
+									</ul>
+								)}
+							</div>
+							{IN_BROWSER && <CorsRule />}
+							{IN_BROWSER && (
+								<div className="-mx-4">
+									<ToggleRow
+										id={`${id}-remember`}
+										title="Remember keys on this browser"
+										subtitle={
+											draft.remember
+												? "Kept until you forget them in Your storage"
+												: "Forgotten when this tab closes"
+										}
+										checked={draft.remember}
+										onCheckedChange={(remember) => onDraftChange((d) => ({ ...d, remember }))}
 									/>
 								</div>
-							</div>
-						)}
-					</div>
-				)}
+							)}
+						</>
+					) : (
+						<>
+							<TextField
+								id={inputId("catalogUrl")}
+								error={errorAt("catalogUrl")}
+								label="Catalog address"
+								value={draft.catalogUrl}
+								placeholder="https://komga.example/opds/v1.2/catalog"
+								inputMode="url"
+								onChange={(v) => set("catalogUrl", v)}
+							/>
+							<TextField
+								id={inputId("username")}
+								error={errorAt("username")}
+								label="User name"
+								value={draft.username}
+								onChange={(v) => set("username", v)}
+							/>
+							<TextField
+								id={`${id}-password`}
+								label="Password"
+								type="password"
+								value={draft.password}
+								onChange={(v) => set("password", v)}
+							/>
+						</>
+					)}
 
-				<div ref={outcomeRef} className="flex flex-col gap-2 empty:hidden">
-					{result && <TestOutcome result={result} />}
-					{error && <FieldError>{error}</FieldError>}
-				</div>
+					{plainHttp && (
+						<div
+							role="alert"
+							className={cn(WARNING_SURFACE, "flex flex-col gap-1 overflow-hidden")}
+						>
+							<WarningLine className="px-4 pt-3">
+								Plain http is not encrypted: anyone on the network can read your
+								{draft.kind === "s3" ? " keys" : " password"} and your books.
+							</WarningLine>
+							<ToggleRow
+								id={`${id}-cleartext`}
+								title="Send over plain http"
+								subtitle="Only on a network you trust"
+								checked={draft.plainHttpConfirmed}
+								onCheckedChange={(v) => set("plainHttpConfirmed", v)}
+							/>
+						</div>
+					)}
+
+					<TextField
+						id={`${id}-label`}
+						label="Label"
+						value={draft.label}
+						maxLength={CONNECTOR_LABEL_MAX}
+						placeholder="Defaults to the host"
+						onChange={(v) => set("label", v)}
+						description="Shows on your other devices. Keys and the address stay here."
+					/>
+
+					{draft.kind === "s3" && (
+						<div className="flex flex-col">
+							<Button
+								variant="ghost"
+								size="sm"
+								className="self-start text-muted-foreground"
+								aria-expanded={showAdvanced}
+								onClick={() => setShowAdvanced((v) => !v)}
+							>
+								Advanced
+								<ChevronDown className={cn("transition-transform", showAdvanced && "rotate-180")} />
+							</Button>
+							{showAdvanced && (
+								<div ref={advancedRef} className="-mx-4 mt-2 flex flex-col">
+									<ToggleRow
+										id={`${id}-path-style`}
+										title="Path-style addresses"
+										subtitle="For MinIO and servers without bucket subdomains"
+										checked={draft.pathStyle}
+										onCheckedChange={(v) => set("pathStyle", v)}
+									/>
+									<div className="px-4 pt-2">
+										<TextField
+											id={`${id}-prefix`}
+											label="Folder"
+											value={draft.prefix}
+											placeholder="books/"
+											onChange={(v) => set("prefix", v)}
+										/>
+									</div>
+								</div>
+							)}
+						</div>
+					)}
+
+					<div ref={outcomeRef} className="flex flex-col gap-2 empty:hidden">
+						{result && <TestOutcome result={result} />}
+						{error && <FieldError>{error}</FieldError>}
+					</div>
+				</AnimatedHeight>
 			</div>
 
 			<div className="flex gap-2 border-border border-t p-4 md:justify-end">
@@ -516,8 +527,7 @@ const ConnectionForm: React.FC<{
 					disabled={testing}
 					onClick={runTest}
 				>
-					{testing && <Loader2 className="animate-spin" />}
-					Test connection
+					<BusyLabel isBusy={testing} label="Test connection" busyLabel="Testing…" />
 				</Button>
 				<Button className="flex-1 md:flex-none" disabled={save.isPending} onClick={submit}>
 					Save
