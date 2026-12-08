@@ -6,7 +6,7 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import { isPageBook } from "@/services/page-books";
-import { useReaderView } from "@/services/reader-view";
+import { setReaderView, useReaderView } from "@/services/reader-view";
 import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
 import { ReaderOpening } from "./reader-opening";
@@ -32,8 +32,13 @@ export default function ReaderShell({
 	useWindowPageColor(shellRef, theme);
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
 	const view = useReaderView(id);
+	// RSVP runs on the text only, so a request for it turns a PDF shown as pages to text for good.
+	const isRsvpWanted = rsvpRequest.isPending && view === "pages";
+	useEffect(() => {
+		if (isRsvpWanted) setReaderView(id, "text");
+	}, [isRsvpWanted, id]);
 	const withFile = useBookWithFile(book);
-	const pdf = view === "pages" ? withFile : null;
+	const pdf = view === "pages" && !isRsvpWanted ? withFile : null;
 	// A missing file keeps the choice; the book opens as text and Aa says why.
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);
 

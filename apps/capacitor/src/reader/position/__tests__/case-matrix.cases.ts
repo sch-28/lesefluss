@@ -579,7 +579,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	C9b: [
 		{ test: PDF_SHELL, title: "C9b: switching Pages, Text and back" },
-		{ spec: PDF_PAGES_SPEC, title: "C9b: Text, Pages and back to Text" },
+		{ spec: PDF_PAGES_SPEC, title: "C9b: Pages, Text and back to Pages" },
 	],
 	C9c: { test: PDF_PAGES, title: "C9c: a relayout" },
 	C9d: [

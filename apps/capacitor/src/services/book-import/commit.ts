@@ -42,6 +42,7 @@ import {
 import type { OriginalsBackend } from "../originals/paths";
 import { buildPageMapFor } from "../page-maps";
 import { queryClient } from "../query-client";
+import { setReaderView } from "../reader-view";
 import { applyImportSeriesChoice, scheduleCollectionReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
@@ -331,13 +332,22 @@ async function keepPageFile(original: NonNullable<BookPayload["original"]>): Pro
 	return { fingerprint: await sha256OfBytes(original.bytes), done: () => {} };
 }
 
+/** A new text PDF opens as its original pages, unless the reader is set to start in RSVP, which only the text has. */
+async function openNewPdfAsPages(id: string): Promise<void> {
+	const { defaultReaderMode } = await queries.getSettings();
+	if (defaultReaderMode !== "rsvp") setReaderView(id, "pages");
+}
+
 /** Everything but a page book's file, which `keepPageFile` kept before the insert. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
 ): Promise<void> {
-	if (payload.original && !payload.pageCount) await saveOriginalFile(id, payload.original);
+	if (payload.original && !payload.pageCount) {
+		const kept = await saveOriginalFile(id, payload.original);
+		if (kept && payload.fileFormat === "pdf") await openNewPdfAsPages(id);
+	}
 	if (blobImages) {
 		const startedAt = performance.now();
 		const recorded = await storeBookBlobs(id, blobImages.blobs, blobImages.store);

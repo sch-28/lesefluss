@@ -1,4 +1,3 @@
-import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { bookKeys } from "@/services/db/hooks/query-keys";
@@ -6,12 +5,8 @@ import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { openOriginal } from "@/services/originals";
 import { hasWords, isPageBook } from "@/services/page-books";
-import { type ReaderView, setReaderView, useReaderView } from "@/services/reader-view";
-
-const VIEW_OPTIONS = [
-	{ value: "text", label: "Text" },
-	{ value: "pages", label: "Pages" },
-] as const satisfies readonly { value: ReaderView; label: string }[];
+import { useReaderView } from "@/services/reader-view";
+import { ReadAsRow } from "./read-as-row";
 
 type BookWithFile = Book & { filePath: string };
 
@@ -53,26 +48,12 @@ export function useOriginalOnDevice(filePath: string | null): boolean | undefine
 	return found?.path === filePath ? found.isOnDevice : undefined;
 }
 
-/** The Aa popover's "Show: Text | Pages" row; null for a book that has only one of them. */
+/** The Aa popover's "Read as: Text | Original PDF" row; null for a book that has only one of them. */
 export function useViewRow(book: Book): ReactNode {
 	const withFile = useBookWithFile(book);
 	const pdf = hasWords(book) && book.wordCount > 0 ? withFile : null;
 	const view = useReaderView(book.id);
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);
 	if (!pdf) return null;
-	const isMissing = isOnDevice === false;
-	return (
-		<div className="flex flex-col gap-2" data-appearance-row="view">
-			<span className="text-muted-foreground text-xs">
-				Show{isMissing ? " · pages need the PDF on this device" : ""}
-			</span>
-			<SegmentedControl<ReaderView>
-				aria-label="Show"
-				value={isMissing ? "text" : view}
-				onValueChange={(next) => setReaderView(book.id, next)}
-				options={VIEW_OPTIONS}
-				disabled={isOnDevice !== true}
-			/>
-		</div>
-	);
+	return <ReadAsRow bookId={book.id} view={view} isOnDevice={isOnDevice} />;
 }

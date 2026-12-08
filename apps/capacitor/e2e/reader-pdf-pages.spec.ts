@@ -55,6 +55,9 @@ async function importPdf(page: Page) {
 		(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "single"),
 		bookId,
 	);
+	// The book opened as pages before the layout was set.
+	await page.goto(`/tabs/reader/${bookId}`);
+	await expect(page.getByTestId("reader-pages")).toBeVisible({ timeout: 20_000 });
 	return bookId;
 }
 
@@ -88,9 +91,9 @@ const showPages = (page: Page, bookId: string) =>
 		bookId,
 	);
 
-async function pickView(page: Page, name: "Text" | "Pages") {
+async function pickView(page: Page, name: "Text" | "Original PDF") {
 	await page.getByRole("button", { name: "Appearance" }).click();
-	await page.getByRole("group", { name: "Show" }).getByRole("radio", { name }).click();
+	await page.getByRole("group", { name: "Read as" }).getByRole("radio", { name }).click();
 	await page.keyboard.press("Escape");
 }
 
@@ -132,19 +135,19 @@ test("C9: a PDF opens on its pages, and writes no position on open or resize; C9
 	await expect.poll(() => dbWord(page, bookId)).toBe(FIRST_WORDS[PAGES - 2]);
 });
 
-test("C9b: Text, Pages and back to Text, twice, leaves the saved row and its sessions byte-identical", async ({
+test("C9b: Pages, Text and back to Pages, twice, leaves the saved row and its sessions byte-identical", async ({
 	page,
 }) => {
 	const bookId = await importPdf(page);
-	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
+	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
 	await expect.poll(() => mapRow(page, bookId), { timeout: 20_000 }).not.toBeNull();
 	const before = await storedRow(page, bookId);
 	const requests = await saveRequests(page);
 	for (let i = 0; i < 2; i++) {
-		await pickView(page, "Pages");
-		await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
 		await pickView(page, "Text");
 		await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
+		await pickView(page, "Original PDF");
+		await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
 	}
 	expect(await saveRequests(page)).toBe(requests);
 	await page.getByRole("button", { name: /back/i }).first().click();
@@ -152,17 +155,17 @@ test("C9b: Text, Pages and back to Text, twice, leaves the saved row and its ses
 	expect(await storedRow(page, bookId)).toBe(before);
 });
 
-test("pages picked in Aa reopen from the library as pages, and a book left in text opens as text", async ({
+test("an imported PDF opens as pages, and text picked in Aa reopens from the library as text", async ({
 	page,
 }) => {
 	const bookId = await importPdf(page);
+	await expect(pageView(page)).toHaveAttribute("data-page", "1", { timeout: 20_000 });
+	await pickView(page, "Text");
 	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
-	await expect(pageView(page)).toHaveCount(0);
-	await pickView(page, "Pages");
-	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
 	await page.getByRole("button", { name: /back/i }).first().click();
 	await openBookFromLibrary(page, TITLE);
-	await expect(pageView(page)).toHaveAttribute("data-page", "1", { timeout: 20_000 });
+	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
+	await expect(pageView(page)).toHaveCount(0);
 	expect(new URL(page.url()).pathname).toBe(`/tabs/reader/${bookId}`);
 });
 

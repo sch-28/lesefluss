@@ -429,6 +429,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/view-kind.ts": 50,
 	"shell/unlinked-note.tsx": 25,
 	"shell/view-row.tsx": 80,
+	"shell/read-as-row.tsx": 60,
 	"shell/viewer-close.tsx": 20,
 	"shell/viewer-original.tsx": 25,
 	"shell/word-actions.tsx": 130,

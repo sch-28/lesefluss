@@ -50,23 +50,29 @@ const item = (r: Rendered, name: string) =>
 	);
 
 describe("the Aa popover's Show row", () => {
-	it("switches a PDF with text between Text and Pages, remembered per book", async () => {
+	it("switches a PDF with text between Text and Original PDF, remembered per book", async () => {
 		const r = await mount(book());
-		expect(r.container.querySelector("[aria-label=Show]")).not.toBeNull();
+		expect(r.container.querySelector('[aria-label="Read as"]')).not.toBeNull();
 		expect(item(r, "Text")?.getAttribute("aria-checked")).toBe("true");
-		await click(item(r, "Pages") as HTMLElement);
+		expect(r.text()).toContain("Your font and layout, with RSVP and read aloud");
+		await click(item(r, "Original PDF") as HTMLElement);
 		expect(readerViewOf("b1")).toBe("pages");
 		expect(readerViewOf("another")).toBe("text");
-		expect(item(r, "Pages")?.getAttribute("aria-checked")).toBe("true");
+		expect(item(r, "Original PDF")?.getAttribute("aria-checked")).toBe("true");
+		expect(r.text()).toContain("The PDF's own pages, exactly as printed");
+		const hintId = r.container
+			.querySelector('[aria-label="Read as"]')
+			?.getAttribute("aria-describedby");
+		expect(r.container.querySelector(`[id="${hintId}"]`)?.textContent).toContain("own pages");
 	});
 
 	it("says pages need the file when it is not on this device, and offers only Text", async () => {
 		file.isOnDevice = false;
 		setReaderView("b1", "pages");
 		const r = await mount(book());
-		expect(r.text()).toContain("pages need the PDF on this device");
+		expect(r.text()).toContain("the original PDF is not on this device");
 		expect(item(r, "Text")?.getAttribute("aria-checked")).toBe("true");
-		expect(item(r, "Pages")?.disabled).toBe(true);
+		expect(item(r, "Original PDF")?.disabled).toBe(true);
 		expect(readerViewOf("b1")).toBe("pages");
 	});
 
@@ -74,7 +80,7 @@ describe("the Aa popover's Show row", () => {
 		file.keptPath = "originals/b1.pdf";
 		const r = await mount(book({ filePath: null }));
 		expect(r.container.querySelector("[data-appearance-row=view]")).not.toBeNull();
-		expect(item(r, "Pages")?.disabled).toBe(false);
+		expect(item(r, "Original PDF")?.disabled).toBe(false);
 	});
 
 	it.each([
