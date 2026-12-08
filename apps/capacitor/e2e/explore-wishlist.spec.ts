@@ -179,8 +179,8 @@ async function signInWithServerWishlist(page: Page) {
 	await page.waitForURL(/\/tabs\/library/, { timeout: 10_000 });
 	await page.goto("/tabs/settings/sync");
 	await page.getByRole("button", { name: "Sign in with email and password" }).click();
-	await page.getByLabel("Email").fill(MOCK_EMAIL);
-	await page.getByLabel("Password").fill("hunter22");
+	await page.getByLabel("Email", { exact: true }).fill(MOCK_EMAIL);
+	await page.getByLabel("Password", { exact: true }).fill("hunter22");
 	await page.getByRole("button", { name: "Sign in", exact: true }).click();
 	await expect(page.getByText(`Signed in as ${MOCK_EMAIL}`)).toBeVisible({ timeout: 10_000 });
 	return pushes;

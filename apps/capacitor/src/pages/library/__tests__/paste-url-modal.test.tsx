@@ -79,4 +79,25 @@ describe("PasteUrlModal", () => {
 		expect(isImportableUrl("example.com/story")).toBe(true);
 		expect(isImportableUrl("https://archiveofourown.org/works/1")).toBe(true);
 	});
+
+	it("spins beside Importing… at the idle label's reserved width (LESE-406)", async () => {
+		const modal = (isImporting: boolean) => (
+			<PasteUrlModal
+				isOpen
+				isImporting={isImporting}
+				error={null}
+				onClearError={() => {}}
+				onClose={() => {}}
+				onSubmit={() => {}}
+			/>
+		);
+		view = await render(modal(false));
+		const label = () => view?.container.querySelector("[data-slot=busy-label]");
+		expect(label()?.className).toContain("after:pl-6");
+		expect(label()?.querySelector("svg")).toBeNull();
+		view.unmount();
+		view = await render(modal(true));
+		expect(label()?.textContent).toBe("Importing…");
+		expect(label()?.querySelector("svg.animate-spin")).not.toBeNull();
+	});
 });

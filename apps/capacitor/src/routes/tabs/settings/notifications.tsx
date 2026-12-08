@@ -131,7 +131,7 @@ function NotificationSettings() {
 		body = <Spinner />;
 	} else if (!isLoggedIn) {
 		body = (
-			<SignInPanel benefit="Sign in to hear when a friend sends a request, invites you to a buddy read or replies in a discussion." />
+			<SignInPanel benefit="Hear when a friend sends a request, invites you to a buddy read or replies in a discussion." />
 		);
 	} else {
 		body = (

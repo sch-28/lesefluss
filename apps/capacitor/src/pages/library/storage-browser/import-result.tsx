@@ -25,7 +25,8 @@ export function summaryText(summary: ImportSummary): {
 			(imported > 0 || failures.length > 0) &&
 			`${alreadyHad} ${alreadyHad === 1 ? "was" : "were"} already in your library.`,
 		failures.length > 0 && `${files(failures.length)} couldn't be imported.`,
-		cancelled && "Stopped after the file that was in progress.",
+		cancelled &&
+			"Stopped after the file that was in progress. Start the import again to add the rest; books already added are skipped.",
 	].filter((s): s is string => typeof s === "string");
 
 	if (imported > 0) {

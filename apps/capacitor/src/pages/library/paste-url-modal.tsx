@@ -1,7 +1,7 @@
 import { isLikelyUrl, normalizeUrl } from "@lesefluss/book-import";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
-import { Loader2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { EntryDialog } from "../../components/entry-dialog";
@@ -96,8 +96,7 @@ const PasteUrlModal: React.FC<PasteUrlModalProps> = ({
 					</p>
 				)}
 				<Button type="submit" disabled={!canSubmit} className="w-full md:ml-auto md:w-auto">
-					{isImporting ? <Loader2 className="animate-spin" /> : null}
-					{isImporting ? "Importing..." : "Import"}
+					<BusyLabel isBusy={isImporting} label="Import" busyLabel="Importing…" hasSpinner />
 				</Button>
 			</form>
 		</EntryDialog>

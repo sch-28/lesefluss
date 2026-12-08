@@ -2,6 +2,7 @@ import { parseBookTags } from "@lesefluss/core";
 import type React from "react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Series } from "../../../services/db/schema";
 import { makeBook } from "../../../test/book-fixture";
 import { flush, type Rendered, render } from "../../../test/render";
 import {
@@ -66,6 +67,8 @@ async function mount(
 		edit: vi.fn(),
 		move: vi.fn(),
 		openCollection: vi.fn(),
+		openSeries: vi.fn(),
+		toggleSeries: vi.fn(),
 	};
 	rendered = await render(
 		<LibraryTable
@@ -82,9 +85,11 @@ async function mount(
 				isSelected: (id) => id === "b",
 				toggle: calls.toggle,
 				selectRange: calls.selectRange,
+				isSeriesSelected: (id) => id === "s2",
+				toggleSeries: calls.toggleSeries,
 			}}
 			onOpenBook={(book) => calls.open(book.id)}
-			onOpenSeries={() => {}}
+			onOpenSeries={(s) => calls.openSeries(s.id)}
 			onBookMenu={(book) => calls.menu(book.id)}
 			onSeriesMenu={() => {}}
 			onOpenCollection={calls.openCollection}
@@ -297,5 +302,51 @@ describe("LibraryTable", () => {
 			row("c").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 		});
 		expect(calls.menu).toHaveBeenCalledWith("c");
+	});
+
+	it("selects a series row while selecting, and opens it otherwise", async () => {
+		const serial = (id: string) =>
+			({ id, title: `Serial ${id}`, author: null, coverImage: null }) as Series;
+		const extra = buildLibraryItems([], [serial("s1"), serial("s2")], new Map());
+		const seriesRow = (id: string) =>
+			rendered.container
+				.querySelector(`button[aria-label="Serial ${id}"]`)
+				?.closest("[data-table-row]") as HTMLElement;
+
+		let calls = await mount({ isSelecting: true, extra });
+		const button = seriesRow("s1").querySelector("button") as HTMLElement;
+		act(() => button.click());
+		expect(calls.toggleSeries).toHaveBeenCalledWith("s1");
+		expect(calls.openSeries).not.toHaveBeenCalled();
+		expect(seriesRow("s1").className).not.toContain("pointer-events-none");
+		const box = seriesRow("s2").querySelector<HTMLInputElement>("input[type=checkbox]");
+		expect(box?.checked).toBe(true);
+		expect(seriesRow("s2").querySelector("button")?.getAttribute("aria-pressed")).toBe("true");
+
+		rendered.unmount();
+		calls = await mount({ extra });
+		act(() => (seriesRow("s1").querySelector("button") as HTMLElement).click());
+		expect(calls.openSeries).toHaveBeenCalledWith("s1");
+		expect(calls.toggleSeries).not.toHaveBeenCalled();
+	});
+
+	it("toggles a series row on Ctrl or Cmd-click and on its checkbox outside selection (LESE-405)", async () => {
+		const serial = (id: string) =>
+			({ id, title: `Serial ${id}`, author: null, coverImage: null }) as Series;
+		const calls = await mount({ extra: buildLibraryItems([], [serial("s1")], new Map()) });
+		const seriesButton = rendered.container.querySelector(
+			'button[aria-label="Serial s1"]',
+		) as HTMLElement;
+		for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+			act(() => {
+				seriesButton.dispatchEvent(new MouseEvent("click", { bubbles: true, ...modifier }));
+			});
+		}
+		const box = seriesButton
+			.closest("[data-table-row]")
+			?.querySelector<HTMLInputElement>("input[type=checkbox]");
+		act(() => box?.click());
+		expect(calls.toggleSeries.mock.calls).toEqual([["s1"], ["s1"], ["s1"]]);
+		expect(calls.openSeries).not.toHaveBeenCalled();
 	});
 });

@@ -35,7 +35,7 @@ function SignInStep() {
 				description="Sign in to keep your library, progress and highlights in step across phones and web, and to read books together with friends. Optional, you can do this later in Settings."
 			/>
 			{/* Leaving for the browser must not strand the user mid-onboarding. */}
-			<SignInOptions className="mt-6" beforeBrowserSignIn={finish} />
+			<SignInOptions className="mt-6" beforeBrowserSignIn={finish} offersCode={false} />
 		</div>
 	);
 }

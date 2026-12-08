@@ -252,6 +252,18 @@ export async function consumeAuthLoginVerifier(): Promise<string | null> {
 	return value;
 }
 
+/** The pending sign-in's state and verifier, left in place: a pasted code may still be wrong. */
+export async function peekAuthLoginHandoff(): Promise<{
+	state: string | null;
+	verifier: string | null;
+}> {
+	const [state, verifier] = await Promise.all([
+		authStorage.get(AUTH_STATE_KEY),
+		getSecretStore().get(AUTH_VERIFIER_KEY),
+	]);
+	return { state, verifier };
+}
+
 /**
  * Read and clear the pending login state. Call from the deep-link handler and
  * compare against the state echoed back in the callback URL. Concurrent callers

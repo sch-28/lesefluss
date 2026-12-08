@@ -21,7 +21,16 @@ vi.mock("../../../commands/registry", () => ({ useCommandKey: () => undefined })
 vi.mock("../sidebar-collections", () => ({ SidebarCollections: () => null }));
 vi.mock("../sidebar-series", () => ({ SidebarSeries: () => null }));
 vi.mock("../sidebar-smart-shelves", () => ({ SidebarSmartShelves: () => null }));
-vi.mock("../sidebar-goal-card", () => ({ SidebarGoalCard: () => null }));
+vi.mock("../sidebar-goal-card", () => ({
+	SidebarGoalCard: () => <button type="button" aria-label="Today's goal" />,
+}));
+vi.mock("../sidebar-profile", () => ({
+	SidebarProfile: ({ isCollapsed }: { isCollapsed: boolean }) => (
+		<a href="/profile" aria-label="Your profile: Mara" data-collapsed={isCollapsed}>
+			Mara
+		</a>
+	),
+}));
 vi.mock("../nav-items", async (importOriginal) => {
 	const { LibraryBig, BarChart3 } = await import("lucide-react");
 	return {
@@ -85,32 +94,63 @@ describe("the desktop sidebar's current page (LESE-338)", () => {
 	});
 });
 
-describe("the desktop sidebar's footer (LESE-369)", () => {
-	it("is one row of named icon buttons with tooltips", async () => {
+describe("the desktop sidebar's footer (LESE-369, LESE-401)", () => {
+	const footer = () =>
+		rendered?.container.querySelector<HTMLElement>('[data-testid="sidebar-footer"]');
+	const tools = () =>
+		rendered?.container.querySelector<HTMLElement>('[data-testid="sidebar-tools"]');
+	const names = (root: HTMLElement | null | undefined, selector: string) =>
+		[...(root?.querySelectorAll(selector) ?? [])].map((el) => el.getAttribute("aria-label"));
+
+	afterEach(() => localStorage.removeItem("sidebar-collapsed"));
+
+	it("puts the profile row above one tight, left-aligned tool row", async () => {
 		await sidebarAt("/tabs/library");
-		const tools = rendered?.container.querySelector<HTMLElement>('[data-testid="sidebar-tools"]');
-		expect(tools?.className).toContain("items-center");
-		expect(tools?.className).not.toContain("flex-col");
-		const buttons = [...(tools?.querySelectorAll("button") ?? [])];
-		expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+		expect(names(footer(), "a, button")).toEqual([
+			"Your profile: Mara",
+			"Today's goal",
 			"Command palette",
 			"Keyboard shortcuts",
-			"Collapse sidebar",
 		]);
-		for (const b of buttons) {
+		expect(tools()?.className).toContain("items-center");
+		expect(tools()?.className).toContain("gap-2");
+		expect(tools()?.className).not.toMatch(/justify-between|flex-col/);
+		expect(footer()?.innerHTML).not.toContain("ml-auto");
+		for (const b of tools()?.querySelectorAll<HTMLButtonElement>("button[title]") ?? []) {
 			expect(b.title).toBe(b.getAttribute("aria-label"));
 			expect(b.textContent).toBe("");
 		}
+	});
+
+	it("moves the collapse control into the header beside the logo", async () => {
+		await sidebarAt("/tabs/library");
+		const logo = [...(rendered?.container.querySelectorAll("a") ?? [])].find(
+			(a) => a.getAttribute("aria-label") === "Lesefluss",
+		);
+		const header = logo?.parentElement;
+		expect(names(header, "button")).toEqual(["Collapse sidebar"]);
+		expect(footer()?.querySelector('[aria-label="Collapse sidebar"]')).toBeNull();
+	});
+
+	it("collapsed, stacks the avatar and the three tools, each named, and expands from the header", async () => {
+		localStorage.setItem("sidebar-collapsed", "true");
+		await sidebarAt("/tabs/library");
+		expect(tools()?.className).toContain("flex-col");
+		expect(names(footer(), "a, button")).toEqual([
+			"Your profile: Mara",
+			"Today's goal",
+			"Command palette",
+			"Keyboard shortcuts",
+		]);
+		const expand = rendered?.container.querySelector('button[aria-label="Expand sidebar"]');
+		expect(names(expand?.parentElement, "a, button")).toEqual(["Expand sidebar"]);
 	});
 
 	it("shows neither keyboard tool on a touch screen (LESE-384)", async () => {
 		hasFinePointer = false;
 		await sidebarAt("/tabs/library");
 		hasFinePointer = true;
-		const tools = rendered?.container.querySelector('[data-testid="sidebar-tools"]');
-		expect(
-			[...(tools?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label")),
-		).toEqual(["Collapse sidebar"]);
+		expect(names(tools(), "button")).toEqual(["Today's goal"]);
 	});
 
 	it("marks the current page with a soft fill, not a red text or bar", async () => {

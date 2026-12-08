@@ -25,6 +25,8 @@ import WelcomeStep from "./steps/welcome";
 const SECONDARY_SLOT = "h-10";
 /** Room for the speed test's tallest round; on a shorter screen it fills what there is. */
 const SPEED_BOX = "flex-1 max-h-[43rem]";
+/** Room for the sign-in list with its email pane open, so opening the pane moves no row above it. */
+const SIGN_IN_BOX = "flex-1 max-h-[36rem]";
 
 const Onboarding: React.FC = () => {
 	const router = useRouter();
@@ -71,6 +73,7 @@ const Onboarding: React.FC = () => {
 	const totalSteps = stepNodes.length;
 	const current = stepNodes[step];
 	const isSpeedStep = isValidElement(current) && current.key === "speed";
+	const isSyncStep = isValidElement(current) && current.key === "sync";
 	const dotCount = totalSteps - 1;
 
 	const primary = footer?.primary;
@@ -110,11 +113,11 @@ const Onboarding: React.FC = () => {
 				</div>
 
 				<main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
-					{/* Centred between header and footer. The speed test changes height between its
-					    rounds, so it starts at the top of a box of fixed height that is centred instead. */}
+					{/* Centred between header and footer. The speed test and the sign-in list change
+					    height in place, so they start at the top of a box of fixed height that is centred instead. */}
 					<PageContainer
 						width="flow"
-						className={cn("my-auto", isSpeedStep && SPEED_BOX)}
+						className={cn("my-auto", isSpeedStep && SPEED_BOX, isSyncStep && SIGN_IN_BOX)}
 						data-testid="onboarding-step"
 					>
 						{current}

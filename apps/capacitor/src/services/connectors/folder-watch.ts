@@ -10,9 +10,11 @@ import {
 	setCollectionFolder,
 	setCollectionWatched,
 } from "../db/queries/collections";
+import type { Collection } from "../db/schema";
 import { queryClient } from "../query-client";
 import { scheduleSyncPush } from "../sync";
 import { listConnections } from "./connections";
+import { trackImport, wasStopped } from "./running-imports";
 import {
 	type CollectionShape,
 	type ImportMode,
@@ -100,58 +102,83 @@ async function checkNow(only: string | undefined): Promise<WatchSummary> {
 			continue;
 		}
 		setStatus(collection.id, { kind: "checking" });
-		try {
-			const source = await storageSourceFor(connectorId);
-			const location = source.folderAt(path);
-			if (location === null) throw sourceError("SOURCE_NOT_FOUND");
-			const files = await listAllFiles(source, location);
-			const seen = await seenIdentitiesOf(connectorId);
-			// A file without a path that syncs could not be told apart next time, so it is left to a manual import.
-			const fresh = files.filter((file) => {
-				const filePath = syncablePath(file.sourcePath);
-				return !file.unavailable && filePath !== null && !seen.has(sourceIdentityOf(filePath));
-			});
-			if (fresh.length === 0) {
-				setStatus(collection.id, { kind: "checked", added: 0, failed: 0 });
-				continue;
-			}
-			// Stop watching may have been tapped while the folder was listed.
-			if (!(await getWatchedCollections()).some((c) => c.id === collection.id)) {
-				setStatus(collection.id, null);
-				continue;
-			}
-			const result = await importRemoteFiles({
-				source,
-				files: fresh,
-				collectionName: collection.name,
-				folderPath: path,
-				mode: await watchImportMode(collection.id),
-				describeError: (err) => {
-					log.warn("storage", "watch import failed", redactLocator(codeOf(err)).slice(0, 120));
-					return codeOf(err);
-				},
-			});
-			await passOver(connectorId, fresh, result.failures).catch((err) =>
-				log.warn("storage", "watch could not remember files", redactLocator(codeOf(err))),
-			);
-			summary.added += result.imported;
-			summary.failed += result.failures.length;
-			setStatus(collection.id, {
-				kind: "checked",
-				added: result.imported,
-				failed: result.failures.length,
-			});
-		} catch (err) {
-			summary.unreachable += 1;
-			log.warn("storage", "watch check failed", redactLocator(codeOf(err)).slice(0, 120));
-			setStatus(collection.id, { kind: "unreachable", code: codeOf(err) });
-		}
+		// Tracked like a folder import, so a wipe or sign-out stops it before the next file or folder.
+		const isStopped = await trackImport(connectorId, undefined, async (signal) => {
+			await checkOne(collection, connectorId, path, signal, summary);
+			return wasStopped(signal);
+		});
+		if (isStopped) break;
 	}
 	if (summary.added > 0) {
 		refreshLibrary();
 		scheduleSyncPush();
 	}
 	return summary;
+}
+
+async function checkOne(
+	collection: Collection,
+	connectorId: string,
+	path: string,
+	signal: AbortSignal,
+	summary: WatchSummary,
+): Promise<void> {
+	try {
+		const source = await storageSourceFor(connectorId);
+		const location = source.folderAt(path);
+		if (location === null) throw sourceError("SOURCE_NOT_FOUND");
+		const files = await listAllFiles(source, location);
+		if (signal.aborted) {
+			setStatus(collection.id, null);
+			return;
+		}
+		const seen = await seenIdentitiesOf(connectorId);
+		// A file without a path that syncs could not be told apart next time, so it is left to a manual import.
+		const fresh = files.filter((file) => {
+			const filePath = syncablePath(file.sourcePath);
+			return !file.unavailable && filePath !== null && !seen.has(sourceIdentityOf(filePath));
+		});
+		if (fresh.length === 0) {
+			setStatus(collection.id, { kind: "checked", added: 0, failed: 0 });
+			return;
+		}
+		// Stop watching may have been tapped while the folder was listed.
+		if (!(await getWatchedCollections()).some((c) => c.id === collection.id)) {
+			setStatus(collection.id, null);
+			return;
+		}
+		const result = await importRemoteFiles({
+			source,
+			files: fresh,
+			collectionName: collection.name,
+			folderPath: path,
+			mode: await watchImportMode(collection.id),
+			signal,
+			describeError: (err) => {
+				log.warn("storage", "watch import failed", redactLocator(codeOf(err)).slice(0, 120));
+				return codeOf(err);
+			},
+		});
+		// A stopped run never reached some files: nothing of it may count as seen.
+		if (wasStopped(signal)) {
+			setStatus(collection.id, null);
+			return;
+		}
+		await passOver(connectorId, fresh, result.failures).catch((err) =>
+			log.warn("storage", "watch could not remember files", redactLocator(codeOf(err))),
+		);
+		summary.added += result.imported;
+		summary.failed += result.failures.length;
+		setStatus(collection.id, {
+			kind: "checked",
+			added: result.imported,
+			failed: result.failures.length,
+		});
+	} catch (err) {
+		summary.unreachable += 1;
+		log.warn("storage", "watch check failed", redactLocator(codeOf(err)).slice(0, 120));
+		setStatus(collection.id, { kind: "unreachable", code: codeOf(err) });
+	}
 }
 
 /**

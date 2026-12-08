@@ -1,5 +1,6 @@
 import { app, ipcMain, screen } from "electron";
 import { CHANNELS, type TrayAction } from "../shared/ipc-contract";
+import { appMenuStatus, initAppMenu, offerAppMenuOnce, registerAppMenuHandler } from "./app-menu";
 import { applyLaunchOnLogin, wasStartedHidden } from "./autostart";
 import { registerConnectorHandlers } from "./connectors";
 import { closeDb, registerDbHandlers, watchForAbandonedTransactions } from "./db-host";
@@ -7,6 +8,7 @@ import {
 	createLinkThrottle,
 	deliverDeepLinks,
 	extractDeepLinkUrls,
+	ownAppImage,
 	queueColdStartUrls,
 	registerDeepLinkScheme,
 	wantsToggle,
@@ -175,8 +177,13 @@ if (!app.requestSingleInstanceLock()) {
 			bindHotkey(settings.toggleHotkey);
 			registerDesktopSettingsHandlers(
 				{ launchOnLogin: applyLaunchOnLogin, toggleHotkey: bindHotkey },
-				() => ({ tray: hasTray, hotkey: toggleHotkeyStatus() }),
+				() => ({ tray: hasTray, hotkey: toggleHotkeyStatus(), appMenu: appMenuStatus() }),
 			);
+			registerAppMenuHandler();
+			// Like the scheme handler: a throwaway test build never touches the user's menu.
+			const appImage = isE2E() ? null : ownAppImage(process.env, process.execPath, app.isPackaged);
+			void initAppMenu(appImage);
+			offerAppMenuOnce(win, userData, startHidden);
 			ipcMain.handle(CHANNELS.trayContinueBook, (event, payload: unknown) => {
 				senderWindow(event);
 				const title = (payload as { title?: unknown } | null)?.title;

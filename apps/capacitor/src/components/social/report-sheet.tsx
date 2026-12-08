@@ -6,6 +6,7 @@ import {
 	type NoticeReason,
 	type NoticeTargetType,
 } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -189,7 +190,7 @@ export function ReportSheet({
 						Cancel
 					</Button>
 					<Button className="flex-1 md:flex-none" disabled={!canSubmit} onClick={submit}>
-						{report.isPending ? "Sending…" : "Send report"}
+						<BusyLabel isBusy={report.isPending} label="Send report" busyLabel="Sending…" />
 					</Button>
 				</DrawerFooter>
 			</DrawerContent>

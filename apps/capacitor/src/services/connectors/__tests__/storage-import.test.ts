@@ -72,6 +72,7 @@ vi.mock("../../db/queries/collections", () => ({
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { importErrorMessage } from "../../../pages/library/import-errors";
 import { opdsSource, opdsSourcePath } from "../opds-source";
+import { stopImports } from "../running-imports";
 import { s3Source } from "../s3-source";
 import { importCapOf, importRemoteFiles, listAllFiles, stageRemoteFile } from "../storage-import";
 import type { StorageFile, StorageSource } from "../storage-source";
@@ -407,6 +408,42 @@ describe("importing a folder", () => {
 			collectionId: null,
 		});
 		expect(pipeline.commitStagedImport).not.toHaveBeenCalled();
+	});
+
+	it("a stop (wipe, sign-out, removed connection) waits out the file in flight; nothing lands after it (LESE-406)", async () => {
+		stubBucket({ "1.cbz": 100, "2.cbz": 100, "3.cbz": 100 });
+		let releaseCommit = () => {};
+		let committing = () => {};
+		const inCommit = new Promise<void>((resolve) => {
+			committing = resolve;
+		});
+		pipeline.commitStagedImport.mockImplementationOnce(async () => {
+			committing();
+			await new Promise<void>((resolve) => {
+				releaseCommit = resolve;
+			});
+			return { id: `book-${++commits}` };
+		});
+		const run = importRemoteFiles({
+			mode: "download",
+			source: s3Source("c1", config),
+			files: [file("1.cbz"), file("2.cbz"), file("3.cbz")],
+			collectionName: "Saga",
+			describeError: importErrorMessage,
+		});
+		await inCommit;
+		let stopped = false;
+		const stop = stopImports("c1").then(() => {
+			stopped = true;
+		});
+		await Promise.resolve();
+		expect(stopped).toBe(false);
+		releaseCommit();
+		await stop;
+		const result = await run;
+		expect(pipeline.commitStagedImport).toHaveBeenCalledTimes(1);
+		expect(result).toMatchObject({ cancelled: true, collectionId: null });
+		expect(pipeline.createCollectionWithBooks).not.toHaveBeenCalled();
 	});
 
 	it("does not write a file whose parse a cancel broke into", async () => {

@@ -8,7 +8,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import type React from "react";
-import { act } from "react";
+import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { click, flush, type Rendered, render } from "../../../test/render";
@@ -57,36 +57,24 @@ vi.mock("../../../services/db/hooks", () => ({
 			},
 			isPending: false,
 		}),
-		useCollections: () => ({
-			data: [
-				{ id: "c1", name: "Classics", ordered: false, seriesKey: null, sortOrder: 1, bookCount: 1 },
-				{ id: "c2", name: "Empty", ordered: false, seriesKey: null, sortOrder: 2, bookCount: 0 },
-				{
-					id: "s1",
-					name: "The Expanse",
-					ordered: true,
-					seriesKey: normalizeSeriesKey("The Expanse"),
-					sortOrder: 3,
-					bookCount: 2,
+		useCollections: () =>
+			useSyncExternalStore(
+				(listener) => {
+					collections.listeners.add(listener);
+					return () => collections.listeners.delete(listener);
 				},
-				{
-					id: "w1",
-					name: "part-7",
-					ordered: true,
-					seriesKey: null,
-					sortOrder: 4,
-					bookCount: 0,
-					sourceConnectorId: "nas",
-					sourcePath: "comics/part-7/",
-					watched: true,
+				() => collections.query,
+			),
+		useCollectionBookIds: (id: string | null) => {
+			const query = useSyncExternalStore(
+				(listener) => {
+					members.listeners.add(listener);
+					return () => members.listeners.delete(listener);
 				},
-			],
-			isPending: false,
-		}),
-		useCollectionBookIds: (id: string | null) => ({
-			data: id === "c1" ? ["b2"] : [],
-			isPending: false,
-		}),
+				() => members.query,
+			);
+			return id === "c1" ? query : { data: [], isPending: false };
+		},
 		useCollectionMemberships: () => ({ data: new Map([["b2", ["c1"]]]), isPending: false }),
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
 		useImportReadingList: () => ({ mutateAsync: importList, reset: () => {}, isPending: false }),
@@ -100,6 +88,69 @@ vi.mock("../../../services/db/hooks", () => ({
 		}),
 	},
 }));
+
+type MembersQuery = {
+	data: string[];
+	isPending: boolean;
+	isFetching?: boolean;
+	isFetchedAfterMount?: boolean;
+};
+const C1_MEMBERS: MembersQuery = { data: ["b2"], isPending: false };
+const members = vi.hoisted(() => ({
+	query: undefined as unknown as MembersQuery,
+	listeners: new Set<() => void>(),
+}));
+members.query = C1_MEMBERS;
+const setMembers = (query: MembersQuery) =>
+	act(async () => {
+		members.query = query;
+		for (const listener of members.listeners) listener();
+	});
+
+type CollectionsQuery = {
+	data: Record<string, unknown>[];
+	isPending: boolean;
+	isFetching?: boolean;
+	isFetchedAfterMount?: boolean;
+};
+const COLLECTIONS: CollectionsQuery = {
+	data: [
+		{ id: "c1", name: "Classics", ordered: false, seriesKey: null, sortOrder: 1, bookCount: 1 },
+		{ id: "c2", name: "Empty", ordered: false, seriesKey: null, sortOrder: 2, bookCount: 0 },
+		{
+			id: "s1",
+			name: "The Expanse",
+			ordered: true,
+			seriesKey: normalizeSeriesKey("The Expanse"),
+			sortOrder: 3,
+			bookCount: 2,
+		},
+		{
+			id: "w1",
+			name: "part-7",
+			ordered: true,
+			seriesKey: null,
+			sortOrder: 4,
+			bookCount: 0,
+			sourceConnectorId: "nas",
+			sourcePath: "comics/part-7/",
+			watched: true,
+		},
+	],
+	isPending: false,
+};
+const collections = vi.hoisted(() => ({
+	query: undefined as unknown as CollectionsQuery,
+	listeners: new Set<() => void>(),
+}));
+collections.query = COLLECTIONS;
+const setCollections = (query: CollectionsQuery) =>
+	act(async () => {
+		collections.query = query;
+		for (const listener of collections.listeners) listener();
+	});
+const renamedC1 = (fields: Record<string, unknown>) =>
+	COLLECTIONS.data.map((c) => (c.id === "c1" ? { ...c, ...fields } : c));
 
 const { default: CollectionBooksPage } = await import("../collection-books-page");
 
@@ -172,6 +223,8 @@ async function type(id: string, text: string) {
 }
 
 beforeEach(() => {
+	members.query = C1_MEMBERS;
+	collections.query = COLLECTIONS;
 	createWithBooks.mockClear();
 	editCollection.mockClear();
 	editMutate.mockClear();
@@ -356,6 +409,106 @@ describe("CollectionBooksPage", () => {
 			(el) => el.dataset.bookId,
 		);
 		expect(ids).toEqual(["b2", "b1", "b3"]);
+	});
+
+	it("waits for the members' refetch before seeding the edit form (LESE-402)", async () => {
+		members.query = {
+			data: ["b2"],
+			isPending: false,
+			isFetching: true,
+			isFetchedAfterMount: false,
+		};
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.body.querySelector("[data-book-id]")).toBeNull();
+		await setMembers({
+			data: ["b2", "b3"],
+			isPending: false,
+			isFetching: false,
+			isFetchedAfterMount: true,
+		});
+		expect(row("b2").getAttribute("aria-pressed")).toBe("true");
+		expect(row("b3").getAttribute("aria-pressed")).toBe("true");
+		expect(button("Save").disabled).toBe(true);
+	});
+
+	it("keeps the form and its picks through a members refetch while editing", async () => {
+		members.query = { data: ["b2"], isPending: false, isFetchedAfterMount: false };
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Renamed");
+		await click(row("b1"));
+		await setMembers({
+			data: ["b2"],
+			isPending: false,
+			isFetching: true,
+			isFetchedAfterMount: false,
+		});
+		expect(row("b1").getAttribute("aria-pressed")).toBe("true");
+		expect((document.getElementById("collection-name") as HTMLInputElement).value).toBe("Renamed");
+	});
+
+	it("takes members that arrive later while the picks are untouched, and keeps picks once changed", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await setMembers({ data: ["b2", "b3"], isPending: false });
+		expect(row("b3").getAttribute("aria-pressed")).toBe("true");
+		expect(button("Save").disabled).toBe(true);
+		await click(row("b1"));
+		await setMembers({ data: ["b2"], isPending: false });
+		expect(row("b1").getAttribute("aria-pressed")).toBe("true");
+		expect(row("b3").getAttribute("aria-pressed")).toBe("false");
+		await click(button("Save"));
+		expect(editCollection).toHaveBeenCalledWith(
+			expect.objectContaining({ edit: expect.objectContaining({ add: ["b1"], remove: [] }) }),
+		);
+	});
+
+	it("waits for the collections' refetch before seeding the edit form (LESE-406)", async () => {
+		collections.query = { ...COLLECTIONS, isFetching: true, isFetchedAfterMount: false };
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.getElementById("collection-name")).toBeNull();
+		await setCollections({
+			data: renamedC1({ name: "Classics (renamed)", ordered: true }),
+			isPending: false,
+			isFetching: false,
+			isFetchedAfterMount: true,
+		});
+		expect((document.getElementById("collection-name") as HTMLInputElement).value).toBe(
+			"Classics (renamed)",
+		);
+		expect(button("Save").disabled).toBe(true);
+	});
+
+	it("takes another device's change to fields left alone, so Save never writes the stale value back (LESE-406)", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await setCollections({
+			data: renamedC1({ name: "Renamed elsewhere", description: "From the phone" }),
+			isPending: false,
+		});
+		expect((document.getElementById("collection-name") as HTMLInputElement).value).toBe(
+			"Renamed elsewhere",
+		);
+		expect(button("Save").disabled).toBe(true);
+		await click(document.getElementById("collection-ordered") as HTMLElement);
+		await setCollections({
+			data: renamedC1({ name: "Renamed again", description: "From the phone" }),
+			isPending: false,
+		});
+		await click(button("Save"));
+		expect(editCollection).toHaveBeenCalledWith({
+			id: "c1",
+			edit: expect.objectContaining({ name: undefined, description: undefined, ordered: true }),
+		});
+	});
+
+	it("keeps a name the user typed when the collection changes elsewhere", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Mine");
+		await setCollections({ data: renamedC1({ name: "Theirs" }), isPending: false });
+		expect((document.getElementById("collection-name") as HTMLInputElement).value).toBe("Mine");
+		await click(button("Save"));
+		expect(editCollection).toHaveBeenCalledWith({
+			id: "c1",
+			edit: expect.objectContaining({ name: "Mine" }),
+		});
 	});
 
 	it("edits name, order and members in one save", async () => {

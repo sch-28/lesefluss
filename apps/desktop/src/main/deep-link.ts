@@ -218,15 +218,16 @@ async function writeLinuxSchemeHandler(
 		const dir = applicationsDir(process.env, os.homedir());
 		await mkdir(dir, { recursive: true });
 		await writeFile(path.join(dir, desktopFile), content, "utf8");
-		await run("xdg-mime", ["default", desktopFile, `x-scheme-handler/${SCHEME}`]);
+		await runOutsideAppImage("xdg-mime", ["default", desktopFile, `x-scheme-handler/${SCHEME}`]);
 		// Some desktops pick the handler up without the cache refresh.
-		await run("update-desktop-database", [dir]).catch(() => {});
+		await runOutsideAppImage("update-desktop-database", [dir]).catch(() => {});
 	} catch (err) {
 		console.warn("deep-link: scheme handler registration failed:", err);
 	}
 }
 
-function run(cmd: string, args: string[]): Promise<void> {
+/** Runs a host program with the AppImage's own paths scrubbed from its environment. */
+export function runOutsideAppImage(cmd: string, args: string[]): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const appdir = process.env.APPDIR;
 		const env = appdir ? scrubbedEnv(appdir, process.env) : process.env;

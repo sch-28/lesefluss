@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageBody } from "@/components/page-body";
+import { Section } from "@/components/section-header";
 import { NavRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { CloudStorageSection } from "@/components/sync/cloud-storage";
@@ -124,11 +125,13 @@ function SyncSettings() {
 						<SignInPanel
 							benefit={
 								IS_WEB_BUILD
-									? "Sign in to sync your library, reading progress, and highlights, and to read books together with friends."
-									: "Sign in to sync your library, reading progress, and highlights across devices, and to read books together with friends."
+									? "Sync your library, reading progress and highlights, and read books together with friends."
+									: "Sync your library, reading progress and highlights across devices, and read books together with friends."
 							}
 						/>
-						<DangerZone isSynced={false} />
+						<Section title="On this device">
+							<DangerZone isSynced={false} isInSection />
+						</Section>
 					</>
 				)}
 			</PageBody>

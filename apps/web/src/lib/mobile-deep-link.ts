@@ -4,6 +4,7 @@ import { z } from "zod";
 import { auth } from "./auth";
 import {
 	buildMobileDeepLink,
+	handoverCodeFor,
 	type MobileHandoffCredential,
 	mobileCallbackBase,
 } from "./mobile-callback";
@@ -17,7 +18,7 @@ export const MobileSearchSchema = z.object({
 export type MobileSearch = z.infer<typeof MobileSearchSchema>;
 
 export type MobileDeepLinkResult =
-	| { kind: "ok"; deepLink: string }
+	| { kind: "ok"; deepLink: string; handoverCode?: string }
 	| { kind: "signed-out" }
 	| { kind: "confirm"; email: string }
 	| { kind: "refused"; reason: "app" | "request" };
@@ -81,7 +82,11 @@ export async function mobileDeepLinkFor(
 		throw err;
 	});
 	if (!credential) return { kind: "refused", reason: "request" };
-	return { kind: "ok", deepLink: buildMobileDeepLink(base, credential, state) };
+	return {
+		kind: "ok",
+		deepLink: buildMobileDeepLink(base, credential, state),
+		handoverCode: handoverCodeFor(credential, state),
+	};
 }
 
 async function credentialFor(

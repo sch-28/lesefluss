@@ -94,9 +94,12 @@ const ACTION_ORDER = ["highlights", "glossary", "stats", "library", "everything"
  */
 export function DangerZone({
 	isSynced,
+	isInSection = false,
 	children,
 }: {
 	isSynced: boolean;
+	/** Under a section header of its own, which already spaces it from the section above. */
+	isInSection?: boolean;
 	children?: React.ReactNode;
 }) {
 	const { showToast } = useToast();
@@ -124,7 +127,7 @@ export function DangerZone({
 	};
 
 	return (
-		<div className="pt-6">
+		<div className={isInSection ? undefined : "pt-6"}>
 			<DangerZoneFrame
 				collapsible
 				title={isSynced ? "Danger zone" : "Delete local data"}

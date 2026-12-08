@@ -16,6 +16,7 @@ import { NavBadge } from "./nav-badge";
 import { isSidebarListPage, useActiveNavTo, useNavBadges, useNavItems } from "./nav-items";
 import { SidebarCollections } from "./sidebar-collections";
 import { SidebarGoalCard } from "./sidebar-goal-card";
+import { SidebarProfile } from "./sidebar-profile";
 import { SidebarSeries } from "./sidebar-series";
 import { SidebarSmartShelves } from "./sidebar-smart-shelves";
 
@@ -68,25 +69,34 @@ export function DesktopSidebar() {
 			data-desktop-sidebar
 			className="hidden md:fixed md:top-[var(--title-bar-h,0px)] md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
 		>
-			<Link
-				to="/tabs/library"
-				activeOptions={ONLY_ITSELF}
-				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-				aria-label="Lesefluss"
-			>
-				<span className="flex w-16 shrink-0 items-center justify-center">
-					<img
-						src={`${import.meta.env.BASE_URL}logo.svg`}
-						alt=""
-						width={28}
-						height={28}
-						className="size-7"
-					/>
-				</span>
+			{/* One row tall in both states, so collapsing never moves the nav rows; the rail has no room for the logo beside its toggle. */}
+			<div className={cn("mb-6 short:mb-3 flex h-8 shrink-0 items-center", !isCollapsed && "pr-2")}>
 				{!isCollapsed && (
-					<span className="whitespace-nowrap font-semibold text-base">Lesefluss</span>
+					<Link
+						to="/tabs/library"
+						activeOptions={ONLY_ITSELF}
+						className="flex min-w-0 flex-1 items-center justify-start text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+						aria-label="Lesefluss"
+					>
+						<span className="flex w-16 shrink-0 items-center justify-center">
+							<img
+								src={`${import.meta.env.BASE_URL}logo.svg`}
+								alt=""
+								width={28}
+								height={28}
+								className="size-7"
+							/>
+						</span>
+						<span className="whitespace-nowrap font-semibold text-base">Lesefluss</span>
+					</Link>
 				)}
-			</Link>
+				<SidebarTool
+					icon={isCollapsed ? ChevronRight : ChevronLeft}
+					label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+					isCollapsed={isCollapsed}
+					onClick={() => setIsCollapsed(!isCollapsed)}
+				/>
+			</div>
 			<ul className="m-0 flex shrink-0 list-none flex-col p-0">
 				{items.map((item) => {
 					const isActive = activeTo === item.to;
@@ -124,35 +134,34 @@ export function DesktopSidebar() {
 				<SidebarSeries isCollapsed={isCollapsed} />
 			</div>
 			<div
-				className={cn("flex pt-2", isCollapsed ? "flex-col" : "items-center gap-1 px-3")}
-				data-testid="sidebar-tools"
+				className={cn("flex flex-col pt-2", isCollapsed ? "items-start" : "gap-1 px-2")}
+				data-testid="sidebar-footer"
 			>
-				<SidebarGoalCard isCollapsed={isCollapsed} />
-				{hasKeyboardTools && (
-					<>
-						<SidebarTool
-							icon={CommandIcon}
-							label="Command palette"
-							commandId="global.palette"
-							isCollapsed={isCollapsed}
-							onClick={() => paletteOpen.set(true)}
-						/>
-						<SidebarTool
-							icon={Keyboard}
-							label="Keyboard shortcuts"
-							commandId="global.shortcuts"
-							isCollapsed={isCollapsed}
-							onClick={() => shortcutSheetOpen.set(true)}
-						/>
-					</>
-				)}
-				<SidebarTool
-					icon={isCollapsed ? ChevronRight : ChevronLeft}
-					label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-					isCollapsed={isCollapsed}
-					onClick={() => setIsCollapsed(!isCollapsed)}
-					className={isCollapsed ? undefined : "ml-auto"}
-				/>
+				<SidebarProfile isCollapsed={isCollapsed} />
+				<div
+					className={cn("flex", isCollapsed ? "flex-col" : "items-center gap-2 pl-1")}
+					data-testid="sidebar-tools"
+				>
+					<SidebarGoalCard isCollapsed={isCollapsed} />
+					{hasKeyboardTools && (
+						<>
+							<SidebarTool
+								icon={CommandIcon}
+								label="Command palette"
+								commandId="global.palette"
+								isCollapsed={isCollapsed}
+								onClick={() => paletteOpen.set(true)}
+							/>
+							<SidebarTool
+								icon={Keyboard}
+								label="Keyboard shortcuts"
+								commandId="global.shortcuts"
+								isCollapsed={isCollapsed}
+								onClick={() => shortcutSheetOpen.set(true)}
+							/>
+						</>
+					)}
+				</div>
 			</div>
 		</nav>
 	);
@@ -164,14 +173,12 @@ function SidebarTool({
 	commandId,
 	isCollapsed,
 	onClick,
-	className,
 }: {
 	icon: LucideIcon;
 	label: string;
 	commandId?: string;
 	isCollapsed: boolean;
 	onClick: () => void;
-	className?: string;
 }) {
 	const shortcut = useCommandKey(commandId ?? "");
 	return (
@@ -183,7 +190,6 @@ function SidebarTool({
 			className={cn(
 				"flex shrink-0 items-center justify-center text-sidebar-foreground/70 outline-none transition-colors duration-150 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
 				isCollapsed ? "w-16 py-2" : "size-8 rounded-md hover:bg-sidebar-foreground/10",
-				className,
 			)}
 		>
 			<Icon className="size-4" />

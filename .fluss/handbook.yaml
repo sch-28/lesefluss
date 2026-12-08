@@ -87,6 +87,16 @@ solutions:
       - Content that expands below the fold (a form opened in place, a disclosure) scrolls itself
         into view.
 
+      **Dialogs** (LESE-404)
+      - A closing dialog, sheet or drawer keeps exactly what it showed until it is gone: no
+        text, row or button disappears or moves while it animates out. The primitives in
+        `packages/ui` hold their content through the exit, so a caller may clear its state on
+        close.
+      - A step change, an error line or a busy state never makes the action buttons jump: a
+        multi-step dialog keeps one height or glides to the next (`AnimatedHeight`, built into
+        `Modal` and `ConfirmDialog`), and a busy label replaces the label in place at the width
+        of the wider one (`BusyLabel`).
+
       **Undo** (the user's rule, LESE-316): an Undo toast only follows an action that doing the
       opposite cannot reverse: deleting, removing, discarding, stopping a file's sync, or the app
       moving the reading position. A plain edit or a toggle (shelf or card, a setting) gets no

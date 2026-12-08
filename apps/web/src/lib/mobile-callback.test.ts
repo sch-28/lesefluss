@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildMobileDeepLink, mobileCallbackBase, mobileCallbackPath } from "./mobile-callback";
+import {
+	buildMobileDeepLink,
+	handoverCodeFor,
+	mobileCallbackBase,
+	mobileCallbackPath,
+} from "./mobile-callback";
 
 const pkce = { hasChallenge: true };
 const legacy = { hasChallenge: false };
@@ -72,5 +77,15 @@ describe("where mobile sign-in hands the credential (LESE-134.9, LESE-272)", () 
 			"/auth/mobile-callback?state=a%2Bb&challenge=c&app=dev",
 		);
 		expect(mobileCallbackPath({})).toBe("/auth/mobile-callback");
+	});
+});
+
+describe("the code the hand-over page shows (LESE-399)", () => {
+	it("is the link's code and state, which the app splits at the dot", () => {
+		expect(handoverCodeFor({ code: "c".repeat(43) }, "s-1")).toBe(`${"c".repeat(43)}.s-1`);
+	});
+
+	it("is never a legacy session token", () => {
+		expect(handoverCodeFor({ token: "session-token" }, "s-1")).toBeUndefined();
 	});
 });

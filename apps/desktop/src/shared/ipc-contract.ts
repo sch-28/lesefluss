@@ -27,6 +27,7 @@ export const CHANNELS = {
 	desktopSettingsGet: "desktop-settings:get",
 	desktopSettingsSet: "desktop-settings:set",
 	desktopStatus: "desktop:status",
+	desktopAppMenuSet: "desktop:app-menu-set",
 	flushRequest: "app:flush-request",
 	flushDone: "app:flush-done",
 	trayAction: "tray:action",
@@ -191,8 +192,11 @@ export type HotkeyStatus = {
 	bindTarget: "hyprland" | "desktop" | null;
 };
 
-/** The result of CHANNELS.desktopStatus. */
-export type DesktopStatus = { tray: boolean; hotkey: HotkeyStatus };
+/**
+ * The result of CHANNELS.desktopStatus. `appMenu`: whether the AppImage's app menu
+ * entry exists; null outside an AppImage, where there is none to manage.
+ */
+export type DesktopStatus = { tray: boolean; hotkey: HotkeyStatus; appMenu: boolean | null };
 
 /** CHANNELS.trayAction: what the tray asks the page to open. */
 export type TrayAction = "continue" | "settings";

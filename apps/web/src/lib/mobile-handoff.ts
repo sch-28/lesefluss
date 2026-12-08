@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { z } from "zod";
+import { HANDOFF_CODE_LENGTH } from "./mobile-callback";
 import { checkLimit } from "./rate-limit";
 
 // The hand-over from /auth/mobile-callback carries a single-use code, not a session:
@@ -11,7 +12,7 @@ import { checkLimit } from "./rate-limit";
 // RFC 7636: base64url of a SHA-256 digest, and a verifier of 43 to 128 unreserved characters.
 export const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const VERIFIER_PATTERN = /^[A-Za-z0-9._~-]{43,128}$/;
-const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const CODE_PATTERN = new RegExp(`^[A-Za-z0-9_-]{${HANDOFF_CODE_LENGTH}}$`);
 
 const CODE_LIFETIME_MS = 5 * 60 * 1000;
 const IDENTIFIER_PREFIX = "mobile-handoff:";

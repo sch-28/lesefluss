@@ -35,6 +35,20 @@ export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${ent
 
 export const changelog: ChangelogEntry[] = [
 	{
+		date: "2026-12-08",
+		title: "Fixes",
+		tags: ["App", "Website"],
+		changes: [
+			"Sign in with a code from the browser page when the browser can't open the app, on one calmer sign-in screen",
+			"Your profile sits at the bottom of the desktop sidebar",
+			"Folder imports keep running when you leave the page and say when they stopped",
+			"Select all, the count and range select when picking files from your storage",
+			"Series can be selected and deleted with the rest of your library",
+			"Dialogs close in one piece and keep their height between steps",
+			"The Linux AppImage can add itself to your app menu",
+		],
+	},
+	{
 		date: "2026-12-07",
 		title: "Lesefluss on your computer",
 		tags: ["App"],

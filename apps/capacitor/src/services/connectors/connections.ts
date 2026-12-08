@@ -9,6 +9,7 @@ import { isPageBook } from "../page-books";
 import { serverNow } from "../sync/server-clock";
 import { testOpds } from "./opds";
 import { placeConnectionOf } from "./place-binding";
+import { stopImports } from "./running-imports";
 import { checkS3Fields, testS3 } from "./s3";
 import {
 	deleteConnectorConfig,
@@ -198,6 +199,7 @@ export function connectionBooks<B extends ConnectionBook>(
 
 /** Forgets the keys on this device and removes the connection everywhere; the user's storage is never touched. */
 export async function removeConnection(id: string): Promise<void> {
+	await stopImports(id);
 	await deleteConnectorConfig(id);
 	await queries.tombstoneConnector(id);
 }

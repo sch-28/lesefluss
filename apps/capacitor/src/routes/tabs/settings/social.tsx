@@ -325,7 +325,7 @@ function SocialSettings() {
 		);
 	} else if (!isLoggedIn) {
 		body = (
-			<SignInPanel benefit="Sign in to pick a handle and an avatar, add friends through your invite link, read books together and choose what friends see." />
+			<SignInPanel benefit="Pick a handle and an avatar, add friends through your invite link, read books together and choose what friends see." />
 		);
 	} else if (profileQuery.isPending) {
 		body = (

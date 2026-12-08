@@ -1,9 +1,11 @@
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import * as React from "react";
-import { mobileCallbackPath } from "~/lib/mobile-callback";
+import { HandoverCode, useStillHere } from "~/components/handover-code";
+import { HANDOFF_CODE_LENGTH, handoverCodeFor, mobileCallbackPath } from "~/lib/mobile-callback";
 import {
 	MOBILE_FLOW_COOKIE,
 	type MobileSearch,
@@ -59,7 +61,13 @@ export const Route = createFileRoute("/auth/mobile-callback")({
 		return result;
 	},
 	loader: ({ context }) => {
-		if (context.kind === "ok") return { kind: "ok" as const, deepLink: context.deepLink };
+		if (context.kind === "ok") {
+			return {
+				kind: "ok" as const,
+				deepLink: context.deepLink,
+				handoverCode: context.handoverCode,
+			};
+		}
 		if (context.kind === "confirm") return { kind: "confirm" as const, email: context.email };
 		return {
 			kind: "refused" as const,
@@ -79,6 +87,31 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
 				{children}
 			</div>
 		</div>
+	);
+}
+
+/**
+ * The desktop app has no App Link, so whether its scheme opened it is unknown: the
+ * code shows at once. A phone gets it only while the page stays in front.
+ */
+function CodeIfAppMissed({ code }: { code: string | undefined }) {
+	const isDesktop = Route.useSearch().app === "desktop";
+	const isStillHere = useStillHere();
+	if (!code) return null;
+	return <HandoverCode code={code} isPhone={!isDesktop} isShown={isDesktop || isStillHere} />;
+}
+
+const reservedCodeFor = (state: string | undefined) =>
+	state ? handoverCodeFor({ code: "0".repeat(HANDOFF_CODE_LENGTH) }, state) : undefined;
+
+function OpenHint() {
+	const isDesktop = Route.useSearch().app === "desktop";
+	return (
+		<p className="mt-2 text-muted-foreground text-sm">
+			{isDesktop
+				? "If the app doesn't open on its own, click the button below."
+				: "If the app doesn't open automatically, tap the button below."}
+		</p>
 	);
 }
 
@@ -106,14 +139,19 @@ function MobileCallback() {
 
 	return (
 		<Shell title="Returning to Lesefluss…">
-			<p className="mt-2 text-muted-foreground text-sm">
-				If the app doesn't open automatically, tap the button below.
-			</p>
+			<OpenHint />
 			<Button asChild className="mt-6 w-full">
 				<a href={deepLink}>Open Lesefluss</a>
 			</Button>
+			<CodeIfAppMissed code={data.kind === "ok" ? data.handoverCode : undefined} />
 		</Shell>
 	);
+}
+
+/** The confirm step holds the code block's place, so neither Open Lesefluss nor a failure moves Continue. */
+function ReservedCode({ state }: { state: string | undefined }) {
+	const code = reservedCodeFor(state);
+	return code ? <HandoverCode code={code} isPhone isShown={false} /> : null;
 }
 
 function ConfirmHandoff({ email }: { email: string }) {
@@ -121,6 +159,7 @@ function ConfirmHandoff({ email }: { email: string }) {
 	const [failed, setFailed] = React.useState(false);
 	const [pending, setPending] = React.useState(false);
 	const [deepLink, setDeepLink] = React.useState<string>();
+	const [handoverCode, setHandoverCode] = React.useState<string>();
 
 	const handOver = async () => {
 		setPending(true);
@@ -128,6 +167,7 @@ function ConfirmHandoff({ email }: { email: string }) {
 		const result = await confirmMobileHandoff({ data: search }).catch(() => null);
 		if (result?.kind === "ok") {
 			setDeepLink(result.deepLink);
+			setHandoverCode(result.handoverCode);
 			window.location.href = result.deepLink;
 			return;
 		}
@@ -142,15 +182,23 @@ function ConfirmHandoff({ email }: { email: string }) {
 				Continue only if you started this sign-in from the Lesefluss app.
 			</p>
 			{deepLink ? (
-				<Button asChild className="mt-6 w-full">
-					<a href={deepLink}>Open Lesefluss</a>
-				</Button>
+				<>
+					<Button asChild className="mt-6 w-full">
+						<a href={deepLink}>Open Lesefluss</a>
+					</Button>
+					<CodeIfAppMissed code={handoverCode} />
+				</>
 			) : (
-				<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
-					{pending ? "Signing in…" : "Continue to the app"}
-				</Button>
+				<>
+					<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
+						<BusyLabel isBusy={pending} label="Continue to the app" busyLabel="Signing in…" />
+					</Button>
+					<div className="grid *:[grid-area:1/1]">
+						<ReservedCode state={search.state} />
+						{failed && <p className="mt-3 text-destructive text-sm">{RESTART_COPY}</p>}
+					</div>
+				</>
 			)}
-			{failed && <p className="mt-3 text-destructive text-sm">{RESTART_COPY}</p>}
 		</Shell>
 	);
 }

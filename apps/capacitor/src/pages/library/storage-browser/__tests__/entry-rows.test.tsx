@@ -1,8 +1,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FolderStats, StorageFile } from "@/services/connectors/storage-source";
-import { render } from "@/test/render";
-import { FileRow, FolderRow } from "../entry-rows";
+import { type Rendered, render } from "@/test/render";
+import { FileRow, FolderRow, PickAllRow } from "../entry-rows";
 import { useInViewLoads } from "../use-in-view-loads";
 
 /** An IntersectionObserver the test moves rows in and out of view with. */
@@ -221,5 +221,65 @@ describe("a folder row's size and count (LESE-363)", () => {
 			<FolderRow folder={folder} stats={null} disabled={false} onOpen={() => {}} />,
 		);
 		expect(bare.container.querySelector('[data-testid="storage-folder-stats"]')).toBeNull();
+	});
+});
+
+describe("picking rows (LESE-403)", () => {
+	let view: Rendered | undefined;
+	afterEach(() => view?.unmount());
+	it("cannot pick a file in the library, and says so", async () => {
+		view = await render(
+			<FileRow
+				file={fileOf("1.cbz")}
+				checked={false}
+				inLibrary
+				disabled={false}
+				onToggle={() => {}}
+				preview={null}
+			/>,
+		);
+		const box = view.container.querySelector("input") as HTMLInputElement;
+		expect(box.disabled).toBe(true);
+		expect(view.container.textContent).toContain("In your library");
+	});
+
+	it("tells a shift-click from a plain one", async () => {
+		const onToggle = vi.fn();
+		view = await render(
+			<FileRow
+				file={fileOf("1.cbz")}
+				checked={false}
+				inLibrary={false}
+				disabled={false}
+				onToggle={onToggle}
+				preview={null}
+			/>,
+		);
+		const box = view.container.querySelector("input") as HTMLInputElement;
+		const label = view.container.querySelector("label") as HTMLElement;
+		// A label forwards its click to the box; only the press says whether shift was held.
+		const press = (shiftKey: boolean) =>
+			act(async () => {
+				label.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, shiftKey }));
+				box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			});
+		await press(true);
+		await press(false);
+		expect(onToggle.mock.calls).toEqual([[true], [false]]);
+	});
+
+	it("shows select all checked, mixed or empty", async () => {
+		for (const [state, checked, mixed] of [
+			["all", true, false],
+			["some", false, true],
+			["none", false, false],
+		] as const) {
+			view?.unmount();
+			view = await render(
+				<PickAllRow state={state} busy={false} disabled={false} onToggle={() => {}} />,
+			);
+			const box = view.container.querySelector("input") as HTMLInputElement;
+			expect([box.checked, box.indeterminate]).toEqual([checked, mixed]);
+		}
 	});
 });

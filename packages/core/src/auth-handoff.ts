@@ -155,8 +155,23 @@ export async function createPkcePair(): Promise<{ verifier: string; challenge: s
 	return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
-/** The server refused the code or answered without a session; a network failure throws as fetch does. */
-export class HandoffCodeRefusedError extends Error {}
+/**
+ * The server refused the code or answered without a session; a network failure throws as
+ * fetch does. `status` tells a refusal (4xx) from a server fault (5xx, or 2xx without a token).
+ */
+export class HandoffCodeRefusedError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+	) {
+		super(message);
+	}
+
+	/** A rate limit is the server's too: the same code may still go through on a retry. */
+	get isServerFault(): boolean {
+		return this.status >= 500 || this.status < 400 || this.status === 429;
+	}
+}
 
 /** Redeems a sign-in callback's one-time code with the verifier only this sign-in holds. */
 export async function exchangeHandoffCode(
@@ -173,8 +188,9 @@ export async function exchangeHandoffCode(
 	const data: unknown = await res.json().catch(() => null);
 	const token =
 		typeof data === "object" && data !== null ? (data as { token?: unknown }).token : undefined;
-	if (!res.ok) throw new HandoffCodeRefusedError(`Sign-in code was refused (${res.status})`);
+	if (!res.ok)
+		throw new HandoffCodeRefusedError(`Sign-in code was refused (${res.status})`, res.status);
 	if (typeof token !== "string" || !token)
-		throw new HandoffCodeRefusedError("Sign-in returned no session.");
+		throw new HandoffCodeRefusedError("Sign-in returned no session.", res.status);
 	return token;
 }

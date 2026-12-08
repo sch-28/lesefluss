@@ -58,7 +58,15 @@ export function useLibraryKeyboard({
 	// A focus the view no longer shows (filtered out, collapsed, deleted) is no focus.
 	const focused = focusedKey === null ? null : (itemByToken.get(focusedKey) ?? null);
 	const focusedBook = focused?.kind === "book" ? focused.book : null;
-	const hasTargets = selection.picked.length > 0 || focusedBook !== null;
+	const focusedSeries = focused?.kind === "series" ? focused.series : null;
+	// No shortcut action applies to a series, so a picked one turns them all off, as on the bar.
+	const hasTargets =
+		selection.pickedSeries.length === 0 && (selection.picked.length > 0 || focusedBook !== null);
+
+	const toggleFocused = () => {
+		if (focusedBook) selection.toggle(focusedBook.id);
+		else if (focusedSeries) selection.toggleSeries(focusedSeries.id);
+	};
 
 	const step = escapeStep({
 		isSearchActive: search.isActive,
@@ -82,11 +90,9 @@ export function useLibraryKeyboard({
 			openFocused: () => {
 				if (!focused) return;
 				if (!selection.isSelecting) openItem(focused);
-				else if (focusedBook && !selection.isRunning) selection.toggle(focusedBook.id);
+				else if (!selection.isRunning) toggleFocused();
 			},
-			toggleFocused: () => {
-				if (focusedBook) selection.toggle(focusedBook.id);
-			},
+			toggleFocused,
 			escape: () => {
 				if (step === "search") search.clear();
 				else if (step === "selection") selection.exit();

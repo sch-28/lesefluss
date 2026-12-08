@@ -238,6 +238,9 @@ const bridge = {
 		status(): Promise<DesktopStatus> {
 			return ipcRenderer.invoke(CHANNELS.desktopStatus);
 		},
+		setAppMenu(enabled: boolean): Promise<boolean> {
+			return ipcRenderer.invoke(CHANNELS.desktopAppMenuSet, enabled);
+		},
 	},
 	tray: {
 		/** The book the tray's Continue opens; null hides the item. */

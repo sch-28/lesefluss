@@ -25,6 +25,8 @@ import { scheduleSyncPush } from "@/services/sync";
 import { log } from "@/utils/log";
 import { redactLocator } from "@/utils/redact";
 import { importErrorMessage } from "../import-errors";
+import { summaryText } from "./import-result";
+import { isWatched, updateRunState, useRunState } from "./import-runs";
 import type { ImportRequest, ImportSettings } from "./import-sheet";
 
 /** `isSearch`: a search's results, which no collection remembers as a folder. */
@@ -81,6 +83,13 @@ function mergePage(
 	];
 }
 
+/** A run that ended with no browser open to show it says how it ended, so a stop is never silent. */
+function announce(summary: ImportSummary) {
+	const { title, line, tone } = summaryText(summary);
+	const clean = tone === "done" && summary.failures.length === 0 && !summary.cancelled;
+	(clean ? toast.success : toast.warning)(`${title}. ${line}`);
+}
+
 /** The last folder per connection, so the browser comes back there after an import's Add book page. */
 const lastTrails = new Map<string, Crumb[]>();
 
@@ -104,21 +113,51 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 	const [cursor, setCursor] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
-	const [picked, setPicked] = useState<Set<string>>(new Set());
+	const [picked, setPicked] = useState<Map<string, StorageFile>>(new Map());
+	/** Every file of the open folder, once select-all listed them past the loaded pages. */
+	const [folderFiles, setFolderFiles] = useState<StorageFile[] | null>(null);
+	const [pickingAll, setPickingAll] = useState(false);
+	const rangeAnchor = useRef<string | null>(null);
+	/** Counts folder changes, so a select-all listing that ends in another folder is dropped. */
+	const folderVisit = useRef(0);
 	const [inLibrary, setInLibrary] = useState<Set<string>>(new Set());
-	const [run, setRun] = useState<ImportRun | null>(null);
-	const [summary, setSummary] = useState<ImportSummary | null>(null);
+	const { run, summary } = useRunState(connectionId);
 	const listing = useRef(0);
 	const [opening, setOpening] = useState(0);
-	const activeRun = useRef<AbortController | null>(null);
+	/** A listing or a one-file stage, which only this page can use: leaving stops it. A batch runs on. */
+	const pageRun = useRef<AbortController | null>(null);
 	const [request, setRequest] = useState<ImportRequest | null>(null);
 
-	useEffect(() => () => activeRun.current?.abort(), []);
+	useEffect(() => () => pageRun.current?.abort(), []);
+
+	const setRun = useCallback(
+		(next: (run: ImportRun | null) => ImportRun | null) =>
+			updateRunState(connectionId, (state) => ({ ...state, run: next(state.run) })),
+		[connectionId],
+	);
+	const setSummary = useCallback(
+		(next: ImportSummary | null) =>
+			updateRunState(connectionId, (state) => ({ ...state, summary: next })),
+		[connectionId],
+	);
 
 	const refreshLibrary = useCallback(async () => {
 		const known = await getBookIdsBySource(connectionId);
-		setInLibrary(new Set([...known.keys()].map(sourceIdentityOf)));
+		const now = new Set([...known.keys()].map(sourceIdentityOf));
+		setInLibrary(now);
+		// A pick that landed meanwhile (another device, a run that ran on) would import twice.
+		setPicked((prev) => {
+			const kept = [...prev].filter(([, f]) => !now.has(sourceIdentityOf(f.sourcePath)));
+			return kept.length === prev.size ? prev : new Map(kept);
+		});
 	}, [connectionId]);
+
+	// A run started by an earlier visit refreshes that visit's state, not this one's.
+	const hadRun = useRef(run !== null);
+	useEffect(() => {
+		if (hadRun.current && !run) void refreshLibrary();
+		hadRun.current = run !== null;
+	}, [run, refreshLibrary]);
 
 	const load = useCallback(
 		async (
@@ -162,7 +201,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		setSource(null);
 		setTrail([]);
 		setEntries([]);
-		setPicked(new Set());
+		setPicked(new Map());
 		storageSourceFor(connectionId)
 			.then((src) => {
 				if (!alive) return;
@@ -197,7 +236,10 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		setTrail(next);
 		setEntries([]);
 		setCursor(null);
-		setPicked(new Set());
+		setPicked(new Map());
+		setFolderFiles(null);
+		rangeAnchor.current = null;
+		folderVisit.current++;
 		setSummary(null);
 		void load(source, next[next.length - 1], null);
 	};
@@ -224,13 +266,68 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		if (source && cursor && !loading) void load(source, trail[trail.length - 1], cursor);
 	};
 
-	const toggle = (file: StorageFile) =>
+	const pickable = (file: StorageFile) =>
+		!file.unavailable && !inLibrary.has(sourceIdentityOf(file.sourcePath));
+	const loadedFiles = entries.filter((e): e is StorageFile => e.kind === "file");
+
+	/** `extend` (shift-click) sets the loaded rows from the last one clicked to this one as that one is. */
+	const toggle = (file: StorageFile, extend = false) => {
+		if (!pickable(file)) return;
+		const anchor = rangeAnchor.current;
+		rangeAnchor.current = file.key;
+		const from = anchor ? loadedFiles.findIndex((f) => f.key === anchor) : -1;
+		const to = loadedFiles.findIndex((f) => f.key === file.key);
 		setPicked((prev) => {
-			const next = new Set(prev);
-			if (next.has(file.key)) next.delete(file.key);
-			else next.add(file.key);
+			const next = new Map(prev);
+			if (extend && from >= 0 && to >= 0 && from !== to) {
+				const pick = prev.has(loadedFiles[from].key);
+				for (const row of loadedFiles.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+					if (!pickable(row)) continue;
+					if (pick) next.set(row.key, row);
+					else next.delete(row.key);
+				}
+			} else if (next.has(file.key)) next.delete(file.key);
+			else next.set(file.key, file);
 			return next;
 		});
+	};
+
+	const knownFiles = folderFiles ?? (cursor === null ? loadedFiles : null);
+	const pickableCount = knownFiles?.filter(pickable).length ?? null;
+	const allPicked = pickableCount !== null && pickableCount > 0 && picked.size >= pickableCount;
+
+	/** Picks every importable file of the folder, listing the pages not loaded yet; with all picked, unpicks all. */
+	const togglePickAll = async () => {
+		if (!source || run || pickingAll) return;
+		if (allPicked) {
+			setPicked(new Map());
+			return;
+		}
+		let all = knownFiles;
+		if (!all) {
+			const visit = folderVisit.current;
+			setPickingAll(true);
+			try {
+				all = await listAllFiles(source, trail[trail.length - 1].location);
+			} catch (err) {
+				logFailure("list failed", err);
+				toast.warning(importErrorMessage(err));
+				return;
+			} finally {
+				setPickingAll(false);
+			}
+			if (visit !== folderVisit.current) return;
+			setFolderFiles(all);
+		}
+		setPicked(new Map(all.filter(pickable).map((f) => [f.key, f])));
+	};
+
+	/** The picked files in the folder's order. */
+	const pickedFiles = (() => {
+		const order = folderFiles ?? loadedFiles;
+		const listed = order.filter((f) => picked.has(f.key));
+		return listed.length === picked.size ? listed : [...picked.values()];
+	})();
 
 	const afterImport = () => {
 		qc.invalidateQueries({ queryKey: bookKeys.all });
@@ -240,25 +337,23 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		void refreshLibrary();
 	};
 
-	const endRun = () => {
-		activeRun.current = null;
-		setRun(null);
+	const endRun = (controller: AbortController) => {
+		if (pageRun.current === controller) pageRun.current = null;
+		setRun(() => null);
 	};
 
-	const startRun = () => {
+	const startRun = ({ outlivesPage }: { outlivesPage: boolean }) => {
 		const controller = new AbortController();
-		activeRun.current = controller;
+		if (!outlivesPage) pageRun.current = controller;
 		setSummary(null);
-		setRun({ progress: NO_PROGRESS, percent: 0, cancel: () => controller.abort() });
+		setRun(() => ({ progress: NO_PROGRESS, percent: 0, cancel: () => controller.abort() }));
 		return controller;
 	};
 
 	/** The picked files, for the import sheet. */
 	const askPicked = () => {
 		if (!source || run) return;
-		const files = entries.filter(
-			(e): e is StorageFile => e.kind === "file" && picked.has(e.key) && !e.unavailable,
-		);
+		const files = pickedFiles;
 		if (files.length === 0) return;
 		const here = trail[trail.length - 1];
 		setRequest({
@@ -273,7 +368,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 	const askFolder = async () => {
 		if (!source || run) return;
 		const here = trail[trail.length - 1];
-		const controller = startRun();
+		const controller = startRun({ outlivesPage: false });
 		let files: StorageFile[];
 		try {
 			files = await listAllFiles(source, here.location);
@@ -282,7 +377,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			toast.warning(importErrorMessage(err));
 			return;
 		} finally {
-			endRun();
+			endRun(controller);
 		}
 		if (controller.signal.aborted) return;
 		if (files.length === 0) {
@@ -331,7 +426,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 
 	const stageOne = async (file: StorageFile, settings: ImportSettings) => {
 		if (!source) return;
-		const controller = startRun();
+		const controller = startRun({ outlivesPage: false });
 		const one = { done: 0, total: 1, current: file.name };
 		setRun((r) => r && advance(r, one, 0));
 		try {
@@ -339,7 +434,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				signal: controller.signal,
 				onProgress: (pct) => setRun((r) => r && advance(r, one, pct)),
 			});
-			setPicked(new Set());
+			setPicked(new Map());
 			stage(staged);
 		} catch (err) {
 			if (!controller.signal.aborted && errorCode(err) !== "CANCELLED") {
@@ -347,7 +442,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				toast.warning(importErrorMessage(err));
 			}
 		} finally {
-			endRun();
+			endRun(controller);
 		}
 	};
 
@@ -359,7 +454,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		folderPath: string | null,
 	): Promise<RemoteImportResult | null> => {
 		if (!source) return null;
-		const controller = startRun();
+		const controller = startRun({ outlivesPage: true });
 		try {
 			const result = await importRemoteFiles({
 				source,
@@ -376,15 +471,17 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				onProgress: (progress) => setRun((r) => r && advance(r, progress, 0)),
 				onFileProgress: (pct) => setRun((r) => r && advance(r, r.progress, pct)),
 			});
-			setSummary({ ...result, total: files.length });
-			setPicked(new Set());
+			const ended = { ...result, total: files.length };
+			setSummary(ended);
+			if (!isWatched(connectionId)) announce(ended);
+			setPicked(new Map());
 			return result;
 		} catch (err) {
 			logFailure("batch failed", err);
 			toast.warning(importErrorMessage(err));
 			return null;
 		} finally {
-			endRun();
+			endRun(controller);
 			afterImport();
 		}
 	};
@@ -400,6 +497,13 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		loading,
 		error,
 		picked,
+		pickedFiles,
+		/** Select-all's box: checked, mixed (some picked) or empty. */
+		pickAll: allPicked ? ("all" as const) : picked.size > 0 ? ("some" as const) : ("none" as const),
+		pickingAll,
+		/** False when the folder is known to hold nothing left to pick. */
+		canPickAll: pickableCount !== 0,
+		togglePickAll: () => void togglePickAll(),
 		inLibrary,
 		run,
 		summary,

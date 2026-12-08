@@ -36,6 +36,7 @@ Settings › Desktop (`routes/tabs/settings/desktop.tsx`, desktop app only) read
 - Shortcut (`src/main/hotkey.ts`): `globalShortcut`, through the GlobalShortcuts portal on Wayland. Hyprland gets no grab; Settings shows a `bind = …, exec, lesefluss --toggle` line instead. A shortcut another app holds shows as taken, with the command for the desktop's own shortcut settings.
 - A second `lesefluss --toggle` or `lesefluss://toggle` shows or hides the window (throttled); any other second start brings it forward.
 - Start on login (`src/main/autostart.ts`): an XDG autostart entry on Linux, the login item elsewhere; it starts with `--hidden`, so the app waits in the tray.
+- App menu (`src/main/app-menu.ts`, AppImage only, LESE-398): the first start asks once (native box, `appMenuOffered` in prefs) to add `lesefluss.desktop` and the 512 px `lesefluss.png` under `$XDG_DATA_HOME` (`applications/`, `icons/hicolor/512x512/apps/`); Settings › Desktop has the switch (`desktop:app-menu-set`, its state is whether the file exists, `appMenu` in `desktop:status`). Every start rewrites an existing entry to the current `$APPIMAGE`, as the scheme handler is. The deb, Windows and dev builds show neither.
 - Quit and hide to the tray first ask the page to save the reading position (`app:flush-request`, at most 4 s, `src/main/flush.ts`); the page runs `flushPendingSaves`.
 
 E2E fakes the tray (`LESEFLUSS_E2E_TRAY`) and the shortcut (`LESEFLUSS_E2E_HOTKEY`) in `e2e-hooks.ts`.

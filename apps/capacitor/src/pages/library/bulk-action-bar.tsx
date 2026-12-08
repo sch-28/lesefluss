@@ -11,7 +11,7 @@ import {
 	X,
 } from "lucide-react";
 import type React from "react";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { tabBarHidden } from "../../components/app-shell/tab-bar-visibility";
 import type { BulkSheet, UseLibrarySelection } from "./use-library-selection";
 
@@ -40,7 +40,9 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 		tabBarHidden.set(true);
 		return () => tabBarHidden.set(false);
 	}, []);
-	const isIdle = selection.picked.length === 0 || selection.isRunning;
+	const isIdle = selection.pickedCount === 0 || selection.isRunning;
+	const hasSeries = selection.pickedSeries.length > 0;
+	const reasonId = useId();
 
 	return (
 		<div
@@ -49,6 +51,14 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 			data-toast-clear
 			className="fixed inset-x-0 bottom-0 z-40 border-border border-t bg-card pb-[var(--safe-bottom)] md:inset-x-auto md:bottom-6 md:left-[calc(50%+var(--side-nav-w)/2)] md:w-[calc(100vw-var(--side-nav-w)-2rem)] md:max-w-md md:-translate-x-1/2 md:rounded-xl md:border md:pb-0 md:shadow-lg xl:w-auto xl:max-w-[calc(100vw-var(--side-nav-w)-2rem)]"
 		>
+			{hasSeries && (
+				<p
+					id={reasonId}
+					className="border-border border-b px-3 py-1.5 text-muted-foreground text-xs"
+				>
+					{SERIES_REASON}
+				</p>
+			)}
 			<div className="flex flex-col xl:flex-row xl:items-center xl:gap-2 xl:px-2">
 				<div className="flex min-h-11 min-w-0 flex-wrap items-center gap-1 px-2 xl:h-12 xl:flex-nowrap xl:px-0">
 					<Button variant="ghost" size="sm" disabled={selection.isRunning} onClick={selection.exit}>
@@ -58,7 +68,7 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 					<span className="flex-1 whitespace-nowrap px-1 font-semibold text-sm xl:min-w-28">
 						{selection.isRunning
 							? `${selection.progress.done} of ${selection.progress.total}…`
-							: `${selection.picked.length} selected`}
+							: `${selection.pickedCount} selected`}
 					</span>
 					<Button
 						variant="ghost"
@@ -76,7 +86,8 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 							key={sheet}
 							label={label}
 							icon={Icon}
-							disabled={isIdle}
+							disabled={isIdle || hasSeries}
+							reasonId={hasSeries ? reasonId : undefined}
 							onClick={() => selection.openSheet(sheet)}
 						/>
 					))}
@@ -84,7 +95,8 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 						label="More"
 						ariaLabel="More bulk actions"
 						icon={MoreHorizontal}
-						disabled={isIdle}
+						disabled={isIdle || hasSeries}
+						reasonId={hasSeries ? reasonId : undefined}
 						onClick={() => selection.openSheet("actions")}
 					/>
 					{/* Only on the one-line desktop bar: wrapped below it, the line would end up at a row's edge. */}
@@ -105,6 +117,8 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 	);
 };
 
+const SERIES_REASON = "A series can only be deleted. Deselect it to edit books.";
+
 /** Icon over label on a phone or a narrow window, the way the tab bar reads; one line on a wide desktop. */
 const BarAction: React.FC<{
 	label: string;
@@ -112,11 +126,14 @@ const BarAction: React.FC<{
 	icon: LucideIcon;
 	destructive?: boolean;
 	disabled: boolean;
+	/** The visible line saying why it is disabled. */
+	reasonId?: string;
 	onClick: () => void;
-}> = ({ label, ariaLabel, icon: Icon, destructive, disabled, onClick }) => (
+}> = ({ label, ariaLabel, icon: Icon, destructive, disabled, reasonId, onClick }) => (
 	<button
 		type="button"
 		aria-label={ariaLabel}
+		aria-describedby={reasonId}
 		disabled={disabled}
 		onClick={onClick}
 		className={cn(

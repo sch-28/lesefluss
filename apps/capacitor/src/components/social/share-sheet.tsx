@@ -1,4 +1,5 @@
 import type { SocialIdentity } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -187,7 +188,7 @@ export function ShareSheet({
 					</Button>
 					{!blocker && friends.length > 0 && (
 						<Button className="flex-1 md:flex-none" disabled={!canSubmit} onClick={submit}>
-							{share.isPending ? "Sharing…" : "Share"}
+							<BusyLabel isBusy={share.isPending} label="Share" busyLabel="Sharing…" />
 						</Button>
 					)}
 				</DrawerFooter>

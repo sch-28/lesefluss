@@ -3,6 +3,7 @@ import { AppWindow, Inbox, Monitor, Power } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { PageBody } from "@/components/page-body";
+import { DesktopAppMenuRow } from "@/components/settings/desktop-app-menu-row";
 import { DesktopShortcutRow } from "@/components/settings/desktop-shortcut-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { toast } from "@/components/toast";
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/tabs/settings/desktop")({
 });
 
 function DesktopSettingsPage() {
-	const { settings, status, save } = useDesktopSettings();
+	const { settings, status, save, setAppMenu, appMenuPending } = useDesktopSettings();
 	// Until the shell answers, assume a tray: the rows then only wait, never flash a warning.
 	const hasTray = status?.tray ?? true;
 	const set = (patch: Partial<DesktopSettings>, failure: string) =>
@@ -70,6 +71,20 @@ function DesktopSettingsPage() {
 						onChange={(toggleHotkey) => save({ toggleHotkey })}
 					/>
 				</SettingsSection>
+
+				<DesktopAppMenuRow
+					exists={status?.appMenu}
+					pending={appMenuPending}
+					onChange={(on) =>
+						setAppMenu(on).catch(() =>
+							toast.error(
+								on
+									? "Couldn't add Lesefluss to the app menu"
+									: "Couldn't remove the app menu entry",
+							),
+						)
+					}
+				/>
 			</PageBody>
 		</div>
 	);

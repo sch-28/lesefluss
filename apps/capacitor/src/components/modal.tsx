@@ -1,3 +1,4 @@
+import { AnimatedHeight } from "@lesefluss/ui/animated-height";
 import {
 	Dialog,
 	DialogClose,
@@ -80,8 +81,10 @@ export const Modal: React.FC<ModalProps> = ({
 						{description}
 					</DialogDescription>
 				)}
-				<div className="flex shrink-0 flex-col gap-3">{children}</div>
-				{footer && <DialogFooter className="shrink-0">{footer}</DialogFooter>}
+				<AnimatedHeight className="flex flex-col gap-4">
+					<div className="flex flex-col gap-3">{children}</div>
+					{footer && <DialogFooter>{footer}</DialogFooter>}
+				</AnimatedHeight>
 			</DialogContent>
 		</Dialog>
 	);

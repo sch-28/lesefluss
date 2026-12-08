@@ -44,5 +44,6 @@ ui:
       - "!**/__harness__/**"
       - "!**/e2e/**"
 loop:
+  maxRounds: 4
   afk:
     maxTickets: 100

@@ -33,5 +33,16 @@ export function useDesktopSettings() {
 		onSuccess: (next) => queryClient.setQueryData(SETTINGS_KEY, next),
 		onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
 	});
-	return { settings: settings.data, status: status.data, save: save.mutateAsync };
+	const appMenu = useMutation({
+		mutationFn: (enabled: boolean) => bridge().settings.setAppMenu(enabled),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
+	});
+	return {
+		settings: settings.data,
+		status: status.data,
+		save: save.mutateAsync,
+		setAppMenu: appMenu.mutateAsync,
+		/** The switch's new value while the entry is written, so it does not flip back meanwhile. */
+		appMenuPending: appMenu.isPending ? appMenu.variables : undefined,
+	};
 }

@@ -43,11 +43,14 @@ vi.mock("@/contexts/import-staging-context", () => ({
 }));
 vi.mock("@/services/db/queries/books", async (original) => ({
 	...(await original<typeof import("@/services/db/queries/books")>()),
-	getBookIdsBySource: async () => new Map(),
+	getBookIdsBySource: async () => inLibrary,
 }));
 vi.mock("@/services/sync", () => ({ scheduleSyncPush: vi.fn() }));
+let inLibrary = new Map<string, string>();
 const watchFolder = vi.hoisted(() => vi.fn(async () => ({})));
 vi.mock("@/services/connectors/folder-watch", () => ({ watchFolder }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), info: vi.fn() }));
+vi.mock("@/components/toast", () => ({ toast }));
 
 const { runPercent, useStorageBrowser } = await import("../use-storage-browser");
 
@@ -67,6 +70,7 @@ let view: Rendered | undefined;
 afterEach(() => view?.unmount());
 beforeEach(async () => {
 	vi.clearAllMocks();
+	inLibrary = new Map();
 	percents = [];
 	connectionId = `c${++mounts}`;
 	view = await render(<Probe />);
@@ -285,5 +289,199 @@ describe("the storage browser's states (LESE-365)", () => {
 		expect(runPercent({ done: 3, total: 4, current: "" }, 0)).toBe(75);
 		expect(runPercent({ done: 4, total: 4, current: "" }, 100)).toBe(100);
 		expect(runPercent({ done: 1, total: 4, current: "" }, Number.NaN)).toBe(25);
+	});
+});
+
+describe("a folder import outlives the storage browser (LESE-402)", () => {
+	type Opts = {
+		signal: AbortSignal;
+		onProgress: (p: { done: number; total: number; current: string }) => void;
+	};
+	const pending = () => {
+		let given: Opts | undefined;
+		let finish: (result: object) => void = () => {};
+		calls.importRemoteFiles.mockImplementationOnce(((opts: Opts) => {
+			given = opts;
+			return new Promise((resolve) => (finish = resolve));
+		}) as never);
+		return { opts: () => given, finish: (result: object) => act(async () => finish(result)) };
+	};
+	const remount = async () => {
+		view?.unmount();
+		view = await render(<Probe />);
+		await flush();
+	};
+
+	it("keeps running when the browser is left, and shows its progress and result on return", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await act(async () => run.opts()?.onProgress({ done: 24, total: 110, current: "025.cbz" }));
+		view?.unmount();
+		expect(run.opts()?.signal.aborted).toBe(false);
+		view = await render(<Probe />);
+		await flush();
+		expect(browser.run?.progress).toEqual({ done: 24, total: 110, current: "025.cbz" });
+		view?.unmount();
+		await run.finish({
+			imported: 110,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: false,
+			collectionId: "col1",
+		});
+		await flush();
+		expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Added 110 books"));
+		view = await render(<Probe />);
+		await flush();
+		expect(browser.run).toBeNull();
+		expect(browser.summary).toMatchObject({ imported: 110, total: 2 });
+		await act(async () => browser.dismissSummary());
+		await remount();
+		expect(browser.summary).toBeNull();
+	});
+
+	it("marks the run's files as in the library in a browser opened while it ran", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await remount();
+		expect(browser.inLibrary.size).toBe(0);
+		inLibrary = new Map([["comics/1.cbz", "b1"]]);
+		await run.finish({
+			imported: 1,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: false,
+			collectionId: "col1",
+		});
+		await flush();
+		expect(browser.inLibrary.size).toBe(1);
+	});
+
+	it("drops a pick whose file landed in the library meanwhile, so it is not imported twice (LESE-406)", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await remount();
+		await pick("1.cbz", "2.cbz");
+		inLibrary = new Map([["comics/1.cbz", "b1"]]);
+		await run.finish({
+			imported: 1,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: false,
+			collectionId: "col1",
+		});
+		await flush();
+		expect([...browser.picked.keys()]).toEqual(["2.cbz"]);
+		expect(browser.pickedFiles.map((f) => f.name)).toEqual(["2.cbz"]);
+	});
+
+	it("says a stopped run stopped, with how many were added, when nobody watches it", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await act(async () => browser.run?.cancel());
+		expect(run.opts()?.signal.aborted).toBe(true);
+		view?.unmount();
+		await run.finish({
+			imported: 24,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: true,
+			collectionId: "col1",
+		});
+		await flush();
+		expect(toast.warning).toHaveBeenCalledWith(
+			expect.stringMatching(/Added 24 books.*Stopped.*Start the import again to add the rest/),
+		);
+	});
+
+	it("shows the result where the run was watched, with no toast", async () => {
+		const run = pending();
+		await importFolder(settingsOf());
+		await run.finish({
+			imported: 2,
+			alreadyHad: 0,
+			failures: [],
+			cancelled: false,
+			collectionId: "col1",
+		});
+		await flush();
+		expect(browser.summary).toMatchObject({ imported: 2 });
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+});
+
+describe("picking in the storage browser (LESE-403)", () => {
+	const unavailable = { ...fileOf("4.cbz"), unavailable: "Not a book" };
+	const owned = fileOf("5.cbz");
+	const folder = [fileOf("1.cbz"), fileOf("2.cbz"), fileOf("3.cbz"), unavailable, owned];
+	const keys = () => [...browser.picked.keys()];
+
+	const openFolder = async (entries: StorageFile[], cursor: string | null) => {
+		inLibrary = new Map([[owned.sourcePath, "b5"]]);
+		view?.unmount();
+		view = await render(<Probe />);
+		await flush();
+		vi.mocked(source.list).mockResolvedValueOnce({ title: "", entries, cursor });
+		await act(async () => browser.open({ location: "comics/part-7/", title: "part-7" }));
+		await flush();
+	};
+
+	it("select all picks every importable file of the folder, also pages not loaded, and again none", async () => {
+		await openFolder(folder.slice(0, 2), "page-2");
+		calls.listAllFiles.mockResolvedValueOnce(folder);
+		expect(browser.pickAll).toBe("none");
+		await act(async () => browser.togglePickAll());
+		await flush();
+		expect(calls.listAllFiles).toHaveBeenCalledWith(source, "comics/part-7/");
+		expect(keys().sort()).toEqual(["1.cbz", "2.cbz", "3.cbz"]);
+		expect(browser.pickAll).toBe("all");
+		await act(async () => browser.askPicked());
+		expect(browser.request?.files.map((f) => f.name)).toEqual(["1.cbz", "2.cbz", "3.cbz"]);
+		await act(async () => browser.togglePickAll());
+		expect(keys()).toEqual([]);
+		expect(browser.pickAll).toBe("none");
+		await pick("2.cbz");
+		expect(browser.pickAll).toBe("some");
+		await act(async () => browser.togglePickAll());
+		await flush();
+		expect(keys().sort()).toEqual(["1.cbz", "2.cbz", "3.cbz"]);
+		expect(calls.listAllFiles).toHaveBeenCalledTimes(1);
+	});
+
+	it("picks a fully loaded folder without listing it again, and never a file in the library", async () => {
+		await openFolder(folder, null);
+		await act(async () => browser.togglePickAll());
+		expect(calls.listAllFiles).not.toHaveBeenCalled();
+		expect(keys().sort()).toEqual(["1.cbz", "2.cbz", "3.cbz"]);
+		await act(async () => browser.toggle(owned));
+		expect(keys()).not.toContain("5.cbz");
+	});
+
+	it("shift-click picks the importable rows between the last row clicked and this one", async () => {
+		await openFolder([...folder, fileOf("6.cbz")], null);
+		await act(async () => browser.toggle(folder[0]));
+		await act(async () => browser.toggle(fileOf("6.cbz"), true));
+		expect(keys().sort()).toEqual(["1.cbz", "2.cbz", "3.cbz", "6.cbz"]);
+		await act(async () => browser.toggle(folder[2]));
+		await act(async () => browser.toggle(folder[1], true));
+		expect(keys().sort()).toEqual(["1.cbz", "6.cbz"]);
+	});
+
+	it("keeps the picks through Load more and drops them on leaving the folder", async () => {
+		await openFolder(folder.slice(0, 2), "page-2");
+		await pick("1.cbz");
+		vi.mocked(source.list).mockResolvedValueOnce({
+			title: "",
+			entries: folder.slice(2),
+			cursor: null,
+		});
+		await act(async () => browser.loadMore());
+		await flush();
+		expect(browser.entries).toHaveLength(5);
+		expect(keys()).toEqual(["1.cbz"]);
+		await act(async () => browser.goUpTo(0));
+		await flush();
+		expect(keys()).toEqual([]);
+		expect(browser.pickAll).toBe("none");
 	});
 });
