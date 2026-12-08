@@ -7,11 +7,12 @@ const signInWithPassword = vi.hoisted(() =>
 );
 const openBrowserSignIn = vi.hoisted(() => vi.fn(async () => {}));
 const requestPasswordReset = vi.hoisted(() => vi.fn<(email: string) => Promise<void>>());
+const signInWithCode = vi.hoisted(() => vi.fn<(pasted: string) => Promise<void>>());
 
 const theme = vi.hoisted(() => ({ isEinkMode: false }));
 
 vi.mock("@/contexts/sync-context", () => ({
-	useSyncContext: () => ({ signInWithPassword }),
+	useSyncContext: () => ({ signInWithPassword, signInWithCode }),
 }));
 vi.mock("@/contexts/theme-context", () => ({ useTheme: () => theme }));
 
@@ -33,6 +34,7 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	signInWithPassword.mockReset();
+	signInWithCode.mockReset();
 	theme.isEinkMode = false;
 	openBrowserSignIn.mockClear();
 	requestPasswordReset.mockReset();
@@ -60,6 +62,12 @@ async function type(field: HTMLInputElement, value: string) {
 async function openEmailForm() {
 	await act(async () => {
 		view?.getButton(/^Sign in with email and password/).click();
+	});
+}
+
+async function openCodePane() {
+	await act(async () => {
+		view?.getButton("Enter code from your browser").click();
 	});
 }
 
@@ -174,23 +182,53 @@ describe("SignInOptions", () => {
 			view = await render(<SignInOptions />);
 			expect(scrollIntoView).not.toHaveBeenCalled();
 			await openEmailForm();
-			expect(scrolled).toEqual([view.container.querySelector("form")]);
+			const form = view.container.querySelector("form");
+			expect(scrolled).toHaveLength(1);
+			expect(scrolled[0]?.contains(form)).toBe(true);
 			expect(view.getButton("Forgot password?").getAttribute("data-variant")).toBe("link");
 		} finally {
 			scrollIntoView.mockRestore();
 		}
 	});
 
-	it("leads with the browser normally and with the phone in e-ink mode", async () => {
-		const filledButton = () =>
-			view?.container.querySelector("button[data-variant='default']")?.textContent;
+	it("lists browser, phone, email and code as equal rows, the phone first in e-ink mode", async () => {
+		const rows = () =>
+			[
+				...(view?.container.querySelectorAll<HTMLButtonElement>(
+					"[data-orientation] > div > button, [data-orientation] > button, [data-orientation] h3 > button",
+				) ?? []),
+			].map((b) => b.getAttribute("aria-label"));
+		const solidRow = () =>
+			view?.container
+				.querySelector(".bg-primary.text-primary-foreground")
+				?.closest("button")
+				?.getAttribute("aria-label");
 		view = await render(<SignInOptions />);
-		expect(filledButton()).toBe("Continue in your browser");
+		expect(rows()).toEqual([
+			"Continue in your browser",
+			"Sign in with your phone",
+			"Sign in with email and password",
+			"Enter code from your browser",
+		]);
+		expect(solidRow()).toBe("Continue in your browser");
 		view.unmount();
 
 		theme.isEinkMode = true;
 		view = await render(<SignInOptions />);
-		expect(filledButton()).toBe("Sign in with your phone");
+		expect(rows().slice(0, 2)).toEqual(["Sign in with your phone", "Continue in your browser"]);
+		expect(solidRow()).toBe("Sign in with your phone");
+	});
+
+	it("opens one pane at a time", async () => {
+		view = await render(<SignInOptions />);
+		await openEmailForm();
+		expect(view.container.querySelector("input[type='email']")).not.toBeNull();
+		await openCodePane();
+		expect(view.container.querySelector("input[type='email']")).toBeNull();
+		expect(input("Code from the browser page")).toBeTruthy();
+		expect(view.getButton(/^Sign in with email and password/).getAttribute("aria-expanded")).toBe(
+			"false",
+		);
 	});
 
 	it("runs the pre-hook before opening the browser sign-in", async () => {
@@ -262,5 +300,72 @@ describe("SignInOptions", () => {
 		} finally {
 			window.matchMedia = matchMedia;
 		}
+	});
+
+	describe("the code pane (LESE-399)", () => {
+		const CODE = `${"a".repeat(43)}.0b7e4d1c-2f9a-4e8b-9c3d-5a6f7e8d9c0b`;
+
+		it("keeps Sign in disabled while the field is empty and redeems the pasted code", async () => {
+			signInWithCode.mockResolvedValue();
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			const field = input("Code from the browser page");
+			expect(field.getAttribute("autocomplete")).toBe("off");
+			expect(field.getAttribute("spellcheck")).toBe("false");
+			expect(view.getButton("Sign in").disabled).toBe(true);
+
+			await type(field, CODE);
+			expect(view.getButton("Sign in").disabled).toBe(false);
+			await submit();
+			expect(signInWithCode).toHaveBeenCalledWith(CODE);
+			expect(input("Code from the browser page").value).toBe("");
+		});
+
+		it("says at the field that a malformed code is not a code, before any request", async () => {
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			const field = input("Code from the browser page");
+			await type(field, "hello");
+			await act(async () => {
+				field.focus();
+				field.blur();
+			});
+			expect(view.text()).toContain("That doesn't look like a sign-in code.");
+			await submit();
+			expect(signInWithCode).not.toHaveBeenCalled();
+			expect(field.getAttribute("aria-invalid")).toBe("true");
+		});
+
+		it("shows the redeem error at the field and keeps the code for another try", async () => {
+			const { PastedCodeError } = await import("@/services/sync");
+			signInWithCode.mockRejectedValueOnce(new PastedCodeError("other-sign-in"));
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			await type(input("Code from the browser page"), CODE);
+			await submit();
+			expect(view.text()).toContain("This code is from another sign-in.");
+			expect(input("Code from the browser page").value).toBe(CODE);
+			expect(view.getButton("Sign in").disabled).toBe(false);
+		});
+
+		it("fills the field from the clipboard with Paste, and hides Paste without clipboard access", async () => {
+			vi.stubGlobal("navigator", {
+				...navigator,
+				clipboard: { readText: vi.fn(async () => ` ${CODE}\n`) },
+			});
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			await act(async () => {
+				view?.getButton("Paste").click();
+			});
+			await flush();
+			expect(input("Code from the browser page").value).toBe(CODE);
+			view.unmount();
+
+			vi.stubGlobal("navigator", { ...navigator, clipboard: undefined });
+			view = await render(<SignInOptions />);
+			await openCodePane();
+			expect(view.queryButton("Paste")).toBeNull();
+		});
 	});
 });

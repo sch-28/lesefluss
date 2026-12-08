@@ -59,6 +59,19 @@ export function buildMobileDeepLink(
 	return `${base}${/^https?:\/\//.test(base) ? "#" : "?"}${params.toString()}`;
 }
 
+/**
+ * What the hand-over page shows for an app the link did not reach (LESE-399): the
+ * link's own single-use code, which only the verifier of the app that started this
+ * sign-in redeems, and the state that app checks first. A legacy token is a session
+ * on its own, so it is never shown.
+ */
+export function handoverCodeFor(
+	credential: MobileHandoffCredential,
+	state: string,
+): string | undefined {
+	return "code" in credential ? `${credential.code}.${state}` : undefined;
+}
+
 export function mobileCallbackPath(search: {
 	state?: string;
 	challenge?: string;

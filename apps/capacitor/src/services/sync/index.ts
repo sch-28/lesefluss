@@ -156,6 +156,12 @@ export {
 export { sessionTokenFromCallback } from "./mobile-handoff";
 export { PasswordResetError, requestPasswordReset } from "./password-reset";
 export { PasswordSignInError, signInWithPassword } from "./password-sign-in";
+export {
+	PASTED_CODE_MESSAGES,
+	PastedCodeError,
+	parsePastedCode,
+	redeemPastedCode,
+} from "./pasted-code";
 export { loadServerClockOffset } from "./server-clock";
 export { dismissServerOlderNotice, getServerOlder, ServerOlderError } from "./server-older";
 export {

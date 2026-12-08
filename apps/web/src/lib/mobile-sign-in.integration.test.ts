@@ -299,6 +299,7 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			expect(params.get("state")).toBe("s1");
 			expect(params.has("token")).toBe(false);
 			expect(deepLink).not.toContain(browserToken);
+			expect(result.kind === "ok" && result.handoverCode).toBe(`${params.get("code")}.s1`);
 
 			const res = await exchange(params.get("code"), verifier);
 			expect(res.status).toBe(200);
@@ -344,6 +345,7 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			expect(result.kind).toBe("ok");
 			const params = deepLinkParams(result.kind === "ok" ? result.deepLink : "");
 			expect(params.get("state")).toBe("legacy");
+			expect(result.kind === "ok" && result.handoverCode).toBeUndefined();
 			const token = params.get("token") ?? "";
 			expect(token).not.toBe("");
 			expect(token).not.toBe(browserToken);

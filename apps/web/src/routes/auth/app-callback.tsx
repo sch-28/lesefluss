@@ -2,6 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
 import * as React from "react";
 import { GooglePlayBadge } from "~/components/google-play-badge";
+import { HandoverCode, useStillHere } from "~/components/handover-code";
 import { appAuthCallbackIntentUrl } from "~/lib/store-links";
 import { useIsAndroid } from "~/lib/use-is-android";
 import { seo } from "~/utils/seo";
@@ -21,23 +22,37 @@ export const Route = createFileRoute("/auth/app-callback")({
 	component: AppCallback,
 });
 
-function useHandoffIntent(): string | undefined {
-	const [intent, setIntent] = React.useState<string>();
+function useHandoff(): { intent: string; code: string } | undefined {
+	const [handoff, setHandoff] = React.useState<{ intent: string; code: string }>();
 	React.useEffect(() => {
 		const params = new URLSearchParams(window.location.hash.slice(1));
 		if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-		if (params.get("code") && params.get("state")) setIntent(appAuthCallbackIntentUrl(params));
+		const code = params.get("code");
+		const state = params.get("state");
+		if (code && state)
+			setHandoff({ intent: appAuthCallbackIntentUrl(params), code: `${code}.${state}` });
 	}, []);
-	return intent;
+	return handoff;
 }
 
 function AppCallback() {
 	const isAndroid = useIsAndroid();
-	const intent = useHandoffIntent();
+	const handoff = useHandoff();
+	const intent = handoff?.intent;
+	const isStillHere = useStillHere();
+	// The Android branch resolves only on the client and grows the centred column, which
+	// would move everything already painted. Hidden until then, the growth is not a shift.
+	const [hasResolved, setHasResolved] = React.useState(false);
+	React.useEffect(() => setHasResolved(true), []);
 
 	return (
 		<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
-			<div className="w-full max-w-sm text-center">
+			<div
+				className={
+					hasResolved ? "w-full max-w-sm text-center" : "invisible w-full max-w-sm text-center"
+				}
+				data-testid="app-callback-card"
+			>
 				<h1 className="font-bold text-2xl tracking-tight">Returning to Lesefluss…</h1>
 				{isAndroid && intent ? (
 					<>
@@ -47,6 +62,7 @@ function AppCallback() {
 						<Button asChild className="mt-6 w-full">
 							<a href={intent}>Open Lesefluss</a>
 						</Button>
+						{handoff && <HandoverCode code={handoff.code} isPhone isShown={isStillHere} />}
 					</>
 				) : (
 					<p className="mt-2 text-muted-foreground text-sm">

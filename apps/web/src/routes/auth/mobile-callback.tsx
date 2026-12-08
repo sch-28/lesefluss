@@ -3,6 +3,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import * as React from "react";
+import { HandoverCode, useStillHere } from "~/components/handover-code";
 import { mobileCallbackPath } from "~/lib/mobile-callback";
 import {
 	MOBILE_FLOW_COOKIE,
@@ -59,7 +60,13 @@ export const Route = createFileRoute("/auth/mobile-callback")({
 		return result;
 	},
 	loader: ({ context }) => {
-		if (context.kind === "ok") return { kind: "ok" as const, deepLink: context.deepLink };
+		if (context.kind === "ok") {
+			return {
+				kind: "ok" as const,
+				deepLink: context.deepLink,
+				handoverCode: context.handoverCode,
+			};
+		}
 		if (context.kind === "confirm") return { kind: "confirm" as const, email: context.email };
 		return {
 			kind: "refused" as const,
@@ -80,6 +87,17 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
 			</div>
 		</div>
 	);
+}
+
+/**
+ * The desktop app has no App Link, so whether its scheme opened it is unknown: the
+ * code shows at once. A phone gets it only while the page stays in front.
+ */
+function CodeIfAppMissed({ code }: { code: string | undefined }) {
+	const isDesktop = Route.useSearch().app === "desktop";
+	const isStillHere = useStillHere();
+	if (!code) return null;
+	return <HandoverCode code={code} isPhone={!isDesktop} isShown={isDesktop || isStillHere} />;
 }
 
 function MobileCallback() {
@@ -112,6 +130,7 @@ function MobileCallback() {
 			<Button asChild className="mt-6 w-full">
 				<a href={deepLink}>Open Lesefluss</a>
 			</Button>
+			<CodeIfAppMissed code={data.kind === "ok" ? data.handoverCode : undefined} />
 		</Shell>
 	);
 }
@@ -121,6 +140,7 @@ function ConfirmHandoff({ email }: { email: string }) {
 	const [failed, setFailed] = React.useState(false);
 	const [pending, setPending] = React.useState(false);
 	const [deepLink, setDeepLink] = React.useState<string>();
+	const [handoverCode, setHandoverCode] = React.useState<string>();
 
 	const handOver = async () => {
 		setPending(true);
@@ -128,6 +148,7 @@ function ConfirmHandoff({ email }: { email: string }) {
 		const result = await confirmMobileHandoff({ data: search }).catch(() => null);
 		if (result?.kind === "ok") {
 			setDeepLink(result.deepLink);
+			setHandoverCode(result.handoverCode);
 			window.location.href = result.deepLink;
 			return;
 		}
@@ -142,9 +163,12 @@ function ConfirmHandoff({ email }: { email: string }) {
 				Continue only if you started this sign-in from the Lesefluss app.
 			</p>
 			{deepLink ? (
-				<Button asChild className="mt-6 w-full">
-					<a href={deepLink}>Open Lesefluss</a>
-				</Button>
+				<>
+					<Button asChild className="mt-6 w-full">
+						<a href={deepLink}>Open Lesefluss</a>
+					</Button>
+					<CodeIfAppMissed code={handoverCode} />
+				</>
 			) : (
 				<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
 					{pending ? "Signing in…" : "Continue to the app"}

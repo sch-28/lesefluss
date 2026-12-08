@@ -37,6 +37,7 @@ import {
 	notBackedUpMessage,
 	onBooksNotBackedUp,
 	onSessionLost,
+	redeemPastedCode,
 	signInWithPassword as requestPasswordSignIn,
 	retryPendingSignOut,
 	SYNC_ENABLED,
@@ -431,6 +432,14 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		[completeLogin],
 	);
 
+	const signInWithCode = useCallback(
+		async (pasted: string) => {
+			setSyncError(null);
+			await completeLogin(await redeemPastedCode(pasted));
+		},
+		[completeLogin],
+	);
+
 	const signInWithSessionToken = useCallback(
 		async (token: string) => {
 			setSyncError(null);
@@ -511,6 +520,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		syncNow,
 		signInWithPassword,
 		signInWithSessionToken,
+		signInWithCode,
 	};
 
 	return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

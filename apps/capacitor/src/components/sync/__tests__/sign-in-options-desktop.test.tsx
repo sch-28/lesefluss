@@ -44,7 +44,8 @@ describe("SignInOptions in the desktop app (LESE-387)", () => {
 		view = await render(<SignInOptions />);
 		expect(view.queryButton("Continue in your browser")).not.toBeNull();
 		expect(view.queryButton("Sign in with your phone")).not.toBeNull();
-		expect(view.text()).toContain("Rather sign in right here?");
+		expect(view.text()).toContain("Sign in right here.");
+		expect(view.queryButton("Enter code from your browser")).not.toBeNull();
 
 		await act(async () => {
 			view?.getButton(/^Sign in with email and password/).click();
