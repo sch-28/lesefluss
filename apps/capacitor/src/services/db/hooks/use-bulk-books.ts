@@ -21,10 +21,11 @@ import {
 	type SequentialProgress,
 } from "../../../services/batch/run-sequential";
 import { removeBook } from "../../book-import";
+import { removeSerial } from "../../serial-scrapers";
 import { scheduleSyncPush } from "../../sync";
 import { queries } from "../queries";
-import type { Book } from "../schema";
-import { bookKeys, glossaryKeys, statsKeys, syncKeys } from "./query-keys";
+import type { Book, Series } from "../schema";
+import { bookKeys, glossaryKeys, serialKeys, statsKeys, syncKeys } from "./query-keys";
 
 /**
  * What one book's tags should become. Declared here, beside the action that
@@ -109,7 +110,8 @@ export function runFor(action: BulkAction): (book: Book) => Promise<unknown> {
 }
 
 type UseBulkBookActions = {
-	run: (action: BulkAction, books: Book[]) => Promise<BulkOutcome>;
+	/** `series` only go with a delete, each with all its chapters, after the books. */
+	run: (action: BulkAction, books: Book[], series?: readonly Series[]) => Promise<BulkOutcome>;
 	progress: SequentialProgress;
 	isRunning: boolean;
 };
@@ -120,9 +122,15 @@ function useBulkBookActions(): UseBulkBookActions {
 	const [isRunning, setIsRunning] = useState(false);
 
 	const run = useCallback(
-		async (action: BulkAction, books: Book[]): Promise<BulkOutcome> => {
+		async (
+			action: BulkAction,
+			books: Book[],
+			series: readonly Series[] = [],
+		): Promise<BulkOutcome> => {
+			const seriesToDelete = action.kind === "delete" ? series : [];
+			const total = books.length + seriesToDelete.length;
 			setIsRunning(true);
-			setProgress({ done: 0, total: books.length, current: "" });
+			setProgress({ done: 0, total, current: "" });
 
 			try {
 				const result = await runSequential({
@@ -130,8 +138,22 @@ function useBulkBookActions(): UseBulkBookActions {
 					run: runFor(action),
 					label: (book) => book.title,
 					describeError: (err) => describeBulkError(action.kind, err),
-					onProgress: setProgress,
+					onProgress: (progress) => setProgress({ ...progress, total }),
 				});
+				const seriesResult = await runSequential({
+					items: seriesToDelete,
+					run: (s) => removeSerial(s.id),
+					label: (s) => s.title,
+					describeError: () => "Couldn't delete this series",
+					onProgress: (progress) =>
+						setProgress({ ...progress, done: books.length + progress.done, total }),
+				});
+				if (seriesResult.succeeded > 0) {
+					qc.invalidateQueries({ queryKey: bookKeys.all });
+					qc.invalidateQueries({ queryKey: bookKeys.covers });
+					qc.invalidateQueries({ queryKey: serialKeys.all });
+					qc.invalidateQueries({ queryKey: statsKeys.all });
+				}
 
 				if (result.succeeded > 0) {
 					if (action.kind === "delete") {
@@ -163,8 +185,11 @@ function useBulkBookActions(): UseBulkBookActions {
 
 				return {
 					kind: action.kind,
-					succeeded: result.succeeded,
-					failures: result.failures.map(({ item, reason }) => ({ title: item.title, reason })),
+					succeeded: result.succeeded + seriesResult.succeeded,
+					failures: [...result.failures, ...seriesResult.failures].map(({ item, reason }) => ({
+						title: item.title,
+						reason,
+					})),
 				};
 			} finally {
 				setIsRunning(false);

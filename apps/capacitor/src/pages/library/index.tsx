@@ -599,7 +599,7 @@ const Library: React.FC = () => {
 		() => displayOrder(visibleItems, groups, collapsedGroups),
 		[visibleItems, groups, collapsedGroups],
 	);
-	const selection = useLibrarySelection(books, shownItems);
+	const selection = useLibrarySelection(books, shownItems, series);
 	const cellContext = useMemo<CellContext>(
 		() => ({
 			seriesMemberships,
@@ -698,21 +698,17 @@ const Library: React.FC = () => {
 			const s = item.series;
 			const Item = surface === "grid" ? SeriesCard : SeriesListItem;
 			return (
-				// Not selectable in v1, and a stray tap that navigated away
-				// would throw away a half-built selection.
-				<div
-					inert={selection.isSelecting}
-					className={selection.isSelecting ? "pointer-events-none opacity-40" : undefined}
-				>
-					<Item
-						series={s}
-						chapterCount={chapterCounts.get(s.id)}
-						chapterLengths={seriesLengths.get(s.id)}
-						onOpen={() => handleOpenSeries(s)}
-						onMenu={() => setSelectedSeries(s)}
-						fields={fields}
-					/>
-				</div>
+				<Item
+					series={s}
+					chapterCount={chapterCounts.get(s.id)}
+					chapterLengths={seriesLengths.get(s.id)}
+					onOpen={() => handleOpenSeries(s)}
+					onMenu={() => setSelectedSeries(s)}
+					selectable={selection.isSelecting}
+					selected={selection.isSeriesSelected(s.id)}
+					onToggle={() => selection.toggleSeries(s.id)}
+					fields={fields}
+				/>
 			);
 		}
 		if (item.kind === "collection") {
@@ -1391,7 +1387,7 @@ const Library: React.FC = () => {
 
 			{bookActions.overlays}
 
-			<BulkSheets selection={selection} libraryTags={availableTags} />
+			<BulkSheets selection={selection} libraryTags={availableTags} chapterCounts={chapterCounts} />
 
 			{!IS_WEB && (
 				<TransferModal

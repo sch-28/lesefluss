@@ -10,7 +10,7 @@
 import type { Book } from "../../services/db/schema";
 import type { LibraryItem } from "./sort-filter";
 
-/** Book ids only. Series are not selectable. */
+/** Book ids only; picked series live in their own set in useLibrarySelection. */
 export type Selection = ReadonlySet<string>;
 
 export function selectableIds(items: readonly LibraryItem[]): string[] {

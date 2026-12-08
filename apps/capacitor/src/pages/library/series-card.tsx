@@ -9,6 +9,7 @@
  * fetched per-card to avoid N+1 round trips on library mount.
  */
 
+import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
 import { useId } from "react";
 import { CARD_TITLE } from "@/components/card";
@@ -18,6 +19,7 @@ import type { Series } from "../../services/db/schema";
 import { chapterCountLabel } from "../../services/serial-scrapers";
 import type { SeriesChapterLength } from "../../services/stats/what-if";
 import { type CardFieldId, CardFieldSlot, DEFAULT_CARD_FIELDS } from "./card-fields";
+import { SelectionPip } from "./selection-pip";
 import { SeriesCardTime } from "./series-reading-time";
 import { useLongPress } from "./use-long-press";
 
@@ -27,6 +29,10 @@ interface SeriesCardProps {
 	chapterLengths: readonly SeriesChapterLength[] | undefined;
 	onOpen: () => void;
 	onMenu: () => void;
+	/** Selection mode is active: a tap picks this series instead of opening it. */
+	selectable?: boolean;
+	selected?: boolean;
+	onToggle?: () => void;
 	/** The book cards' fields; a serial fills author and time left, the others take no line. */
 	fields?: readonly CardFieldId[];
 }
@@ -37,9 +43,16 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
 	chapterLengths,
 	onOpen,
 	onMenu,
+	selectable = false,
+	selected = false,
+	onToggle,
 	fields = DEFAULT_CARD_FIELDS.grid,
 }) => {
-	const handlers = useLongPress({ onTap: onOpen, onMenu });
+	const handlers = useLongPress({
+		onTap: selectable ? (onToggle ?? onOpen) : onOpen,
+		onMenu,
+		enabled: !selectable,
+	});
 	const id = useId();
 	const chaptersId = `${id}-chapters`;
 	const detailsId = `${id}-details`;
@@ -49,6 +62,8 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
 		<button
 			type="button"
 			aria-label={series.title}
+			aria-pressed={selectable ? selected : undefined}
+			data-selected={selectable && selected ? "true" : undefined}
 			// The details wrapper always renders; its lines come and go with the data.
 			aria-describedby={hasChapterBadge ? `${chaptersId} ${detailsId}` : detailsId}
 			className="flex w-full select-none flex-col rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:opacity-70"
@@ -70,6 +85,15 @@ const SeriesCard: React.FC<SeriesCardProps> = ({
 					>
 						{chapterCountLabel(chapterCount)}
 					</span>
+				)}
+				{selectable && (
+					<>
+						{!selected && <div className="absolute inset-0 bg-background/60" />}
+						<SelectionPip
+							selected={selected}
+							className={cn("absolute top-1.5 left-1.5", !selected && "bg-background/80")}
+						/>
+					</>
 				)}
 			</div>
 

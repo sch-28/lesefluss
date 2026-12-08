@@ -6,9 +6,10 @@
  */
 
 import type { BulkOutcome } from "../../services/db/hooks/use-bulk-books";
+import { chapterCountLabel } from "../../services/serial-scrapers/labels";
 
 /** Items listed in full before collapsing into a count. */
-const MAX_LISTED = 5;
+export const MAX_LISTED = 5;
 
 export type BulkSummary = {
 	headline: string;
@@ -30,22 +31,11 @@ function failedVerb(kind: BulkOutcome["kind"]): string {
 	return kind === "delete" ? "delete" : "update";
 }
 
-/** One per line, truncated to a glanceable few. Shared by the lists below. */
+/** One per line, truncated to a glanceable few. */
 function briefList(lines: readonly string[]): string {
 	const listed = lines.slice(0, MAX_LISTED);
 	const rest = lines.length - listed.length;
 	return rest > 0 ? [...listed, `and ${rest} more`].join("\n") : listed.join("\n");
-}
-
-/**
- * The books an action is about to touch, named rather than counted.
- *
- * A selection survives a filter change, so the reader can be holding books that
- * are not on screen. Naming a few is what makes a destructive confirm honest
- * without a warning about hidden books.
- */
-export function titleList(titles: readonly string[]): string {
-	return briefList(titles);
 }
 
 function listFailures(failures: BulkOutcome["failures"]): string {
@@ -75,4 +65,35 @@ export function bulkSummary(outcome: BulkOutcome): BulkSummary {
 		detail: listFailures(failures),
 		hasFailures: true,
 	};
+}
+
+export type DeleteSeriesItem = { title: string; chapterCount: number | undefined };
+
+function seriesCount(count: number): string {
+	return count === 1 ? "1 series" : `${count} series`;
+}
+
+/** "Delete book?", "Delete series?", "Delete 3 books and 1 series?" */
+export function deleteTitle(bookTotal: number, seriesTotal: number): string {
+	if (seriesTotal === 0)
+		return bookTotal === 1 ? "Delete book?" : `Delete ${bookCount(bookTotal)}?`;
+	if (bookTotal === 0) {
+		return seriesTotal === 1 ? "Delete series?" : `Delete ${seriesCount(seriesTotal)}?`;
+	}
+	return `Delete ${bookCount(bookTotal)} and ${seriesCount(seriesTotal)}?`;
+}
+
+/** A series line names its chapters, since they go with it. */
+export function seriesDeleteLine({ title, chapterCount }: DeleteSeriesItem): string {
+	return chapterCount === undefined
+		? `${title} (series and all its chapters)`
+		: `${title} (series, ${chapterCountLabel(chapterCount)})`;
+}
+
+/** Series first: they take the most with them. */
+export function deleteLines(
+	bookTitles: readonly string[],
+	series: readonly DeleteSeriesItem[],
+): string[] {
+	return [...series.map(seriesDeleteLine), ...bookTitles];
 }

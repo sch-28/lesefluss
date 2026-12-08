@@ -5,16 +5,19 @@ import { useRef } from "react";
 import { ActionSheet } from "../../components/action-sheet";
 import { CollectionPickerSheet } from "../../components/collections/collection-picker-sheet";
 import { ConfirmDialog } from "../../components/confirm-dialog";
+import { chapterCountLabel } from "../../services/serial-scrapers/labels";
 import BulkRatingSheet from "./bulk-rating-sheet";
-import { bookCount, titleList } from "./bulk-summary";
+import { bookCount, deleteLines, deleteTitle } from "./bulk-summary";
 import BulkTagSheet from "./bulk-tag-sheet";
 import { type TagSheetMode, tagPatchFor } from "./bulk-tags";
+import { ExpandableTitleList } from "./expandable-title-list";
 import type { BulkSheet, UseLibrarySelection } from "./use-library-selection";
 
 type Props = {
 	selection: UseLibrarySelection;
 	/** Tags already in use across the library, offered alongside the selection's. */
 	libraryTags: string[];
+	chapterCounts: ReadonlyMap<string, number>;
 };
 
 /** Held through the close animation, so the title does not flip back to "Tags". */
@@ -33,11 +36,25 @@ function useHeldWhileClosed<T>(value: T, isOpen: boolean): T {
 	return last.current;
 }
 
+/** Rises each time the overlay opens, so its contents start fresh but stay put while it closes. */
+function useOpenCount(isOpen: boolean): number {
+	const last = useRef({ isOpen: false, count: 0 });
+	if (isOpen && !last.current.isOpen) last.current.count += 1;
+	last.current.isOpen = isOpen;
+	return last.current.count;
+}
+
 /** Every overlay a bulk action can open: the menu, its pickers, the delete
  *  confirm, and the summary shown when something failed. */
-const BulkSheets: React.FC<Props> = ({ selection, libraryTags }) => {
+const BulkSheets: React.FC<Props> = ({ selection, libraryTags, chapterCounts }) => {
 	// The delete confirm stays on `picked`: no shortcut deletes a lone book.
-	const { picked } = selection;
+	const { picked, pickedSeries } = selection;
+	const deleteSeries = pickedSeries.map((s) => ({
+		title: s.title,
+		chapterCount: chapterCounts.get(s.id),
+	}));
+	const deleteOpenCount = useOpenCount(selection.isDeleteOpen);
+	const loneSeries = picked.length === 0 && deleteSeries.length === 1 ? deleteSeries[0] : null;
 	const isSheetOpen = selection.sheet !== null;
 	const targets = useHeldWhileClosed(selection.targets, isSheetOpen);
 	const targetsInView = useHeldWhileClosed(selection.targetsInView, isSheetOpen);
@@ -120,19 +137,30 @@ const BulkSheets: React.FC<Props> = ({ selection, libraryTags }) => {
 			<ConfirmDialog
 				open={selection.isDeleteOpen}
 				onOpenChange={selection.setDeleteOpen}
-				title={picked.length === 1 ? "Delete book?" : `Delete ${bookCount(picked.length)}?`}
-				// Named, not just counted. A selection survives a filter change, so
-				// some of these may not be on screen; listing them is what makes the
-				// confirm honest without a separate warning.
+				title={deleteTitle(picked.length, deleteSeries.length)}
 				description={
-					picked.length === 1
+					picked.length === 1 && deleteSeries.length === 0
 						? `"${picked[0]?.title}" will be removed from your library.`
-						: titleList(picked.map((book) => book.title))
+						: loneSeries
+							? `"${loneSeries.title}" and ${seriesChaptersPhrase(loneSeries.chapterCount)} will be removed from your library.`
+							: deleteSeries.length > 0
+								? "These will be removed from your library, each series with all its chapters:"
+								: "These will be removed from your library:"
 				}
 				confirmLabel="Delete"
 				destructive
 				onConfirm={() => selection.run({ kind: "delete" })}
-			/>
+			>
+				{picked.length + deleteSeries.length > 1 && (
+					<ExpandableTitleList
+						key={deleteOpenCount}
+						lines={deleteLines(
+							picked.map((book) => book.title),
+							deleteSeries,
+						)}
+					/>
+				)}
+			</ConfirmDialog>
 
 			<ConfirmDialog
 				open={selection.failure !== null}
@@ -148,3 +176,8 @@ const BulkSheets: React.FC<Props> = ({ selection, libraryTags }) => {
 };
 
 export default BulkSheets;
+
+function seriesChaptersPhrase(count: number | undefined): string {
+	if (count === undefined) return "all its chapters";
+	return count > 1 ? `all its ${chapterCountLabel(count)}` : `its ${chapterCountLabel(count)}`;
+}

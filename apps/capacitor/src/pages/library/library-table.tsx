@@ -25,6 +25,8 @@ type Selection = {
 	isSelected: (bookId: string) => boolean;
 	toggle: (bookId: string) => void;
 	selectRange: (bookId: string) => void;
+	isSeriesSelected: (seriesId: string) => boolean;
+	toggleSeries: (seriesId: string) => void;
 };
 
 type Props = {
@@ -108,7 +110,8 @@ const LibraryTable: React.FC<Props> = ({
 
 	const onRowClick = (item: LibraryItem, e: React.MouseEvent) => {
 		if (item.kind === "series") {
-			if (!selection.isSelecting) onOpenSeries(item.series);
+			if (selection.isSelecting || e.ctrlKey || e.metaKey) selection.toggleSeries(item.series.id);
+			else onOpenSeries(item.series);
 			return;
 		}
 		if (item.kind === "collection") {
@@ -229,8 +232,11 @@ const LibraryTable: React.FC<Props> = ({
 						const isBook = item.kind === "book";
 						const title = itemTitle(item);
 						const inCard = isBook ? inCollection.get(item.book.id) : undefined;
-						const selected = isBook && selection.isSelected(item.book.id);
-						const dimmed = !isBook && selection.isSelecting;
+						const isSelectable = item.kind !== "collection";
+						const selected = isBook
+							? selection.isSelected(item.book.id)
+							: item.kind === "series" && selection.isSeriesSelected(item.series.id);
+						const dimmed = !isSelectable && selection.isSelecting;
 						const isFocused = focusedKey !== null && tokens[rowIndex]?.[0] === focusedKey;
 						const isEditable = (id: ColumnId) =>
 							isBook && !!onEditBook && !selection.isSelecting && isEditableColumn(id);
@@ -249,14 +255,15 @@ const LibraryTable: React.FC<Props> = ({
 								style={{ gridTemplateColumns: template, minHeight: ROW_PX }}
 							>
 								<span className="flex justify-center" style={{ gridColumn: 1, gridRow: 1 }}>
-									{isBook && (
+									{isSelectable && (
 										<input
 											type="checkbox"
 											aria-label={`Select ${title}`}
 											checked={selected}
 											readOnly
 											onClick={(e) => {
-												if (e.shiftKey) selection.selectRange(item.book.id);
+												if (item.kind === "series") selection.toggleSeries(item.series.id);
+												else if (e.shiftKey) selection.selectRange(item.book.id);
 												else selection.toggle(item.book.id);
 											}}
 											className={cn(
@@ -270,7 +277,7 @@ const LibraryTable: React.FC<Props> = ({
 								<button
 									type="button"
 									aria-label={title}
-									aria-pressed={isBook && selection.isSelecting ? selected : undefined}
+									aria-pressed={isSelectable && selection.isSelecting ? selected : undefined}
 									data-book-id={isBook ? item.book.id : undefined}
 									data-selected={selected ? "true" : undefined}
 									draggable={isBook && draggable}

@@ -63,6 +63,8 @@ describe("BulkActionBar", () => {
 		const selection = {
 			isRunning: false,
 			picked: [],
+			pickedSeries: [],
+			pickedCount: 0,
 			progress: { done: 0, total: 0 },
 			exit: vi.fn(),
 			allVisibleSelected: false,
@@ -82,6 +84,8 @@ describe("BulkActionBar", () => {
 		const selection = {
 			isRunning: false,
 			picked: [{ id: "a" }],
+			pickedSeries: [],
+			pickedCount: 1,
 			progress: { done: 0, total: 0 },
 			exit: vi.fn(),
 			allVisibleSelected: false,

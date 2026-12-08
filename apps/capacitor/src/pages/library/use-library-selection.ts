@@ -3,7 +3,7 @@ import { toast } from "../../components/toast";
 import { useBackHandler } from "../../hooks/use-back-handler";
 import { queryHooks } from "../../services/db/hooks";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
-import type { Book } from "../../services/db/schema";
+import type { Book, Series } from "../../services/db/schema";
 import { type BulkSummary, bulkSummary } from "./bulk-summary";
 import {
 	deselectAllVisible,
@@ -18,6 +18,8 @@ import {
 	withAll,
 } from "./selection";
 import type { LibraryItem } from "./sort-filter";
+
+const NONE: Selection = new Set();
 
 /** Which bulk overlay is open, if any. Only one can be at a time. */
 export type BulkSheet =
@@ -43,7 +45,14 @@ export type UseLibrarySelection = {
 	 */
 	targets: Book[];
 	targetsInView: Book[];
+	/** Picked series, deleted with their chapters; no other bulk action applies to one. */
+	pickedSeries: Series[];
+	/** Books and series picked: the N of "N selected". */
+	pickedCount: number;
 	isSelected: (bookId: string) => boolean;
+	isSeriesSelected: (seriesId: string) => boolean;
+	/** Toggles one series, entering selection mode if needed. */
+	toggleSeries: (seriesId: string) => void;
 	allVisibleSelected: boolean;
 	/** Books in the current view, rendered or not: the N of "Select all N". */
 	visibleCount: number;
@@ -86,10 +95,13 @@ export type UseLibrarySelection = {
 export function useLibrarySelection(
 	books: Book[],
 	visibleItems: readonly LibraryItem[],
+	series: readonly Series[] = [],
 ): UseLibrarySelection {
 	// null means not selecting. A set, possibly empty, means selection mode is on,
 	// so "mode on with no set" cannot be represented.
 	const [selection, setSelection] = useState<Selection | null>(null);
+	// Kept apart from the book ids, which every book action reads; only delete reads these.
+	const [seriesPicks, setSeriesPicks] = useState<Selection>(NONE);
 	const [sheet, setSheet] = useState<BulkSheet>(null);
 	const [isDeleteOpen, setDeleteOpen] = useState(false);
 	const [failure, setFailure] = useState<BulkSummary | null>(null);
@@ -108,6 +120,11 @@ export function useLibrarySelection(
 	const picked = useMemo(
 		() => (selection ? selectedBooks(selection, books) : []),
 		[selection, books],
+	);
+
+	const pickedSeries = useMemo(
+		() => (selection ? series.filter((s) => seriesPicks.has(s.id)) : []),
+		[selection, series, seriesPicks],
 	);
 
 	const pickedInView = useMemo(() => {
@@ -132,6 +149,7 @@ export function useLibrarySelection(
 		setSoloId(null);
 		setDragStart(null);
 		setSelection(null);
+		setSeriesPicks(NONE);
 		setSheet(null);
 		setDeleteOpen(false);
 	}, []);
@@ -148,12 +166,14 @@ export function useLibrarySelection(
 
 	const run = useCallback(
 		async (action: BulkAction, soloBookId?: string) => {
-			const books = picked.length > 0 ? picked : soloBooks(soloBookId ?? soloId);
+			const hasPicks = picked.length > 0 || pickedSeries.length > 0;
+			const books = hasPicks ? picked : soloBooks(soloBookId ?? soloId);
+			const seriesToDelete = action.kind === "delete" ? pickedSeries : [];
 			setSheet(null);
 			setSoloId(null);
 			setDeleteOpen(false);
-			if (books.length === 0) return;
-			const outcome = await bulk.run(action, books);
+			if (books.length === 0 && seriesToDelete.length === 0) return;
+			const outcome = await bulk.run(action, books, seriesToDelete);
 			const summary = bulkSummary(outcome);
 			// The headline always goes through the toast, which is module-level and
 			// survives this page unmounting: leaving for another tab mid-run would
@@ -168,7 +188,7 @@ export function useLibrarySelection(
 			// picked for the next one.
 			if (action.kind === "delete") exit();
 		},
-		[bulk, picked, soloBooks, soloId, exit],
+		[bulk, picked, pickedSeries, soloBooks, soloId, exit],
 	);
 
 	return {
@@ -177,7 +197,17 @@ export function useLibrarySelection(
 		pickedInView,
 		targets,
 		targetsInView,
+		pickedSeries,
+		pickedCount: picked.length + pickedSeries.length,
 		isSelected: useCallback((bookId) => selection?.has(bookId) ?? false, [selection]),
+		isSeriesSelected: useCallback(
+			(seriesId) => selection !== null && seriesPicks.has(seriesId),
+			[selection, seriesPicks],
+		),
+		toggleSeries: useCallback((seriesId) => {
+			setSelection((current) => current ?? new Set());
+			setSeriesPicks((current) => toggleSelected(current, seriesId));
+		}, []),
 		allVisibleSelected: isAllVisibleSelected(selection ?? new Set(), visibleItems),
 		visibleCount: useMemo(() => selectableIds(visibleItems).length, [visibleItems]),
 		start: useCallback(() => {
@@ -186,6 +216,7 @@ export function useLibrarySelection(
 		}, []),
 		begin: useCallback((bookId) => {
 			anchorRef.current = bookId;
+			setSeriesPicks(NONE);
 			setSelection(new Set([bookId]));
 		}, []),
 		exit,
@@ -228,15 +259,14 @@ export function useLibrarySelection(
 			),
 			end: useCallback(() => setDragStart(null), []),
 		},
-		toggleAllVisible: useCallback(
-			() =>
-				setSelection((current) =>
-					isAllVisibleSelected(current ?? new Set(), visibleItems)
-						? deselectAllVisible(current ?? new Set(), visibleItems)
-						: selectAllVisible(current ?? new Set(), visibleItems),
-				),
-			[visibleItems],
-		),
+		toggleAllVisible: useCallback(() => {
+			const current = selection ?? new Set<string>();
+			if (isAllVisibleSelected(current, visibleItems)) {
+				// "Deselect all" promises an empty pick, series included.
+				setSeriesPicks(NONE);
+				setSelection(deselectAllVisible(current, visibleItems));
+			} else setSelection(selectAllVisible(current, visibleItems));
+		}, [selection, visibleItems]),
 		sheet,
 		openSheet: useCallback((next, soloBookId) => {
 			setSoloId(soloBookId ?? null);
