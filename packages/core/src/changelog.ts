@@ -35,6 +35,31 @@ export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${ent
 
 export const changelog: ChangelogEntry[] = [
 	{
+		date: "2026-12-09",
+		title: "Profiles you can find your way around",
+		tags: ["App"],
+		highlight: true,
+		icon: "users",
+		summary: "Tap your friends, buddy reads or streak to open them; profiles have tabs.",
+		link: "/tabs/social",
+		changes: [
+			"The Social card's Friends, Buddy reads and Day streak each open their own list",
+			"Profiles have tabs for books, friends, buddy reads and stats",
+			"A friend's profile shows the friends you share and your buddy reads together, and starts a buddy read with them in one tap",
+			"Edit profile is one form with one Save; who sees what has its own page",
+		],
+	},
+	{
+		date: "2026-12-09",
+		title: "More fixes",
+		tags: ["App", "Website"],
+		changes: [
+			"Reading time counts each sitting to the nearest minute everywhere, so your total matches your hour milestones",
+			"Linking a device never locks you out after a few tries, and a dropped connection says so",
+			"No more flicker of the app icon at launch",
+		],
+	},
+	{
 		date: "2026-12-08",
 		title: "Fixes",
 		tags: ["App", "Website"],
