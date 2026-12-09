@@ -119,7 +119,8 @@ function openSession(input: SessionInput<ViewKind>) {
 		...parts,
 		controller,
 		considerRow(row) {
-			if (import.meta.env.DEV && tapReaderSeed(book.id, row, controller)) return;
+			const consider = (seed: typeof row) => follow?.consider(seed, true);
+			if (import.meta.env.DEV && tapReaderSeed(book.id, row, controller, consider)) return;
 			follow?.consider(row, true);
 		},
 		followDevice: (word, rev) => follow?.device(word, rev),

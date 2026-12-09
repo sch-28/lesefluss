@@ -57,6 +57,7 @@ type E2EWindow = {
 	__lesefluss_e2e_link_open?: E2ELinkOpenHook;
 	__lesefluss_e2e_seeds?: E2EReaderSeed[];
 	__lesefluss_e2e_breakSeed?: boolean;
+	__lesefluss_e2e_staleSeed?: E2EReaderSeed;
 };
 
 function w(): E2EWindow {
@@ -142,15 +143,26 @@ export type E2EReaderSeed = { bookId: string; wordPosition: number; updatedAt: n
 
 /**
  * Logs every book row a reader mount hands its session, so the lifecycle lane
- * sees a stale one arrive. With `__lesefluss_e2e_breakSeed` set, adopts the row
- * as is and returns true: seed handling broken on purpose, to prove the lane fails then.
+ * sees a stale one arrive. `__lesefluss_e2e_staleSeed` hands one first, once: a
+ * mount no longer gets a stale cached row on its own since LESE-408, and the
+ * session's guard against one must still hold. With `__lesefluss_e2e_breakSeed`
+ * set, adopts the row as is and returns true: seed handling broken on purpose,
+ * to prove the lane fails then.
  */
 export function tapReaderSeed(
 	bookId: string,
 	row: { wordPosition: number; updatedAt: number },
 	controller: { adopt(word: number): void },
+	consider: (row: { wordPosition: number; updatedAt: number }) => void,
 ): boolean {
 	const e = w();
+	const stale = e.__lesefluss_e2e_staleSeed;
+	if (stale?.bookId === bookId) {
+		delete e.__lesefluss_e2e_staleSeed;
+		// Broken on purpose, the stale row is the one the mount keeps.
+		if (tapReaderSeed(bookId, stale, controller, consider)) return true;
+		consider(stale);
+	}
 	e.__lesefluss_e2e_seeds ??= [];
 	e.__lesefluss_e2e_seeds.push({ bookId, ...row });
 	if (e.__lesefluss_e2e_breakSeed !== true) return false;

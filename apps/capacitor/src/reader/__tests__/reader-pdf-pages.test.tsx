@@ -318,7 +318,9 @@ describe("a PDF's pages in the reader", () => {
 			});
 		const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 		const shownPages = () =>
-			view?.container.querySelectorAll("[data-testid=page-view-page]").length ?? 0;
+			view?.container.querySelectorAll(
+				"[data-testid=page-view-page], [data-testid=page-view-turning]",
+			).length ?? 0;
 
 		await pointer("pointerdown", 250);
 		await pointer("pointermove", 230);

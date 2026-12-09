@@ -25,6 +25,7 @@ export function PageFrame({
 	hasControls = false,
 	detail = null,
 	spinsAtOnce = false,
+	isTurnCopy = false,
 }: {
 	size: { width: number; height: number };
 	state: PageState;
@@ -43,6 +44,8 @@ export function PageFrame({
 	detail?: PageDetail | null;
 	/** The spinner with no wait: a fling passes pages faster than they draw, and a bare screen reads as broken (LESE-349). */
 	spinsAtOnce?: boolean;
+	/** A page beside the shown one while a turn moves both; not the page on show. */
+	isTurnCopy?: boolean;
 }) {
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
@@ -58,7 +61,7 @@ export function PageFrame({
 			// Paper only under a page that has pixels or says it failed; before that the reader's own background.
 			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
 			style={{ width: size.width, height: size.height }}
-			data-testid="page-view-page"
+			data-testid={isTurnCopy ? "page-view-turning" : "page-view-page"}
 			data-status={state.status}
 		>
 			<div ref={holder} className="absolute inset-0" style={filter ? { filter } : undefined} />

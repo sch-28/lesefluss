@@ -49,6 +49,7 @@ type LaneWindow = Window & {
 	};
 	__lesefluss_e2e_seeds?: Seed[];
 	__lesefluss_e2e_breakSeed?: boolean;
+	__lesefluss_e2e_staleSeed?: Seed;
 	__lesefluss_e2e_saveRequests?: number;
 	__lesefluss_e2e_syncPushRequests?: number;
 	__lastScrollAt: number;
@@ -169,6 +170,7 @@ async function leave(page: Page) {
  */
 async function remountWithStaleSeed(page: Page, isSeedHandlingBroken: boolean) {
 	const bookId = await importBook(page);
+	const unread = await dbRow(page, bookId);
 	const read = await readOn(page, bookId);
 	expect(read, "the read moved the position").toBeGreaterThan(0);
 	const readRow = await dbRow(page, bookId);
@@ -178,6 +180,13 @@ async function remountWithStaleSeed(page: Page, isSeedHandlingBroken: boolean) {
 			(window as unknown as LaneWindow).__lesefluss_e2e_breakSeed = true;
 		});
 	await leave(page);
+	// The cached row from before the read, as a re-mount mid-navigation was handed it before LESE-408.
+	await page.evaluate(
+		(seed) => {
+			(window as unknown as LaneWindow).__lesefluss_e2e_staleSeed = seed;
+		},
+		{ bookId, wordPosition: unread?.wordPosition ?? 0, updatedAt: unread?.updatedAt ?? 0 },
+	);
 	await openReader(page);
 	await page.waitForTimeout(1500);
 	await rest(page);

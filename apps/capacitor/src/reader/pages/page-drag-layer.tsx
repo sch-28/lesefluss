@@ -60,6 +60,7 @@ export function PageDragLayer({
 						look={look}
 						onRetry={() => {}}
 						onReadAsText={null}
+						isTurnCopy
 					/>
 				))}
 			</div>
