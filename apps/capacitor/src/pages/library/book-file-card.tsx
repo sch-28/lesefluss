@@ -13,10 +13,9 @@ import { useBookJourney } from "./book-journey";
 /**
  * Facts about the file itself.
  *
- * The shell's "About" card needs a catalog description, which only books
- * imported from Gutenberg or Standard Ebooks have. A sideloaded EPUB gets
- * nothing, which is most of a real library. This fills that gap with what the
- * import already recorded.
+ * The hero's description needs a catalog blurb or one the reader wrote; most
+ * sideloaded books have neither, which is most of a real library. This fills
+ * that gap with what the import already recorded.
  */
 export function BookFileCard({ book }: { book: Book }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.

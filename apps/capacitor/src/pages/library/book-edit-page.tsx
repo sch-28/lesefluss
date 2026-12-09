@@ -93,7 +93,7 @@ const EditBookForm: React.FC<{
 	const { data: library } = queryHooks.useBooks();
 	const updateBook = queryHooks.useUpdateBook();
 	const saveSeries = queryHooks.useSaveBookSeries();
-	// Same query as the detail page, so its About text is usually cached already.
+	// Same query as the detail page, so its description is usually cached already.
 	const { data: catalogMeta } = useQuery({
 		queryKey: book.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],
 		queryFn: ({ signal }) =>

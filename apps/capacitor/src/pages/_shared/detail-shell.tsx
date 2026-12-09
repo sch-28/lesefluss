@@ -15,14 +15,13 @@ import { cn } from "@lesefluss/ui/utils";
 import { BookOpen, ExternalLink, Loader2, type LucideIcon, SearchX } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
-import { Card } from "@/components/card";
 import { PageBody } from "@/components/page-body";
 import type { PageWidth } from "@/components/page-container";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PageHeader } from "../../components/app-shell/page-header";
 import CoverImage from "../../components/cover-image";
 import SanitizedDescription from "../../components/sanitized-description";
-import { CollapsibleProse } from "./collapsible-prose";
+import { HeroDescription } from "./hero-description";
 import { EmptyState, ErrorState } from "./load-states";
 import { readableSubjects } from "./readable-subjects";
 
@@ -72,7 +71,9 @@ export interface DetailShellProps {
 	secondaryActions?: readonly DetailAction[];
 
 	// Body
-	description?: { html?: string | null; text?: string | null };
+	/** `isPending` holds the description's space while it may still arrive, so the
+	 *  action button does not jump when it does. */
+	description?: { html?: string | null; text?: string | null; isPending?: boolean };
 	children?: React.ReactNode;
 
 	// Page chrome
@@ -216,7 +217,7 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 			) : (
 				<DetailFrame width={width}>
 					{/* Wraps: at a large font scale the text drops below the cover rather than squeeze. */}
-					<section className="flex flex-wrap gap-4">
+					<section className="flex flex-wrap items-start gap-4">
 						{coverArt ?? (
 							<div className="aspect-2/3 w-28 shrink-0 overflow-hidden rounded-md border border-border bg-muted">
 								<CoverImage
@@ -233,7 +234,7 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 								/>
 							</div>
 						)}
-						<div className="flex min-w-0 flex-[1_1_10rem] flex-col">
+						<div className="flex min-w-0 flex-[1_1_10rem] flex-col self-stretch">
 							{eyebrow && (
 								<span className="font-semibold text-muted-foreground text-xs">{eyebrow}</span>
 							)}
@@ -273,9 +274,28 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 									{statsLine}
 								</div>
 							)}
-							{/* Pinned to the bottom of the column so the hero is one filled
-							    block rather than text floating above dead space. */}
-							<div className="mt-auto flex flex-wrap gap-2 pt-3" data-testid="detail-actions">
+							{description?.html || description?.text ? (
+								<HeroDescription>
+									{description.html ? (
+										<SanitizedDescription
+											className="text-muted-foreground text-sm leading-relaxed [&_a:hover]:underline [&_a]:text-primary [&_a]:underline-offset-4 [&_p+p]:mt-3"
+											html={description.html}
+										/>
+									) : (
+										<div className="text-muted-foreground text-sm leading-relaxed [&_p+p]:mt-3">
+											{(description.text ?? "").split(/\n\s*\n/).map((paragraph, i) => (
+												// biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of one fixed text
+												<p key={i} className="m-0">
+													{paragraph}
+												</p>
+											))}
+										</div>
+									)}
+								</HeroDescription>
+							) : description?.isPending ? (
+								<div className="mt-2 min-h-18 flex-[1_1_0]" />
+							) : null}
+							<div className="flex flex-wrap gap-2 pt-3" data-testid="detail-actions">
 								<ActionButton action={primaryAction} primary />
 								{isWide && secondaries}
 							</div>
@@ -296,28 +316,6 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 						subjects.length > 0 && (
 							<TagList tags={readableSubjects(subjects).map((label) => ({ id: label, label }))} />
 						)
-					)}
-
-					{(description?.html || description?.text) && (
-						<Card title="About" className="mt-6">
-							<CollapsibleProse>
-								{description.html ? (
-									<SanitizedDescription
-										className="text-foreground/80 text-sm leading-relaxed [&_a:hover]:underline [&_a]:text-primary [&_a]:underline-offset-4 [&_p+p]:mt-3"
-										html={description.html}
-									/>
-								) : (
-									<div className="flex flex-col gap-3 text-foreground/80 text-sm leading-relaxed">
-										{(description.text ?? "").split(/\n\s*\n/).map((paragraph, i) => (
-											// biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of one fixed text
-											<p key={i} className="m-0">
-												{paragraph}
-											</p>
-										))}
-									</div>
-								)}
-							</CollapsibleProse>
-						</Card>
 					)}
 
 					{children}

@@ -51,7 +51,7 @@ type Props = {
 	};
 	/** The series row, which the import page leaves to LESE-125.18. */
 	series?: React.ReactNode;
-	/** What the detail page's About shows while the book has no description of its own. */
+	/** What the detail page's hero shows while the book has no description of its own. */
 	catalogDescription?: string | null;
 };
 

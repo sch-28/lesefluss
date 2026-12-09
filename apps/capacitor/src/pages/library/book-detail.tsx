@@ -1,14 +1,11 @@
 import { displayHostname } from "@lesefluss/book-import";
 import {
-	BOOK_STATUS_LABELS,
 	bookPace,
-	bookStatus,
 	isFinished as isBookFinished,
 	isSyncEligible,
 	parseBookTags,
 	wordPos,
 } from "@lesefluss/core";
-import { RatingStars } from "@lesefluss/ui/rating-stars";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -66,6 +63,7 @@ import { BookFileCard } from "./book-file-card";
 import { BookHighlights } from "./book-highlights";
 import { BookImportReport } from "./book-import-report";
 import { BookJourney } from "./book-journey";
+import { RatingFact, StatusFact, showsRatingFact } from "./book-quick-edits";
 import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
@@ -103,7 +101,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		enabled: !!id,
 	});
 
-	const { data: catalogMeta } = useQuery({
+	const { data: catalogMeta, isPending: isCatalogPending } = useQuery({
 		queryKey: book?.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],
 		queryFn: ({ signal }) =>
 			book?.catalogId ? getCatalogBook(book.catalogId, signal) : Promise.resolve(null),
@@ -279,6 +277,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				title={book.title}
 				author={book.author}
 				primaryAction={{ label: "Loading", onClick: () => undefined, disabled: true }}
+				description={{ isPending: !!book.description || !!book.catalogId }}
 				externalLink={externalUrl ? { href: externalUrl } : undefined}
 				headerActions={headerActions}
 			>
@@ -322,7 +321,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const tags = parseBookTags(book.tags);
 	const facts = [
 		// The shelf leads: it is the one fact the reader chose rather than earned.
-		BOOK_STATUS_LABELS[bookStatus(book)],
+		<StatusFact key="status" book={book} />,
 		...(isShowingAllLinks ? links.ordered : links.ordered.slice(0, SHOWN_LINKS)).map(
 			(detail, i) => (
 				<CollectionLink
@@ -366,7 +365,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				{`Add to ${seriesSuggestion.name} ${formatSeriesNumber(seriesSuggestion.index)}?`}
 			</button>
 		) : null,
-		book.rating !== null ? <RatingStars key="rating" rating={book.rating} /> : null,
+		showsRatingFact(book) ? <RatingFact key="rating" book={book} /> : null,
 		pagesFact(book, pages, pdfPages ?? null),
 		deviceState.isReachable && deviceState.isOnDevice ? (
 			<DeviceBadge key="device" bookId={book.id} style="text" />
@@ -411,7 +410,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 						? { text: book.description }
 						: catalogMeta
 							? { html: catalogMeta.description, text: catalogMeta.summary }
-							: undefined
+							: { isPending: !!book.catalogId && isCatalogPending }
 				}
 				externalLink={externalUrl ? { href: externalUrl } : undefined}
 				headerActions={headerActions}
