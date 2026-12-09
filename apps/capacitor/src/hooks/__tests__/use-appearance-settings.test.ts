@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_TEXT_SPACING,
 	effectiveTextAlign,
+	pageTurnStyleFor,
 	percentOfFont,
 	readerColumnsFor,
 	readerFontFamilyFor,
@@ -245,5 +246,14 @@ describe("readerColumnsFor", () => {
 			columns: "auto",
 			textWidth: "medium",
 		});
+	});
+});
+
+describe("pageTurnStyleFor", () => {
+	it("reads slide by default and for a value it does not know", () => {
+		expect(pageTurnStyleFor(undefined)).toBe("slide");
+		expect(pageTurnStyleFor("curl")).toBe("slide");
+		expect(pageTurnStyleFor("page")).toBe("page");
+		expect(pageTurnStyleFor("cover"), "an older build's name for Page").toBe("slide");
 	});
 });

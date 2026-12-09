@@ -173,16 +173,30 @@ describe("pairing store", () => {
 		expect(await waiting).toEqual({ state: "closed", reason: "cancelled", byPeer: false });
 	});
 
-	it("tells the device that answered a replaced code that the other side cancelled", async () => {
+	it("leaves an older code that another device already joined running: a new code is another pairing", async () => {
 		const { store } = setup();
 		const a = created(store);
 		const b = answered(store, a.sid);
 		created(store);
-		expect(await store.poll("u1", a.sid, b.token, 0)).toEqual({
-			state: "closed",
-			reason: "cancelled",
-			byPeer: true,
-		});
+		expect(await store.poll("u1", a.sid, b.token, 0)).toEqual({ state: "open", items: [] });
+		expect(store.size()).toBe(2);
+	});
+
+	it("keeps only one joined older code running, so create, join, create cannot pile sessions up", async () => {
+		const { store, advance } = setup();
+		const a = created(store);
+		const ra = answered(store, a.sid);
+		const b = created(store);
+		const rb = answered(store, b.sid);
+		created(store);
+		expect(await store.poll("u1", a.sid, ra.token, 0)).toMatchObject({ state: "closed" });
+		expect(await store.poll("u1", b.sid, rb.token, 0)).toEqual({ state: "open", items: [] });
+		for (let i = 0; i < 20; i++) answered(store, created(store).sid);
+		created(store);
+		// Closed ones linger for one grace period, long enough for the other side's next poll.
+		advance(60_000);
+		store.sweep();
+		expect(store.size()).toBe(2);
 	});
 
 	it("never limits answers to one's own codes", () => {

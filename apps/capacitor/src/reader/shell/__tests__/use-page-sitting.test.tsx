@@ -32,8 +32,12 @@ vi.mock("../session-feed", () => ({
 
 const controller = { word: () => 3600, browseAnchor: () => null } as unknown as PositionController;
 
-function Sitting(props: { controller?: PositionController; pageOf?: (word: number) => number }) {
-	usePageSitting("b1", props.controller, props.pageOf);
+function Sitting(props: {
+	controller?: PositionController;
+	pageOf?: (word: number) => number;
+	isPaused?: boolean;
+}) {
+	usePageSitting("b1", props.controller, props.pageOf, props.isPaused);
 	return null;
 }
 
@@ -57,5 +61,13 @@ describe("usePageSitting (LESE-300)", () => {
 		rendered = await render(<Sitting />);
 		expect(session.options.at(-1)).toMatchObject({ isReading: false });
 		expect(toastInfo).not.toHaveBeenCalled();
+	});
+
+	it("stops counting while the session is paused, as the text reader does (LESE-409)", async () => {
+		rendered = await render(<Sitting controller={controller} isPaused />);
+		expect(session.options.at(-1)).toMatchObject({ isReading: false });
+		rendered.unmount();
+		rendered = await render(<Sitting controller={controller} />);
+		expect(session.options.at(-1)).toMatchObject({ isReading: true });
 	});
 });

@@ -1,5 +1,6 @@
 import type { PageRotation } from "@lesefluss/core";
 import { useTheme } from "@/contexts/theme-context";
+import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { Book } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
@@ -35,6 +36,7 @@ type Props = {
 export function FileView(props: Props) {
 	const { book, renderer, rotation, view, page, zoom, direction, spreads, onPlan, onLink } = props;
 	const { isEinkMode } = useTheme();
+	const { pageTurnAnimation, pageTurnStyle } = useAppearanceSettings();
 	const fit = usePageFit(book.id);
 	const pins = props.pins ? { ...props.pins, rotation } : null;
 	const shared = {
@@ -69,6 +71,7 @@ export function FileView(props: Props) {
 			direction={direction}
 			spreads={spreads}
 			onPlan={onPlan}
+			turnStyle={pageTurnAnimation ? pageTurnStyle : null}
 		/>
 	);
 }

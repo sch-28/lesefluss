@@ -1,5 +1,5 @@
 import { SplashScreen } from "@capacitor/splash-screen";
-import { createRootRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useCommandDispatcher } from "@/commands/dispatcher";
 import { useGlobalCommands } from "@/commands/global";
@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell/AppShell";
 import { DesktopShellSync } from "@/components/app-shell/desktop-shell-sync";
 import { HardwareBack } from "@/components/app-shell/hardware-back";
 import { TitleBar } from "@/components/app-shell/title-bar";
+import { useIsFullScreen } from "@/components/app-shell/use-is-full-screen";
 import CommandPalette from "@/components/command-palette";
 import { PushOfferDialog } from "@/components/push/push-offer-dialog";
 import { SessionSummarySheet } from "@/components/session-summary/session-summary-sheet";
@@ -30,11 +31,8 @@ export const Route = createRootRoute({
 	component: RootLayout,
 });
 
-const FULL_SCREEN_PREFIXES = ["/onboarding", "/install", "/speed-test", "/tabs/reader"];
-
 function RootLayout() {
-	const { pathname } = useLocation();
-	const isFullScreen = FULL_SCREEN_PREFIXES.some((p) => pathname.startsWith(p));
+	const isFullScreen = useIsFullScreen();
 	const { theme } = useTheme();
 	useDeepLinks();
 	usePushNotifications();

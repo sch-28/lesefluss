@@ -10,12 +10,13 @@ export function usePageSitting(
 	bookId: string,
 	controller: PositionController | undefined,
 	pageOf = pageOfPosition,
+	isPaused = false,
 ) {
 	const [browsing, setBrowsing] = useState(false);
 	const sitting = useReadingSession({
 		bookId,
 		mode: "page",
-		isReading: !!controller && !browsing,
+		isReading: !!controller && !browsing && !isPaused,
 		getPosition: () => controller?.word() ?? 0,
 		countsWords: false,
 	});

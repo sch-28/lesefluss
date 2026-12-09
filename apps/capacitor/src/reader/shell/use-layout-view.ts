@@ -1,3 +1,4 @@
+import type { PageTurnStyle } from "@lesefluss/core";
 import { type RefObject, useEffect, useState } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useHiddenSystemSelectionMenu } from "@/services/selection-menu";
@@ -37,6 +38,7 @@ export type LayoutView = {
 export type LayoutOptions = {
 	paginationStyle: "scroll" | "page";
 	pageTurnAnimation: boolean;
+	pageTurnStyle: PageTurnStyle;
 	margin: number;
 	columns: Required<PageColumns>;
 	onTwoFingerTap: () => void;
@@ -60,7 +62,7 @@ export function useLayoutView(
 ) {
 	useHiddenSystemSelectionMenu(hostRef);
 	const [view, setView] = useState<LayoutView | null>(null);
-	const { paginationStyle, pageTurnAnimation, margin } = options;
+	const { paginationStyle, pageTurnAnimation, pageTurnStyle, margin } = options;
 	// The scroll layout's one column follows Text width through typography, without a rebuild.
 	const isPage = paginationStyle === "page";
 	const pageColumns = isPage ? options.columns.columns : null;
@@ -76,6 +78,14 @@ export function useLayoutView(
 			options.onSelection(null);
 			built.destroy();
 		};
-	}, [session, paginationStyle, pageTurnAnimation, margin, pageColumns, pageTextWidth]);
+	}, [
+		session,
+		paginationStyle,
+		pageTurnAnimation,
+		pageTurnStyle,
+		margin,
+		pageColumns,
+		pageTextWidth,
+	]);
 	return view;
 }

@@ -8,6 +8,7 @@ import { readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
 import { readerKeyCommandsFor } from "./key-commands";
 import { readAloudCommand } from "./read-aloud-command";
+import { type SessionPause, sessionPauseCommand } from "./session-pause-command";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 
@@ -34,6 +35,7 @@ export type ReaderCommandsInput = {
 	view: LayoutView | null;
 	/** Set while the search hit bar shows. */
 	closeSearch: (() => void) | null;
+	pause: SessionPause;
 };
 
 /** The reader's palette actions. */
@@ -62,6 +64,7 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			when: () => input.isReady && !input.isSelecting,
 			run: playback.rsvp ? playback.exitRsvp : playback.enterRsvp,
 		},
+		sessionPauseCommand(input.pause, () => input.isReady && !input.isBlocked),
 		...readerActionCommands({
 			hasContent: input.isReady,
 			readerMode: playback.rsvp ? "rsvp" : "standard",

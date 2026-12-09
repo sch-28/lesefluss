@@ -75,5 +75,6 @@ export function usePageDraw(
 		parts,
 		stateOf: (index: number) => states[shown.indexOf(index)] ?? PENDING,
 		retry: (index: number) => scheduler?.retry(index),
+		stateAt: (index: number) => scheduler?.state(index) ?? PENDING,
 	};
 }

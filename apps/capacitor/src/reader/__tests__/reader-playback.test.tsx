@@ -622,6 +622,20 @@ describe("read aloud on the reader", () => {
 		expect(view.queryButton("Pause listening"), "and plays again").not.toBeNull();
 	});
 
+	it("P pauses the sitting with the voice and P again resumes both; the palette lists it (LESE-409)", async () => {
+		view = await openReady();
+		const pause = () => allCommands().find((command) => command.id === "reader.pause");
+		expect(pause()).toMatchObject({ title: "Pause reading", keys: ["p"], scope: "reader" });
+		await click(view.getButton("Listen"));
+		await during(view, () => pressKey("p"));
+		expect(view.queryButton("Pause listening"), "the voice paused").toBeNull();
+		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).not.toBeNull();
+		expect(pause()?.title).toBe("Resume reading");
+		await during(view, () => pressKey("p"));
+		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).toBeNull();
+		expect(view.queryButton("Pause listening"), "and plays again").not.toBeNull();
+	});
+
 	it("a two-finger tap resumes no voice the user paused before it (LESE-302.2)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));

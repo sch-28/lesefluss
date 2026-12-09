@@ -2,6 +2,7 @@ import type React from "react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { dispatchCommandKey } from "@/commands/dispatcher";
+import { SETTLE_MS } from "@/pages/reader/drag-turn";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import { DOUBLE_TAP_MS } from "../pages/click-pairs";
@@ -294,6 +295,56 @@ describe("a PDF's pages in the reader", () => {
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(2 * WORDS_PER_PAGE);
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("LESE-295: a dragged page follows the finger; let go short it slides back and saves nothing, past a third it turns and saves once", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-drag");
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		area.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 600 }) as DOMRect;
+		const pointer = (type: string, x: number) =>
+			act(async () => {
+				area.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						isPrimary: true,
+						button: 0,
+						pointerId: 3,
+						clientX: x,
+						clientY: 100,
+					}),
+				);
+			});
+		const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+		const shownPages = () =>
+			view?.container.querySelectorAll("[data-testid=page-view-page]").length ?? 0;
+
+		await pointer("pointerdown", 250);
+		await pointer("pointermove", 230);
+		await pointer("pointermove", 200);
+		expect(shownPages(), "the next page lies beside the one held").toBe(2);
+		await pause(100);
+		await pointer("pointermove", 200);
+		await pointer("pointerup", 200);
+		await pause(SETTLE_MS + 50);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(area.dataset.page).toBe("1");
+		expect(shownPages()).toBe(1);
+		nothingSaved();
+
+		await pointer("pointerdown", 280);
+		await pointer("pointermove", 250);
+		await pointer("pointermove", 100);
+		await pause(100);
+		await pointer("pointermove", 100);
+		await pointer("pointerup", 100);
+		expect(area.dataset.page, "the turn lands once the page has slid off").toBe("1");
+		await pause(SETTLE_MS + 50);
+		for (let i = 0; i < 20; i++) await flush();
+		expect(area.dataset.page).toBe("2");
+		expect(shownPages()).toBe(1);
+		expect(savedWords()).toEqual([WORDS_PER_PAGE]);
 	});
 
 	it("a text PDF stays a word book: turning to its last page saves and finishes it (LESE-339 is page books only)", async () => {

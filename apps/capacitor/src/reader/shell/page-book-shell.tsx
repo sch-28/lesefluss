@@ -19,6 +19,7 @@ import { useHeldSession } from "./use-held-session";
 import { useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
+import { useSessionPause } from "./use-session-pause";
 
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device or in reach in the user's storage. */
 export function PageBookShell({ book, filePath }: { book: Book; filePath: string | null }) {
@@ -43,7 +44,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 		[spread, shown],
 	);
 	const discussion = usePageDiscussion({ book, session, shownPages: shownPagesList });
-	usePageSitting(book.id, controller);
+	const pause = useSessionPause();
+	usePageSitting(book.id, controller, undefined, pause.paused);
 	useEffect(() => {
 		if (!controller || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept place: nothing is saved.
@@ -84,6 +86,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				spreadWidthPx={layout.spreadWidthPx}
 				pageComment={file.pages ? discussion.header : null}
 				isScroll={isScroll}
+				pause={pause}
 			>
 				{file.pages && view && shown ? (
 					<FilePages

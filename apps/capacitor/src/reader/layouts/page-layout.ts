@@ -1,4 +1,4 @@
-import type { ReaderColumns, ReaderTextWidth } from "@lesefluss/core";
+import type { PageTurnStyle, ReaderColumns, ReaderTextWidth } from "@lesefluss/core";
 import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
@@ -24,6 +24,7 @@ import {
 	wrapChunks,
 } from "./page-chunks";
 import { keyTurn, readsRightToLeft, turnOfSide } from "./page-direction";
+import { createPageDrags, type DragTurn } from "./page-drag";
 import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
 import { chunkScreens, pagesInSpan, type SpanPages } from "./page-screens";
@@ -33,8 +34,9 @@ export type PageLayoutOptions = {
 	/** The reader's side margin in px; several columns widen it. */
 	margin?: number;
 	columns?: { columns?: ReaderColumns; textWidth?: ReaderTextWidth };
-	/** Off on e-ink and with reduced motion. */
+	/** Off on e-ink and with reduced motion; off, a drag turns on release as a swipe. */
 	animate?: boolean;
+	turnStyle?: PageTurnStyle;
 	chunkWords?: number;
 	yieldToBrowser?: YieldToBrowser;
 };
@@ -46,6 +48,8 @@ export type PageLayout = ReaderLayout & {
 	turn(direction: 1 | -1, quiet?: boolean): boolean;
 	/** A turn toward a side of the screen (a swipe's, a drag held at an edge): `turn` read through the section's direction. */
 	turnTowards(side: 1 | -1, quiet?: boolean): boolean;
+	/** A turn toward `side` the finger holds; null where none can follow it (animation off, the book's end). */
+	beginDrag(side: 1 | -1): DragTurn | null;
 	setAnimate(animate: boolean): void;
 	/** Section, chunk and page on screen, for tests. */
 	where(): { section: number; chunk: number; page: number; pages: number };
@@ -178,6 +182,7 @@ export function createPageLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
+		drags.drop();
 		end.close();
 		const atBookStart = !kept.word && !kept.offsetPx;
 		const section = placeSection(atBookStart ? 0 : sectionOfWord(model, kept.word).index);
@@ -193,9 +198,21 @@ export function createPageLayout(
 
 	function turn(direction: 1 | -1, quiet = false): boolean {
 		if (!placed) return false;
+		// A page still settling from a drag lands first, so the turn starts from the page shown.
+		if (!quiet) drags.land();
 		if (end.isOpen()) {
 			if (direction < 0) end.close();
 			return direction < 0;
+		}
+		// A tap or key turns the page as a drag would in the Page style: lifted off, not slid.
+		const lifted =
+			!quiet &&
+			animate &&
+			options.turnStyle === "page" &&
+			drags.begin(direction, turnOfSide(direction, rtl()));
+		if (lifted) {
+			lifted.play();
+			return true;
 		}
 		const target = page + direction;
 		let slideMs = 0;
@@ -224,6 +241,7 @@ export function createPageLayout(
 	}
 
 	const relayout = () => {
+		drags.settle();
 		measure();
 		moveStrip(false);
 		sink?.relayout();
@@ -244,6 +262,9 @@ export function createPageLayout(
 	};
 
 	const onWheel = wheelTurns(turn);
+	const drags = createPageDrags(view, clip, options.turnStyle ?? "slide", turn, () =>
+		sink?.turn(0),
+	);
 
 	const resize = new ResizeObserver(() => relayout());
 	const onFontsLoaded = () => relayout();
@@ -286,12 +307,15 @@ export function createPageLayout(
 		end: end.el,
 		turn,
 		turnTowards: (side, quiet) => turn(turnOfSide(side, rtl()), quiet),
+		beginDrag: (side) =>
+			animate && placed && !end.isOpen() ? drags.begin(turnOfSide(side, rtl()), side) : null,
 		setAnimate(next) {
 			animate = next;
 		},
 		where: () => ({ section: placed?.index ?? -1, chunk, page, pages }),
 		pagesIn: (span) => pagesInSpan(span, current(), { page, pages }, pageOfWord),
 		destroy() {
+			drags.drop();
 			releaseRoot();
 			doc.fonts?.removeEventListener("loadingdone", onFontsLoaded);
 			view.remove();

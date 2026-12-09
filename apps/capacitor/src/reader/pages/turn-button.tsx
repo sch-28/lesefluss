@@ -20,7 +20,7 @@ export function TurnButton({
 			title={side === "previous" ? "Previous page" : "Next page"}
 			disabled={disabled}
 			onClick={onClick}
-			className={`absolute top-1/2 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only`}
+			className={`absolute top-1/2 z-3 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only`}
 		>
 			<Icon />
 		</IconButton>

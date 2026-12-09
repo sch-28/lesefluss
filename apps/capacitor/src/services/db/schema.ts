@@ -101,6 +101,7 @@ export const settings = sqliteTable("settings", {
 	appFontSize: integer("app_font_size").notNull().default(16),
 	lastSeenChangelogDate: text("last_seen_changelog_date").notNull().default(""),
 	pageTurnAnimation: integer("page_turn_animation", { mode: "boolean" }).notNull().default(true),
+	pageTurnStyle: text("page_turn_style").notNull().default("slide"),
 	autoOpenLastBook: integer("auto_open_last_book", { mode: "boolean" }).notNull().default(false),
 	showSessionSummary: integer("show_session_summary", { mode: "boolean" }).notNull().default(true),
 	einkMode: integer("eink_mode", { mode: "boolean" }).notNull().default(false),

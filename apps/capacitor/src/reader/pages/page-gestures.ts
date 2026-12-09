@@ -47,3 +47,11 @@ export function gestureToAction(
 	const step = press.frame && tapStep(press.zoom, press.frame, by, press.direction);
 	return step ? { kind: "move", to: step } : { kind: "turn", by };
 }
+
+/** The side (1: the finger moves left) a sideways drag turns toward, if the page sat at that edge as the press began. */
+export function dragTurnSide(dx: number, dy: number, press: PressContext): 1 | -1 | null {
+	if (Math.abs(dx) <= 2 * Math.abs(dy)) return null;
+	const side = dx < 0 ? 1 : -1;
+	const by = press.direction === "rtl" ? -side : side;
+	return (by === 1 ? press.edges.forward : press.edges.back) ? side : null;
+}

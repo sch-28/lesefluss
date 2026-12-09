@@ -37,7 +37,8 @@ export function RenderedBook({
 	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
 	const { theme } = useTheme();
-	const { paginationStyle, pageTurnAnimation, fontSize, margin, readingRuler } = appearance;
+	const { paginationStyle, pageTurnAnimation, pageTurnStyle, fontSize, margin, readingRuler } =
+		appearance;
 	const session = useReaderSession(props);
 	const outline = useMemo(() => session && outlineOfModel(session.renderer.model), [session]);
 	const [browsing, setBrowsing] = useState(false);
@@ -50,6 +51,7 @@ export function RenderedBook({
 	const view = useLayoutView(hostRef, session, {
 		paginationStyle,
 		pageTurnAnimation,
+		pageTurnStyle,
 		margin,
 		columns: appearance,
 		onTwoFingerTap: pause.toggle,
@@ -144,6 +146,7 @@ export function RenderedBook({
 			seriesNav={chapter.headerNav}
 			glossary={taps.glossary}
 			searchRef={searchRef}
+			pause={pause}
 		>
 			<MiniBanner mini={mini} />
 			<ListenHint mode={mode} />

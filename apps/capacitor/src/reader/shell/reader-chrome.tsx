@@ -16,6 +16,7 @@ import { ReaderNav } from "./reader-nav";
 import type { ReaderSession } from "./reader-session";
 import { ReaderSheets } from "./reader-sheets";
 import { SearchHitBar } from "./search-hit-bar";
+import type { SessionPause } from "./session-pause-command";
 import { useBrowseChrome } from "./use-browse-chrome";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
@@ -47,6 +48,7 @@ type Props = {
 	glossary: GlossaryInput;
 	/** Set to open search for a word, as the dictionary's Search in book does. */
 	searchRef: RefObject<(query: string) => void>;
+	pause: SessionPause;
 };
 
 const NO_API: ReaderApi = {
@@ -117,6 +119,7 @@ export function ReaderChrome({
 		isBlocked: selection.isOn || sheets.isAnyOpen,
 		view,
 		closeSearch: search.hits ? search.close : null,
+		pause: props.pause,
 	});
 	useReaderBack(
 		{

@@ -24,6 +24,10 @@ export type ReaderColumns = (typeof READER_COLUMNS)[number];
 export const READER_TEXT_WIDTHS = ["narrow", "medium", "wide", "full"] as const;
 export type ReaderTextWidth = (typeof READER_TEXT_WIDTHS)[number];
 
+/** How a dragged page follows the finger. Page: it lies over the next one, as in a book. Slide: both move together. */
+export const PAGE_TURN_STYLES = ["page", "slide"] as const;
+export type PageTurnStyle = (typeof PAGE_TURN_STYLES)[number];
+
 /** What the reader's status line can show, in the order Settings lists and stores them. */
 export const READER_STATUS_ITEMS = [
 	"page",
@@ -88,6 +92,7 @@ export const DEFAULT_SETTINGS = {
 	APP_FONT_SIZE: 16, // px (12–22) - root font-size driving rem-scaled UI
 	LAST_SEEN_CHANGELOG_DATE: "", // ISO date of newest changelog entry user has seen ('' = never)
 	PAGE_TURN_ANIMATION: true, // slide between pages in page mode (off suits e-ink); device-local
+	PAGE_TURN_STYLE: "slide", // 'page' | 'slide' - how a dragged page moves; device-local
 	AUTO_OPEN_LAST_BOOK: false, // open the most recently read book on app launch; device-local
 	SHOW_SESSION_SUMMARY: true, // summary sheet after a real sitting (1 min or more); device-local
 	EINK_MODE: false, // static, high-contrast UI with instant page turns for e-ink screens; device-local

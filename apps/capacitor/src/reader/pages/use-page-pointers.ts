@@ -1,12 +1,19 @@
 import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { clickPairs, DOUBLE_TAP_MS, isNear } from "./click-pairs";
-import { edgesOf, gestureToAction, type PageAction, type PressContext } from "./page-gestures";
+import {
+	dragTurnSide,
+	edgesOf,
+	gestureToAction,
+	type PageAction,
+	type PressContext,
+} from "./page-gestures";
 import { gestureOf, isOnButton, TAP_SLOP_PX } from "./page-zones";
 import { type Direction, panBy } from "./page-zoom";
 import { doubleTapZoom, type Pinch, pinchOf, pinchStep } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { ZoomHold } from "./use-laid-zoom";
+import type { PageDragInput } from "./use-page-drag";
 import { usePageWheel } from "./use-page-wheel";
 
 /** px per ms: slower releases just stop. */
@@ -25,6 +32,9 @@ type Press = {
 	at: number;
 	velocity: Point;
 	context: PressContext;
+	/** Past the tap slop: the press either holds a turn or never will. */
+	isDecided?: boolean;
+	isDragging?: boolean;
 };
 
 const pointOf = (event: { clientX: number; clientY: number }) => ({
@@ -46,6 +56,7 @@ export function usePagePointers({
 	isEink,
 	onAction,
 	onTapAt,
+	drag,
 }: {
 	host: RefObject<HTMLElement | null>;
 	/** The box the page is laid out in: zoom focal points are measured from it. */
@@ -58,6 +69,8 @@ export function usePagePointers({
 	onAction: (action: PageAction) => void;
 	/** A tap the caller acts on itself (a link), instead of it and of a waiting one; true when it did. */
 	onTapAt?: (at: Point) => boolean;
+	/** A turn the page follows under the finger, begun by a sideways drag from the edge the page sits at. */
+	drag?: PageDragInput;
 }) {
 	const pointers = useRef(new Map<number, Point>());
 	const press = useRef<Press | null>(null);
@@ -168,6 +181,7 @@ export function usePagePointers({
 			pointers.current.set(event.pointerId, pointOf(event));
 			hold?.hold();
 			if (pointers.current.size === 2) {
+				if (press.current?.isDragging) drag?.cancel();
 				press.current = null;
 				pinch.current = twoFingers();
 				return;
@@ -207,20 +221,32 @@ export function usePagePointers({
 			if (!held || held.id !== event.pointerId) return;
 			const dt = Math.max(1, event.timeStamp - held.at);
 			held.velocity = { x: (at.x - held.last.x) / dt, y: (at.y - held.last.y) / dt };
-			zoom.set(panBy(zoom.get(), frame, { x: held.last.x - at.x, y: held.last.y - at.y }));
-			held.last = at;
 			held.at = event.timeStamp;
+			const from = held.last;
+			held.last = at;
+			if (!held.isDecided) held.isDragging = beginsDrag(held, at);
+			if (held.isDragging) return drag?.move(at.x - held.start.x);
+			zoom.set(panBy(zoom.get(), frame, { x: from.x - at.x, y: from.y - at.y }));
 		},
 		onPointerUp(event: PointerEvent) {
 			released(event);
 			settleUnlessGliding();
 		},
 		onPointerCancel(event: PointerEvent) {
+			if (press.current?.isDragging && press.current.id === event.pointerId) drag?.cancel();
 			lift(event.pointerId);
 			press.current = null;
 			settleUnlessGliding();
 		},
 	};
+	function beginsDrag(held: Press, at: Point): boolean {
+		const dx = at.x - held.start.x;
+		const dy = at.y - held.start.y;
+		if (!drag || Math.hypot(dx, dy) <= TAP_SLOP_PX) return false;
+		held.isDecided = true;
+		const side = dragTurnSide(dx, dy, held.context);
+		return side !== null && drag.begin(side);
+	}
 	function released(event: PointerEvent) {
 		const wasPinching = pinch.current !== null;
 		lift(event.pointerId);
@@ -228,6 +254,10 @@ export function usePagePointers({
 		press.current = null;
 		if (wasPinching || !held || held.id !== event.pointerId || !host.current) return;
 		const end = pointOf(event);
+		if (held.isDragging) {
+			const isHeldStill = event.timeStamp - held.at > FLING_HOLD_MS;
+			return drag?.end(end.x - held.start.x, isHeldStill ? 0 : held.velocity.x);
+		}
 		const gesture = gestureOf(host.current.getBoundingClientRect(), held.start, end);
 		const action = gestureToAction(gesture, held.context);
 		if (gesture?.kind === "tap")

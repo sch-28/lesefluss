@@ -1,9 +1,11 @@
+import type { PageTurnStyle } from "@lesefluss/core";
 import { useEffect, useMemo, useRef } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
 import { HereMark, type HereWord } from "./here-mark";
 import type { SpreadPlan } from "./layout/spread-plan";
 import type { PageLinkTarget } from "./page-content";
+import { PageDragLayer } from "./page-drag-layer";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
@@ -18,6 +20,8 @@ import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
 import { useLaidZoom } from "./use-laid-zoom";
 import { useLate } from "./use-late";
+import { usePageArrival } from "./use-page-arrival";
+import { usePageDrag } from "./use-page-drag";
 import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
@@ -47,6 +51,8 @@ type Props = {
 	/** A tap on one of the page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
 	pins?: PinLayerInput | null;
+	/** How a dragged page follows the finger; null or absent: a swipe turns on release. */
+	turnStyle?: PageTurnStyle | null;
 };
 
 /**
@@ -67,7 +73,7 @@ export function PageView(props: Props) {
 	const sharpAt = laid.level;
 	const shown = useShownSpread(renderer, index, spreads, direction, box);
 	const { plan, spread, around, onScreen, stepTo, label } = shown;
-	const { fitted, parts, stateOf, retry } = usePageDraw(renderer, onScreen, around, box, {
+	const { fitted, parts, stateOf, stateAt, retry } = usePageDraw(renderer, onScreen, around, box, {
 		fit,
 		zoom: sharpAt,
 	});
@@ -90,6 +96,27 @@ export function PageView(props: Props) {
 	const onTapAt = pins
 		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
 		: links?.tapAt;
+	const drag = usePageDrag({
+		style: props.turnStyle ?? null,
+		index,
+		direction,
+		host,
+		stepTo,
+		turn: (by) => onTurn(stepTo(by)),
+		pageWidth: fitted ? fitted.width * zoomed.zoom : null,
+	});
+	const arrival = usePageArrival({
+		style: props.turnStyle ?? null,
+		index,
+		direction,
+		host,
+		stepTo,
+		pageWidth: fitted ? fitted.width * zoomed.zoom : null,
+		isDragging: drag.isActive,
+	});
+	const besidePage = drag.to ?? arrival?.other ?? null;
+	const beside = besidePage === null ? null : plan ? plan.spreadOf(besidePage) : [besidePage];
+	const besideStyle = drag.neighbour ?? arrival?.neighbour;
 	const pointers = usePagePointers({
 		host,
 		stage,
@@ -99,6 +126,7 @@ export function PageView(props: Props) {
 		isEink,
 		onAction,
 		onTapAt,
+		drag: drag.input,
 	});
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
 	// A new fit, direction or turn of the pages starts the page at its fit again.
@@ -124,7 +152,19 @@ export function PageView(props: Props) {
 			{...pointers}
 			onDragStart={(event) => event.preventDefault()}
 		>
-			<div ref={stage} className="relative size-full">
+			{beside && box && besideStyle && (
+				<PageDragLayer
+					renderer={renderer}
+					pages={ltr ? beside : [...beside].reverse()}
+					box={box}
+					fit={fit}
+					style={besideStyle}
+					stateAt={stateAt}
+					isEink={isEink}
+					look={look}
+				/>
+			)}
+			<div ref={stage} className="relative size-full" style={drag.page ?? arrival?.page}>
 				{isMeasuring && <PageLoading />}
 				{fitted && (
 					<div className="absolute top-0 left-0 flex origin-top-left" style={{ transform: placed }}>

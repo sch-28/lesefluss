@@ -1,5 +1,7 @@
 import {
 	DEFAULT_SETTINGS,
+	PAGE_TURN_STYLES,
+	type PageTurnStyle,
 	type PaginationStyle,
 	READER_COLUMNS,
 	READER_TEXT_WIDTHS,
@@ -243,6 +245,11 @@ export function readerColumnsFor(
 	};
 }
 
+/** An unknown value (a newer client's) reads as the default. */
+export function pageTurnStyleFor(value: string | null | undefined): PageTurnStyle {
+	return PAGE_TURN_STYLES.find((s) => s === value) ?? DEFAULT_SETTINGS.PAGE_TURN_STYLE;
+}
+
 export type VolumeKeys = { enabled: boolean; invert: boolean };
 
 /** Unset follows E-ink mode: e-readers have page buttons, phones use volume as volume. */
@@ -310,6 +317,7 @@ export function useAppearanceSettings() {
 		isMotionReduced,
 	);
 	const volumeKeys = volumeKeysFor(settings, isEinkMode);
+	const pageTurnStyle = pageTurnStyleFor(settings?.pageTurnStyle);
 	const { columns, textWidth } = readerColumnsFor(settings);
 
 	const adjustFontSize = (delta: number) => {
@@ -450,6 +458,10 @@ export function useAppearanceSettings() {
 		mutate({ pageTurnAnimation: v });
 	};
 
+	const setPageTurnStyle = (v: PageTurnStyle) => {
+		if (v !== pageTurnStyle) mutate({ pageTurnStyle: v });
+	};
+
 	const setColumns = (v: ReaderColumns) => {
 		if (v !== columns) mutate({ readerColumns: v });
 	};
@@ -491,6 +503,7 @@ export function useAppearanceSettings() {
 		showGlossaryUnderline,
 		pageTurnAnimation,
 		pageTurnAnimationOffBy,
+		pageTurnStyle,
 		isMotionReduced,
 		isEinkMode,
 		volumeKeys,
@@ -513,6 +526,7 @@ export function useAppearanceSettings() {
 		setShowLiveWpm,
 		setShowActiveWordUnderline,
 		setShowGlossaryUnderline,
+		setPageTurnStyle,
 		setPageTurnAnimation,
 		setColumns,
 		setTextWidth,

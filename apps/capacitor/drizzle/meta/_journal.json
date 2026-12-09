@@ -638,6 +638,13 @@
       "when": 1788393600000,
       "tag": "0105_copy_storage_place",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "6",
+      "when": 1788480000000,
+      "tag": "0106_page_turn_style",
+      "breakpoints": true
     }
   ]
 }

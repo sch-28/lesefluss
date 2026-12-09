@@ -1,8 +1,13 @@
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "~/routes/download/index";
 
 describe("download page", () => {
+	beforeEach(() => {
+		// Rendered without a router: the loader's data is handed in, with no release known.
+		vi.spyOn(Route, "useLoaderData").mockReturnValue({ desktopRelease: null } as never);
+	});
+
 	it("points iPhone visitors from the Android hero to the iPhone section", () => {
 		const Page = Route.options.component as () => React.ReactElement;
 		document.body.innerHTML = renderToString(<Page />);

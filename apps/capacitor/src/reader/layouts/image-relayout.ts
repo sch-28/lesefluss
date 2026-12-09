@@ -6,7 +6,7 @@
  */
 function decodeMovesText(img: HTMLImageElement): boolean {
 	if (!img.naturalWidth || !img.naturalHeight) return false;
-	if (img.closest(".lf-chunk[hidden]")) return false;
+	if (img.closest(".lf-chunk[hidden], .lf-pages-shot")) return false;
 	const width = Number(img.getAttribute("width"));
 	const height = Number(img.getAttribute("height"));
 	if (!width || !height) return true;

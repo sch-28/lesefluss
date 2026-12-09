@@ -20,6 +20,7 @@ import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
 import { usePageReaderBack } from "./page-reader-back";
 import { PageThumbnails } from "./page-thumbnails";
+import { PausableView, type ShownPause } from "./pausable-view";
 import { type HeaderProps, ReaderHeader } from "./reader-header";
 import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
@@ -55,6 +56,7 @@ type Props = {
 	spreadWidthPx?: number | null;
 	pageComment?: HeaderProps["pageComment"];
 	isScroll?: boolean;
+	pause: ShownPause;
 	children: ReactNode;
 };
 
@@ -80,6 +82,7 @@ export function PageChrome({
 	spreadWidthPx = null,
 	pageComment = null,
 	isScroll = false,
+	pause,
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
@@ -144,7 +147,9 @@ export function PageChrome({
 					)
 				}
 			>
-				{children}
+				<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen}>
+					{children}
+				</PausableView>
 				{status}
 			</ChromeFrame>
 			{hasSheet && view && (

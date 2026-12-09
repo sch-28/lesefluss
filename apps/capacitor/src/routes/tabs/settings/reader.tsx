@@ -1,4 +1,9 @@
-import { DEFAULT_SETTINGS, type ReaderOrientation, SETTING_CONSTRAINTS } from "@lesefluss/core";
+import {
+	DEFAULT_SETTINGS,
+	type PageTurnStyle,
+	type ReaderOrientation,
+	SETTING_CONSTRAINTS,
+} from "@lesefluss/core";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
@@ -34,6 +39,11 @@ import { queryHooks } from "@/services/db/hooks";
 import { IS_READER_WINDOW_SUPPORTED } from "@/services/reader-window";
 import { IS_VOLUME_KEYS_SUPPORTED } from "@/services/volume-keys";
 
+const PAGE_TURN_STYLE_OPTIONS: { value: PageTurnStyle; label: string }[] = [
+	{ value: "slide", label: "Slide" },
+	{ value: "page", label: "Page" },
+];
+
 export const Route = createFileRoute("/tabs/settings/reader")({
 	component: ReaderSettings,
 });
@@ -59,6 +69,8 @@ function ReaderSettings() {
 		showGlossaryUnderline,
 		pageTurnAnimation,
 		pageTurnAnimationOffBy,
+		pageTurnStyle,
+		setPageTurnStyle,
 		isEinkMode,
 		volumeKeys,
 		adjustFontSize,
@@ -194,6 +206,22 @@ function ReaderSettings() {
 						disabled={pageTurnAnimationOffBy !== null}
 						onCheckedChange={setPageTurnAnimation}
 					/>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Page turn</span>
+							<span className="text-muted-foreground text-xs">
+								How a page you drag moves. Slide moves both pages together; Page lays it over the
+								next one, like a book. On this device only.
+							</span>
+						</div>
+						<SegmentedControl
+							aria-label="Page turn"
+							value={pageTurnStyle}
+							onValueChange={setPageTurnStyle}
+							options={PAGE_TURN_STYLE_OPTIONS}
+							disabled={!pageTurnAnimation}
+						/>
+					</SettingsRow>
 				</SettingsSection>
 
 				<SettingsSection title="While reading">

@@ -1,6 +1,7 @@
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { createTwoFingerTapDetector } from "@/pages/reader/two-finger-tap";
 import type { MountedSection, ReaderLayout } from "../layouts/layout";
+import type { DragTurn } from "../layouts/page-drag";
 import { createEdgeScroll } from "./edge-scroll";
 import type { SelectionEdge, ShownSelection, WordSelection } from "./selection";
 import { watchSwipeTurns } from "./swipe-turns";
@@ -27,6 +28,8 @@ export type InputHandlers = {
 	edgeScroll?(dy: number): void;
 	/** Page layout: a horizontal swipe, a user turn like a tap in the side zone `side` (1 right). */
 	swipe?(side: 1 | -1): void;
+	/** Page layout: a turn toward `side` the finger holds, or null where the page cannot follow. */
+	dragTurn?(side: 1 | -1): DragTurn | null;
 };
 
 export type BookInput = {
@@ -212,6 +215,7 @@ export function attachInput(
 					clearSelection();
 				},
 				turn: swipe,
+				begin: handlers.dragTurn,
 			})
 		: () => {};
 

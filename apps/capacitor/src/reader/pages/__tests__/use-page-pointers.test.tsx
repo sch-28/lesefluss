@@ -5,6 +5,7 @@ import { DOUBLE_TAP_MS } from "../click-pairs";
 import type { PageAction } from "../page-gestures";
 import { createPageZoom, type PageZoomStore } from "../page-zoom-store";
 import type { ZoomHold } from "../use-laid-zoom";
+import type { PageDragInput } from "../use-page-drag";
 import { usePagePointers } from "../use-page-pointers";
 
 function Page({
@@ -13,12 +14,14 @@ function Page({
 	onTapAt,
 	zoom,
 	hold,
+	drag,
 }: {
 	onAction: (action: PageAction) => void;
 	tick: number;
 	onTapAt?: (at: { x: number; y: number }) => boolean;
 	zoom: PageZoomStore;
 	hold?: ZoomHold;
+	drag?: PageDragInput;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const handlers = usePagePointers({
@@ -30,6 +33,7 @@ function Page({
 		isEink: false,
 		onAction,
 		onTapAt,
+		drag,
 	});
 	return <div ref={host} data-tick={tick} data-testid="page" {...handlers} />;
 }
@@ -63,10 +67,13 @@ let zoom: PageZoomStore;
 async function openPage(
 	onAction: (action: PageAction) => void,
 	onTapAt?: (at: { x: number; y: number }) => boolean,
+	drag?: PageDragInput,
 ) {
 	zoom = createPageZoom();
 	zoom.setFrame({ base: PAGE, box: PAGE });
-	view = await render(<Page onAction={onAction} tick={0} onTapAt={onTapAt} zoom={zoom} />);
+	view = await render(
+		<Page onAction={onAction} tick={0} onTapAt={onTapAt} zoom={zoom} drag={drag} />,
+	);
 	const el = view.container.querySelector<HTMLElement>("[data-testid=page]");
 	if (!el) throw new Error("no page");
 	el.setPointerCapture = () => {};
@@ -335,5 +342,100 @@ describe("Ctrl + wheel", () => {
 			x: 200,
 			y: 300,
 		});
+	});
+});
+
+describe("a drag the page follows (LESE-295)", () => {
+	const dragInput = (begins = true) => ({
+		begin: vi.fn(() => begins),
+		move: vi.fn(),
+		end: vi.fn(),
+		cancel: vi.fn(),
+	});
+	const finger = (el: HTMLElement, type: string, x: number, pointerId = 1, y = 300) =>
+		act(async () => {
+			el.dispatchEvent(
+				new PointerEvent(type, { bubbles: true, button: 0, pointerId, clientX: x, clientY: y }),
+			);
+		});
+
+	it("a sideways drag from a page at fit holds the turn: it follows each move and decides on release", async () => {
+		const onAction = vi.fn();
+		const drag = dragInput();
+		const el = await openPage(onAction, undefined, drag);
+		await finger(el, "pointerdown", 300);
+		await finger(el, "pointermove", 270);
+		await finger(el, "pointermove", 150);
+		await finger(el, "pointerup", 150);
+		expect(drag.begin).toHaveBeenCalledWith(1);
+		expect(drag.move.mock.calls.map(([dx]) => dx)).toEqual([-30, -150]);
+		expect(drag.end).toHaveBeenCalledWith(-150, expect.any(Number));
+		expect(onAction).not.toHaveBeenCalled();
+		expect(zoom.get().zoom).toBe(1);
+	});
+
+	it("a slow drag reports the finger's speed over its last move, and none after it rested", async () => {
+		const drag = dragInput();
+		const el = await openPage(() => {}, undefined, drag);
+		const at = (type: string, x: number, timeStamp: number) =>
+			act(async () => {
+				const event = new PointerEvent(type, {
+					bubbles: true,
+					button: 0,
+					pointerId: 1,
+					clientX: x,
+					clientY: 300,
+				});
+				Object.defineProperty(event, "timeStamp", { value: timeStamp });
+				el.dispatchEvent(event);
+			});
+		await at("pointerdown", 300, 0);
+		await at("pointermove", 280, 100);
+		await at("pointermove", 260, 200);
+		await at("pointerup", 260, 220);
+		expect(drag.end).toHaveBeenLastCalledWith(-40, -0.2);
+		await at("pointerdown", 300, 1000);
+		await at("pointermove", 250, 1010);
+		await at("pointerup", 250, 1300);
+		expect(drag.end).toHaveBeenLastCalledWith(-50, 0);
+	});
+
+	it("a zoomed page not at its edge pans instead; a vertical drag holds nothing", async () => {
+		const drag = dragInput();
+		const el = await openPage(() => {}, undefined, drag);
+		zoom.set({ zoom: 2, centre: { x: 0.5, y: 0.5 } });
+		await finger(el, "pointerdown", 300);
+		await finger(el, "pointermove", 200);
+		await finger(el, "pointerup", 200);
+		expect(zoom.get().centre.x).toBeGreaterThan(0.5);
+		zoom.set({ zoom: 1, centre: { x: 0, y: 0 } });
+		await finger(el, "pointerdown", 200, 1, 100);
+		await finger(el, "pointermove", 190, 1, 300);
+		await finger(el, "pointerup", 190, 1, 300);
+		expect(drag.begin).not.toHaveBeenCalled();
+	});
+
+	it("a second finger slides the held page back", async () => {
+		const drag = dragInput();
+		const el = await openPage(() => {}, undefined, drag);
+		await finger(el, "pointerdown", 300);
+		await finger(el, "pointermove", 250);
+		await finger(el, "pointerdown", 100, 2);
+		expect(drag.cancel).toHaveBeenCalledOnce();
+		await finger(el, "pointerup", 100, 2);
+		await finger(el, "pointerup", 250);
+		expect(drag.end).not.toHaveBeenCalled();
+	});
+
+	it("where the page cannot follow, the swipe turns on release as before", async () => {
+		const onAction = vi.fn();
+		const drag = dragInput(false);
+		const el = await openPage(onAction, undefined, drag);
+		await finger(el, "pointerdown", 300);
+		await finger(el, "pointermove", 270);
+		await finger(el, "pointermove", 150);
+		await finger(el, "pointerup", 150);
+		expect(drag.move).not.toHaveBeenCalled();
+		expect(onAction).toHaveBeenCalledWith({ kind: "turn", by: 1 });
 	});
 });

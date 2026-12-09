@@ -248,10 +248,12 @@
 }
 
 .lf-pages {
+	position: relative;
 	box-sizing: border-box;
 	height: 100%;
+	--lf-pages-pad: 1.5rem;
 	margin: 0 auto;
-	padding-block: 1.5rem;
+	padding-block: var(--lf-pages-pad);
 	outline: none;
 	/* A horizontal drag is a swipe turn, never the browser's own pan; a pinch zooms nothing (LESE-348). */
 	touch-action: pan-y;
@@ -271,6 +273,31 @@
 	position: relative;
 	height: 100%;
 	overflow: clip;
+}
+
+/* A page the finger holds runs to the reader's edge, past the text column, and no further. */
+:has(> .lf-pages[data-dragging]) {
+	overflow: hidden;
+}
+
+/* Both reach over the view's padding, so the page below shows nowhere above or below the one dragged. */
+.lf-pages[data-dragging] .lf-pages-clip,
+.lf-pages-shot {
+	background: var(--reader-bg);
+	box-shadow:
+		0 calc(-1 * var(--lf-pages-pad)) 0 var(--reader-bg),
+		0 var(--lf-pages-pad) 0 var(--reader-bg);
+}
+
+/* Page style: the page on top casts its edge on the one below, at the sides only. */
+.lf-pages [data-top] {
+	filter: drop-shadow(0 0 12px rgb(0 0 0 / 0.3));
+	clip-path: inset(calc(-1 * var(--lf-pages-pad)) -48px);
+}
+
+.dark .lf-pages [data-top] {
+	filter: drop-shadow(0 0 1px color-mix(in srgb, var(--reader-text, #fff) 30%, transparent))
+		drop-shadow(0 0 12px rgb(0 0 0 / 0.7));
 }
 
 /* What follows the book: after the last line in scroll, as the page after the last one in pages. */

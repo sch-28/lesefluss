@@ -53,6 +53,7 @@ export function buildTextView(
 		edgeTurn: page ? quiet.edgeTurn(page) : undefined,
 		edgeScroll,
 		swipe: page ? (side) => void page.turnTowards(side) : undefined,
+		dragTurn: page?.beginDrag,
 		tap: barTap(cues, viewport, !!page),
 	});
 	const api = { ...readerApi, relayout: () => layout.relayout() };

@@ -61,7 +61,7 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 		},
 		{
 			id: "rsvp.play",
-			title: "Play or pause",
+			title: "Play or pause RSVP",
 			scope: "rsvp",
 			keys: ["Space"],
 			when: inRsvp,

@@ -49,8 +49,9 @@ type Session = {
  * never a secret. Sessions live in memory only and are gone on a restart; a
  * table could replace this behind the same interface.
  *
- * A user holds at most one open code per scope: a new one replaces the older,
- * so retrying never runs into a limit and no one can pile sessions up.
+ * A user holds at most one unanswered code per scope: a new one replaces the
+ * older, so retrying never runs into a limit. A joined older code runs on, but
+ * only one per scope, so no one can pile sessions up.
  *
  * The store knows nothing of friends: an account session is opened or
  * answered by another account only when the caller passes `admitted` after
@@ -125,6 +126,8 @@ export function createMemoryPairingStore(
 	const sessions = new Map<string, Session>();
 	/** The sid of each user's newest code per scope, so a new one finds the older without a scan. */
 	const newest = new Map<string, string>();
+	/** The one joined older code per user and scope a new code left running, so joins cannot pile up. */
+	const runningOn = new Map<string, string>();
 	const answers = new Map<string, number[]>();
 
 	const wake = (session: Session) => {
@@ -194,10 +197,15 @@ export function createMemoryPairingStore(
 			const owner = `${scope}:${userId}`;
 			const olderSid = newest.get(owner);
 			const older = olderSid ? current(olderSid) : null;
-			if (olderSid && older) {
+			if (olderSid && older?.responderToken) {
+				// A transfer under way between two other devices runs on, one at most.
+				const earlier = current(runningOn.get(owner) ?? "");
+				if (earlier && earlier !== older) closeSession(earlier, "cancelled", "initiator");
+				runningOn.set(owner, olderSid);
+			} else if (olderSid && older) {
 				closeSession(older, "cancelled", "initiator");
-				// Its waiting polls were just told; nobody else can have joined it, so it need not linger.
-				if (!older.responderToken) sessions.delete(olderSid);
+				// Its waiting polls were just told and nobody joined it, so it need not linger.
+				sessions.delete(olderSid);
 			}
 			let sid = randomCodeText(8);
 			while (sessions.has(sid)) sid = randomCodeText(8);
@@ -326,6 +334,7 @@ export function createMemoryPairingStore(
 		sweep() {
 			for (const sid of [...sessions.keys()]) current(sid);
 			for (const [owner, sid] of newest) if (!sessions.has(sid)) newest.delete(owner);
+			for (const [owner, sid] of runningOn) if (!sessions.has(sid)) runningOn.delete(owner);
 			const since = now() - PAIR_LIMIT_WINDOW_MS;
 			for (const [userId, times] of answers) {
 				if (times.every((at) => at <= since)) answers.delete(userId);

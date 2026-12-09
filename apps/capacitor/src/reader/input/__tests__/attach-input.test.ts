@@ -468,3 +468,118 @@ describe("swipe turns (page layout)", () => {
 		expect(swipe).not.toHaveBeenCalled();
 	});
 });
+
+describe("drag turns (page layout, finger-follow)", () => {
+	const held = () => ({
+		move: vi.fn(),
+		release: vi.fn(),
+		cancel: vi.fn(),
+		play: vi.fn(),
+		abort: vi.fn(),
+	});
+	const start = (target: HTMLElement, x: number) =>
+		target.dispatchEvent(touchEvent("touchstart", [{ x, y: 10, id: 0 }]));
+
+	it("hands a locked sideways drag to the page, which follows each move and decides on release", () => {
+		const page = held();
+		const dragTurn = vi.fn(() => page);
+		const swipe = vi.fn();
+		const { target } = setup({ swipe, dragTurn });
+		start(target, 150);
+		moveTo(target, 120);
+		moveTo(target, 60);
+		lift(target, 50);
+		expect(dragTurn).toHaveBeenCalledWith(1);
+		expect(page.move.mock.calls.map(([dx]) => dx)).toEqual([-30, -90]);
+		expect(page.release).toHaveBeenCalledWith(-100, expect.any(Number));
+		expect(swipe).not.toHaveBeenCalled();
+	});
+
+	it("a quick release passes the finger's speed; a finger resting before it lifts flicks nothing", () => {
+		const page = held();
+		const { target } = setup({ swipe: vi.fn(), dragTurn: () => page });
+		const at = (type: string, x: number, timeStamp: number) => {
+			const touches = type === "touchend" ? [] : [{ x, y: 10, id: 0 }];
+			const event = touchEvent(type, touches, [{ x, y: 10, id: 0 }]);
+			Object.defineProperty(event, "timeStamp", { value: timeStamp });
+			target.dispatchEvent(event);
+		};
+		at("touchstart", 150, 0);
+		at("touchmove", 130, 10);
+		at("touchmove", 100, 20);
+		at("touchend", 100, 25);
+		expect(page.release).toHaveBeenLastCalledWith(-50, -3);
+		at("touchstart", 150, 1000);
+		at("touchmove", 120, 1010);
+		at("touchend", 120, 1500);
+		expect(page.release).toHaveBeenLastCalledWith(-30, 0);
+	});
+
+	it("keeps following a finger whose node the turn's start removed (a chapter edge re-places the text)", () => {
+		const page = held();
+		const { target, section } = setup({
+			swipe: vi.fn(),
+			dragTurn: () => {
+				section.el.remove();
+				return page;
+			},
+		});
+		const node = section.el;
+		const onNode = (type: string, x: number) => {
+			const touch = toTouch({ x, y: 10, id: 0 });
+			const touches = type === "touchend" ? [] : [touch];
+			node.dispatchEvent(
+				Object.assign(new Event(type, { bubbles: true }), { touches, changedTouches: [touch] }),
+			);
+		};
+		onNode("touchstart", 150);
+		onNode("touchmove", 120);
+		expect(target.contains(node)).toBe(false);
+		onNode("touchmove", 40);
+		onNode("touchend", 30);
+		expect(page.move.mock.calls.map(([dx]) => dx)).toEqual([-30, -110]);
+		expect(page.release).toHaveBeenCalledWith(-120, expect.any(Number));
+		onNode("touchmove", 10);
+		expect(page.move, "the removed node's listeners go with the lift").toHaveBeenCalledTimes(2);
+	});
+
+	it("a drag to the right holds a turn toward the left side", () => {
+		const dragTurn = vi.fn(() => held());
+		const { target } = setup({ swipe: vi.fn(), dragTurn });
+		start(target, 100);
+		moveTo(target, 140);
+		expect(dragTurn).toHaveBeenCalledWith(-1);
+	});
+
+	it("falls back to the swipe where the page cannot follow", () => {
+		const swipe = vi.fn();
+		const { target } = setup({ swipe, dragTurn: () => null });
+		start(target, 150);
+		moveTo(target, 120);
+		moveTo(target, 90);
+		lift(target, 90);
+		expect(swipe).toHaveBeenCalledWith(1);
+	});
+
+	it("a cancelled touch slides the page back", () => {
+		const page = held();
+		const { target } = setup({ swipe: vi.fn(), dragTurn: () => page });
+		start(target, 150);
+		moveTo(target, 100);
+		target.dispatchEvent(touchEvent("touchcancel", []));
+		expect(page.cancel).toHaveBeenCalledOnce();
+		expect(page.release).not.toHaveBeenCalled();
+	});
+
+	it("a vertical drag and a selection drag hold no turn", () => {
+		const dragTurn = vi.fn(() => held());
+		const { target } = setup({ swipe: vi.fn(), dragTurn });
+		target.dispatchEvent(touchEvent("touchstart", [{ x: 150, y: 10, id: 0 }]));
+		target.dispatchEvent(touchEvent("touchmove", [{ x: 145, y: 120, id: 0 }]));
+		lift(target, 145);
+		press(target, 7);
+		moveTo(target, at(7) + 80);
+		lift(target, at(7) + 80);
+		expect(dragTurn).not.toHaveBeenCalled();
+	});
+});

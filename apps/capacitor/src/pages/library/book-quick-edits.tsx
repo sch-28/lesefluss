@@ -64,7 +64,7 @@ export const StatusFact: React.FC<{ book: Book }> = ({ book }) => {
 			data-testid="book-status-fact"
 			aria-label={`Status: ${BOOK_STATUS_LABELS[bookStatus(book)]}. Change status`}
 			onClick={isWide ? undefined : () => setOpen(true)}
-			className={`${FOCUS} relative -my-1 inline-flex items-center gap-0.5 py-1 text-primary underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline`}
+			className={`${FOCUS} relative -my-1 inline-flex items-center gap-1 py-1 text-primary underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline`}
 		>
 			{BOOK_STATUS_LABELS[bookStatus(book)]}
 			<ChevronDown className="size-3" />

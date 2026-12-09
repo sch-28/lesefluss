@@ -71,6 +71,7 @@ export async function getSettings(): Promise<Settings> {
 		onboardingCompleted: DEFAULT_SETTINGS.ONBOARDING_COMPLETED,
 		appFontSize: DEFAULT_SETTINGS.APP_FONT_SIZE,
 		pageTurnAnimation: DEFAULT_SETTINGS.PAGE_TURN_ANIMATION,
+		pageTurnStyle: DEFAULT_SETTINGS.PAGE_TURN_STYLE,
 		autoOpenLastBook: DEFAULT_SETTINGS.AUTO_OPEN_LAST_BOOK,
 		showSessionSummary: DEFAULT_SETTINGS.SHOW_SESSION_SUMMARY,
 		einkMode: DEFAULT_SETTINGS.EINK_MODE,

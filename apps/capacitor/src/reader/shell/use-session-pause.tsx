@@ -4,7 +4,7 @@ import type { Voice } from "./use-voice";
 
 type PausableVoice = Pick<Voice, "status" | "pause" | "toggle">;
 
-/** A two-finger tap pauses the sitting and a playing voice with it; the next tap, or the overlay, resumes both. */
+/** A two-finger tap or P pauses the sitting and a playing voice with it; the next tap, or the overlay, resumes both. */
 export function useSessionPause() {
 	const [paused, setPaused] = useState(false);
 	const pausedRef = useRef(false);

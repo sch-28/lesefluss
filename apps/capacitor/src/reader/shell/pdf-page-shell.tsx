@@ -24,6 +24,7 @@ import { usePageLinking } from "./use-page-linking";
 import { pageOptionsOf } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
+import { useSessionPause } from "./use-session-pause";
 import { useShownPages } from "./use-shown-pages";
 
 type PdfBook = Book & { filePath: string };
@@ -64,11 +65,13 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	);
 	const outline = useLinkedPdfOutline(book, map);
 	const controller = session?.controller;
+	const pause = useSessionPause();
 	// Only linked pages say which page a word is on; without them a sitting would count page 1.
 	usePageSitting(
 		book.id,
 		map && positions ? controller : undefined,
 		positions?.pageOf ?? firstPage,
+		pause.paused,
 	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
@@ -112,6 +115,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			spread={layout.spread}
 			spreadWidthPx={layout.spreadWidthPx}
 			isScroll={isScroll}
+			pause={pause}
 		>
 			<PageLinkingStatus linking={linking} />
 			{view && shown && !shown.isLinked && !isLinking && <UnlinkedNote bookId={book.id} />}
