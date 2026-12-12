@@ -2,18 +2,20 @@ import type { PageTurnStyle } from "@lesefluss/core";
 import { useEffect, useMemo, useRef } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
-import { HereMark, type HereWord } from "./here-mark";
+import { pagePressesOnly } from "./bar-presses";
+import type { HereWord } from "./here-mark";
 import type { SpreadPlan } from "./layout/spread-plan";
 import type { PageLinkTarget } from "./page-content";
 import { PageDragLayer } from "./page-drag-layer";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
-import { linkLayerOf } from "./page-links";
+import { usePageLayers } from "./page-layers";
 import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
-import { type PinLayerInput, pinLayerOf } from "./page-pins";
+import type { PinLayerInput } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
+import type { PageText } from "./page-text";
 import { atStart, type Direction, FIT_ZOOM, offsetOf, ZOOM_FIT } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
 import { useRememberedZoom } from "./remembered-zoom";
@@ -52,6 +54,8 @@ type Props = {
 	/** A tap on one of the page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
 	pins?: PinLayerInput | null;
+	/** The pages' words, for a PDF with text: they can be selected. */
+	text?: PageText | null;
 	/** How a dragged page follows the finger; null or absent: a swipe turns on release. */
 	turnStyle?: PageTurnStyle | null;
 };
@@ -66,8 +70,7 @@ export function PageView(props: Props) {
 	const { here = null, zoom, fit, look, direction = "ltr", spreads = null, onPlan, onLink } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
-	const links = linkLayerOf(renderer, onLink, stage);
-	const pins = pinLayerOf(props.pins, stage);
+	const layers = usePageLayers(stage, renderer, { onLink, pins: props.pins, text: props.text });
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
 	useRememberedZoom(zoom);
@@ -95,9 +98,6 @@ export function PageView(props: Props) {
 		else if (action.kind === "bars") onMiddleTap();
 		else if (action.kind === "move") zoom.set(action.to);
 	};
-	const onTapAt = pins
-		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
-		: links?.tapAt;
 	const drag = usePageDrag({
 		style: props.turnStyle ?? null,
 		index,
@@ -119,17 +119,20 @@ export function PageView(props: Props) {
 	const besidePage = drag.to ?? arrival?.other ?? null;
 	const beside = besidePage === null ? null : plan ? plan.spreadOf(besidePage) : [besidePage];
 	const besideStyle = drag.neighbour ?? arrival?.neighbour;
-	const pointers = usePagePointers({
-		host,
-		stage,
-		zoom,
-		hold: laid,
-		direction,
-		isEink,
-		onAction,
-		onTapAt,
-		drag: drag.input,
-	});
+	const pointers = pagePressesOnly(
+		usePagePointers({
+			host,
+			stage,
+			zoom,
+			hold: laid,
+			direction,
+			isEink,
+			onAction,
+			onTapAt: layers.tapAt,
+			drag: drag.input,
+			words: layers.press,
+		}),
+	);
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
 	// The view opens at the book's remembered level; a new fit, direction or renderer starts at fit.
 	const hasOpened = useRef(false);
@@ -159,6 +162,7 @@ export function PageView(props: Props) {
 			data-zoom={Math.round(zoomed.zoom * 100)}
 			{...pointers}
 			onDragStart={(event) => event.preventDefault()}
+			onContextMenu={layers.onContextMenu}
 		>
 			{beside && box && besideStyle && (
 				<PageDragLayer
@@ -186,17 +190,9 @@ export function PageView(props: Props) {
 								look={look}
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
-								hasControls={!!links || !!pins}
+								hasControls={layers.hasControls}
 								detail={detailOf(part.index)}
-								overlay={
-									<>
-										{here && part.index === index && (
-											<HereMark renderer={renderer} index={index} here={here} />
-										)}
-										{links?.over(part.index)}
-										{pins?.over(part.index)}
-									</>
-								}
+								overlay={layers.over(part.index, part.index === index ? here : null)}
 							/>
 						))}
 					</div>
@@ -214,6 +210,7 @@ export function PageView(props: Props) {
 				disabled={stepTo(1) === index && !onPastEnd}
 				onClick={() => turn(1)}
 			/>
+			{layers.bar}
 		</div>
 	);
 }

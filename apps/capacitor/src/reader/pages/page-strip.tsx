@@ -2,11 +2,12 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
-import { linkLayerOf } from "./page-links";
+import { usePageLayers } from "./page-layers";
 import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
-import { type PinLayerInput, pinLayerOf } from "./page-pins";
+import type { PinLayerInput } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
+import type { PageText } from "./page-text";
 import { ZOOM_FIT } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { PageState } from "./render-scheduler";
@@ -21,6 +22,7 @@ import { useStripGeometry } from "./use-strip-geometry";
 import { useStripRange } from "./use-strip-range";
 import { useStripTaps } from "./use-strip-taps";
 import { useStripZoom } from "./use-strip-zoom";
+import { withWordPress } from "./use-word-press";
 
 const PENDING: PageState = { status: "pending" };
 const NO_GEOMETRY = stripGeometry([]);
@@ -45,6 +47,8 @@ type Props = {
 	/** Back at fit after a zoom from the bar or the keys: the reading place goes back on top. */
 	onFit: () => void;
 	onReadAsText?: (() => void) | null;
+	/** The pages' words, for a PDF with text: they can be selected. */
+	text?: PageText | null;
 };
 
 /**
@@ -57,11 +61,7 @@ export function PageStrip(props: Props) {
 	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, zoom, onFit } = props;
 	const look = props.look ?? ORIGINAL_LOOK;
 	const host = useRef<HTMLDivElement>(null);
-	const links = linkLayerOf(renderer, props.onLink, host);
-	const pins = pinLayerOf(props.pins, host);
-	const tapAt = pins
-		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
-		: links?.tapAt;
+	const layers = usePageLayers(host, renderer, props);
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
 	const box = useBox(host);
@@ -112,7 +112,7 @@ export function PageStrip(props: Props) {
 
 	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
 	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
-	const taps = useStripTaps(isEink, middleTap, onStep, tapAt);
+	const taps = withWordPress(useStripTaps(isEink, middleTap, onStep, layers.tapAt), layers.press);
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -137,6 +137,7 @@ export function PageStrip(props: Props) {
 			data-testid="reader-strip"
 			data-page={range.first + 1}
 			onDragStart={(event) => event.preventDefault()}
+			onContextMenu={layers.onContextMenu}
 			{...taps}
 		>
 			{isMeasuring && <PageLoading />}
@@ -159,20 +160,16 @@ export function PageStrip(props: Props) {
 								look={look}
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={props.onReadAsText ?? null}
-								hasControls={!!links || !!pins}
+								hasControls={layers.hasControls}
 								detail={detailOf(index)}
-								overlay={
-									<>
-										{links?.over(index)}
-										{pins?.over(index)}
-									</>
-								}
+								overlay={layers.over(index)}
 							/>
 						</div>
 					))}
 				</div>
 			)}
 			{geometry && props.end}
+			{layers.bar}
 		</div>
 	);
 }

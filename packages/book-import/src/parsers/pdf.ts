@@ -196,7 +196,10 @@ const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
 
-export type PageTextLine = { y: number; height: number; text: string };
+/** A glyph run in the PDF's own units: `x` its left edge, `width` its advance. */
+export type PageTextRun = { x: number; width: number; text: string };
+
+export type PageTextLine = { y: number; height: number; text: string; runs: PageTextRun[] };
 
 /**
  * A page's text as lines, top first: glyph runs on one baseline (within half an
@@ -221,16 +224,21 @@ export function pageTextLines(items: readonly object[]): PageTextLine[] {
 		}
 	}
 	lines.sort((a, b) => b.y - a.y);
-	return lines.map((line) => ({
-		y: line.y,
-		height: line.height,
-		text: line.items
+	return lines.map((line) => {
+		const runs = line.items
 			.sort((a, b) => a.transform[4] - b.transform[4])
-			.map((it) => it.str)
-			.join("")
-			.replace(/\s+/g, " ")
-			.trim(),
-	}));
+			.map((it) => ({ x: it.transform[4], width: it.width, text: it.str }));
+		return {
+			y: line.y,
+			height: line.height,
+			text: runs
+				.map((run) => run.text)
+				.join("")
+				.replace(/\s+/g, " ")
+				.trim(),
+			runs,
+		};
+	});
 }
 
 /**

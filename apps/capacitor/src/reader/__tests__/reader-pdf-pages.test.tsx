@@ -1,8 +1,9 @@
 import type React from "react";
 import { act } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchCommandKey } from "@/commands/dispatcher";
 import { SETTLE_MS } from "@/pages/reader/drag-turn";
+import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import { DOUBLE_TAP_MS } from "../pages/click-pairs";
@@ -17,7 +18,7 @@ const db = vi.hoisted(() => ({
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
 	getBookChapters: vi.fn(async () => [] as { title: string; startWord: number }[]),
-	loadBookWordIndex: vi.fn(),
+	loadBookWordIndex: vi.fn(async () => null),
 	getSettings: vi.fn(async () => ({ paginationStyle: "page" })),
 	getBookImageData: vi.fn(),
 	getHighlights: vi.fn(async () => []),
@@ -40,6 +41,7 @@ const maps = vi.hoisted(() => ({
 	built: null as Promise<unknown> | null,
 }));
 const telemetry = vi.hoisted(() => ({ failed: vi.fn() }));
+const copied = vi.hoisted(() => vi.fn(async (_text: string) => {}));
 const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock("@/hooks/use-media-query", async (importOriginal) => {
@@ -57,6 +59,14 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	...(await import("../../test/overlay-mocks")).drawerModule,
 }));
+// A portal like the real drawer: its presses bubble through React to the page.
+vi.mock("@/pages/reader/dictionary-modal", async () => {
+	const { createPortal } = await import("react-dom");
+	return {
+		default: ({ word }: { word: string | null }) =>
+			word ? createPortal(<output data-testid="dictionary">{word}</output>, document.body) : null,
+	};
+});
 vi.mock("@/contexts/sync-context-value", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, isSyncing: false }),
 }));
@@ -114,6 +124,7 @@ vi.mock("../pages/pdf-pages", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	openPdfPages: pdf.open,
 }));
+vi.mock("@/pages/reader/copy-selection", () => ({ copySelection: copied }));
 vi.mock("../pages/pdf-page-leads", () => ({ readPdfPageLeads: async () => ["lead"] }));
 
 const { default: ReaderShell } = await import("../shell/reader-shell");
@@ -663,6 +674,141 @@ describe("a PDF's pages in the reader", () => {
 		expect(mark?.getAttribute("aria-hidden")).toBe("true");
 		await click(view.getButton("Next page"));
 		expect(view.container.querySelector("[data-testid=page-here-mark]")).toBeNull();
+	});
+
+	describe("a text page's words", () => {
+		/** Each character a hundredth of the page wide, the lines a tenth apart. */
+		const hyphenated = (renderer: PageRenderer) => {
+			renderer.textLines = async () =>
+				["a long sen-", "tence ends"].map((text, i) => ({
+					top: 0.1 * (i + 1),
+					bottom: 0.1 * (i + 1) + 0.05,
+					text,
+					runs: [
+						{ text, rect: { x: 0.1, y: 0.1 * (i + 1), width: text.length / 100, height: 0.05 } },
+					],
+				}));
+			return renderer;
+		};
+		/** The page fills the 400×600 view, so a word at page fractions (x, y) is at (400x, 600y). */
+		const atPage = (x: number, y: number) => ({ clientX: 400 * x, clientY: 600 * y });
+		const press = (
+			area: HTMLElement,
+			type: string,
+			at: { clientX: number; clientY: number },
+			pointerType: string,
+		) =>
+			act(async () => {
+				area.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						isPrimary: true,
+						button: 0,
+						pointerId: 1,
+						pointerType,
+						...at,
+					}),
+				);
+			});
+		const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+		let boxes: { mockRestore(): void } | undefined;
+		beforeEach(() => {
+			boxes = vi
+				.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+				.mockReturnValue(new DOMRect(0, 0, 400, 600));
+		});
+		afterEach(() => boxes?.mockRestore());
+
+		it("a long press on a word selects it with its hyphenated end, turns nothing and copies it joined", async () => {
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-select", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			expect(view.container.querySelector("[data-testid=page-text-layer]")).not.toBeNull();
+			await press(area, "pointerdown", atPage(0.2, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.2, 0.12), "touch");
+			expect(view.container.querySelectorAll("[data-testid=page-text-selected]")).toHaveLength(2);
+			expect(view.queryButton("Look up")).not.toBeNull();
+			expect(view.queryButton(/Highlight|Note/)).toBeNull();
+			expect(area.dataset.page).toBe("2");
+			await click(view.getButton("Copy"));
+			expect(copied).toHaveBeenCalledWith("sentence");
+			expect(view.container.querySelector("[data-testid=page-text-selected]")).toBeNull();
+			nothingSaved();
+		});
+
+		it("a mouse drag from a word selects along the lines instead of panning; a tap then closes it, turning nothing", async () => {
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-drag", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			await press(area, "pointerdown", atPage(0.14, 0.12), "mouse");
+			await press(area, "pointermove", atPage(0.15, 0.22), "mouse");
+			await press(area, "pointerup", atPage(0.15, 0.22), "mouse");
+			await click(view.getButton("Copy"));
+			expect(copied).toHaveBeenCalledWith("long sentence");
+			await press(area, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
+			expect(view.queryButton("Copy")).not.toBeNull();
+			await press(area, "pointerdown", atPage(0.9, 0.5), "touch");
+			await press(area, "pointerup", atPage(0.9, 0.5), "touch");
+			await wait(DOUBLE_TAP_MS + 20);
+			expect(view.queryButton("Copy")).toBeNull();
+			expect(area.dataset.page).toBe("2");
+			nothingSaved();
+		});
+
+		it("in the scroll strip, pressing the bar's Copy copies; it is no tap that closes the selection first", async () => {
+			setPageLayout("pdf-strip-select", "scroll");
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-strip-select", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const strip = view.container.querySelector("[data-testid=reader-strip]") as HTMLElement;
+			expect(strip.querySelector("[data-testid=page-text-layer]")).not.toBeNull();
+			await press(strip, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(strip, "pointerup", atPage(0.14, 0.12), "touch");
+			const copy = view.getButton("Copy");
+			await press(copy, "pointerdown", atPage(0.5, 0.5), "touch");
+			await press(copy, "pointerup", atPage(0.5, 0.5), "touch");
+			await click(view.getButton("Copy"));
+			expect(copied).toHaveBeenCalledWith("long");
+		});
+
+		it("a press inside the Look up drawer keeps it and the selection open", async () => {
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-lookup", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			await press(area, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
+			await click(view.getButton("Look up"));
+			const drawer = document.querySelector("[data-testid=dictionary]") as HTMLElement;
+			expect(drawer).not.toBeNull();
+			await press(drawer, "pointerdown", atPage(0.5, 0.9), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(drawer, "pointerup", atPage(0.5, 0.9), "touch");
+			expect(document.querySelector("[data-testid=dictionary]")).not.toBeNull();
+			expect(view.container.querySelectorAll("[data-testid=page-text-selected]")).toHaveLength(1);
+		});
+
+		it("a page without text has no layer, and a long press there selects nothing", async () => {
+			const renderer = fakePdf(3);
+			renderer.textLines = async () => [];
+			pdf.open.mockResolvedValue(renderer);
+			view = await openPdf("pdf-scan", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			expect(view.container.querySelector("[data-testid=page-text-layer]")).toBeNull();
+			await press(area, "pointerdown", atPage(0.2, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.2, 0.12), "touch");
+			expect(view.queryButton("Copy")).toBeNull();
+			expect(area.dataset.page).toBe("2");
+		});
 	});
 
 	it("opens as text when the file is not on this device, keeping the choice", async () => {

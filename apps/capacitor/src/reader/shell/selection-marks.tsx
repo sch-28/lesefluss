@@ -1,11 +1,9 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { HANDLE_V_PAD, placeToolbar } from "@/pages/reader/toolbar-position";
+import { placeHandle, placeToolbar } from "@/pages/reader/toolbar-position";
 import type { Highlight } from "@/services/db/schema";
 import type { SelectionEdge, WordSelection } from "../input/selection";
 import type { WordSpan } from "../layouts/layout";
 import type { LayoutView } from "./use-layout-view";
-
-const HANDLE_H_HALF = 22;
 
 export type MarksView = Pick<LayoutView, "rectsFor" | "decorations" | "input" | "onMoved">;
 
@@ -32,15 +30,6 @@ const onScreen = (rects: DOMRect[], box: DOMRect) =>
 	rects.filter(
 		(r) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom,
 	);
-
-function placeHandle(el: HTMLElement | null, rect: DOMRect | undefined, edge: SelectionEdge) {
-	if (!el) return;
-	el.style.display = rect ? "block" : "none";
-	if (!rect) return;
-	el.style.left = `${(edge === "start" ? rect.left : rect.right) - HANDLE_H_HALF}px`;
-	el.style.top = `${rect.top - HANDLE_V_PAD}px`;
-	el.style.setProperty("--bar-height", `${rect.height}px`);
-}
 
 /**
  * The selection's tint, its two handles and its toolbar, kept on its words

@@ -19,12 +19,12 @@ import { linkedPageSpan } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
-import { useHereWord } from "./use-here-word";
 import { useLinkedPdfOutline } from "./use-linked-pdf-outline";
 import { usePageLinking } from "./use-page-linking";
 import { pageOptionsOf } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
+import { usePdfWords } from "./use-page-text";
 import { useSessionPause } from "./use-session-pause";
 import { useShownPages } from "./use-shown-pages";
 
@@ -100,7 +100,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			setView(null);
 		};
 	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown]);
-	const here = useHereWord(shown, positions, book.tokenizerVersion);
+	const words = usePdfWords(file, book, { rotation, map, shown, positions });
 	if (!controller || !isLayoutKnown) return <PagesStatus book={book} reason={null} />;
 	const page = shown?.page ?? 0;
 	return (
@@ -137,7 +137,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 					onPlan={layout.onPlan}
 					onLink={onLink}
 					stripEnd={end.stripEnd}
-					textPdf={{ onReadAsText: readAsText, here }}
+					textPdf={{ onReadAsText: readAsText, ...words }}
 				/>
 			)}
 			{end.ui}

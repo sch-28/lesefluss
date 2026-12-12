@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LONG_PRESS_MS } from "@/pages/reader/long-press";
+import { type Rendered, render } from "@/test/render";
+import type { PageSelectInput } from "../page-selection";
+import { useWordPress, type WordPress, withWordPress } from "../use-word-press";
+
+function words(isOnWord = true) {
+	let isOpen = false;
+	return {
+		isOpen: vi.fn(() => isOpen),
+		isOnWord: vi.fn(() => isOnWord),
+		begin: vi.fn(() => {
+			isOpen = isOnWord;
+			return isOnWord;
+		}),
+		extend: vi.fn(),
+		close: vi.fn(() => {
+			isOpen = false;
+		}),
+	} satisfies PageSelectInput;
+}
+
+let view: Rendered | undefined;
+let press: WordPress;
+async function mount(select: PageSelectInput | null) {
+	function Probe() {
+		press = useWordPress(select);
+		return null;
+	}
+	view = await render(<Probe />);
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.useRealTimers();
+});
+
+describe("a press on a page's words", () => {
+	it("a finger held still selects the word, and its drag extends the selection", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "touch");
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(select.begin).toHaveBeenCalledWith({ x: 10, y: 10 });
+		expect(press.move({ x: 80, y: 10 })).toBe(true);
+		expect(select.extend).toHaveBeenCalledWith({ x: 80, y: 10 });
+		expect(press.up({ x: 80, y: 10 })).toBe(true);
+	});
+
+	it("a finger that moves past the slop before the hold selects nothing", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "touch");
+		expect(press.move({ x: 60, y: 10 })).toBe(false);
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(select.begin).not.toHaveBeenCalled();
+		expect(press.up({ x: 60, y: 10 })).toBe(false);
+	});
+
+	it("a cancelled press (a pinch) selects nothing", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "touch");
+		press.cancel();
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(select.begin).not.toHaveBeenCalled();
+	});
+
+	it("a mouse drag from a word selects; from beside the words it is left to the page", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.isOnWord()).toBe(true);
+		expect(press.move({ x: 12, y: 10 })).toBe(true);
+		expect(press.move({ x: 80, y: 10 })).toBe(true);
+		expect(select.begin).toHaveBeenCalledWith({ x: 10, y: 10 });
+		expect(select.extend).toHaveBeenCalledWith({ x: 80, y: 10 });
+		view?.unmount();
+
+		const blank = words(false);
+		await mount(blank);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.move({ x: 80, y: 10 })).toBe(false);
+		expect(blank.begin).not.toHaveBeenCalled();
+	});
+
+	it("a tap while a selection is open closes it and is not the page's", async () => {
+		const select = words();
+		await mount(select);
+		select.begin();
+		press.down({ x: 200, y: 200 }, "touch");
+		expect(press.up({ x: 201, y: 200 })).toBe(true);
+		expect(select.close).toHaveBeenCalled();
+	});
+
+	it("with no page text every press is the page's", async () => {
+		await mount(null);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.move({ x: 80, y: 10 })).toBe(false);
+		expect(press.up({ x: 80, y: 10 })).toBe(false);
+		expect(press.isOpen()).toBe(false);
+	});
+
+	it("in the strip, a second finger (a pinch) drops the first finger's hold", async () => {
+		const select = words();
+		await mount(select);
+		const handlers = {
+			onPointerDown: vi.fn(),
+			onPointerMove: vi.fn(),
+			onPointerUp: vi.fn(),
+			onPointerCancel: vi.fn(),
+		};
+		const strip = withWordPress(handlers, press);
+		const finger = (isPrimary: boolean) =>
+			({
+				isPrimary,
+				button: 0,
+				pointerType: "touch",
+				clientX: 10,
+				clientY: 10,
+				target: document.body,
+			}) as never;
+		strip.onPointerDown(finger(true));
+		strip.onPointerDown(finger(false));
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(select.begin).not.toHaveBeenCalled();
+		expect(handlers.onPointerDown).toHaveBeenCalledTimes(2);
+	});
+});

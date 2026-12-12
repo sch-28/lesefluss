@@ -1,4 +1,3 @@
-import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { clickPairs, DOUBLE_TAP_MS, isNear } from "./click-pairs";
 import {
@@ -14,13 +13,10 @@ import { doubleTapZoom, type Pinch, pinchOf, pinchStep } from "./page-zoom-gestu
 import type { PageZoomStore } from "./page-zoom-store";
 import type { ZoomHold } from "./use-laid-zoom";
 import type { PageDragInput } from "./use-page-drag";
+import { usePageFling } from "./use-page-fling";
 import { usePageWheel } from "./use-page-wheel";
+import type { WordPress } from "./use-word-press";
 
-/** px per ms: slower releases just stop. */
-const FLING_MIN = 0.3;
-const FLING_STOP = 0.02;
-/** Velocity kept per 16 ms frame. */
-const FLING_DECAY = 0.95;
 /** A release this long after the last move is a hold, not a fling. */
 const FLING_HOLD_MS = 80;
 
@@ -57,6 +53,7 @@ export function usePagePointers({
 	onAction,
 	onTapAt,
 	drag,
+	words,
 }: {
 	host: RefObject<HTMLElement | null>;
 	/** The box the page is laid out in: zoom focal points are measured from it. */
@@ -71,11 +68,13 @@ export function usePagePointers({
 	onTapAt?: (at: Point) => boolean;
 	/** A turn the page follows under the finger, begun by a sideways drag from the edge the page sits at. */
 	drag?: PageDragInput;
+	/** The page's words: a press they take (a selection) neither turns, pans nor taps. */
+	words?: WordPress;
 }) {
 	const pointers = useRef(new Map<number, Point>());
 	const press = useRef<Press | null>(null);
 	const pinch = useRef<Pinch | null>(null);
-	const fling = useRef<number | null>(null);
+	const fling = usePageFling(zoom, hold, isEink);
 	const pending = useRef<{
 		at: Point;
 		action: PageAction;
@@ -92,30 +91,6 @@ export function usePagePointers({
 	const twoFingers = () => {
 		const [a, b] = [...pointers.current.values()];
 		return pinchOf(a, b);
-	};
-	const stopFling = () => {
-		if (fling.current === null) return false;
-		cancelAnimationFrame(fling.current);
-		fling.current = null;
-		return true;
-	};
-	const startFling = (from: Point) => {
-		if (isEink || isMotionReduced() || Math.hypot(from.x, from.y) < FLING_MIN) return;
-		let velocity = from;
-		let then = performance.now();
-		const glide = (now: number) => {
-			const frame = zoom.frame();
-			const before = zoom.get();
-			const dt = now - then;
-			then = now;
-			if (frame) zoom.set(panBy(before, frame, { x: -velocity.x * dt, y: -velocity.y * dt }));
-			const decay = FLING_DECAY ** (dt / 16);
-			velocity = { x: velocity.x * decay, y: velocity.y * decay };
-			const isDone = zoom.get() === before || Math.hypot(velocity.x, velocity.y) < FLING_STOP;
-			fling.current = isDone ? null : requestAnimationFrame(glide);
-			if (isDone) hold?.lift();
-		};
-		fling.current = requestAnimationFrame(glide);
 	};
 	/** A mouse acts at once; a second click in the middle puts the bars back and zooms. */
 	const click = (action: PageAction, at: Point, time: number, link?: (at: Point) => boolean) => {
@@ -147,10 +122,9 @@ export function usePagePointers({
 		pending.current = { at, action, timer };
 	};
 
-	// Unmount only: a re-render (a neighbour drawn, a glide frame) must not drop a waiting tap or a fling.
+	// Unmount only: a re-render (a neighbour drawn, a glide frame) must not drop a waiting tap.
 	useEffect(
 		() => () => {
-			if (fling.current !== null) cancelAnimationFrame(fling.current);
 			if (pending.current) clearTimeout(pending.current.timer);
 		},
 		[],
@@ -166,12 +140,12 @@ export function usePagePointers({
 		}
 	};
 	const settleUnlessGliding = () => {
-		if (pointers.current.size === 0 && fling.current === null) hold?.lift();
+		if (pointers.current.size === 0 && !fling.isGliding()) hold?.lift();
 	};
 	return {
 		onPointerDown(event: PointerEvent) {
 			if (event.button !== 0 || isOnButton(event)) return;
-			const stoppedFling = stopFling();
+			const stoppedFling = fling.stop();
 			try {
 				event.currentTarget.setPointerCapture(event.pointerId);
 			} catch {
@@ -182,6 +156,7 @@ export function usePagePointers({
 			hold?.hold();
 			if (pointers.current.size === 2) {
 				if (press.current?.isDragging) drag?.cancel();
+				words?.cancel();
 				press.current = null;
 				pinch.current = twoFingers();
 				return;
@@ -204,6 +179,7 @@ export function usePagePointers({
 					edges: edgesOf(state, frame, direction),
 				},
 			};
+			words?.down(at, event.pointerType);
 		},
 		onPointerMove(event: PointerEvent) {
 			if (!pointers.current.has(event.pointerId)) return;
@@ -224,6 +200,7 @@ export function usePagePointers({
 			held.at = event.timeStamp;
 			const from = held.last;
 			held.last = at;
+			if (words?.move(at)) return;
 			if (!held.isDecided) held.isDragging = beginsDrag(held, at);
 			if (held.isDragging) return drag?.move(at.x - held.start.x);
 			zoom.set(panBy(zoom.get(), frame, { x: from.x - at.x, y: from.y - at.y }));
@@ -234,6 +211,7 @@ export function usePagePointers({
 		},
 		onPointerCancel(event: PointerEvent) {
 			if (press.current?.isDragging && press.current.id === event.pointerId) drag?.cancel();
+			words?.cancel();
 			lift(event.pointerId);
 			press.current = null;
 			settleUnlessGliding();
@@ -242,7 +220,7 @@ export function usePagePointers({
 	function beginsDrag(held: Press, at: Point): boolean {
 		const dx = at.x - held.start.x;
 		const dy = at.y - held.start.y;
-		if (!drag || Math.hypot(dx, dy) <= TAP_SLOP_PX) return false;
+		if (!drag || words?.isOpen() || Math.hypot(dx, dy) <= TAP_SLOP_PX) return false;
 		held.isDecided = true;
 		const side = dragTurnSide(dx, dy, held.context);
 		return side !== null && drag.begin(side);
@@ -254,6 +232,7 @@ export function usePagePointers({
 		press.current = null;
 		if (wasPinching || !held || held.id !== event.pointerId || !host.current) return;
 		const end = pointOf(event);
+		if (words?.up(end)) return;
 		if (held.isDragging) {
 			const isHeldStill = event.timeStamp - held.at > FLING_HOLD_MS;
 			return drag?.end(end.x - held.start.x, isHeldStill ? 0 : held.velocity.x);
@@ -266,6 +245,6 @@ export function usePagePointers({
 				: tap(action, end, onTapAt);
 		if (action.kind === "turn") return act.current(action);
 		const moved = Math.hypot(end.x - held.start.x, end.y - held.start.y) > TAP_SLOP_PX;
-		if (moved && event.timeStamp - held.at < FLING_HOLD_MS) startFling(held.velocity);
+		if (moved && event.timeStamp - held.at < FLING_HOLD_MS) fling.start(held.velocity);
 	}
 }

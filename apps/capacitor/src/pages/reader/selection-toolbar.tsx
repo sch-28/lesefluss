@@ -39,12 +39,13 @@ interface SelectionToolbarProps {
 	selectedColor: HighlightColor | null;
 	/** Look up takes one word, so it is disabled (not hidden, to keep the bar steady) for phrases. */
 	isSingleWord: boolean;
-	onHighlight: () => void;
+	/** Absent where the selection cannot be saved (a PDF page's words): not offered. */
+	onHighlight?: () => void;
 	onCopy: () => void;
 	onColorChange: (color: HighlightColor) => void;
-	onNote: () => void;
+	onNote?: () => void;
 	onLookup: () => void;
-	onAddToGlossary: () => void;
+	onAddToGlossary?: () => void;
 	onDelete: () => void;
 	/** Present only while the book is in a buddy read. */
 	onComment?: () => void;
@@ -103,8 +104,8 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 		if (step === "actions") {
 			return (
 				<div ref={ref} className="selection-toolbar" role="toolbar" aria-label="Selection">
-					<Action icon={Highlighter} label="Highlight" onClick={onHighlight} />
-					<Action icon={StickyNote} label="Note" onClick={onNote} />
+					{onHighlight && <Action icon={Highlighter} label="Highlight" onClick={onHighlight} />}
+					{onNote && <Action icon={StickyNote} label="Note" onClick={onNote} />}
 					<Action icon={Copy} label="Copy" onClick={onCopy} />
 					<Action
 						icon={Search}
@@ -113,7 +114,9 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 						disabled={!isSingleWord}
 						disabledHint="Look up works on one word"
 					/>
-					<Action icon={BookMarked} label="Glossary" onClick={onAddToGlossary} />
+					{onAddToGlossary && (
+						<Action icon={BookMarked} label="Glossary" onClick={onAddToGlossary} />
+					)}
 					{onComment && <Action icon={MessageSquarePlus} label="Comment" onClick={onComment} />}
 				</div>
 			);
@@ -139,7 +142,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 					))}
 				</div>
 				<div className="selection-toolbar-divider" />
-				<Action icon={StickyNote} label="Note" onClick={onNote} />
+				{onNote && <Action icon={StickyNote} label="Note" onClick={onNote} />}
 				{onShare && <Action icon={Share2} label="Share" onClick={onShare} />}
 				<Action icon={Trash2} label="Delete" onClick={onDelete} destructive />
 			</div>

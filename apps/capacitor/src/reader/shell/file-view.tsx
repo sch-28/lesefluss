@@ -29,7 +29,7 @@ type Props = {
 	onLink?: (target: PageLinkTarget) => void;
 	stripEnd?: Parameters<typeof PageStrip>[0]["end"];
 	pins?: Omit<PinLayerInput, "rotation"> | null;
-	textPdf?: Pick<Parameters<typeof PageView>[0], "onReadAsText" | "here">;
+	textPdf?: Pick<Parameters<typeof PageView>[0], "onReadAsText" | "here" | "text">;
 };
 
 /** A page book's or a text PDF's open pages, one at a time or as a strip to scroll, as its view asks. */
@@ -48,6 +48,7 @@ export function FileView(props: Props) {
 		pins,
 		onMiddleTap: () => view.cue("toggle"),
 		onReadAsText: props.textPdf?.onReadAsText ?? null,
+		text: props.textPdf?.text ?? null,
 	};
 	return "mount" in view ? (
 		<PageStrip

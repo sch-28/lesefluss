@@ -367,6 +367,19 @@ export default defineShots<Page>({
 		settings("notifications", "Notifications"),
 		settings("sync", "Cloud sync"),
 		settings("social", /Social/),
+		screen({
+			// Signed out, the social gate shows under the page's own header.
+			id: "settings-social-visibility",
+			area: "settings",
+			route: "/tabs/settings/social/visibility",
+			url: fixed("/tabs/settings/social/visibility"),
+			paths: [
+				routeFile("tabs/settings/social_.visibility.tsx"),
+				...pages("settings"),
+				`${SRC}/pages/social/social-gate.tsx`,
+			],
+			wait: heading("Who sees what"),
+		}),
 		settings("export", "Backup & export"),
 		settings("storage", "Your storage", SINCE.storage),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
