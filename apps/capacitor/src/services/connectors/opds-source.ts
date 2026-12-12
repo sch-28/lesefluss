@@ -37,7 +37,7 @@ const NOT_SUBSECTION = new Set([
 	"last",
 ]);
 /** Earlier wins when an entry offers several. */
-const PREFERRED_EXTENSIONS = ["epub", "pdf", "cbz", "cbr", "md", "txt", "html"];
+const PREFERRED_EXTENSIONS = ["epub", "pdf", "fb2", "fbz", "cbz", "cbr", "md", "txt", "html"];
 const ATOM_ACCEPT = "application/atom+xml, application/xml;q=0.9";
 const PSE_NS = "http://vaemendis.net/opds-pse/ns";
 /** Atom threading: a navigation link's `thr:count` is how many entries its feed holds. */

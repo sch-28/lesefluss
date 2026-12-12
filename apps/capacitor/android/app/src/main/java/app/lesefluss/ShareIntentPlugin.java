@@ -260,6 +260,10 @@ public class ShareIntentPlugin extends Plugin {
                 case "text/markdown": raw = "md"; break;
                 case "text/html":
                 case "application/xhtml+xml": raw = "html"; break;
+                case "application/x-fictionbook+xml":
+                case "application/x-fictionbook":
+                case "text/fb2+xml": raw = "fb2"; break;
+                case "application/x-zip-compressed-fb2": raw = "fbz"; break;
                 default: break;
             }
         }

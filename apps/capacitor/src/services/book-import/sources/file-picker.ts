@@ -3,6 +3,7 @@ import { FilePicker } from "@capawesome/capacitor-file-picker";
 import {
 	ANDROID_ONLY_FILE_MIME_TYPES,
 	BOOK_FILE_EXTENSIONS,
+	BOOK_FILE_MIME_TYPES,
 	GENERIC_RAR_MIME_TYPES,
 } from "@lesefluss/book-import";
 import { READING_LIST_MAX_BYTES } from "@lesefluss/book-import/reading-list/cbl";
@@ -45,10 +46,13 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 					"application/pdf",
 					"application/vnd.comicbook+zip",
 					"application/x-cbz",
+					...BOOK_FILE_MIME_TYPES.fb2,
 					...ANDROID_ONLY_FILE_MIME_TYPES,
 					// Many file managers call a .cbz or .cbr a plain zip or rar; one not named so is refused by name.
 					"application/zip",
 					...GENERIC_RAR_MIME_TYPES,
+					// What Android calls a file type it doesn't know, an FB2 most often.
+					"application/octet-stream",
 				],
 				limit: 1,
 			}),
@@ -68,7 +72,7 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 	}
 
 	const [file] = await openWebFilePicker((input) => {
-		input.accept = BOOK_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
+		input.accept = [...BOOK_FILE_EXTENSIONS, "zip"].map((ext) => `.${ext}`).join(",");
 	});
 	return {
 		name: file.name,

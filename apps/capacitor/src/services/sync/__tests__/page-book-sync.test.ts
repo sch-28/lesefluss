@@ -10,6 +10,7 @@ import { makeBook } from "../../../test/book-fixture";
 import type { BookContent } from "../../db/schema";
 import { buildBookMergeUpdate } from "../book-merge";
 import {
+	_setServerReadsAllOriginalFormatsForTests,
 	_setServerTakesPageBooksForTests,
 	bookToSync,
 	buildBookRowFromServer,
@@ -58,7 +59,10 @@ const pageContent: BookContent = {
 	markup: null,
 } as BookContent;
 
-afterEach(() => _setServerTakesPageBooksForTests(false));
+afterEach(() => {
+	_setServerTakesPageBooksForTests(false);
+	_setServerReadsAllOriginalFormatsForTests(false);
+});
 
 describe("a page book's sync entry", () => {
 	it("carries its unit, fingerprint, format and page options, and the server schema takes it", () => {
@@ -83,6 +87,14 @@ describe("a page book's sync entry", () => {
 		const out = bookToSync(pageBook({ sourceSha256: "nope", originalFormat: "exe" }));
 		expect(out.sourceSha256).toBeUndefined();
 		expect(out.originalFormat).toBeUndefined();
+		expect(SyncBookSchema.safeParse(out).success).toBe(true);
+	});
+
+	it("sends an FB2 original's format only to a server that reads it, never one it would refuse", () => {
+		expect(bookToSync(pageBook({ originalFormat: "fb2" })).originalFormat).toBeUndefined();
+		_setServerReadsAllOriginalFormatsForTests(true);
+		const out = bookToSync(pageBook({ originalFormat: "fb2" }));
+		expect(out.originalFormat).toBe("fb2");
 		expect(SyncBookSchema.safeParse(out).success).toBe(true);
 	});
 

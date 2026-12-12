@@ -11,11 +11,11 @@ import {
 	isDeleteAccountRefusal,
 	isRevisionRefusal,
 	isSyncEligible,
-	isSyncedOriginalFormat,
 	MAX_SYNCED_CONTENT_BYTES,
 	MAX_SYNCED_COVER_CHARS,
 	MAX_SYNCED_JSON_CHARS,
 	MAX_SYNCED_MARKUP_CHARS,
+	originalFormatFor,
 	pageBookEntryIssue,
 	parsePageOptions,
 	pick,
@@ -39,6 +39,7 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
@@ -677,7 +678,10 @@ function pageBookToSync(
 	SyncBook,
 	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
 > {
-	const format = book.originalFormat?.toLowerCase();
+	const format = originalFormatFor(
+		book.originalFormat?.toLowerCase(),
+		_serverReadsAllOriginalFormats,
+	);
 	const options = parsePageOptions(book.pageOptions);
 	// Unreadable local options would reach the server as a reset of every device's options.
 	const sendsOptions = book.pageOptionsUpdatedAt > 0 && (options !== null || !book.pageOptions);
@@ -686,7 +690,7 @@ function pageBookToSync(
 		...(book.sourceSha256 && SHA256_HEX.test(book.sourceSha256)
 			? { sourceSha256: book.sourceSha256 }
 			: {}),
-		...(isSyncedOriginalFormat(format) ? { originalFormat: format } : {}),
+		...(format ? { originalFormat: format } : {}),
 		...(sendsOptions
 			? {
 					pageOptions: options,
@@ -701,6 +705,13 @@ let _serverTakesPageBooks = false;
 
 export function _setServerTakesPageBooksForTests(value: boolean): void {
 	_serverTakesPageBooks = value;
+}
+
+/** As `_serverTakesPageBooks`: an older server refuses the whole push for one format it doesn't know. */
+let _serverReadsAllOriginalFormats = false;
+
+export function _setServerReadsAllOriginalFormatsForTests(value: boolean): void {
+	_serverReadsAllOriginalFormats = value;
 }
 
 /** As `_serverTakesPageBooks`: an older server would take the push and drop the entries. */
@@ -917,6 +928,7 @@ export async function pullSync(): Promise<Set<string>> {
 		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
+		_serverReadsAllOriginalFormats = serverReadsAllOriginalFormats(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };

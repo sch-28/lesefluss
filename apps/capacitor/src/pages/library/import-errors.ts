@@ -36,7 +36,18 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	},
 	COMIC_NO_PAGES: { msg: "This comic has no pages to show", color: "warning" },
 	ZIP_NOT_COMIC: {
-		msg: "Zip files can't be imported. A comic needs the .cbz name",
+		msg: "This zip holds no book that can be imported. A comic needs the .cbz name",
+		color: "warning",
+	},
+	IMPORT_DAMAGED: { msg: "This file is damaged and can't be opened", color: "warning" },
+	IMPORT_PASSWORD: { msg: "Password-protected files aren't supported", color: "warning" },
+	IMPORT_UNSAFE_XML: {
+		msg: "This file declares its own entities, which can't be imported safely",
+		color: "warning",
+	},
+	IMPORT_TOO_DEEP: { msg: "This file nests too deeply to open", color: "warning" },
+	IMPORT_IMAGE_TOO_LARGE: {
+		msg: "This book holds an image too large to import. Nothing was saved",
 		color: "warning",
 	},
 	RAR_NOT_COMIC: {

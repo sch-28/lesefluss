@@ -92,6 +92,11 @@ describe("a file's format by its first bytes", () => {
 		expect(sniffFormat(enc("hello"), "x.pdf")).toBeNull();
 	});
 
+	it("tells a zipped FB2 by its first entry's name", () => {
+		const head = `PK\x03\x04${"\0".repeat(22)}\x08\0\0\0book.fb2<?xml`;
+		expect(sniffFormat(new TextEncoder().encode(head), "book.zip")).toBe("fbz");
+	});
+
 	it("tells an EPUB by its mimetype entry", () => {
 		const head = `PK\x03\x04${"\0".repeat(26)}mimetypeapplication/epub+zip`;
 		expect(sniffFormat(new TextEncoder().encode(head), "book.zip")).toBe("epub");
@@ -132,6 +137,13 @@ describe("a file streamed from the user's storage", () => {
 		const { source, asked } = storage(pdf(64 * 1024), { claimedTotal: 50_000 * MB });
 		await expect(fingerprintRemoteFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");
 		expect(asked).toHaveLength(1);
+	});
+
+	it("downloads a zipped FB2 instead of streaming it", async () => {
+		const zip = new Uint8Array(64 * 1024);
+		zip.set(new TextEncoder().encode(`PK\x03\x04${"\0".repeat(22)}\x08\0\0\0book.fb2`));
+		const book: StorageFile = { ...FILE, key: "a.fbz", name: "a.fbz", href: "a.fbz" };
+		await expect(openStreamedFile(storage(zip).source, book)).rejects.toThrow("STREAM_TEXT_BOOK");
 	});
 
 	it("refuses a storage that sends whole files, and a CBR, before reading on", async () => {

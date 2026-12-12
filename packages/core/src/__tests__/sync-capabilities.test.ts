@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { originalFormatFor } from "../page-files";
 import { SyncBookSchema } from "../sync";
 import {
 	CLIENT_SYNC_CAPABILITIES,
@@ -9,6 +10,7 @@ import {
 	parseSyncCapabilities,
 	SERVER_SYNC_CAPABILITIES,
 	STORAGE_COPIES_CAPABILITY,
+	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
@@ -176,6 +178,16 @@ describe("page books", () => {
 		expect(serverTakesPageBooks(undefined)).toBe(false);
 		expect(serverTakesPageBooks(["book-revisions"])).toBe(false);
 		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
+	it("a kept original's newer formats go only to a peer that reads them", () => {
+		expect(serverReadsAllOriginalFormats(undefined)).toBe(false);
+		expect(serverReadsAllOriginalFormats(["page-books"])).toBe(false);
+		expect(serverReadsAllOriginalFormats(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+		expect(originalFormatFor("pdf", false)).toBe("pdf");
+		expect(originalFormatFor("fb2", false)).toBeNull();
+		expect(originalFormatFor("fbz", true)).toBe("fbz");
+		expect(originalFormatFor("exe", true)).toBeNull();
 	});
 
 	it("collection entries go only to a server that takes them", () => {
