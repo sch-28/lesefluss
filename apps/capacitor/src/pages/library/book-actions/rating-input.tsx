@@ -1,4 +1,4 @@
-import { nextRating, ratingStars, starFill } from "@lesefluss/core";
+import { nextRating, RATING_STARS, ratingStars, starFill } from "@lesefluss/core";
 import { STAR_POSITIONS, StarGlyph } from "@lesefluss/ui/rating-stars";
 import type React from "react";
 
@@ -7,20 +7,29 @@ export const RatingInput: React.FC<{
 	rating: number | null;
 	onRate: (rating: number) => void;
 }> = ({ rating, onRate }) => (
-	<div className="flex items-center justify-center gap-1">
-		{STAR_POSITIONS.map((star) => (
-			<button
-				key={star}
-				type="button"
-				aria-label={`Rate ${star} star${star === 1 ? "" : "s"}`}
-				onClick={() => onRate(nextRating(rating, star))}
-				className="p-1"
-			>
-				<StarGlyph fill={starFill(rating, star)} className="size-8" />
-			</button>
-		))}
-		<span className="ml-2 w-8 text-muted-foreground text-sm tabular-nums">
+	<fieldset
+		className="m-0 flex min-w-0 items-center justify-center gap-1 border-0 p-0"
+		aria-label={
+			rating === null ? "Not rated" : `Rated ${ratingStars(rating)} out of ${RATING_STARS}`
+		}
+	>
+		{STAR_POSITIONS.map((star) => {
+			const next = nextRating(rating, star);
+			const target = next / 2;
+			return (
+				<button
+					key={star}
+					type="button"
+					aria-label={`Rate ${target} star${target === 1 ? "" : "s"}`}
+					onClick={() => onRate(next)}
+					className="p-1"
+				>
+					<StarGlyph fill={starFill(rating, star)} className="size-8" />
+				</button>
+			);
+		})}
+		<span aria-hidden className="ml-2 w-8 text-muted-foreground text-sm tabular-nums">
 			{rating === null ? "" : ratingStars(rating)}
 		</span>
-	</div>
+	</fieldset>
 );

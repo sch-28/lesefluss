@@ -4,6 +4,7 @@ import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
 import { createPageZoom } from "../pages/page-zoom-store";
+import { pageZoomLevelOf, setPageZoomLevel } from "../pages/remembered-zoom";
 import { usePageEnd } from "./collection-next";
 import { FilePages } from "./file-pages";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -28,7 +29,11 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 		pages: () => pageSourceFor(book),
 	}));
 	const [shown, setShown] = useState<ShownPage | null>(null);
-	const zoom = useMemo(createPageZoom, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the store lives for the open book
+	const zoom = useMemo(
+		() => createPageZoom(pageZoomLevelOf(book.id), (level) => setPageZoomLevel(book.id, level)),
+		[],
+	);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
 	const { isScroll, spreads, spread, isLayoutKnown } = layout;

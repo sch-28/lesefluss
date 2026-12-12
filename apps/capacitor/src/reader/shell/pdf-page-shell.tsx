@@ -5,6 +5,7 @@ import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { createPageZoom } from "../pages/page-zoom-store";
 import { keptFile } from "../pages/pages-file";
+import { pageZoomLevelOf, setPageZoomLevel } from "../pages/remembered-zoom";
 import { usePageEnd } from "./collection-next";
 import { FileView } from "./file-view";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -55,7 +56,11 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 		pdfWords: book.wordCount,
 	}));
 	const { pageCount } = file;
-	const zoom = useMemo(createPageZoom, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the store lives for the open book
+	const zoom = useMemo(
+		() => createPageZoom(pageZoomLevelOf(book.id), (level) => setPageZoomLevel(book.id, level)),
+		[],
+	);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(

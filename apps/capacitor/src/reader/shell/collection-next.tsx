@@ -16,6 +16,7 @@ import {
 } from "@/services/reader-collection";
 import type { PositionController } from "../position/types";
 import { BookEndBlock, BookEndPage, BookEndTextPage } from "./book-end";
+import { useBookEndEdits } from "./book-end-edits";
 import { type BookFinish, useBookFinish } from "./book-finish";
 import { useFinishOnLastPage } from "./finish-on-end";
 import type { PagePositions } from "./layout-views/page-positions";
@@ -89,8 +90,9 @@ export function useTextEnd(
 ) {
 	const offer = useCollectionNext(book);
 	useEndStatsEarly(book);
+	const edits = useBookEndEdits(book, finish);
 	if (book.seriesId != null || !isTextShown || !view?.end) return null;
-	const end = { book, finish, offer };
+	const end = { book, finish, edits, offer };
 	const content = view.pagesIn ? (
 		<BookEndTextPage end={end} onBack={() => view.step(-1)} />
 	) : (
@@ -128,7 +130,8 @@ export function usePageEnd(
 		}),
 		[],
 	);
-	const end = { book, finish, offer };
+	const edits = useBookEndEdits(book, finish);
+	const end = { book, finish, edits, offer };
 	const ui: ReactNode =
 		view && pastEndOf === view ? <BookEndPage end={end} onBack={() => view.step(-1)} /> : null;
 	return { pastEnd, ui, stripEnd: <BookEndBlock end={end} /> };

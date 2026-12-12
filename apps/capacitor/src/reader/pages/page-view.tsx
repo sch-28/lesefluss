@@ -14,8 +14,9 @@ import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
+import { atStart, type Direction, FIT_ZOOM, offsetOf, ZOOM_FIT } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
+import { useRememberedZoom } from "./remembered-zoom";
 import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
 import { useLaidZoom } from "./use-laid-zoom";
@@ -69,6 +70,7 @@ export function PageView(props: Props) {
 	const pins = pinLayerOf(props.pins, stage);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
+	useRememberedZoom(zoom);
 	const laid = useLaidZoom(zoom, { opensAtFit: false });
 	const sharpAt = laid.level;
 	const shown = useShownSpread(renderer, index, spreads, direction, box);
@@ -129,8 +131,14 @@ export function PageView(props: Props) {
 		drag: drag.input,
 	});
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
-	// A new fit, direction or turn of the pages starts the page at its fit again.
-	useEffect(() => zoom.set(atStart(FIT_ZOOM, direction)), [zoom, fit, direction, renderer]);
+	// The view opens at the book's remembered level; a new fit, direction or renderer starts at fit.
+	const hasOpened = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fit and renderer are what start the page at fit again
+	useEffect(() => {
+		const level = hasOpened.current ? ZOOM_FIT : zoom.opening();
+		hasOpened.current = true;
+		zoom.set(atStart({ ...FIT_ZOOM, zoom: level }, direction));
+	}, [zoom, fit, direction, renderer]);
 	const shownRef = useRef(index);
 	useEffect(() => {
 		if (shownRef.current === index) return;

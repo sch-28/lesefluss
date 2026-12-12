@@ -930,6 +930,34 @@ describe("going to a page, the page slider and zoom", () => {
 		nothingSaved();
 	});
 
+	it("C9z: the page view reopens at the book's last zoom; a new fit goes back to fit and forgets it", async () => {
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-zoom-kept", { wordPosition: 2500 });
+		await click(view.getButton("Zoom in"));
+		await click(view.getButton("Zoom in"));
+		expect(pageArea(view)?.dataset.zoom).toBe("150");
+		view.unmount();
+		expect(localStorage.getItem("lesefluss:page-zoom:pdf-zoom-kept")).toBe("1.5");
+		view = await openPdf("pdf-zoom-kept", { wordPosition: 2500 });
+		const area = pageArea(view);
+		expect(area?.dataset.zoom).toBe("150");
+		expect(area?.dataset.page).toBe("2");
+		expect(localStorage.getItem("lesefluss:page-zoom:pdf-other")).toBeNull();
+		await click(view.getButton("Appearance"));
+		const width = [
+			...document.querySelectorAll<HTMLElement>(
+				"[data-appearance-row=fit] button, [data-appearance-row=fit] [role=radio]",
+			),
+		].find((el) => el.textContent === "Width");
+		if (!width) throw new Error("no Fit row");
+		await click(width);
+		await click(view.getButton("Appearance"));
+		expect(area?.dataset.zoom).toBe("100");
+		view.unmount();
+		expect(localStorage.getItem("lesefluss:page-zoom:pdf-zoom-kept")).toBeNull();
+		nothingSaved();
+	});
+
 	it("C9k: fit Height and Original, Dark pages and more contrast keep the page and save no position", async () => {
 		pdf.open.mockResolvedValue(fakePdf(4));
 		view = await openPdf("pdf-look", { wordPosition: 2500 });
