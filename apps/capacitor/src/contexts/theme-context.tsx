@@ -1,13 +1,21 @@
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { DEFAULT_SETTINGS, READER_THEMES, type ReaderTheme, type ThemeMode } from "@lesefluss/core";
+import { DEFAULT_SETTINGS, type ThemeMode } from "@lesefluss/core";
 import { EINK_CLASS } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { MotionConfig } from "framer-motion";
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import { queryHooks } from "../services/db/hooks";
+import { getDesktopBridge } from "../services/desktop";
+import {
+	DEFAULT_THEME_BY_MODE,
+	EINK_BACKGROUND,
+	THEME_REGISTRY,
+	type ThemeId,
+	themeDefinition,
+} from "../theme/registry";
 import { log } from "../utils/log";
 
-export type AppTheme = ReaderTheme;
+export type AppTheme = ThemeId;
 
 const THEME_CACHE_KEY = "app-theme";
 const THEME_MODE_CACHE_KEY = "app-theme-mode";
@@ -15,11 +23,11 @@ const EINK_CACHE_KEY = "app-eink";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 export function isAppTheme(raw: string | undefined): raw is AppTheme {
-	return READER_THEMES.some((t) => t === raw);
+	return THEME_REGISTRY.some((t) => t.id === raw);
 }
 
 export function isDarkTheme(theme: AppTheme): boolean {
-	return theme === "dark" || theme === "high-contrast";
+	return themeDefinition(theme).mode === "dark";
 }
 
 /**
@@ -27,7 +35,9 @@ export function isDarkTheme(theme: AppTheme): boolean {
  * lightened there only; the synced setting keeps the user's pick.
  */
 const HIGH_CONTRAST_FOCAL: Record<string, string> = {
+	// ui-rules-allow: hex-colour -- the user's focal letter presets
 	"#ff0000": "#ff6b6b",
+	// ui-rules-allow: hex-colour -- the user's focal letter presets
 	"#448aff": "#82b1ff",
 };
 
@@ -35,25 +45,17 @@ export function focalLetterColorFor(color: string, theme: AppTheme): string {
 	return theme === "high-contrast" ? (HIGH_CONTRAST_FOCAL[color.toLowerCase()] ?? color) : color;
 }
 
-/**
- * The classes a theme puts on <html> and <body>; index.html mirrors this for
- * first paint. High contrast counts as dark, so it carries `dark` too and every
- * dark: variant, body.dark rule and chart branch applies to it. Sepia's class is
- * not its stored value: Tailwind's `sepia` utility is a filter that would tone
- * the whole page.
- */
-export function themeClasses(theme: AppTheme): string[] {
-	if (theme === "high-contrast") return ["dark", "high-contrast"];
-	if (theme === "sepia") return ["theme-sepia"];
-	return [theme];
+/** The classes a theme puts on <html> and <body>; boot/theme.js sets the same before first paint. */
+export function themeClasses(theme: AppTheme): readonly string[] {
+	return themeDefinition(theme).classes;
 }
 
 /** Every class a theme can set, plus the bare `sepia` an older build left behind. */
-const ALL_THEME_CLASSES = [...new Set([...READER_THEMES, ...READER_THEMES.flatMap(themeClasses)])];
+const ALL_THEME_CLASSES = [...new Set(THEME_REGISTRY.flatMap((t) => [t.id, ...t.classes]))];
 
 /** A theme synced from a newer app version that this build doesn't know falls back to dark. */
 export function storedThemeFor(raw: string | undefined): AppTheme {
-	return isAppTheme(raw) ? raw : "dark";
+	return isAppTheme(raw) ? raw : DEFAULT_THEME_BY_MODE.dark;
 }
 
 export function themeModeFor(raw: string | undefined): ThemeMode {
@@ -62,7 +64,7 @@ export function themeModeFor(raw: string | undefined): ThemeMode {
 
 /** What the device's light or dark setting picks, when the mode follows it. */
 export function systemThemeFor(prefersDark: boolean): AppTheme {
-	return prefersDark ? "dark" : "light";
+	return DEFAULT_THEME_BY_MODE[prefersDark ? "dark" : "light"];
 }
 
 /** The theme the app shows, before e-ink mode overrides it. */
@@ -92,17 +94,8 @@ function prefersDarkScheme(): boolean {
 	}
 }
 
-/** The page background per theme, as index.html paints it before React mounts. */
-const THEME_BACKGROUNDS: Record<AppTheme, string> = {
-	light: "#fdfcfb",
-	dark: "#0c0d0e",
-	sepia: "#c4b081",
-	"high-contrast": "#000000",
-};
-const EINK_BACKGROUND = "#ffffff";
-
 export function themeColorFor(theme: AppTheme, isEinkMode: boolean): string {
-	return isEinkMode ? EINK_BACKGROUND : THEME_BACKGROUNDS[theme];
+	return isEinkMode ? EINK_BACKGROUND : themeDefinition(theme).background;
 }
 
 /** The installed web app's title bar (and Android Chrome's toolbar) follows the theme. */
@@ -134,7 +127,12 @@ export function applyAppearance(
 		el.classList.toggle(EINK_CLASS, isEinkMode);
 	}
 	document.documentElement.style.fontSize = `${appFontSize}px`;
-	applyThemeColor(themeColorFor(theme, isEinkMode));
+	const background = themeColorFor(theme, isEinkMode);
+	applyThemeColor(background);
+	// The desktop window starts in this colour next time, so it opens without a flash.
+	getDesktopBridge()
+		?.window.setBackground?.(background)
+		.catch(() => {});
 	// Cache so index.html's inline script can apply synchronously on next load,
 	// avoiding a flash of unstyled background before the DB hydrates.
 	try {

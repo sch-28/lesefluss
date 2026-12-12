@@ -12,6 +12,8 @@ export type Prefs = {
 	runInBackground?: boolean;
 	launchOnLogin?: boolean;
 	toggleHotkey?: string;
+	/** The page's last background, the window's colour before the page paints (LESE-298.1). */
+	windowBackground?: string;
 	/** The AppImage's first-start "Add to the app menu" question was asked (LESE-398). */
 	appMenuOffered?: boolean;
 };

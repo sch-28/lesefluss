@@ -10,6 +10,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 // load the workspace package's TypeScript entry.
 import { bookFileAccept } from "../../packages/book-import/src/utils/file-format";
 import { engineCheckScript, MIN_CHROMIUM } from "../../packages/core/src/engine-support";
+import { themeDefinition, withBootThemeCss, withBootThemes } from "./src/theme/registry";
 
 // IMPORTANT: must be sql.js@1.11.0 - jeep-sqlite@2.8.0 was compiled against that
 // version. Using a newer WASM causes a LinkError ("import object field 'I' is not a Function").
@@ -58,7 +59,7 @@ function bootScripts(): Plugin {
 			);
 			themeFile = add(
 				"theme",
-				fs.readFileSync(path.resolve(__dirname, "src/boot/theme.js"), "utf8"),
+				withBootThemes(fs.readFileSync(path.resolve(__dirname, "src/boot/theme.js"), "utf8")),
 			);
 		},
 		configureServer(server) {
@@ -82,7 +83,7 @@ function bootScripts(): Plugin {
 				if (!html.includes("%THEME_SCRIPT%"))
 					throw new Error("boot-scripts: index.html lost %THEME_SCRIPT%");
 				// After the charset: browsers only look for it in the first 1024 bytes.
-				return html
+				return withBootThemeCss(html)
 					.replace(
 						charset,
 						`${charset}\n    <script vite-ignore src="${BASE}${engineFile}"></script>`,
@@ -98,8 +99,8 @@ const IS_WEB_BUILD = Boolean(process.env.WEB_BUILD);
 const BASE = IS_WEB_BUILD ? "/app/" : "/";
 // The service worker takes the share POST here (sw.js).
 const SHARE_TARGET_PATH = "share-target";
-// The light theme's background (tokens.css), so the launch screen matches first paint.
-const MANIFEST_BACKGROUND = "#fdfcfb";
+// The light theme's background, so the launch screen matches first paint.
+const MANIFEST_BACKGROUND = themeDefinition("light").background;
 
 /**
  * Makes the web build installable: emits manifest.webmanifest and links it with

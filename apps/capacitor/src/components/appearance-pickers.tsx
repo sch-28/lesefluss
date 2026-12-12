@@ -1,13 +1,7 @@
 import { cn } from "@lesefluss/ui/utils";
 import type { AppTheme } from "../contexts/theme-context";
 import { FONT_FAMILIES, THEMES } from "../hooks/use-appearance-settings";
-
-const SWATCH_BG: Record<AppTheme, string> = {
-	light: "bg-white text-zinc-900 border-zinc-200",
-	dark: "bg-zinc-900 text-zinc-100 border-zinc-700",
-	sepia: "bg-[#c4b081] text-[#3a2e1e] border-[#8a7760]",
-	"high-contrast": "bg-black text-white border-[#ffd60a]",
-};
+import { themeDefinition } from "../theme/registry";
 
 const cardClass = (isActive: boolean, compact = false) =>
 	cn(
@@ -62,7 +56,7 @@ export function ThemeCards({
 							className={cn(
 								"flex items-center justify-center rounded-md border font-semibold",
 								compact ? "size-8 text-sm" : "size-12 text-xl",
-								SWATCH_BG[t.value],
+								themeDefinition(t.value).swatch,
 							)}
 						>
 							Aa

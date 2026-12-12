@@ -15,6 +15,8 @@ export type WindowControls = {
 	close(): Promise<void>;
 	isMaximized(): Promise<boolean>;
 	onMaximizeChange(handler: (isMaximized: boolean) => void): () => void;
+	/** The page's background (`#rrggbb`); the window opens in it next time. Absent from a preload older than LESE-298.1. */
+	setBackground?(color: string): Promise<void>;
 };
 
 /** One call per DbDriver method; runs in the main process's database worker (LESE-126.2). */

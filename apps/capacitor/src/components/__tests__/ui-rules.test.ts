@@ -56,14 +56,14 @@ type RuleName = keyof typeof RULES;
  *  line would need the same allow comment. */
 const FILE_ALLOW: Partial<Record<RuleName, Record<string, string>>> = {
 	"raw-colour": {
-		"apps/capacitor/src/components/appearance-pickers.tsx":
+		"apps/capacitor/src/theme/registry.ts":
 			"theme swatches show each theme's own colours, whatever theme is active",
 		"apps/capacitor/src/pages/library/book-highlights.tsx":
 			"the user's highlight colours, the same in every theme",
 	},
 	"hex-colour": {
-		"apps/capacitor/src/contexts/theme-context.tsx":
-			"native status bar and background colours per theme, which take a hex value",
+		"apps/capacitor/src/theme/registry.ts":
+			"each theme's background for the status bar, first paint and the desktop window, which take a hex value",
 		"apps/capacitor/src/pages/reader/selection-toolbar.tsx": "the user's highlight colours",
 		"apps/capacitor/src/pages/reader/glossary-entry-modal.tsx": "the user's glossary colours",
 		"apps/capacitor/src/pages/settings/rsvp-settings-form.tsx": "the user's focal letter colours",
@@ -113,7 +113,13 @@ function offendersIn(rule: RuleName, path: string, source: string): string[] {
 	);
 }
 
-const files = ROOTS.flatMap((root) => sourceFiles(join(REPO, root))).map((file) => ({
+/** Outside ROOTS or not TS, but they paint before the app's tokens load: colours only from the theme registry. */
+const FIRST_PAINT_FILES = ["apps/capacitor/src/boot/theme.js", "apps/desktop/src/main/window.ts"];
+
+const files = [
+	...ROOTS.flatMap((root) => sourceFiles(join(REPO, root))),
+	...FIRST_PAINT_FILES.map((file) => join(REPO, file)),
+].map((file) => ({
 	path: relative(REPO, file),
 	source: readFileSync(file, "utf8"),
 }));
@@ -347,9 +353,7 @@ describe("ui rules: the scanner", () => {
 
 	it("exempts a whole file only through FILE_ALLOW, and a directory only through allowedUnder", () => {
 		const swatch = '<div className="bg-zinc-900" />';
-		expect(
-			offendersIn("raw-colour", "apps/capacitor/src/components/appearance-pickers.tsx", swatch),
-		).toEqual([]);
+		expect(offendersIn("raw-colour", "apps/capacitor/src/theme/registry.ts", swatch)).toEqual([]);
 		expect(offendersIn("raw-colour", path, swatch)).toEqual([`${path}:1`]);
 		const format = "const a = n.toLocaleString();";
 		expect(offendersIn("locale-format", "apps/capacitor/src/utils/format-x.ts", format)).toEqual(

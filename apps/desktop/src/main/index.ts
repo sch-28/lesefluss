@@ -1,4 +1,4 @@
-import { app, ipcMain, screen } from "electron";
+import { app, ipcMain, nativeTheme, screen } from "electron";
 import { CHANNELS, type TrayAction } from "../shared/ipc-contract";
 import { appMenuStatus, initAppMenu, offerAppMenuOnce, registerAppMenuHandler } from "./app-menu";
 import { applyLaunchOnLogin, wasStartedHidden } from "./autostart";
@@ -45,6 +45,7 @@ import {
 	hideMainWindow,
 	isMainWindowInFront,
 } from "./window";
+import { registerWindowBackgroundHandler, startBackground } from "./window-background";
 import { chooseWindowFrame, isHyprland } from "./window-frame";
 import { chooseBounds, parseSaved, trackWindowState } from "./window-state";
 
@@ -154,8 +155,10 @@ if (!app.requestSingleInstanceLock()) {
 			});
 			const bounds = chooseBounds(parseSaved(prefs.windowState), screen.getAllDisplays());
 			const startHidden = wasStartedHidden(process.argv);
+			registerWindowBackgroundHandler(userData);
 			const win = createMainWindow(bounds, frame, {
 				startHidden,
+				background: startBackground(prefs.windowBackground, nativeTheme.shouldUseDarkColors),
 				onCloseRequest(event) {
 					event.preventDefault();
 					if (currentSettings().runInBackground && hasTray) hideToTray();
