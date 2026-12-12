@@ -6,7 +6,7 @@
  * all you have is a name; use the `matchers.ts` predicates once you have bytes
  * and a mime type.
  */
-export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz";
+export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2";
 
 // Null-prototype: a file named `x.constructor` or `x.__proto__` would otherwise
 // resolve through Object.prototype and return a function where a format belongs,
@@ -19,6 +19,8 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 	htm: "html",
 	pdf: "pdf",
 	cbz: "cbz",
+	fb2: "fb2",
+	fbz: "fb2",
 });
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);
@@ -35,6 +37,12 @@ export const BOOK_FILE_MIME_TYPES: Readonly<Record<BookFileFormat, readonly stri
 	html: ["text/html", "application/xhtml+xml"],
 	pdf: ["application/pdf"],
 	cbz: ["application/vnd.comicbook+zip", "application/x-cbz"],
+	fb2: [
+		"application/x-fictionbook+xml",
+		"application/x-fictionbook",
+		"text/fb2+xml",
+		"application/x-zip-compressed-fb2",
+	],
 };
 
 /** Generic types a .cbz often arrives as; the import takes them by the .cbz name only. */
@@ -73,8 +81,12 @@ export function bookFileAccept(): Record<string, string[]> {
 	return accept;
 }
 
+/** A zipped FB2 named the way Flibusta and most libraries ship it. */
+export const isZippedFb2Name = (fileName: string) => /\.fb2\.zip$/i.test(fileName);
+
 /** The format `fileName` implies, or null when the extension isn't importable. */
 export function bookFormatForFileName(fileName: string): BookFileFormat | null {
+	if (isZippedFb2Name(fileName)) return "fb2";
 	const dot = fileName.lastIndexOf(".");
 	if (dot <= 0) return null;
 	return EXTENSION_FORMATS[fileName.slice(dot + 1).toLowerCase()] ?? null;
@@ -85,5 +97,6 @@ export function bookFormatForFileName(fileName: string): BookFileFormat | null {
  * book extension is stripped, so `Vol. 2` keeps its suffix.
  */
 export function titleFromFileName(fileName: string): string {
+	if (isZippedFb2Name(fileName)) return fileName.slice(0, -".fb2.zip".length);
 	return bookFormatForFileName(fileName) ? fileName.slice(0, fileName.lastIndexOf(".")) : fileName;
 }

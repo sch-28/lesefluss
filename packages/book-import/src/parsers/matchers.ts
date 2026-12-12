@@ -30,6 +30,30 @@ export function canParseCbz(input: RawInput): boolean {
 	return input.fileName.toLowerCase().endsWith(".cbz") || CBZ_MIME_TYPES.has(input.mimeType ?? "");
 }
 
+const FB2_MIME_TYPES = new Set([
+	"application/x-fictionbook+xml",
+	"application/x-fictionbook",
+	"text/fb2+xml",
+	"application/fb2",
+	"application/x-zip-compressed-fb2",
+	"application/fb2+zip",
+]);
+
+export function canParseFb2(input: RawInput): boolean {
+	if (input.kind !== "bytes") return false;
+	return /\.(fb2|fbz)$/i.test(input.fileName) || FB2_MIME_TYPES.has(input.mimeType ?? "");
+}
+
+/**
+ * A whole zip that may hold an FB2: any `.zip` (a `.fb2.zip` most often), and
+ * a `.cbz`, since catalogs serve both as a generic zip and the name was made
+ * up from that type.
+ */
+export function canParseZip(input: RawInput): boolean {
+	if (input.kind !== "bytes") return false;
+	return /\.(zip|cbz)$/i.test(input.fileName);
+}
+
 export function canParseMarkdown(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
 	return input.fileName.toLowerCase().endsWith(".md") || input.mimeType === "text/markdown";

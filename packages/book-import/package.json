@@ -48,7 +48,8 @@
 		"./utils/image-analysis": "./src/utils/image-analysis.ts",
 		"./utils/raw-input": "./src/utils/raw-input.ts",
 		"./utils/title-heuristic": "./src/utils/title-heuristic.ts",
-		"./utils/url-guards": "./src/utils/url-guards.ts"
+		"./utils/url-guards": "./src/utils/url-guards.ts",
+		"./utils/zip": "./src/utils/zip.ts"
 	},
 	"scripts": {
 		"check-types": "tsc --noEmit",

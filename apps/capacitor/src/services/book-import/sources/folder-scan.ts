@@ -96,7 +96,7 @@ export async function pickBookFolder(): Promise<FolderScan> {
 	const picked = await openWebFilePicker((input) => {
 		input.multiple = true;
 		if (batchPickerKind() === "folder") input.webkitdirectory = true;
-		else input.accept = BOOK_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
+		else input.accept = [...BOOK_FILE_EXTENSIONS, "zip"].map((ext) => `.${ext}`).join(",");
 	});
 	return {
 		files: toScannedFiles(

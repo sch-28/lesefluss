@@ -12,7 +12,13 @@ import {
 import { ensurePersisted } from "../storage-persistence";
 import { parse } from "./pipeline";
 import type { PickedFile } from "./sources/file-picker";
-import { assertCanStore, assertNotPlainZip, isCbr, routeOf } from "./sources/plan-import";
+import {
+	assertCanStore,
+	assertNamedIfGeneric,
+	assertNotPlainRar,
+	isCbr,
+	routeOf,
+} from "./sources/plan-import";
 import type { StagedImport } from "./types";
 
 /** The copy's share of the progress bar; the parse fills the rest. */
@@ -46,7 +52,8 @@ export function parsePickedFile(
 		onStored?.();
 		return untilAborted(parseStored(picked, "cbz", onProgress, signal, convert), signal);
 	}
-	assertNotPlainZip(picked);
+	assertNotPlainRar(picked);
+	assertNamedIfGeneric(picked);
 	const route = routeOf(picked);
 	if (route.kind === "stored") onStored?.();
 	const work =

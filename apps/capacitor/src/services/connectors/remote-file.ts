@@ -63,8 +63,12 @@ export function checkedRange(
 	return { bytes: answer.bytes, total: size };
 }
 
-/** A file's format by its first bytes; `name` only tells an EPUB packed without its `mimetype` first. */
-export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr" | null {
+/**
+ * A file's format by its first bytes; `name` only tells an EPUB packed
+ * without its `mimetype` first. "fbz" is a zip whose first entry is an FB2,
+ * which is never streamed.
+ */
+export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr" | "fbz" | null {
 	const text = new TextDecoder("latin1").decode(head.subarray(0, 1024));
 	if (text.includes("%PDF-")) return "pdf";
 	if (text.startsWith("Rar!\x1a\x07")) return "cbr";
@@ -72,7 +76,15 @@ export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr
 	// An EPUB's first entry is its stored `mimetype` (OCF); a comic has none.
 	const isEpub =
 		text.slice(30, 38) === "mimetype" && text.slice(38, 80).includes("application/epub+zip");
-	return isEpub || /\.epub$/i.test(name) ? "epub" : "cbz";
+	if (isEpub || /\.epub$/i.test(name)) return "epub";
+	return /\.fb2$/i.test(firstEntryName(head)) ? "fbz" : "cbz";
+}
+
+/** The name in a zip's first local file header. */
+function firstEntryName(head: Uint8Array): string {
+	if (head.byteLength < 30) return "";
+	const length = head[26] | (head[27] << 8);
+	return new TextDecoder("latin1").decode(head.subarray(30, 30 + length));
 }
 
 type Fingerprint = { feed(offset: number, bytes: Uint8Array): void };
@@ -168,7 +180,7 @@ export async function probeFile(
 	source: StorageSource,
 	file: StorageFile,
 	signal?: AbortSignal,
-): Promise<{ head: Uint8Array; total: number; format: StreamFormat | "cbr" | null }> {
+): Promise<{ head: Uint8Array; total: number; format: StreamFormat | "cbr" | "fbz" | null }> {
 	const answer = await source.readBytes(file.href, {
 		range: { offset: 0, length: HEAD_BYTES },
 		maxBytes: HEAD_BYTES,
@@ -183,7 +195,8 @@ export async function probeFile(
  * next parts fetched ahead. Its first part says its size and format, so a
  * file past the import limit, or one that cannot be read in parts (a CBR, a
  * server that only sends whole files), is refused before anything else is
- * read: `IMPORT_TOO_LARGE`, `STREAM_KEEP_OFFLINE`, `SOURCE_NO_RANGES`.
+ * read: `IMPORT_TOO_LARGE`, `STREAM_KEEP_OFFLINE`, `STREAM_TEXT_BOOK` (a
+ * zipped FB2), `SOURCE_NO_RANGES`.
  * `onFingerprint` gets the file's sha256 once all of it was read.
  */
 export async function openStreamedFile(
@@ -202,6 +215,7 @@ export async function openStreamedFile(
 ): Promise<StreamedFile> {
 	const { head, total, format } = await probeFile(source, file, signal);
 	if (format === "cbr") throw new Error("STREAM_KEEP_OFFLINE");
+	if (format === "fbz") throw new Error("STREAM_TEXT_BOOK");
 	if (!format) throw new Error("FORMAT_UNSUPPORTED");
 	if (total > STREAM_CAPS[format]) throw new Error("IMPORT_TOO_LARGE");
 	const fingerprint = onFingerprint ? fullReadFingerprint(total, onFingerprint) : null;
@@ -228,7 +242,7 @@ export async function fingerprintRemoteFile(
 		signal,
 		onBytes,
 	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
-): Promise<{ sha256: string; total: number; format: StreamFormat | "cbr" | null }> {
+): Promise<{ sha256: string; total: number; format: StreamFormat | "cbr" | "fbz" | null }> {
 	const { head, total, format } = await probeFile(source, file, signal);
 	if (total > FINGERPRINT_MAX_BYTES) throw new Error("IMPORT_TOO_LARGE");
 	const hasher = createSha256();

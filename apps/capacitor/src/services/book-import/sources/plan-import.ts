@@ -1,4 +1,4 @@
-import { CBR_MIME_TYPES } from "@lesefluss/book-import";
+import { bookFormatForFileName, CBR_MIME_TYPES } from "@lesefluss/book-import";
 import { PAGE_FILE_CAPS, type PageFileFormat, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 
 export type PickedFileInfo = { name: string; mimeType?: string; size: number };
@@ -26,12 +26,23 @@ export function isCbr({ name, mimeType }: Pick<PickedFileInfo, "name" | "mimeTyp
 }
 
 /**
- * The picker offers plain zips and rars because many file managers call a
- * .cbz or .cbr one; only a comic name makes it a comic, so any other is refused by name.
+ * The picker offers plain rars because many file managers call a .cbr one;
+ * only a comic name makes it a comic, so any other is refused by name. A plain
+ * zip goes on to the parser, which tells a zipped FB2 by its entries and
+ * refuses any other zip with `ZIP_NOT_COMIC`.
  */
-export function assertNotPlainZip({ name }: PickedFileInfo): void {
-	if (/\.zip$/i.test(name)) throw new Error("ZIP_NOT_COMIC");
+export function assertNotPlainRar({ name }: PickedFileInfo): void {
 	if (/\.rar$/i.test(name)) throw new Error("RAR_NOT_COMIC");
+}
+
+/**
+ * Android names a file type it doesn't know (an FB2 most often) a generic
+ * binary, so the picker offers every such file; only a book name or a zip
+ * makes one worth reading.
+ */
+export function assertNamedIfGeneric({ name, mimeType }: PickedFileInfo): void {
+	if (mimeType !== "application/octet-stream") return;
+	if (!bookFormatForFileName(name) && !/\.zip$/i.test(name)) throw new Error("FORMAT_UNSUPPORTED");
 }
 
 /** Throws `PDF_TOO_LARGE` or `COMIC_TOO_LARGE` past the page-file cap, `FILE_TOO_LARGE` for any other large file. */

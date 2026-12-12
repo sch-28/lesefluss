@@ -5,7 +5,8 @@ import {
 	type BookStatus,
 	FIRST_CONTENT_REV,
 	type HaveRev,
-	isSyncedOriginalFormat,
+	ORIGINAL_FORMATS_V2_CAPABILITY,
+	originalFormatFor,
 	type PageOptions,
 	parseHaveRevs,
 	parseSyncCapabilities,
@@ -501,7 +502,8 @@ async function readUserSyncData(
 				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,
 				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
 				textRev: tombstoneOfWithheld ? undefined : b.textRev,
-				...(!tombstoneOfWithheld && pageBookFields(b)),
+				...(!tombstoneOfWithheld &&
+					pageBookFields(b, capabilities.has(ORIGINAL_FORMATS_V2_CAPABILITY))),
 				...(!tombstoneOfWithheld && b.mergedInto && { mergedInto: b.mergedInto }),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
@@ -796,21 +798,28 @@ export async function answerPull(
 	} satisfies SyncResponse);
 }
 
-/** Narrows PG `text` back to the unions (Zod on push and a CHECK enforce them); a stray value reads as the safe default. */
-function pageBookFields(b: {
-	positionUnit: string;
-	sourceSha256: string | null;
-	originalFormat: string | null;
-	pageOptions: PageOptions | null;
-	pageOptionsUpdatedAt: Date | null;
-}): Pick<
+/**
+ * Narrows PG `text` back to the unions Zod enforces on push; a stray value
+ * reads as the safe default, and an original format the client would refuse
+ * (`readsAllFormats` false) as none.
+ */
+function pageBookFields(
+	b: {
+		positionUnit: string;
+		sourceSha256: string | null;
+		originalFormat: string | null;
+		pageOptions: PageOptions | null;
+		pageOptionsUpdatedAt: Date | null;
+	},
+	readsAllFormats: boolean,
+): Pick<
 	SyncResponseBook,
 	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
 > {
 	return {
 		positionUnit: b.positionUnit === "page" ? "page" : "word",
 		sourceSha256: b.sourceSha256,
-		originalFormat: isSyncedOriginalFormat(b.originalFormat) ? b.originalFormat : null,
+		originalFormat: originalFormatFor(b.originalFormat, readsAllFormats),
 		pageOptions: b.pageOptions,
 		pageOptionsUpdatedAt: b.pageOptionsUpdatedAt ? toMs(b.pageOptionsUpdatedAt) : null,
 	};

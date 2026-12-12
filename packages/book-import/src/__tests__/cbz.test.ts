@@ -207,10 +207,10 @@ describe("cbz import", () => {
 		expect(reads.reduce((a, b) => a + b, 0)).toBeLessThan(80 * 1024);
 	});
 
-	it("routes .cbz files to the comic parser, in the book-format importer too", async () => {
+	it("routes .cbz files to the comic parser, and through the zip dispatcher in the book-format importer, which tells a zipped FB2 apart", async () => {
 		const input = { kind: "bytes" as const, bytes: new ArrayBuffer(0), fileName: "x.CBZ" };
 		expect((await pickParser(input)).id).toBe("cbz");
-		expect((await pickParser(input, { bookFormat: {} })).id).toBe("cbz");
+		expect((await pickParser(input, { bookFormat: {} })).id).toBe("zip-format");
 	});
 
 	it("probes a scanned comic's title from ComicInfo", async () => {

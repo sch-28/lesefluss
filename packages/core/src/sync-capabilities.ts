@@ -19,7 +19,8 @@ export type SyncCapability =
 	| typeof FOLDER_WATCH_CAPABILITY
 	| typeof PAGE_COMMENTS_CAPABILITY
 	| typeof CONNECTOR_SHARING_CAPABILITY
-	| typeof STORAGE_COPIES_CAPABILITY;
+	| typeof STORAGE_COPIES_CAPABILITY
+	| typeof ORIGINAL_FORMATS_V2_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -78,6 +79,14 @@ export const CONNECTOR_SHARING_CAPABILITY = "connector-sharing";
  */
 export const STORAGE_COPIES_CAPABILITY = "storage-copies";
 
+/**
+ * Reads every `originalFormat` in `SYNCED_ORIGINAL_FORMATS` (FB2, DOCX, MOBI
+ * and the rest), not only the first ones. Neither side sends another a format
+ * it would refuse: the pull sends such a book's `originalFormat` as null, a
+ * push leaves the field out.
+ */
+export const ORIGINAL_FORMATS_V2_CAPABILITY = "original-formats:v2";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -89,6 +98,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	FOLDER_WATCH_CAPABILITY,
 	PAGE_COMMENTS_CAPABILITY,
 	STORAGE_COPIES_CAPABILITY,
+	ORIGINAL_FORMATS_V2_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
@@ -123,6 +133,12 @@ export function serverTakesConnectors(serverCapabilities: readonly string[] | un
 
 export function serverTakesFolderWatch(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(FOLDER_WATCH_CAPABILITY) ?? false;
+}
+
+export function serverReadsAllOriginalFormats(
+	serverCapabilities: readonly string[] | undefined,
+): boolean {
+	return serverCapabilities?.includes(ORIGINAL_FORMATS_V2_CAPABILITY) ?? false;
 }
 
 export function serverSharesConnectors(serverCapabilities: readonly string[] | undefined): boolean {

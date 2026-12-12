@@ -142,7 +142,12 @@ export async function stageRemoteFile(
 export type ImportMode = "stream" | "download";
 
 /** Why a file cannot be streamed in, so it is downloaded as before. */
-const DOWNLOAD_INSTEAD = new Set(["SOURCE_NO_RANGES", "STREAM_KEEP_OFFLINE", "PDF_HAS_TEXT"]);
+const DOWNLOAD_INSTEAD = new Set([
+	"SOURCE_NO_RANGES",
+	"STREAM_KEEP_OFFLINE",
+	"STREAM_TEXT_BOOK",
+	"PDF_HAS_TEXT",
+]);
 
 const isStreamablePageFile = ({ name, mimeType }: Pick<StorageFile, "name" | "mimeType">) =>
 	!isCbr({ name, mimeType }) && /\.(pdf|cbz)$/i.test(name);
