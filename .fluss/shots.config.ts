@@ -416,6 +416,7 @@ export default defineShots<Page>({
 			"/tabs/social/buddy-reads": NEEDS_ACCOUNT,
 			"/tabs/social/friends": NEEDS_ACCOUNT,
 			"/tabs/social/inbox": NEEDS_ACCOUNT,
+			"/tabs/settings/social/visibility": NEEDS_ACCOUNT,
 			"/tabs/social/invite-link": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read/$id": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read-discussion/$id": NEEDS_ACCOUNT,

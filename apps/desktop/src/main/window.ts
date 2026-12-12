@@ -16,15 +16,14 @@ import { APP_ORIGIN } from "./protocol";
 import { TITLE_BAR_HEIGHT } from "./window-frame";
 import { type InitialBounds, MIN_HEIGHT, MIN_WIDTH } from "./window-state";
 
-// The light theme's background (tokens.css), the app's first paint before a theme loads.
-const BACKGROUND = "#fdfcfb";
-
 let mainWindow: BrowserWindow | null = null;
 // Hidden before it was ever shown (started from the login entry, or hidden while loading).
 let isHiddenToTray = false;
 
 export type WindowBehaviour = {
 	startHidden: boolean;
+	/** Shown until the page paints (startBackground). */
+	background: string;
 	/** Every close that is not part of a quit; the window closes unless it calls preventDefault. */
 	onCloseRequest(event: Electron.Event): void;
 	onVisibilityChange(isVisible: boolean): void;
@@ -56,7 +55,7 @@ export function createMainWindow(
 		y: initial.y,
 		minWidth: MIN_WIDTH,
 		minHeight: MIN_HEIGHT,
-		backgroundColor: BACKGROUND,
+		backgroundColor: behaviour.background,
 		icon: process.platform === "linux" || !app.isPackaged ? appIcon() : undefined,
 		autoHideMenuBar: true,
 		show: false,
@@ -66,7 +65,13 @@ export function createMainWindow(
 		...(isCustom && process.platform === "win32"
 			? {
 					titleBarStyle: "hidden" as const,
-					titleBarOverlay: { color: "#00000000", symbolColor: "#a1a1aa", height: TITLE_BAR_HEIGHT },
+					titleBarOverlay: {
+						// ui-rules-allow: hex-colour -- Windows' own caption buttons, drawn over the app's bar
+						color: "#00000000",
+						// ui-rules-allow: hex-colour -- Windows' own caption buttons, drawn over the app's bar
+						symbolColor: "#a1a1aa",
+						height: TITLE_BAR_HEIGHT,
+					},
 				}
 			: {}),
 		webPreferences,

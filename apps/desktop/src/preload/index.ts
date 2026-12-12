@@ -294,6 +294,9 @@ const bridge = {
 			ipcRenderer.on(CHANNELS.windowMaximizeChanged, listener);
 			return () => ipcRenderer.removeListener(CHANNELS.windowMaximizeChanged, listener);
 		},
+		setBackground(color: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.windowBackground, color);
+		},
 	},
 } satisfies DesktopBridge & { isDesktop: true };
 

@@ -3,20 +3,21 @@
 // light, as theme-context does once settings load.
 (() => {
 	try {
+		// Written in at build time from theme/registry.ts (withBootThemes).
+		const boot = __BOOT_THEMES__;
 		const cached = localStorage.getItem("app-theme");
 		const sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 		const eink = localStorage.getItem("app-eink") === "1";
 		const followsSystem = localStorage.getItem("app-theme-mode") === "system";
 		const t = eink ? "light" : followsSystem ? sys : cached || sys;
+		const theme = boot.themes[t] || boot.themes[boot.fallback];
 		// Only <html>: <body> does not exist yet while <head> is parsed.
 		// theme-context puts the same classes on both once it mounts.
-		// High contrast is also a dark theme, as themeClasses() in theme-context says.
-		if (t === "high-contrast") document.documentElement.classList.add("dark");
-		document.documentElement.classList.add(t === "sepia" ? "theme-sepia" : t);
+		document.documentElement.classList.add(...theme.classes);
 		if (eink) document.documentElement.classList.add("eink");
 		// The installed app's title bar shows from launch, long before theme-context runs.
 		const themeColor = document.querySelector('meta[name="theme-color"]');
-		if (themeColor) themeColor.content = getComputedStyle(document.documentElement).backgroundColor;
+		if (themeColor) themeColor.content = eink ? boot.einkBackground : theme.background;
 	} catch (_e) {}
 	// Mirrors the OS reduce-motion setting (Android "Remove animations") into
 	// a class, so theme/motion.css can switch motion off with e-ink's rule.

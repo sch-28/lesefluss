@@ -15,16 +15,14 @@ import { type AppTheme, useTheme } from "../contexts/theme-context";
 import { queryHooks } from "../services/db/hooks";
 import type { Settings } from "../services/db/schema";
 import { FONT_FAMILIES } from "../theme/reader-fonts";
+import { THEME_REGISTRY } from "../theme/registry";
 
 export { FONT_FAMILIES };
 
-/** Light to dark, the order a reader scans for "lighter" or "darker". */
-export const THEMES: { value: AppTheme; label: string }[] = [
-	{ value: "light", label: "Light" },
-	{ value: "sepia", label: "Sepia" },
-	{ value: "dark", label: "Dark" },
-	{ value: "high-contrast", label: "High contrast" },
-];
+export const THEMES: { value: AppTheme; label: string }[] = THEME_REGISTRY.map((t) => ({
+	value: t.id,
+	label: t.label,
+}));
 
 const fontFamilyOf = (family: string) => FONT_FAMILIES.find((f) => f.value === family);
 
