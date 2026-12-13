@@ -16,6 +16,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { recordRefind } from "../../moved-highlights";
+import { touchBookText } from "../../search/text-index-signals";
 import type { AppDatabase } from "../adapter";
 import { db, writeTransaction } from "../index";
 import { appendLongText, LONG_TEXT_CHUNK, type LongTextExecutor } from "../long-text";
@@ -142,7 +143,10 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 		if (err instanceof Unclaimed) return false;
 		throw err;
 	});
-	if (taken) recordRefind(refinds.lost, refinds.foundIds, refinds.shifted);
+	if (taken) {
+		recordRefind(refinds.lost, refinds.foundIds, refinds.shifted);
+		touchBookText(intake.bookId);
+	}
 	return taken;
 }
 

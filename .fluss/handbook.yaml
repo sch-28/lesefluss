@@ -201,3 +201,28 @@ solutions:
       - apps/capacitor/src/contexts/theme-context.tsx
       - packages/ui/src/
     decisionTicket: LESE-190
+  search:
+    status: deviation
+    title: Local SQLite FTS5 on the device
+    body: |-
+      Lesefluss is local-first: the library, its book text, highlights and notes live in the
+      device's SQLite, and a reader without an account has nothing on the server. So search runs
+      on the device, never as server-side Postgres filtering.
+      - Titles, highlights, bookmarks and glossary are searched with `LIKE ? ESCAPE '\'` over the
+        local tables, the user's `%`, `_` and `\` escaped.
+      - Book text goes through a contentless FTS5 table (`book_text_fts`, `unicode61
+        remove_diacritics 2`) over passages of about 2,000 chars; `book_text_chunks` maps a hit
+        back to its book and its place in UTF-16 units, `search_index_state` records which text
+        each book was indexed at. The FTS table is created at runtime after a probe, never in a
+        migration, because the legacy web store has no FTS5 and migrations run on every store.
+      - The index follows imports, revisions and deletes through nudges from the query layer and
+        a reconciler at start and after each sync pull, in the background, one book at a time,
+        paused while RSVP plays. Page books (PDF, comics) are not indexed.
+      - "Search inside book text" (Settings, Search) turns it off per device and removes the
+        index; where SQLite has no FTS5 the page says book text search is not available there.
+      - The query path (LESE-9.3) must never pass a user's query to MATCH as syntax: each token
+        is quoted as an FTS5 string.
+    codePaths:
+      - apps/capacitor/src/services/search/
+      - apps/capacitor/src/routes/tabs/settings/search.tsx
+    decisionTicket: LESE-9

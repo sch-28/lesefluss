@@ -39,6 +39,7 @@ import { Route as TabsSettingsNotificationsRouteImport } from './routes/tabs/set
 import { Route as TabsSettingsReadAloudRouteImport } from './routes/tabs/settings/read-aloud'
 import { Route as TabsSettingsReaderRouteImport } from './routes/tabs/settings/reader'
 import { Route as TabsSettingsRsvpRouteImport } from './routes/tabs/settings/rsvp'
+import { Route as TabsSettingsSearchRouteImport } from './routes/tabs/settings/search'
 import { Route as TabsSettingsSocialRouteImport } from './routes/tabs/settings/social'
 import { Route as TabsSettingsSpeedRouteImport } from './routes/tabs/settings/speed'
 import { Route as TabsSettingsStorageRouteImport } from './routes/tabs/settings/storage'
@@ -216,6 +217,11 @@ const TabsSettingsRsvpRoute = TabsSettingsRsvpRouteImport.update({
   path: '/tabs/settings/rsvp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsSearchRoute = TabsSettingsSearchRouteImport.update({
+  id: '/tabs/settings/search',
+  path: '/tabs/settings/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TabsSettingsSocialRoute = TabsSettingsSocialRouteImport.update({
   id: '/tabs/settings/social',
   path: '/tabs/settings/social',
@@ -372,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -428,6 +435,7 @@ export interface FileRoutesByTo {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -485,6 +493,7 @@ export interface FileRoutesById {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -543,6 +552,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -599,6 +609,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -655,6 +666,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -712,6 +724,7 @@ export interface RootRouteChildren {
   TabsSettingsReadAloudRoute: typeof TabsSettingsReadAloudRoute
   TabsSettingsReaderRoute: typeof TabsSettingsReaderRoute
   TabsSettingsRsvpRoute: typeof TabsSettingsRsvpRoute
+  TabsSettingsSearchRoute: typeof TabsSettingsSearchRoute
   TabsSettingsSocialRoute: typeof TabsSettingsSocialRoute
   TabsSettingsSpeedRoute: typeof TabsSettingsSpeedRoute
   TabsSettingsStorageRoute: typeof TabsSettingsStorageRoute
@@ -953,6 +966,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsSettingsRsvpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/settings/search': {
+      id: '/tabs/settings/search'
+      path: '/tabs/settings/search'
+      fullPath: '/tabs/settings/search'
+      preLoaderRoute: typeof TabsSettingsSearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/settings/social': {
       id: '/tabs/settings/social'
       path: '/tabs/settings/social'
@@ -1152,6 +1172,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsSettingsReadAloudRoute: TabsSettingsReadAloudRoute,
   TabsSettingsReaderRoute: TabsSettingsReaderRoute,
   TabsSettingsRsvpRoute: TabsSettingsRsvpRoute,
+  TabsSettingsSearchRoute: TabsSettingsSearchRoute,
   TabsSettingsSocialRoute: TabsSettingsSocialRoute,
   TabsSettingsSpeedRoute: TabsSettingsSpeedRoute,
   TabsSettingsStorageRoute: TabsSettingsStorageRoute,

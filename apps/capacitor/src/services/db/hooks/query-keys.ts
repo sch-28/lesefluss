@@ -272,6 +272,11 @@ export const serialPreviewKeys = {
 	byUrl: (url: string) => ["serial-preview", url] as const,
 };
 
+export const textIndexKeys = {
+	/** Whether book text is searchable here, how much of the library is indexed and its size. */
+	status: ["text-index", "status"] as const,
+};
+
 export const syncKeys = {
 	all: ["sync"] as const,
 	/** Book ids the server holds content for, from the local cache the pull maintains. */

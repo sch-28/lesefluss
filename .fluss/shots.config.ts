@@ -395,6 +395,7 @@ export default defineShots<Page>({
 		}),
 		settings("export", "Backup & export"),
 		settings("storage", "Your storage", SINCE.storage),
+		settings("search", "Search", undefined, [`${SRC}/services/search/text-index*.ts`]),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
 		settings("licenses", "Open source licenses"),
 		screen({
