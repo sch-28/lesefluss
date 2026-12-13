@@ -215,6 +215,7 @@ async function openPdf(
 		view = "pages",
 		pageOptions = null as string | null,
 		isRsvpStart = false,
+		at = undefined as number | undefined,
 	} = {},
 ): Promise<Rendered> {
 	if (!localStorage.getItem(`lesefluss:reader-view:${id}`))
@@ -233,7 +234,7 @@ async function openPdf(
 		pageOptions,
 		pageOptionsUpdatedAt: pageOptions ? 1 : 0,
 	});
-	const r = await render(<ReaderShell id={id} isRsvpStart={isRsvpStart} />);
+	const r = await render(<ReaderShell id={id} isRsvpStart={isRsvpStart} at={at} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -833,6 +834,14 @@ describe("a PDF's pages in the reader", () => {
 		view = await openPdf("pdf-rsvp", { isRsvpStart: true });
 		expect(pageArea(view)).toBeNull();
 		expect(localStorage.getItem("lesefluss:reader-view:pdf-rsvp")).toContain('"text"');
+	});
+
+	it("LESE-9.1: opening at a word (a search result) opens the text and keeps it, saving nothing", async () => {
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-at", { at: 5 });
+		expect(pageArea(view)).toBeNull();
+		expect(localStorage.getItem("lesefluss:reader-view:pdf-at")).toContain('"text"');
+		nothingSaved();
 	});
 });
 

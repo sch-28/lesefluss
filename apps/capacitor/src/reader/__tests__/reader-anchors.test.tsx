@@ -159,8 +159,8 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-async function openReady(): Promise<Rendered> {
-	const r = await render(<ReaderShell id={bookId} />);
+async function openReady(at?: number): Promise<Rendered> {
+	const r = await render(<ReaderShell id={bookId} at={at} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -191,6 +191,21 @@ describe("footnotes and in-book links", () => {
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
 		expect(openLink).not.toHaveBeenCalled();
+	});
+
+	it("LESE-9.1: opened at a search result's word, it browses there once and keeps the saved word", async () => {
+		view = await openReady(targetWord);
+		expect(controller()?.kept().word).toBe(targetWord);
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		await view.rerender(<ReaderShell id={bookId} />);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.kept().word).toBe(targetWord);
+		expect(saved()).toBe(0);
+		await click(view.getButton(/^Back to/));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
 	});
 
 	it("follows an in-book link as a browse jump, and Back returns to the kept word unsaved", async () => {

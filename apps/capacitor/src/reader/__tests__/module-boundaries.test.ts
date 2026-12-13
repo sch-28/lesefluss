@@ -396,6 +396,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-page-spreads.ts": 45,
 	"shell/use-page-text.ts": 70,
 	"shell/use-here-word.ts": 20,
+	"shell/use-jump-start.ts": 30,
 	"shell/use-page-turn-keys.ts": 25,
 	"shell/use-shown-pages.ts": 32,
 	"shell/playback-bridges.ts": 100,

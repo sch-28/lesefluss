@@ -41,7 +41,8 @@ const GLOSSARY_PALETTE: { name: string; value: string }[] = [
 
 export interface GlossaryEntryModalProps {
 	entry: GlossaryEntry | null;
-	currentBookId: string;
+	/** Null outside a book (library search): no scope switch and no mention jumps. */
+	currentBookId: string | null;
 	firstMentionContext: { before: string; match: string; after: string } | null;
 	onClose: () => void;
 	onSave: (
@@ -135,7 +136,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 	};
 
 	const handleScopeChange = (nextGlobal: boolean) => {
-		if (!entry) return;
+		if (!entry || currentBookId === null) return;
 		setIsGlobal(nextGlobal);
 		onSave(entry.id, { bookId: nextGlobal ? null : currentBookId });
 	};
@@ -231,20 +232,22 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 						})}
 					</div>
 
-					<div className="flex items-start justify-between gap-3 border-border border-b py-3">
-						{/* ui-rules-allow: off-grid-spacing -- the reader stays as it is (LESE-215) */}
-						<div className="flex flex-col gap-0.5">
-							<span className="font-medium text-foreground text-sm">Available in all books</span>
-							<span className="text-muted-foreground text-xs">
-								Highlight this term in every book, not just the current one.
-							</span>
+					{currentBookId !== null && (
+						<div className="flex items-start justify-between gap-3 border-border border-b py-3">
+							{/* ui-rules-allow: off-grid-spacing -- the reader stays as it is (LESE-215) */}
+							<div className="flex flex-col gap-0.5">
+								<span className="font-medium text-foreground text-sm">Available in all books</span>
+								<span className="text-muted-foreground text-xs">
+									Highlight this term in every book, not just the current one.
+								</span>
+							</div>
+							<Switch
+								checked={isGlobal}
+								onCheckedChange={handleScopeChange}
+								aria-label="Global glossary entry"
+							/>
 						</div>
-						<Switch
-							checked={isGlobal}
-							onCheckedChange={handleScopeChange}
-							aria-label="Global glossary entry"
-						/>
-					</div>
+					)}
 
 					<div className="flex items-start justify-between gap-3 border-border border-b py-3">
 						{/* ui-rules-allow: off-grid-spacing -- the reader stays as it is (LESE-215) */}
@@ -271,28 +274,30 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 					/>
 
 					{/* Jump buttons disabled when label has no mention in current book. */}
-					<div className="flex flex-col gap-2">
-						<Button
-							variant="outline"
-							disabled={!firstMentionContext}
-							onClick={() => {
-								onJumpFirst(effectiveLabel);
-								onClose();
-							}}
-						>
-							Jump to first mention
-						</Button>
-						<Button
-							variant="outline"
-							disabled={!firstMentionContext}
-							onClick={() => {
-								onJumpNext(effectiveLabel);
-								onClose();
-							}}
-						>
-							Jump to next mention
-						</Button>
-					</div>
+					{currentBookId !== null && (
+						<div className="flex flex-col gap-2">
+							<Button
+								variant="outline"
+								disabled={!firstMentionContext}
+								onClick={() => {
+									onJumpFirst(effectiveLabel);
+									onClose();
+								}}
+							>
+								Jump to first mention
+							</Button>
+							<Button
+								variant="outline"
+								disabled={!firstMentionContext}
+								onClick={() => {
+									onJumpNext(effectiveLabel);
+									onClose();
+								}}
+							>
+								Jump to next mention
+							</Button>
+						</div>
+					)}
 				</div>
 			</DrawerContent>
 		</Drawer>

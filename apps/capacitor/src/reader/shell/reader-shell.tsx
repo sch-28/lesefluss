@@ -11,6 +11,7 @@ import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
 import { ReaderOpening } from "./reader-opening";
 import { TextBookShell } from "./text-book-shell";
+import { useJumpRequest } from "./use-jump-start";
 import { useRsvpRequest } from "./use-rsvp-start";
 import { useWindowPageColor } from "./use-window-page-color";
 import { useBookWithFile, useOriginalOnDevice } from "./view-row";
@@ -19,9 +20,11 @@ import "../dom/reader.css";
 export default function ReaderShell({
 	id,
 	isRsvpStart = false,
+	at,
 }: {
 	id: string;
 	isRsvpStart?: boolean;
+	at?: number;
 }) {
 	// A pull that swaps the text waits until the reader lets go; an upgrade is refused meanwhile (§17 N13b).
 	useEffect(() => holdBookText(id), [id]);
@@ -31,14 +34,19 @@ export default function ReaderShell({
 	const shellRef = useRef<HTMLDivElement>(null);
 	useWindowPageColor(shellRef, theme);
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
+	const jumpRequest = useJumpRequest(at);
 	const view = useReaderView(id);
-	// RSVP runs on the text only, so a request for it turns a PDF shown as pages to text for good.
-	const isRsvpWanted = rsvpRequest.isPending && view === "pages";
+	// RSVP and a jump to a word run on the text only, so either turns a PDF shown as pages to text for good.
+	const isTextWanted =
+		(rsvpRequest.isPending || jumpRequest.word !== null) &&
+		view === "pages" &&
+		!!book &&
+		!isPageBook(book);
 	useEffect(() => {
-		if (isRsvpWanted) setReaderView(id, "text");
-	}, [isRsvpWanted, id]);
+		if (isTextWanted) setReaderView(id, "text");
+	}, [isTextWanted, id]);
 	const withFile = useBookWithFile(book);
-	const pdf = view === "pages" && !isRsvpWanted ? withFile : null;
+	const pdf = view === "pages" && !isTextWanted ? withFile : null;
 	// A missing file keeps the choice; the book opens as text and Aa says why.
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);
 
@@ -60,7 +68,11 @@ export default function ReaderShell({
 			data-book-id={id}
 		>
 			{book && isPageBook(book) ? (
-				<PageBookShell book={book} filePath={withFile?.filePath ?? null} />
+				<PageBookShell
+					book={book}
+					filePath={withFile?.filePath ?? null}
+					jumpRequest={jumpRequest}
+				/>
 			) : !book || (pdf && isOnDevice === undefined) ? (
 				<>
 					<ReaderOpening book={book} />
@@ -69,7 +81,7 @@ export default function ReaderShell({
 			) : pdf && isOnDevice ? (
 				<PdfPageShell book={pdf} />
 			) : (
-				<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} />
+				<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} jumpRequest={jumpRequest} />
 			)}
 		</div>
 	);

@@ -8,6 +8,7 @@ import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
+import { readerAtParam } from "@/services/reader-at";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
 
 type Shell = typeof import("@/reader/shell/reader-shell").default;
@@ -21,15 +22,18 @@ const LazyShell = lazy(loadShell);
 
 /**
  * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
+ * `at` opens it at that word as a jump, the saved place kept until Read here;
  * `collection` is the ordered collection it was opened from, whose next book the end of the book offers.
  */
-export type ReaderSearch = { mode?: "rsvp"; collection?: string };
+export type ReaderSearch = { mode?: "rsvp"; at?: number; collection?: string };
 
 export const Route = createFileRoute("/tabs/reader/$id")({
 	validateSearch: (search: Record<string, unknown>): ReaderSearch => {
 		const collection = readerCollectionParam(search.collection);
+		const at = readerAtParam(search.at);
 		return {
 			...(search.mode === "rsvp" ? { mode: "rsvp" as const } : {}),
+			...(at !== undefined ? { at } : {}),
 			...(collection ? { collection } : {}),
 		};
 	},
@@ -72,12 +76,12 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 
 function ReaderRoute() {
 	const { id } = Route.useParams();
-	const { mode, collection } = Route.useSearch();
+	const { mode, at, collection } = Route.useSearch();
 	useReaderWindow();
 	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
 	return (
 		<ReaderCollectionContext.Provider value={collection}>
-			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} />
+			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} at={at} />
 		</ReaderCollectionContext.Provider>
 	);
 }
@@ -86,23 +90,23 @@ function ReaderRoute() {
 const clearMode = (navigate: ReturnType<typeof Route.useNavigate>) =>
 	void navigate({ search: ({ collection }) => (collection ? { collection } : {}), replace: true });
 
-/** Inside the shell's Suspense, so `mode` is cleared only once the lazy shell has latched it. */
-function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {
+/** Inside the shell's Suspense, so `mode` and `at` are cleared only once the lazy shell has latched them. */
+function ClearModeOnCommit({ isOneShot }: { isOneShot: boolean }) {
 	const navigate = Route.useNavigate();
 	useEffect(() => {
-		if (isRsvpStart) clearMode(navigate);
-	}, [isRsvpStart, navigate]);
+		if (isOneShot) clearMode(navigate);
+	}, [isOneShot, navigate]);
 	return null;
 }
 
-function ReaderBody({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
+function ReaderBody({ id, isRsvpStart, at }: { id: string; isRsvpStart: boolean; at?: number }) {
 	const bookActions = useBookActions({ surface: "reader" });
 	const ReaderShell = loadedShell ?? LazyShell;
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<ReaderShell id={id} isRsvpStart={isRsvpStart} />
-				<ClearModeOnCommit isRsvpStart={isRsvpStart} />
+				<ReaderShell id={id} isRsvpStart={isRsvpStart} at={at} />
+				<ClearModeOnCommit isOneShot={isRsvpStart || at !== undefined} />
 			</Suspense>
 			{bookActions.overlays}
 		</ManageBookContext.Provider>

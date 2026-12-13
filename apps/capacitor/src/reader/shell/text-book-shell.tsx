@@ -8,6 +8,7 @@ import { useChapterGate } from "./chapter-gate";
 import { LoadStatus } from "./load-status";
 import { LoadingHeader } from "./reader-opening";
 import { RenderedBook } from "./rendered-book";
+import type { JumpRequest } from "./use-jump-start";
 import type { RsvpRequest } from "./use-rsvp-start";
 
 /** The text kind: ready once the book's text, its word index, the font and its images are in. */
@@ -15,10 +16,12 @@ export function TextBookShell({
 	id,
 	book,
 	rsvpRequest,
+	jumpRequest,
 }: {
 	id: string;
 	book: Book;
 	rsvpRequest: RsvpRequest;
+	jumpRequest?: JumpRequest;
 }) {
 	const { data: content, isError } = queryHooks.useBookContent(id);
 	const { data: wordIndex } = queryHooks.useBookWordIndex(id);
@@ -49,6 +52,7 @@ export function TextBookShell({
 					fontFamily={readerFontStack(font.family)}
 					isBold={font.isBold}
 					rsvpRequest={rsvpRequest}
+					jumpRequest={jumpRequest}
 				/>
 			) : (
 				<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />

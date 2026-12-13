@@ -140,7 +140,8 @@ async function openPageBook(
 		direction,
 		row = {},
 		renderer = {},
-	}: { direction?: "rtl"; row?: object; renderer?: Partial<PageRenderer> } = {},
+		at,
+	}: { direction?: "rtl"; row?: object; renderer?: Partial<PageRenderer>; at?: number } = {},
 ): Promise<Rendered> {
 	pages.open.mockImplementation(async () => ({
 		pageCount: pages.count,
@@ -166,7 +167,7 @@ async function openPageBook(
 		pageOptionsUpdatedAt: 0,
 		...row,
 	});
-	const r = await render(<ReaderShell id={id} />);
+	const r = await render(<ReaderShell id={id} at={at} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -230,6 +231,15 @@ describe("a book of pages in the reader", () => {
 			"Save Page 3 of 3",
 		]);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("LESE-9.1: opened at a search result's place, it browses there and keeps the saved page", async () => {
+		view = await openPageBook("scan-at", undefined, { at: 2000 });
+		expect(placeholder(view)).toBe("Your place, page 3 of 3, is kept.");
+		expect(view.getButton("Back to Page 2 of 3, the saved place")).toBeTruthy();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(localStorage.getItem("lesefluss:reader-view:scan-at")).toBeNull();
 	});
 
 	it("LESE-280: B and the ribbon toggle the shown page's bookmark, saving no place", async () => {

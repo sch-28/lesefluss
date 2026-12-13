@@ -15,6 +15,7 @@ import { SelectionBar } from "./selection-bar";
 import { type AnnotationTap, useAnnotationTaps } from "./use-annotation-taps";
 import { useChapterNav } from "./use-chapter-nav";
 import { useDecorationData } from "./use-decoration-data";
+import { type JumpRequest, useJumpStart } from "./use-jump-start";
 import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
@@ -30,8 +31,9 @@ import { useWordTap } from "./use-word-tap";
 /** React renders only the frame. The section DOM and the position belong to the book's session outside React. */
 export function RenderedBook({
 	rsvpRequest,
+	jumpRequest,
 	...props
-}: RenderedBookProps & { rsvpRequest: RsvpRequest }) {
+}: RenderedBookProps & { rsvpRequest: RsvpRequest; jumpRequest?: JumpRequest }) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
@@ -94,6 +96,7 @@ export function RenderedBook({
 		onSearch: (word) => searchRef.current(word),
 	});
 	wordTapRef.current = wordTaps.wordTap;
+	useJumpStart(jumpRequest, api?.goToWord ?? null);
 	useRsvpStart(rsvpRequest, playback, !!view);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
