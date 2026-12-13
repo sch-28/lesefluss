@@ -28,6 +28,7 @@
  * `--heat-foreground` text at full strength. The `--reading-*` and `--progress-*` tokens are
  * the reader's own values, not aliases of app tokens. High contrast changes colours only:
  * page mode's layout cache does not key on the theme. */
+.theme-safe,
 :root {
 	--goal-pending: #b23c1c;
 	--goal-met: #047857;
@@ -50,6 +51,7 @@
 	--goal-track: #e0e0e0;
 }
 
+.dark .theme-safe,
 .dark {
 	color-scheme: dark;
 	--goal-pending: #f0866a;

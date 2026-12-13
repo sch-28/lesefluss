@@ -130,6 +130,7 @@ import {
 	upsertConnectors,
 } from "./connectors";
 import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
+import { getAllCustomThemesForSync, upsertCustomThemes } from "./custom-themes";
 import {
 	getDeviceBookRevision,
 	getDeviceRev,
@@ -488,6 +489,10 @@ export const queries = {
 
 	// App launch
 	getLastReadBookId,
+
+	// Custom themes
+	getAllCustomThemesForSync,
+	upsertCustomThemes,
 
 	// Wishlist
 	getWishlist,

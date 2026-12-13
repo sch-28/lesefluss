@@ -52,7 +52,7 @@ type EditorState = {
 
 /** Create, edit, duplicate, export, import and delete custom themes, with the editor they open. */
 export function useCustomThemeActions() {
-	const { customThemes, themeLight, themeDark, setTheme } = useTheme();
+	const { customThemes, themeLight, themeDark, setTheme, checkEditedTheme } = useTheme();
 	const { add, update, setDeleted } = queryHooks.useCustomThemeMutations();
 	const saveSettings = queryHooks.useSaveSettings();
 	const [editor, setEditor] = useState<EditorState | null>(null);
@@ -93,6 +93,7 @@ export function useCustomThemeActions() {
 		const id = editor?.editingId;
 		try {
 			if (id) {
+				checkEditedTheme(id);
 				await update.mutateAsync({
 					...content,
 					id,

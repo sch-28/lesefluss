@@ -15,6 +15,7 @@ import {
 	SyncCollectionEntrySchema,
 	SyncCollectionSchema,
 	SyncConnectorSchema,
+	SyncCustomThemeSchema,
 	SyncGlossaryEntrySchema,
 	SyncHighlightSchema,
 	type SyncPageMark,
@@ -387,6 +388,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		wishlist: await rows(SyncWishlistItemSchema, "wishlist"),
 		speedTests: await rows(SyncSpeedTestSchema, "speedTests"),
 		connectors: await rows(SyncConnectorSchema, "connectors"),
+		customThemes: await rows(SyncCustomThemeSchema, "customThemes"),
 	};
 
 	// Marks are the one optional file: a damaged one costs the marks, not the restore.

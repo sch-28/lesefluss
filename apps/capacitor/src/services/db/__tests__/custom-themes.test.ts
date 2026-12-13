@@ -67,3 +67,50 @@ describe("migration 0110", () => {
 		}
 	});
 });
+
+describe("custom theme sync rows", () => {
+	beforeEach(() => {
+		raw.exec("DELETE FROM custom_themes");
+	});
+
+	it("hands sync the deleted themes too, and takes only newer rows from it", async () => {
+		await queries.addCustomTheme(theme("custom:a", "First"), 10);
+		await queries.setCustomThemeDeleted("custom:a", true, 20);
+		const [row] = await queries.getAllCustomThemesForSync();
+		expect(row).toMatchObject({ id: "custom:a", deleted: true, updatedAt: 20 });
+		if (!row) throw new Error("no row");
+
+		await queries.upsertCustomThemes([{ ...row, name: "Stale", deleted: false, updatedAt: 15 }]);
+		expect((await queries.getAllCustomThemesForSync())[0]).toMatchObject({
+			name: "First",
+			deleted: true,
+		});
+		await queries.upsertCustomThemes([{ ...row, name: "Back", deleted: false, updatedAt: 30 }]);
+		expect(await queries.getCustomThemes()).toMatchObject([{ id: "custom:a", name: "Back" }]);
+	});
+});
+
+describe("migration 0111", () => {
+	it("adds the schedule with its 21:00 to 07:00 default and keeps every setting", () => {
+		const old = createTestDb({ stopBefore: "0111_theme_schedule" });
+		try {
+			old.raw.exec("INSERT INTO settings (id, wpm, updated_at) VALUES (1, 420, 5)");
+			applyMigration(old.raw, "0111_theme_schedule");
+			expect(
+				old.raw
+					.prepare(
+						"SELECT wpm, updated_at, theme_schedule_from, theme_schedule_to, theme_kept FROM settings",
+					)
+					.get(),
+			).toEqual({
+				wpm: 420,
+				updated_at: 5,
+				theme_schedule_from: "21:00",
+				theme_schedule_to: "07:00",
+				theme_kept: "",
+			});
+		} finally {
+			old.close();
+		}
+	});
+});

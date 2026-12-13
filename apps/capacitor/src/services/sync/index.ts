@@ -93,6 +93,7 @@ import {
 	reconcileQuotaBlock,
 	recordQuotaRejection,
 } from "./content-quota";
+import { pushableCustomThemes } from "./custom-theme-sync";
 import {
 	hasReadyLocalRevisions,
 	isLocalRevisionReady,
@@ -1323,6 +1324,7 @@ async function push(
 			speedTestRows,
 			collectionEntryRows,
 			connectorRows,
+			customThemeRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1339,6 +1341,7 @@ async function push(
 			queries.getSpeedTests(),
 			queries.getAllCollectionEntriesForSync(),
 			_serverTakesConnectors ? queries.getAllConnectorsForSync() : Promise.resolve([]),
+			queries.getAllCustomThemesForSync(),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1440,6 +1443,11 @@ async function push(
 			log("sync", `push: dropped ${wishlistForPush.rejected} malformed wishlist item(s)`);
 		}
 
+		const customThemesForPush = pushableCustomThemes(customThemeRows);
+		if (customThemesForPush.rejected > 0) {
+			log("sync", `push: dropped ${customThemesForPush.rejected} malformed custom theme(s)`);
+		}
+
 		const payload: SyncPayload = {
 			books: booksWithContent,
 			settings: hasAdoptedSettings ? settingsToSync(settings) : null,
@@ -1468,6 +1476,7 @@ async function push(
 			wishlist: wishlistForPush.wishlist,
 			// Omitted with stats sync off, so the server keeps what it holds.
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
+			customThemes: customThemesForPush.customThemes,
 			connectors: connectorsForPush?.connectors,
 		};
 

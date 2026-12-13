@@ -178,12 +178,15 @@ function SettingsLanding() {
 				</SettingsSection>
 
 				<SettingsSection title="App">
-					<NavRow
-						icon={Palette}
-						title="Appearance"
-						subtitle={appearanceSubtitle}
-						to="/tabs/settings/appearance"
-					/>
+					{/* Default colours whatever the theme, so the way to Reset stays readable. */}
+					<div className="theme-safe bg-background text-foreground">
+						<NavRow
+							icon={Palette}
+							title="Appearance"
+							subtitle={appearanceSubtitle}
+							to="/tabs/settings/appearance"
+						/>
+					</div>
 					<NavRow
 						icon={SlidersHorizontal}
 						title="General"

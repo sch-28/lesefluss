@@ -113,6 +113,10 @@ export const settings = sqliteTable("settings", {
 	themeLight: text("theme_light").notNull().default("light"),
 	themeDark: text("theme_dark").notNull().default("dark"),
 	themeManual: text("theme_manual").$type<ThemeSide>().notNull().default("dark"),
+	themeScheduleFrom: text("theme_schedule_from").notNull().default("21:00"),
+	themeScheduleTo: text("theme_schedule_to").notNull().default("07:00"),
+	// Ids of hard-to-read themes the user chose to keep, space-separated; device-local.
+	themeKept: text("theme_kept").notNull().default(""),
 	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
 		.notNull()
 		.default(false),

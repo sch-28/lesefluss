@@ -163,4 +163,17 @@ describe.skipIf(!hasDb)("sync_settings upsert (integration)", () => {
 		await upsertSyncSettings(db, userId, settings);
 		expect((await read())?.readerTheme).toBe("high-contrast");
 	});
+
+	test("the light and dark theme picks are stored, and a push from an older app keeps them", async () => {
+		const dusk = "custom:0b7a3c1e-2f4d-4a5b-9c6d-7e8f9a0b1c2d";
+		await upsertSyncSettings(db, userId, parsed({ ...full, themeLight: "ivory", themeDark: dusk }));
+		expect(await read()).toMatchObject({ themeLight: "ivory", themeDark: dusk });
+		await upsertSyncSettings(db, userId, parsed({ ...full, wpm: 500, updatedAt: 2_000_000 }));
+		expect(await read()).toMatchObject({ wpm: 500, themeLight: "ivory", themeDark: dusk });
+	});
+
+	test("a malformed theme id never reaches the row", async () => {
+		await upsertSyncSettings(db, userId, parsed({ ...full, themeLight: "url(x)" }));
+		expect((await read())?.themeLight).toBe("light");
+	});
 });

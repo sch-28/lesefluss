@@ -10,8 +10,11 @@ export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 export const READER_THEMES = ["dark", "sepia", "light", "high-contrast"] as const;
 export type ReaderTheme = (typeof READER_THEMES)[number];
 
-/** "manual" shows the theme of `ThemeSide` the user fixed; "system" follows the device's light or dark. */
-export type ThemeMode = "manual" | "system";
+/**
+ * "manual" shows the theme of `ThemeSide` the user fixed; "system" follows the device's light or
+ * dark; "scheduled" shows dark between the two set times and light outside them.
+ */
+export type ThemeMode = "manual" | "system" | "scheduled";
 export type ThemeSide = "light" | "dark";
 
 export const READER_ORIENTATIONS = ["auto", "portrait", "landscape"] as const;
@@ -98,9 +101,11 @@ export const DEFAULT_SETTINGS = {
 	SHOW_SESSION_SUMMARY: true, // summary sheet after a real sitting (1 min or more); device-local
 	EINK_MODE: false, // static, high-contrast UI with instant page turns for e-ink screens; device-local
 	VOLUME_KEY_INVERT: false, // volume up turns forward instead of down; device-local
-	THEME_MODE: "manual", // 'manual' | 'system' - 'system' follows the device's light or dark; device-local
-	THEME_LIGHT: "light", // the theme shown while light: a theme registry id; device-local until sync carries it
-	THEME_DARK: "dark", // the theme shown while dark: a theme registry id; device-local until sync carries it
+	THEME_MODE: "manual", // 'manual' | 'system' | 'scheduled'; device-local
+	THEME_LIGHT: "light", // the theme shown while light: a registry id or custom:<uuid>; synced
+	THEME_DARK: "dark", // the theme shown while dark: a registry id or custom:<uuid>; synced
+	THEME_SCHEDULE_FROM: "21:00", // 'HH:MM' local time the scheduled mode turns dark; device-local
+	THEME_SCHEDULE_TO: "07:00", // 'HH:MM' local time the scheduled mode turns light again; device-local
 	THEME_MANUAL: "dark", // 'light' | 'dark' - which of the two the manual mode shows; device-local
 	READER_KEEP_SCREEN_ON: false, // screen stays awake while a book is open; device-local
 	READER_ORIENTATION: "auto", // 'auto' | 'portrait' | 'landscape' while a book is open (Android); device-local
@@ -165,6 +170,8 @@ export const SYNCED_SETTING_KEYS = [
 	"focalLetterColor",
 	"wordOffset",
 	"readerTheme",
+	"themeLight",
+	"themeDark",
 	"readerFontSize",
 	"readerFontFamily",
 	"readerBold",

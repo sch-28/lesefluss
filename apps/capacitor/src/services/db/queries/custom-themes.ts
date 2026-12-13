@@ -1,8 +1,12 @@
 import type { CustomThemeContent } from "@lesefluss/core";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { CustomTheme } from "../../../theme/custom-theme";
+import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type CustomThemeRow, customThemes } from "../schema";
+
+/** 10 bound columns per row keep a chunk under SQLite's 999 parameters. */
+const CHUNK_SIZE = 50;
 
 function fromRow(row: CustomThemeRow): CustomTheme {
 	const { id, name, mode, background, foreground, surface, accent } = row;
@@ -23,13 +27,13 @@ export async function getCustomThemes(): Promise<CustomTheme[]> {
 	return rows.map(fromRow);
 }
 
-export async function addCustomTheme(theme: CustomTheme, now = Date.now()): Promise<void> {
+export async function addCustomTheme(theme: CustomTheme, now = serverNow()): Promise<void> {
 	await db
 		.insert(customThemes)
 		.values({ id: theme.id, ...contentColumns(theme), createdAt: now, updatedAt: now });
 }
 
-export async function updateCustomTheme(theme: CustomTheme, now = Date.now()): Promise<void> {
+export async function updateCustomTheme(theme: CustomTheme, now = serverNow()): Promise<void> {
 	await db
 		.update(customThemes)
 		.set({ ...contentColumns(theme), updatedAt: now })
@@ -37,6 +41,35 @@ export async function updateCustomTheme(theme: CustomTheme, now = Date.now()): P
 }
 
 /** Delete tombstones a theme; its Undo lifts the tombstone. */
-export async function setCustomThemeDeleted(id: string, deleted: boolean, now = Date.now()) {
+export async function setCustomThemeDeleted(id: string, deleted: boolean, now = serverNow()) {
 	await db.update(customThemes).set({ deleted, updatedAt: now }).where(eq(customThemes.id, id));
+}
+
+/** Tombstones included: a push always resends them so deletes reach the server. */
+export async function getAllCustomThemesForSync(): Promise<CustomThemeRow[]> {
+	return db.select().from(customThemes);
+}
+
+/** Last-write-wins on `updatedAt`, tombstones included. */
+export async function upsertCustomThemes(rows: CustomThemeRow[]): Promise<void> {
+	for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+		await db
+			.insert(customThemes)
+			.values(rows.slice(i, i + CHUNK_SIZE))
+			.onConflictDoUpdate({
+				target: customThemes.id,
+				set: {
+					name: sql`excluded.name`,
+					mode: sql`excluded.mode`,
+					background: sql`excluded.background`,
+					foreground: sql`excluded.foreground`,
+					surface: sql`excluded.surface`,
+					accent: sql`excluded.accent`,
+					deleted: sql`excluded.deleted`,
+					createdAt: sql`excluded.created_at`,
+					updatedAt: sql`excluded.updated_at`,
+				},
+				where: sql`${customThemes.updatedAt} < excluded.updated_at`,
+			});
+	}
 }

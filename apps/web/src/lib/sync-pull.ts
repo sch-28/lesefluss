@@ -18,6 +18,7 @@ import {
 	type SyncCollectionBook,
 	type SyncCollectionEntry,
 	type SyncConnector,
+	type SyncCustomTheme,
 	type SyncGlossaryEntry,
 	type SyncPulledBookmark,
 	type SyncPulledHighlight,
@@ -42,6 +43,7 @@ import {
 	syncCollectionEntries,
 	syncCollections,
 	syncConnectors,
+	syncCustomThemes,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
@@ -377,6 +379,10 @@ async function readUserSyncData(
 		.from(syncBookmarks)
 		.where(eq(syncBookmarks.userId, userId));
 	const wishlistRows = await tx.select().from(syncWishlist).where(eq(syncWishlist.userId, userId));
+	const customThemeRows = await tx
+		.select()
+		.from(syncCustomThemes)
+		.where(eq(syncCustomThemes.userId, userId));
 	const connectorRows = await tx
 		.select()
 		.from(syncConnectors)
@@ -745,6 +751,22 @@ async function readUserSyncData(
 							sharedByName: c.sharedByName,
 						}
 					: {}),
+			}),
+		),
+		customThemes: customThemeRows.map(
+			(t): SyncCustomTheme => ({
+				themeId: t.themeId,
+				name: t.name,
+				mode: t.mode,
+				colors: {
+					background: t.background,
+					foreground: t.foreground,
+					surface: t.surface,
+					accent: t.accent,
+				},
+				deleted: t.deleted,
+				createdAt: toMs(t.createdAt),
+				updatedAt: toMs(t.updatedAt),
 			}),
 		),
 		speedTests: speedTestRows.map(

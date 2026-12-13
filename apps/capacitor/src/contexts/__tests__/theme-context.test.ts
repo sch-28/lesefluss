@@ -6,6 +6,7 @@ import {
 	applyThemeColor,
 	focalLetterColorFor,
 	isDarkTheme,
+	resolveSideTheme,
 	sideThemeFor,
 	systemBarsStyleFor,
 	themeClasses,
@@ -37,6 +38,25 @@ describe("system theme mode", () => {
 		expect(themeSideFor("scheduled")).toBe("dark");
 	});
 
+	it("shows the schedule's side in the scheduled mode, whatever the device prefers", () => {
+		expect(activeSideFor("scheduled", "light", false, "dark")).toBe("dark");
+		expect(activeSideFor("scheduled", "dark", true, "light")).toBe("light");
+		expect(themeModeFor("scheduled")).toBe("scheduled");
+		expect(appearanceModeFor("scheduled", "dark")).toBe("scheduled");
+	});
+
+	it("caches the set times for the first paint only while scheduled", () => {
+		applyAppearance("dark", 16, false, {
+			mode: "scheduled",
+			light: "light",
+			dark: "dark",
+			schedule: { from: "22:30", to: "06:15" },
+		});
+		expect(localStorage.getItem("app-theme-schedule")).toBe("22:30-06:15");
+		applyAppearance("dark", 16, false, { mode: "system", light: "light", dark: "dark" });
+		expect(localStorage.getItem("app-theme-schedule")).toBeNull();
+	});
+
 	it("shows the mode and the fixed side as one choice", () => {
 		expect(appearanceModeFor("system", "light")).toBe("system");
 		expect(appearanceModeFor("manual", "light")).toBe("light");
@@ -64,6 +84,32 @@ describe("sideThemeFor", () => {
 		expect(sideThemeFor("dark", "high-contrast")).toBe("high-contrast");
 		expect(sideThemeFor("light", "polar-night")).toBe("light");
 		expect(sideThemeFor("dark", "ivory")).toBe("dark");
+	});
+});
+
+describe("resolveSideTheme", () => {
+	const dusk = {
+		id: "custom:00000000-0000-4000-8000-0000000000aa",
+		name: "Dusk",
+		mode: "dark" as const,
+		colors: { background: "#101418", foreground: "#e6e1d8", surface: "#1a2026", accent: "#7fb0d8" },
+	};
+
+	it("shows a synced custom theme this device holds", () => {
+		expect(resolveSideTheme("dark", dusk.id, [dusk])).toMatchObject({ id: dusk.id, custom: dusk });
+	});
+
+	it("shows the side's default for a custom theme this device lacks or holds for the other side", () => {
+		expect(resolveSideTheme("dark", dusk.id, [])).toEqual({
+			id: "dark",
+			base: "dark",
+			custom: null,
+		});
+		expect(resolveSideTheme("light", dusk.id, [dusk])).toEqual({
+			id: "light",
+			base: "light",
+			custom: null,
+		});
 	});
 });
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CustomTheme } from "../../../theme/custom-theme";
+import { scheduleSyncPush } from "../../sync";
 import {
 	addCustomTheme,
 	getCustomThemes,
@@ -15,7 +16,10 @@ export function useCustomThemes() {
 /** Add, edit and delete (or bring back) a custom theme; each refreshes the list. */
 export function useCustomThemeMutations() {
 	const qc = useQueryClient();
-	const refresh = () => qc.invalidateQueries({ queryKey: customThemeKeys.all });
+	const refresh = () => {
+		qc.invalidateQueries({ queryKey: customThemeKeys.all });
+		scheduleSyncPush();
+	};
 	const add = useMutation({
 		mutationFn: (theme: CustomTheme) => addCustomTheme(theme),
 		onSuccess: refresh,
