@@ -34,6 +34,32 @@ pdf.js ships these with it, copied into the app build by `pdfjsAssets` in
   SHA-256 fingerprint of a file computed block by block.
 - Shipped as a dependency, unmodified. Nothing from it is copied into this repo.
 
+## pdf-lib and fontkit (Export with drawings)
+
+- Packages: `@cantoo/pdf-lib` 2.11.1, https://github.com/cantoo-scribe/pdf-lib, and
+  `@pdf-lib/fontkit` 1.1.1, https://github.com/Hopding/fontkit
+- License: MIT. `apps/capacitor/src/assets/licenses/pdf-lib-LICENSE.txt` is the package's own
+  LICENSE; @pdf-lib/fontkit ships no LICENSE file, so `fontkit-LICENSE.txt` is the MIT text with
+  the authors from its package.json and upstream fontkit.
+- pdf-lib's dependencies: fflate 0.8.4, culori 4.0.2, node-html-better-parser 1.5.9,
+  html-entities 2.6.0, pako 1.0.11 (MIT and Zlib); tslib is 0BSD.
+- fontkit's build inlines restructure, unicode-trie, unicode-properties, dfa, tiny-inflate, clone,
+  deep-equal, buffer, base64-js, base64-arraybuffer, iconv-lite and Node's events, util and
+  string_decoder (MIT), ieee754 (BSD-3-Clause) and Google's Brotli decoder (Apache-2.0); their
+  notices are in `fontkit-bundled.txt` and on the licences page ("Brotli decoder", with the Apache
+  text).
+- Used by: Export with drawings (`apps/capacitor/src/services/export/drawings/`), loaded only
+  when an export runs.
+- Shipped as dependencies, unmodified. Nothing from them is copied into this repo.
+
+## Noto fonts (notes in exported PDFs)
+
+Notes outside Latin, Greek and Cyrillic are written with a Noto Sans face, downloaded from
+jsDelivr's Fontsource mirror on the first export that needs it (pinned version and SHA-256 in
+`apps/capacitor/src/services/export/drawings/fonts.ts`) and embedded, subset, in the exported
+PDF. SIL Open Font License 1.1, text in `apps/capacitor/src/assets/licenses/fonts/noto-OFL.txt`.
+Latin, Greek and Cyrillic notes use PDF.js's Liberation Sans, which ships already.
+
 ## libarchive-android (CBR comics, Android app only)
 
 - Package: `me.zhanghai.android.libarchive:library` 1.1.6, https://github.com/zhanghai/libarchive-android

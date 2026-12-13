@@ -12,6 +12,18 @@ import { useDrawingState } from "../../pages/marks/use-drawing-state";
 import type { PageNav } from "../layout-views/pages";
 import { PageContents } from "../page-contents";
 
+const exporting = vi.hoisted(() => ({
+	getBook: vi.fn(async (id: string) => ({ id })),
+	exportWithDrawingsToasted: vi.fn(async () => {}),
+}));
+vi.mock("@/services/db/queries/books", async (actual) => ({
+	...(await actual<object>()),
+	getBook: exporting.getBook,
+}));
+vi.mock("@/services/export/drawings", () => ({
+	exportWithDrawingsToasted: exporting.exportWithDrawingsToasted,
+}));
+
 let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
@@ -201,5 +213,22 @@ describe("hidden marks kept with the book", () => {
 		await click(view.container.querySelector("button") as HTMLElement);
 		expect(shown()).toBe("false");
 		expect(keep).toHaveBeenCalledWith(false);
+	});
+});
+
+describe("the notes list's export (LESE-297.5)", () => {
+	it("exports the book with its drawings from the list", async () => {
+		await openReader({ seeds: [{ page: 3, shape: stroke }] });
+		const button = document.body.querySelector<HTMLElement>('[data-testid="drawings-export"]');
+		expect(button?.getAttribute("aria-label")).toBe("Export with drawings");
+		await click(button as HTMLElement);
+		await flush();
+		expect(exporting.getBook).toHaveBeenCalledWith("b");
+		expect(exporting.exportWithDrawingsToasted).toHaveBeenCalledWith({ id: "b" });
+	});
+
+	it("offers no export without marks", async () => {
+		await openReader({ seeds: [] });
+		expect(document.body.querySelector('[data-testid="drawings-export"]')).toBeNull();
 	});
 });

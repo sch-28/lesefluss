@@ -1,0 +1,87 @@
+// @vitest-environment node
+import { degrees, PDFDocument } from "@cantoo/pdf-lib";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { describe, expect, it } from "vitest";
+import {
+	applyMatrix,
+	displaySpaceOf,
+	normalizedRotation,
+	notePaperRgb,
+	strokedMark,
+} from "../geometry";
+
+const box = { x0: 20, y0: 30, x1: 420, y1: 630 };
+
+describe("displaySpaceOf", () => {
+	it.each([
+		0, 90, 180, 270,
+	] as const)("maps the reader's unturned page onto PDF space as pdf.js does, /Rotate %i", async (rotate) => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([500, 700]);
+		page.setCropBox(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+		page.setRotation(degrees(rotate));
+		const pdf = await getDocument({ data: await doc.save() }).promise;
+		const viewport = (await pdf.getPage(1)).getViewport({ scale: 1 });
+		const space = displaySpaceOf({ ...box, rotate });
+		expect([space.width, space.height]).toEqual([viewport.width, viewport.height]);
+		for (const [u, v] of [
+			[0, 0],
+			[space.width, 0],
+			[37, 211],
+			[space.width, space.height],
+		]) {
+			const [px, py] = viewport.convertToPdfPoint(u, v);
+			const mapped = applyMatrix(space.matrix, u, v);
+			expect(mapped.x).toBeCloseTo(px, 6);
+			expect(mapped.y).toBeCloseTo(py, 6);
+		}
+		await pdf.cleanup();
+	});
+
+	it("reads any multiple of 90 as one of the four turns", () => {
+		expect([-90, 450, 540, 0, 360, 45].map(normalizedRotation)).toEqual([270, 90, 180, 0, 0, 0]);
+	});
+});
+
+describe("strokedMark", () => {
+	it("draws a single-point pen stroke as a dot", () => {
+		const mark = strokedMark(
+			{ kind: "pen", color: "blue", width: "thin", geom: { pts: [5000, 5000] }, text: null },
+			200,
+			100,
+		);
+		expect(mark?.path).toHaveLength(2);
+	});
+
+	it("keeps the highlighter see-through and wider than the pen", () => {
+		const geom = { pts: [0, 0, 10000, 10000] };
+		const pen = strokedMark(
+			{ kind: "pen", color: "yellow", width: "medium", geom, text: null },
+			100,
+			100,
+		);
+		const marker = strokedMark(
+			{ kind: "highlighter", color: "yellow", width: "medium", geom, text: null },
+			100,
+			100,
+		);
+		expect(marker?.isMarker).toBe(true);
+		expect(pen?.isMarker).toBe(false);
+		expect(marker?.lineWidth).toBeGreaterThan(pen?.lineWidth ?? 0);
+	});
+
+	it("has no stroke for a note", () => {
+		expect(
+			strokedMark(
+				{ kind: "text", color: "pink", width: "thin", geom: { x: 0, y: 0, w: 3500 }, text: "hi" },
+				1,
+				1,
+			),
+		).toBeNull();
+	});
+
+	it("mixes a note's paper as 22% of its colour into white", () => {
+		const paper = notePaperRgb("blue");
+		expect(paper.r).toBeCloseTo((0x3b / 255) * 0.22 + 0.78, 6);
+	});
+});

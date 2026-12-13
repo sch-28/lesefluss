@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
 	info: vi.fn(),
 	error: vi.fn(),
 	mutate: vi.fn(),
+	canExportWithDrawings: vi.fn(() => false),
+	exportWithDrawingsToasted: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: vi.fn() }) }));
@@ -28,6 +30,10 @@ vi.mock("../../../../services/db/hooks", () => {
 	};
 });
 vi.mock("../../../../services/export/original", () => ({ exportOriginal: state.exportOriginal }));
+vi.mock("../../../../services/export/drawings", () => ({
+	canExportWithDrawings: state.canExportWithDrawings,
+	exportWithDrawingsToasted: state.exportWithDrawingsToasted,
+}));
 vi.mock("../../../../components/toast", () => ({
 	toast: { info: state.info, error: state.error },
 }));
@@ -84,5 +90,30 @@ describe("Export file (LESE-262.8 ac-4)", () => {
 		entry.onSelect();
 		await flush();
 		expect(state.error).toHaveBeenCalledWith("Couldn't export the file");
+	});
+});
+
+describe("Export with drawings (LESE-297.5 ac-3)", () => {
+	const drawingsEntry = (book: typeof comic) =>
+		entriesFor(book).find((e) => e.id === "export-drawings");
+
+	it("is offered next to Export file only when the book can export with drawings", async () => {
+		view = await render(<Probe />);
+		expect(drawingsEntry(comic)).toBeUndefined();
+		state.canExportWithDrawings.mockReturnValue(true);
+		expect(drawingsEntry(comic)?.label).toBe("Export with drawings");
+		expect(drawingsEntry(novel)).toBeUndefined();
+		state.canExportWithDrawings.mockReturnValue(false);
+	});
+
+	it("exports the book with its drawings when picked", async () => {
+		view = await render(<Probe />);
+		state.canExportWithDrawings.mockReturnValue(true);
+		const entry = drawingsEntry(comic);
+		if (entry?.kind !== "item") throw new Error("no Export with drawings");
+		entry.onSelect();
+		await flush();
+		expect(state.exportWithDrawingsToasted).toHaveBeenCalledWith(comic);
+		state.canExportWithDrawings.mockReturnValue(false);
 	});
 });

@@ -1,4 +1,25 @@
 solutions:
+  pdf:
+    status: deviation
+    title: On the device, with pdf-lib and fontkit, loaded on export only
+    body: |-
+      The app writes PDFs on the device, never on the server: Export with drawings (LESE-297.5)
+      loads the reader's own PDF or comic with `@cantoo/pdf-lib` and draws the page marks into
+      it as PDF operators (vector, not a picture of the page). Both libraries and
+      `@pdf-lib/fontkit` are imported only when an export runs, as their own chunks, so the app
+      never loads them otherwise.
+      - Marks are drawn in pdf.js's view at scale 1 (CropBox within MediaBox, /Rotate applied),
+        the space the reader stores them in; one matrix per /Rotate maps it to PDF space.
+      - Text is embedded as a subset font, so it reads and copies. Latin, Greek and Cyrillic use
+        the Liberation Sans that ships with pdf.js; other scripts download a pinned Noto Sans
+        face from one path (`EXPORT_FONT_SOURCE`, in both CSPs), checked against its SHA-256
+        and kept in Cache Storage.
+      - The original stays untouched; an encrypted PDF is refused, and an original over 100 MB
+        is refused before it is read, with a message each.
+    codePaths:
+      - apps/capacitor/src/services/export/drawings/
+      - packages/core/src/export-fonts.ts
+    decisionTicket: LESE-297
   ui_rules:
     status: addition
     title: Lesefluss main tasks, placement, loading and themes

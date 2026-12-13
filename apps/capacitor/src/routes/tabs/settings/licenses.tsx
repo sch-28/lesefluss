@@ -12,8 +12,11 @@ import openjpegBindingLicense from "pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG?raw";
 import qcmsBindingLicense from "pdfjs-dist/wasm/LICENSE_PDFJS_QCMS?raw";
 import qcmsLicense from "pdfjs-dist/wasm/LICENSE_QCMS?raw";
 import { useState } from "react";
+import fontkitBundled from "@/assets/licenses/fontkit-bundled.txt?raw";
+import fontkitLicense from "@/assets/licenses/fontkit-LICENSE.txt?raw";
 import atkinsonLicense from "@/assets/licenses/fonts/atkinson-hyperlegible-OFL.txt?raw";
 import literataLicense from "@/assets/licenses/fonts/literata-OFL.txt?raw";
+import notoLicense from "@/assets/licenses/fonts/noto-OFL.txt?raw";
 import openDyslexicLicense from "@/assets/licenses/fonts/opendyslexic-OFL.txt?raw";
 import apacheLicense from "@/assets/licenses/libarchive/apache-2.0.txt?raw";
 import bzip2License from "@/assets/licenses/libarchive/bzip2.txt?raw";
@@ -25,6 +28,7 @@ import xzLicense from "@/assets/licenses/libarchive/xz.txt?raw";
 import zlibLicense from "@/assets/licenses/libarchive/zlib.txt?raw";
 import zstdLicense from "@/assets/licenses/libarchive/zstd.txt?raw";
 import nobleHashesLicense from "@/assets/licenses/noble-hashes-LICENSE.txt?raw";
+import pdfLibLicense from "@/assets/licenses/pdf-lib-LICENSE.txt?raw";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
 import { ExpanderRow } from "@/components/settings/settings-row";
@@ -39,6 +43,7 @@ const NOTICES = [
 	{ title: "Atkinson Hyperlegible", license: atkinsonLicense },
 	{ title: "OpenDyslexic", license: openDyslexicLicense },
 	{ title: "Literata", license: literataLicense },
+	{ title: "Noto fonts (notes in exported PDFs)", license: notoLicense },
 ];
 
 const withBinding = (license: string, binding: string) =>
@@ -62,9 +67,20 @@ const PDF_NOTICES = [
 	{ title: "Colour profile CGATS001", license: iccLicense },
 ];
 
-const CODE_NOTICES = [{ title: "noble-hashes (file fingerprints)", license: nobleHashesLicense }];
-
 const withApache = (notice: string) => `${notice.trim()}\n\n${apacheLicense.trim()}`;
+
+const CODE_NOTICES = [
+	{ title: "noble-hashes (file fingerprints)", license: nobleHashesLicense },
+	{ title: "pdf-lib (export with drawings)", license: pdfLibLicense },
+	{
+		title: "fontkit (export with drawings)",
+		license: `${fontkitLicense.trim()}\n\n${fontkitBundled.trim()}`,
+	},
+	{
+		title: "Brotli decoder (in fontkit)",
+		license: withApache("Copyright 2013 Google Inc. All Rights Reserved."),
+	},
+];
 
 // The Android app's CBR decoder: libarchive-android and what its native library bundles.
 const COMIC_NOTICES = [

@@ -20,6 +20,8 @@ const gradleVersion = (coordinate: string) =>
 const PAGE_VIEW_LIBRARIES = [
 	{ name: "pdfjs-dist", version: npmVersion("pdfjs-dist"), notice: "PDF.js" },
 	{ name: "@noble/hashes", version: npmVersion("@noble/hashes"), notice: "noble-hashes" },
+	{ name: "@cantoo/pdf-lib", version: npmVersion("@cantoo/pdf-lib"), notice: "pdf-lib" },
+	{ name: "@pdf-lib/fontkit", version: npmVersion("@pdf-lib/fontkit"), notice: "fontkit" },
 	{
 		name: "me.zhanghai.android.libarchive:library",
 		version: gradleVersion("me.zhanghai.android.libarchive:library"),
