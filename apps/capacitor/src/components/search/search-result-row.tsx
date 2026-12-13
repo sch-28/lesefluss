@@ -21,7 +21,11 @@ export function SearchResultRow({ result, cover, isSelected = false, onOpen }: P
 	const isBook = result.kind === "book";
 	const place = isBook
 		? null
-		: (result.bookTitle ?? (result.kind === "glossary" ? "All books" : null));
+		: (result.place ?? result.bookTitle ?? (result.kind === "glossary" ? "All books" : null));
+	const lookup =
+		result.place === undefined && result.char !== undefined && result.bookId !== null
+			? { bookId: result.bookId, char: result.char }
+			: null;
 	return (
 		<button
 			type="button"
@@ -50,9 +54,9 @@ export function SearchResultRow({ result, cover, isSelected = false, onOpen }: P
 				<span className={cn(LIST_ROW_LABEL, "truncate")}>
 					<MarkedText value={result.title} />
 				</span>
-				{result.char !== undefined && result.bookId !== null ? (
+				{lookup ? (
 					<span className={cn(LIST_ROW_SUB, "truncate")}>
-						<TextHitPlace bookId={result.bookId} char={result.char} more={result.more} />
+						<TextHitPlace bookId={lookup.bookId} char={lookup.char} more={result.more} />
 					</span>
 				) : (
 					result.sub && (

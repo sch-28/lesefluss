@@ -137,6 +137,7 @@ beforeEach(() => {
 	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
 	db.getBookmarksByBook.mockResolvedValue([]);
+	db.getHighlightsByBook.mockResolvedValue([]);
 });
 
 let view: Rendered | undefined;
@@ -376,7 +377,9 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		const results = [...document.querySelectorAll("li button")] as HTMLButtonElement[];
+		const results = [
+			...document.querySelectorAll("[data-testid=search-result]"),
+		] as HTMLButtonElement[];
 		expect(results).toHaveLength(4);
 		await click(results[1]);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
@@ -402,7 +405,11 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
 		await act(async () => {
 			dispatchCommandKey(new KeyboardEvent("keydown", { key: "Escape" }), allCommands());
@@ -418,7 +425,11 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
 		expect(room(), "the text ends above the toolbar").toBeNull();
 		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
@@ -615,6 +626,42 @@ describe("the reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("finds a note in the book search with the text hits, and opens its highlight as a preview kept until Read here", async () => {
+		db.getHighlightsByBook.mockResolvedValue([
+			{
+				id: "h1",
+				bookId,
+				startWord: 36,
+				startCharInWord: 0,
+				endWord: 37,
+				endCharInWord: 0,
+				color: "yellow",
+				text: "p3w0 p3w1",
+				note: "another needle",
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		] as never);
+		view = await openReady();
+		expect(view.text()).not.toContain("p3w0");
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		const chips = [...document.querySelectorAll("[data-slot=filter-chip]")].map(
+			(c) => c.textContent,
+		);
+		expect(chips).toEqual(["All5", "Text4", "Highlights and notes1"]);
+		await click(view.getButton(/^Highlights and notes/));
+		const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=search-result]")];
+		expect(rows.map((r) => r.dataset.kind)).toEqual(["highlight"]);
+		await click(rows[0] as HTMLButtonElement);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "the highlight's word is on screen").toContain("p3w0");
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(hitStatus(view), "a highlight is no text hit").toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("gives the focus back to the book after a jump from search or contents, so the keys page it (LESE-255)", async () => {
 		db.getBookmarksByBook.mockResolvedValue([
 			{ id: "b1", bookId: "x", word: 30, label: "Marked", createdAt: 1, updatedAt: 1 },
@@ -633,7 +680,11 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		await settle();
 		expect(document.activeElement, "after a search hit").toBe(viewport);
 		await click(await menuItem(view, "Contents and annotations"));

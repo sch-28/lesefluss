@@ -1,23 +1,14 @@
-/**
- * SearchModal: bottom drawer for searching book text.
- *
- * Case-insensitive scan over the full content string. Results show a ~60-char
- * snippet around each match (match bolded) plus a right-aligned % position
- * indicator. Capped at MAX_RESULTS to avoid overwhelming the list.
- * Tap a result jumps to that byte offset and closes the drawer.
- */
-
-import { Button } from "@lesefluss/ui/button";
-import {
-	Drawer,
-	DrawerContent,
-	DrawerDescription,
-	DrawerHeader,
-	DrawerTitle,
-} from "@lesefluss/ui/drawer";
-import { SearchField } from "@lesefluss/ui/search-field";
-import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { BOOK_KIND_LABEL } from "@/components/search/kinds";
+import { SearchSheet } from "@/components/search/search-sheet";
+import type { Highlight } from "@/services/db/schema";
+import { searchBookHighlights } from "@/services/search/book-search";
+import type {
+	SearchResult as Hit,
+	SearchGroup,
+	SearchKind,
+} from "@/services/search/library-search";
+import { normalizeQuery } from "@/services/search/marked";
 import { formatPercent } from "@/utils/format-percent";
 
 export interface SearchModalProps {
@@ -26,6 +17,10 @@ export interface SearchModalProps {
 	content: string;
 	/** The match's char offset and the query it matched, for hit navigation. */
 	onJump: (charOffset: number, query: string) => void;
+	highlights: readonly Highlight[];
+	wordCount: number;
+	/** A jump preview to a highlight's word: the saved place stays until Read here. */
+	onJumpWord: (word: number) => void;
 	initialQuery?: string;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
@@ -91,134 +86,93 @@ export function buildResults(content: string, query: string): SearchResult[] {
 	return results;
 }
 
-const SearchModal: React.FC<SearchModalProps> = ({
-	isOpen,
-	onClose,
-	content,
-	onJump,
-	initialQuery,
-	onCloseAutoFocus,
-}) => {
-	const [query, setQuery] = useState("");
-	const inputRef = useRef<HTMLInputElement>(null);
+/** The text hits as rows, each at its char offset (its id) and its share of the book. */
+function textGroup(content: string, query: string): SearchGroup | null {
+	const found = buildResults(content, query);
+	if (found.length === 0) return null;
+	const items = found.map((r): Hit => {
+		const [before, match] = r.parts;
+		const from = before?.text.length ?? 0;
+		return {
+			kind: "text",
+			id: String(r.offset),
+			bookId: null,
+			bookTitle: null,
+			title: {
+				text: r.parts.map((p) => p.text).join(""),
+				matches: [[from, from + (match?.text.length ?? 0)]],
+			},
+			sub: null,
+			detail: null,
+			word: null,
+			place: formatPercent(r.pct),
+			date: null,
+		};
+	});
+	return { kind: "text", count: items.length, items };
+}
+
+/** Search inside the open book: its text, and its highlights and notes. */
+export default function SearchModal(props: SearchModalProps) {
+	const { isOpen, onClose, content, onJump, highlights, wordCount, onJumpWord } = props;
+	const [input, setInput] = useState("");
+	const [kind, setKind] = useState<SearchKind | null>("text");
+	const [wasOpen, setWasOpen] = useState(isOpen);
+	if (isOpen !== wasOpen) {
+		setWasOpen(isOpen);
+		if (isOpen) setKind("text");
+	}
 
 	const lastInitialRef = useRef<string | undefined>(undefined);
-	if (isOpen && initialQuery && initialQuery !== lastInitialRef.current) {
-		lastInitialRef.current = initialQuery;
-		setQuery(initialQuery);
+	if (isOpen && props.initialQuery && props.initialQuery !== lastInitialRef.current) {
+		lastInitialRef.current = props.initialQuery;
+		setInput(props.initialQuery);
+		setKind("text");
 	}
-	if (!isOpen) {
-		lastInitialRef.current = undefined;
-	}
+	if (!isOpen) lastInitialRef.current = undefined;
 
-	useEffect(() => {
-		if (isOpen) {
-			// Delay so the drawer mount animation doesn't steal focus.
-			const t = setTimeout(() => inputRef.current?.focus(), 100);
-			return () => clearTimeout(t);
-		}
-	}, [isOpen]);
+	const query = normalizeQuery(input);
+	const groups = useMemo(() => {
+		const text = textGroup(content, query);
+		const marks = searchBookHighlights(highlights, query, wordCount);
+		return [
+			...(text ? [text] : []),
+			...(marks.length > 0
+				? [{ kind: "highlight" as const, count: marks.length, items: marks }]
+				: []),
+		];
+	}, [content, query, highlights, wordCount]);
+	const isCapped = groups[0]?.kind === "text" && groups[0].count === MAX_RESULTS;
 
-	const results = useMemo(() => buildResults(content, query.trim()), [content, query]);
-
-	const handleResultTap = useCallback(
-		(charOffset: number) => {
-			onJump(charOffset, query.trim());
-			onClose();
-		},
-		[onJump, onClose, query],
-	);
-
-	const resultCount = results.length;
-	const isCapped = resultCount === MAX_RESULTS;
+	const open = (hit: Hit) => {
+		if (hit.kind === "text") onJump(Number(hit.id), query);
+		else if (hit.word !== null) onJumpWord(hit.word);
+		onClose();
+	};
 
 	return (
-		<Drawer
-			open={isOpen}
-			onOpenChange={(open) => {
-				if (!open) {
-					setQuery("");
-					onClose();
-				}
-			}}
-		>
-			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
-				<DrawerHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-					<DrawerTitle className="flex-1">Search</DrawerTitle>
-					<DrawerDescription className="sr-only">
-						Find a word or phrase in this book and jump to it
-					</DrawerDescription>
-					<Button variant="ghost" size="sm" onClick={onClose}>
-						Close
-					</Button>
-				</DrawerHeader>
-
-				<div className="flex flex-col overflow-hidden">
-					{/* pt-1: the column clips, and the focus ring reaches 3px above the field. */}
-					<div className="px-5 pt-1 pb-3">
-						<SearchField
-							ref={inputRef}
-							aria-label="Search in book"
-							placeholder="Search in book…"
-							value={query}
-							onValueChange={setQuery}
-							autoComplete="off"
-							autoCorrect="off"
-							autoCapitalize="off"
-							spellCheck={false}
-						/>
-					</div>
-
-					{query.trim() && (
-						<p className="m-0 px-5 pb-2 text-muted-foreground text-xs">
-							{resultCount === 0
-								? "No results"
-								: isCapped
-									? `${MAX_RESULTS}+ results`
-									: `${resultCount} result${resultCount === 1 ? "" : "s"}`}
-						</p>
-					)}
-
-					{results.length > 0 && (
-						<ul className="m-0 flex flex-col overflow-y-auto pb-6">
-							{results.map((r) => (
-								<li key={r.offset}>
-									<button
-										type="button"
-										onClick={() => handleResultTap(r.offset)}
-										className="flex w-full items-center gap-3 border-border border-t px-5 py-3 text-left transition-colors hover:bg-muted"
-									>
-										<p className="m-0 flex-1 text-foreground text-sm leading-snug">
-											{r.parts.map((p, i) =>
-												p.highlight ? (
-													// biome-ignore lint/suspicious/noArrayIndexKey: fixed 3-element [before, match, after]
-													<strong key={i} className="bg-mark px-0.5">
-														{p.text}
-													</strong>
-												) : (
-													// biome-ignore lint/suspicious/noArrayIndexKey: fixed 3-element [before, match, after]
-													<span key={i}>{p.text}</span>
-												),
-											)}
-										</p>
-										<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-											{formatPercent(r.pct)}
-										</span>
-									</button>
-								</li>
-							))}
-						</ul>
-					)}
-
-					{!query.trim() && (
-						<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-							Type to search through the book text.
-						</p>
-					)}
-				</div>
-			</DrawerContent>
-		</Drawer>
+		<SearchSheet
+			isOpen={isOpen}
+			onClose={onClose}
+			description="Find a word or phrase in this book, or in its highlights and notes, and jump to it"
+			fieldLabel="Search in book"
+			placeholder="Search in book…"
+			emptyHint="Type to search through the book text, highlights and notes."
+			query={input}
+			onQueryChange={setInput}
+			groups={groups}
+			kind={kind}
+			onKindChange={setKind}
+			labels={BOOK_KIND_LABEL}
+			onOpen={open}
+			note={
+				isCapped && (
+					<p className="m-0 pt-3 text-muted-foreground text-xs">
+						Only the first {MAX_RESULTS} hits in the text are listed.
+					</p>
+				)
+			}
+			onCloseAutoFocus={props.onCloseAutoFocus}
+		/>
 	);
-};
-
-export default SearchModal;
+}

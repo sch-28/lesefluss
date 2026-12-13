@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageBody } from "@/components/page-body";
 import { SearchKindChips } from "@/components/search/search-kind-chips";
 import { SearchResults } from "@/components/search/search-results";
+import { VirtualKindList } from "@/components/search/virtual-kind-list";
 import { useMediaQuery, WIDE_QUERY } from "@/hooks/use-media-query";
 import GlossaryEntryModal from "@/pages/reader/glossary-entry-modal";
 import { useGlossaryEditor } from "@/pages/reader/use-glossary-editor";
@@ -153,6 +154,7 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 								covers={covers}
 								selectedId={picked?.id ?? null}
 								onKindChange={setKind}
+								kindList={VirtualKindList}
 								onOpen={isWide ? (r) => setPickedId(r.id) : (r) => void open(r)}
 							/>
 							{isWide && (

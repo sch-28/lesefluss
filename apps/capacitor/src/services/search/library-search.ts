@@ -33,6 +33,8 @@ export type SearchResult = {
 	char?: number;
 	/** A text hit's whole passage with its matches, for the preview. */
 	passage?: Marked;
+	/** Where in its book the hit is, when the scope already knows; shown in place of the book. */
+	place?: string;
 	/** In the All view, the book's further text hits not shown there. */
 	more?: number;
 	date: number | null;

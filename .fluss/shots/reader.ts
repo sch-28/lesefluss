@@ -259,7 +259,7 @@ const SPECS: ReaderSpec[] = [
 			await input.fill("Filby");
 			await page
 				.getByRole("dialog")
-				.locator("ul li button", { hasText: "Filby" })
+				.getByRole("button", { name: /Filby/ })
 				.first()
 				.waitFor({ timeout: TIMEOUT });
 		},

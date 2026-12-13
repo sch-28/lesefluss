@@ -6,10 +6,11 @@ type Props = {
 	groups: readonly SearchGroup[];
 	kind: SearchKind | null;
 	onKindChange: (kind: SearchKind | null) => void;
+	labels?: Record<SearchKind, string>;
 };
 
 /** All, then one chip per kind that has hits; a kind without hits has no chip. */
-export function SearchKindChips({ groups, kind, onKindChange }: Props) {
+export function SearchKindChips({ groups, kind, onKindChange, labels = KIND_LABEL }: Props) {
 	const total = groups.reduce((sum, g) => sum + g.count, 0);
 	return (
 		<div className="flex gap-2 overflow-x-auto">
@@ -23,7 +24,7 @@ export function SearchKindChips({ groups, kind, onKindChange }: Props) {
 					count={g.count}
 					onClick={() => onKindChange(g.kind)}
 				>
-					{KIND_LABEL[g.kind]}
+					{labels[g.kind]}
 				</FilterChip>
 			))}
 		</div>

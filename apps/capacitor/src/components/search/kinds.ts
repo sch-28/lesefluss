@@ -16,6 +16,9 @@ export const KIND_LABEL: Record<SearchKind, string> = {
 	glossary: "Glossary",
 };
 
+/** In a book every hit is in that book. */
+export const BOOK_KIND_LABEL: Record<SearchKind, string> = { ...KIND_LABEL, text: "Text" };
+
 export const KIND_ICON: Record<SearchKind, LucideIcon> = {
 	book: BookOpen,
 	text: TextQuote,
