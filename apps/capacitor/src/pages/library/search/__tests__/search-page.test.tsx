@@ -50,7 +50,7 @@ vi.mock("@/services/search/text-place", () => ({
 	textPlace: async (_bookId: string, char: number) => ({
 		word: char + 1000,
 		chapter: "Chapter Two",
-		percent: 37,
+		share: 37,
 	}),
 }));
 const wide = vi.hoisted(() => ({ on: false }));
@@ -391,6 +391,8 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 		const preview = view?.container.querySelector("[data-testid=search-preview]");
 		expect(preview?.textContent).toContain("long passage with spice inside t2");
 		expect(preview?.textContent).toContain("Chapter Two · 37%");
+		// The app's one card surface, never a hand-built border box.
+		expect(preview?.className).toContain("bg-card");
 		await click(view?.getButton("Open here") as HTMLButtonElement);
 		await flush();
 		expect(router.state.location.search).toEqual({ at: 1020 });

@@ -101,6 +101,8 @@ describe("searchLibrary", () => {
 		expect(await ids(`"it's"`)).toEqual({ highlight: ["quote"] });
 		expect(await ids("%")).toEqual({ highlight: ["pct"] });
 		expect(await ids("'; DROP TABLE books; --")).toEqual({});
+		expect(await ids("\u0000")).toEqual({});
+		expect(await ids("b\u0000zzz")).toEqual({});
 	});
 
 	it("cuts a very long query and finds nothing for a blank one", async () => {

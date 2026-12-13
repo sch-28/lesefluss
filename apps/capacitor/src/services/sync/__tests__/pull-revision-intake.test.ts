@@ -50,6 +50,8 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 
 const { pullSync } = await import("../index");
 const { holdBookText } = await import("../../book-text-holds");
+const { onTextIndexSignals } = await import("../../search/text-index-signals");
+const { textIndex } = await import("../../search/text-index");
 const { addServerBookWithContent, getBook, getBookContent, writeReaderPosition } = await import(
 	"../../db/queries/books"
 );
@@ -145,6 +147,21 @@ describe("a pull carrying a later revision", () => {
 		expect(await getBook(TAKEN)).toMatchObject({ contentRev: 2, wordPosition: 4 });
 		expect((await getBookContent(TAKEN))?.content).toBe(REV2);
 		expect(raw.prepare("SELECT book_id FROM highlights").all()).toEqual([{ book_id: TAKEN }]);
+	});
+
+	it("tells the book text index which text it took in, and has it catch up", async () => {
+		const touched: string[] = [];
+		const stop = onTextIndexSignals({ touch: (ids) => touched.push(...ids), pause: () => {} });
+		const reconcile = vi.spyOn(textIndex, "reconcile").mockResolvedValue();
+		try {
+			await pullSync();
+			expect(touched).toContain(TAKEN);
+			expect(touched).not.toContain(HELD);
+			expect(reconcile).toHaveBeenCalled();
+		} finally {
+			stop();
+			reconcile.mockRestore();
+		}
 	});
 
 	it("merges nothing of a book it cannot take in, which keeps its text", async () => {

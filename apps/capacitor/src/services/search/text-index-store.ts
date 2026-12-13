@@ -219,7 +219,14 @@ export async function indexSizeBytes(): Promise<number> {
 	return Number(fts?.[0] ?? 0) + Number(chunks?.[0] ?? 0) * 64;
 }
 
-export type PassageHit = { bookId: string; bookTitle: string; start: number; length: number };
+export type PassageHit = {
+	bookId: string;
+	bookTitle: string;
+	start: number;
+	length: number;
+	/** Changes whenever the book is indexed again, so facts about its text can be kept by it. */
+	indexedAs: string;
+};
 
 /**
  * Passages matching an FTS5 expression, best first. Only books indexed at
@@ -227,8 +234,9 @@ export type PassageHit = { bookId: string; bookTitle: string; start: number; len
  * back. `match` must come from `ftsMatch`, never from user input directly.
  */
 export async function searchPassages(match: string, limit: number): Promise<PassageHit[]> {
-	const rows = await db.values<[string, string, number, number]>(sql`
-		SELECT c.book_id AS book_id, b.title AS title, c.start_char AS start_char, c.length AS length
+	const rows = await db.values<[string, string, number, number, string]>(sql`
+		SELECT c.book_id AS book_id, b.title AS title, c.start_char AS start_char, c.length AS length,
+			s.content_sig || '@' || s.indexed_at AS indexed_as
 		FROM ${sql.raw(FTS_TABLE)}
 		JOIN book_text_chunks c ON c.id = ${sql.raw(FTS_TABLE)}.rowid
 		JOIN books b ON b.id = c.book_id
@@ -237,10 +245,11 @@ export async function searchPassages(match: string, limit: number): Promise<Pass
 		WHERE ${sql.raw(FTS_TABLE)} MATCH ${match} AND ${ELIGIBLE}
 		ORDER BY bm25(${sql.raw(FTS_TABLE)})
 		LIMIT ${limit}`);
-	return rows.map(([bookId, bookTitle, start, length]) => ({
+	return rows.map(([bookId, bookTitle, start, length, indexedAs]) => ({
 		bookId,
 		bookTitle,
 		start: Number(start),
 		length: Number(length),
+		indexedAs: String(indexedAs),
 	}));
 }

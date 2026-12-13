@@ -173,6 +173,19 @@ describe("searchText", () => {
 		}
 	});
 
+	it("scans a book's whole text for emoji once per indexed text, not on every query", async () => {
+		await library({ e1: "😀 Öl ist teuer, über den Wolken.", p1: "Öl ist teuer, über alles." });
+		const values = vi.spyOn(h.db, "values");
+		const scans = () =>
+			values.mock.calls.filter((call) => JSON.stringify(call[0]).includes("GLOB")).length;
+		await searchText("teuer");
+		expect(scans()).toBe(2);
+		await searchText("teuer");
+		await searchText("wolken");
+		expect(scans()).toBe(2);
+		values.mockRestore();
+	});
+
 	it("places a hit by the book's current text after a revision", async () => {
 		await library({ a1: "one two three four" });
 		expect((await textPlace("a1", 8))?.word).toBe(2);

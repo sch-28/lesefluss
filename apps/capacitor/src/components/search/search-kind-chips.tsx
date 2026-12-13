@@ -14,7 +14,12 @@ export function SearchKindChips({ groups, kind, onKindChange, labels = KIND_LABE
 	const total = groups.reduce((sum, g) => sum + g.count, 0);
 	return (
 		<div className="flex gap-2 overflow-x-auto">
-			<FilterChip selected={kind === null} count={total} onClick={() => onKindChange(null)}>
+			<FilterChip
+				selected={kind === null}
+				count={total}
+				isCountCapped={groups.some((g) => g.isCapped)}
+				onClick={() => onKindChange(null)}
+			>
 				All
 			</FilterChip>
 			{groups.map((g) => (
@@ -22,6 +27,7 @@ export function SearchKindChips({ groups, kind, onKindChange, labels = KIND_LABE
 					key={g.kind}
 					selected={kind === g.kind}
 					count={g.count}
+					isCountCapped={g.isCapped}
 					onClick={() => onKindChange(g.kind)}
 				>
 					{labels[g.kind]}

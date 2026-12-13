@@ -117,7 +117,7 @@ function textGroup(
 			date: null,
 		};
 	});
-	return { kind: "text", count: items.length, items };
+	return { kind: "text", count: items.length, isCapped: items.length === MAX_RESULTS, items };
 }
 
 /** Search inside the open book: its text, and its highlights and notes. */
@@ -156,7 +156,7 @@ export default function SearchModal(props: SearchModalProps) {
 				: []),
 		];
 	}, [content, query, highlights, wordCount, placeOf]);
-	const isCapped = groups[0]?.kind === "text" && groups[0].count === MAX_RESULTS;
+	const isCapped = groups[0]?.kind === "text" && groups[0].isCapped;
 
 	const open = (hit: Hit) => {
 		if (hit.kind === "text") onJump(Number(hit.id), query);

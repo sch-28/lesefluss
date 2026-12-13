@@ -109,7 +109,9 @@ export const EmptyState: React.FC<
 			{(title || children) && (
 				<div className="flex max-w-sm flex-col gap-1">
 					{title && <h2 className="m-0 font-semibold text-base text-foreground">{title}</h2>}
-					{children && <p className="m-0 text-muted-foreground text-sm">{children}</p>}
+					{children && (
+						<p className="wrap-anywhere m-0 text-muted-foreground text-sm">{children}</p>
+					)}
 				</div>
 			)}
 			{action && <div className="mt-2 flex flex-col items-center gap-2">{action}</div>}

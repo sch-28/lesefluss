@@ -59,7 +59,7 @@ test("a search jump to the paragraph after a mid-chapter plate lands on the hit"
 	await reader.openSearch(page);
 	const phrase = "Chapter 2 resumes";
 	await page.getByPlaceholder("Search in book…").fill(phrase);
-	await page.locator("ul li button", { hasText: phrase }).first().click();
+	await page.getByTestId("search-result").filter({ hasText: phrase }).first().click();
 	const hit = page.locator("[data-testid=reader-text] p", {
 		hasText: "Chapter 2 resumes after the plate.",
 	});

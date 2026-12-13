@@ -12,6 +12,8 @@ export type KindList = (props: {
 	row: (result: SearchResult) => React.ReactNode;
 }) => React.ReactNode;
 
+const countLabel = (g: SearchGroup) => `${g.count}${g.isCapped ? "+" : ""}`;
+
 const PlainList: KindList = ({ items, row }) => (
 	<div className="-mx-2 flex flex-col">{items.map(row)}</div>
 );
@@ -63,10 +65,10 @@ export function SearchResults({
 								className="-my-2 rounded-md px-2 py-2 font-medium text-primary text-sm hover:bg-muted"
 								onClick={() => onKindChange(g.kind)}
 							>
-								Show all {g.count}
+								Show all {countLabel(g)}
 							</button>
 						) : (
-							g.count
+							countLabel(g)
 						)
 					}
 				>

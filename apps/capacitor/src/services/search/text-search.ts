@@ -16,6 +16,23 @@ export const OVERVIEW_PER_BOOK = 3;
 
 const ASTRAL = "*[\u{10000}-\u{10FFFF}]*";
 
+const MAX_ASTRAL_KNOWN = 1000;
+const astralKnown = new Map<string, boolean>();
+
+/** Whether a book's text holds a character past the BMP; scanned once per indexed text, not per query. */
+async function hasAstral(bookId: string, indexedAs: string): Promise<boolean> {
+	const key = `${bookId}:${indexedAs}`;
+	const known = astralKnown.get(key);
+	if (known !== undefined) return known;
+	const [row] = await db.values<[number]>(
+		sql`SELECT (content GLOB ${ASTRAL}) AS astral FROM book_content WHERE book_id = ${bookId}`,
+	);
+	const astral = Number(row?.[0] ?? 0) === 1;
+	if (astralKnown.size >= MAX_ASTRAL_KNOWN) astralKnown.clear();
+	astralKnown.set(key, astral);
+	return astral;
+}
+
 /**
  * The text of each passage of one book. SQLite's `substr` counts code points
  * and a passage's offsets are UTF-16, so the two agree only in a book without
@@ -23,10 +40,7 @@ const ASTRAL = "*[\u{10000}-\u{10FFFF}]*";
  * the long-text chunks the passages fall in.
  */
 async function passageTexts(bookId: string, passages: readonly PassageHit[]): Promise<string[]> {
-	const [row] = await db.values<[number]>(
-		sql`SELECT (content GLOB ${ASTRAL}) AS astral FROM book_content WHERE book_id = ${bookId}`,
-	);
-	if (Number(row?.[0] ?? 0) === 1) {
+	if (await hasAstral(bookId, passages[0]?.indexedAs ?? "")) {
 		const text =
 			(await readLongText(
 				longText,
@@ -110,5 +124,11 @@ export async function searchText(raw: string, signal?: AbortSignal): Promise<Sea
 	}
 	const tokens = queryTokens(raw);
 	const items = hits.map((hit) => textResult(hit, texts.get(hit) ?? "", tokens));
-	return { kind: "text", count: items.length, items, overview: overviewOf(items) };
+	return {
+		kind: "text",
+		count: items.length,
+		isCapped: hits.length === TEXT_LIMIT,
+		items,
+		overview: overviewOf(items),
+	};
 }

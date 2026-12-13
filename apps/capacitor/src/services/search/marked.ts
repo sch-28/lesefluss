@@ -5,7 +5,11 @@ export type Marked = { text: string; matches: [number, number][] };
 export const QUERY_MAX = 200;
 
 export function normalizeQuery(raw: string): string {
-	return raw.slice(0, QUERY_MAX).trim();
+	// SQLite reads a LIKE pattern as a C string: a NUL would cut it short and widen the match.
+	return raw
+		.slice(0, QUERY_MAX)
+		.replace(/\p{Cc}/gu, " ")
+		.trim();
 }
 
 /** A LIKE pattern that matches `query` literally anywhere, for `LIKE ? ESCAPE '\'`. */

@@ -24,6 +24,7 @@ export const CHIP_SELECTED = `${SELECTED_TINT} hover:bg-[color-mix(in_oklab,var(
 export function FilterChip({
 	selected,
 	count,
+	isCountCapped = false,
 	action = false,
 	className,
 	children,
@@ -31,6 +32,8 @@ export function FilterChip({
 }: Omit<React.ComponentProps<"button">, "type"> & {
 	selected: boolean;
 	count?: number;
+	/** The count is a cap: at least that many. */
+	isCountCapped?: boolean;
 	action?: boolean;
 }) {
 	return (
@@ -43,7 +46,10 @@ export function FilterChip({
 		>
 			{children}
 			{count !== undefined && count > 0 && (
-				<span className="text-muted-foreground text-xs tabular-nums">{formatCount(count)}</span>
+				<span className="text-muted-foreground text-xs tabular-nums">
+					{formatCount(count)}
+					{isCountCapped && "+"}
+				</span>
 			)}
 		</button>
 	);

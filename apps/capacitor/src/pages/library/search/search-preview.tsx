@@ -1,4 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
+import { cn } from "@lesefluss/ui/utils";
+import { CARD, CARD_BODY } from "@/components/card";
 import { KIND_ICON, KIND_LABEL } from "@/components/search/kinds";
 import { MarkedText } from "@/components/search/marked-text";
 import { TextHitPlace } from "@/components/search/text-hit-place";
@@ -30,11 +32,7 @@ export function SearchPreview({
 				: null;
 	const body = result.passage ?? (result.detail ? markMatches(result.detail, query) : null);
 	return (
-		<section
-			aria-label="Preview"
-			data-testid="search-preview"
-			className="flex flex-col gap-3 rounded-lg border border-border p-4"
-		>
+		<section aria-label="Preview" data-testid="search-preview" className={cn(CARD, CARD_BODY)}>
 			<p className="m-0 flex items-center gap-2 text-muted-foreground text-xs">
 				<Icon aria-hidden="true" className="size-4" />
 				{KIND_LABEL[result.kind]}
