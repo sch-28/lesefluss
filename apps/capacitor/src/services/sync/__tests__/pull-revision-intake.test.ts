@@ -197,7 +197,9 @@ describe("a pull carrying a later revision", () => {
 	it("states the revision it holds, and its text's hash, on the next pull", async () => {
 		await pullSync();
 		await pullSync();
-		const [, init] = authedFetch.mock.calls[1];
+		const [, init] = authedFetch.mock.calls.filter(([path]) =>
+			String(path).startsWith("/api/sync?"),
+		)[1];
 		const hash = revisionContentHash(REV2, 1).slice(0, HAVE_REV_HASH_CHARS);
 		expect(new Headers(init?.headers).get("X-Sync-Have-Revs")).toBe(`${TAKEN}@2:${hash}`);
 	});

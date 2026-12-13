@@ -24,6 +24,7 @@ import {
 	scheduleSyncPush,
 	withSyncLock,
 } from "../sync/index";
+import { restorePageMarks } from "../sync/page-mark-sync";
 import { ontoHeldRevisions } from "./held-revisions";
 import { MAX_BACKUP_BYTES } from "./limits";
 import { BackupReadError, type OpenedBackup, openBackup } from "./read-backup";
@@ -412,6 +413,7 @@ export async function runRestore(): Promise<void> {
 				completeBook: (local) => completeBook(backup, local, tally),
 				onBook: (book, books) => setJob({ status: "running", preview, book, books }),
 			});
+			await restorePageMarks(backup.pageMarks, result.liveBookIds);
 			counts = {
 				...result.counts,
 				deletedHere: result.counts.deletedHere + dropped,

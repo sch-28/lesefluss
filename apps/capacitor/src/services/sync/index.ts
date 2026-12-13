@@ -27,6 +27,9 @@ import {
 	type SyncBook,
 	type SyncGlossaryEntry,
 	type SyncHighlight,
+	type SyncPageMark,
+	type SyncPageMarksPage,
+	type SyncPageMarksPushAnswer,
 	type SyncPayload,
 	type SyncPullBody,
 	type SyncPushStamps,
@@ -45,6 +48,7 @@ import {
 	serverTakesConnectors,
 	serverTakesFolderWatch,
 	serverTakesPageBooks,
+	takesPageMarks,
 	unitOf,
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
@@ -98,6 +102,7 @@ import {
 	markLocalRevisionRefused,
 } from "./local-revisions";
 import { getMergedLists, setMergedLists } from "./merged-lists";
+import { pullPageMarks, pushPageMarks } from "./page-mark-sync";
 import { type BookRevise, revisePayload, takeInRevision } from "./revise";
 import { pullWhenHeldBookFreed, takeInPushedLocalRevision } from "./revision-intake";
 import {
@@ -131,7 +136,7 @@ import {
 import { pushableSmartShelves } from "./smart-shelf-sync";
 import { pushableSpeedTests } from "./speed-test-sync";
 import { pushableWishlist } from "./wishlist-sync";
-import { setWithheldBooks } from "./withheld-books";
+import { getWithheldBooks, setWithheldBooks } from "./withheld-books";
 
 export {
 	buildBookRowFromServer,
@@ -445,6 +450,26 @@ function pullFetch(
 	});
 }
 
+function fetchPageMarksPage(since: number | null, after: string | null) {
+	const query = new URLSearchParams();
+	if (since !== null) query.set("since", String(since));
+	if (after !== null) query.set("after", after);
+	return syncFetch(`/api/sync/page-marks?${query}`, {
+		headers: { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() },
+	}).then((res) => res.json() as Promise<SyncPageMarksPage>);
+}
+
+function postPageMarks(marks: SyncPageMark[]) {
+	return syncFetch("/api/sync/page-marks", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+		},
+		body: JSON.stringify({ marks }),
+	}).then((res) => res.json() as Promise<SyncPageMarksPushAnswer>);
+}
+
 function toSyncError(err: unknown): unknown {
 	return err instanceof AuthedFetchError
 		? new Error(`Sync failed (${err.status}): ${err.text}`)
@@ -722,6 +747,13 @@ export function _setServerTakesCollectionEntriesForTests(value: boolean): void {
 	_serverTakesCollectionEntries = value;
 }
 
+/** As `_serverTakesCollectionEntries`: an older server has no page marks route. */
+let _serverTakesPageMarks = false;
+
+export function _setServerTakesPageMarksForTests(value: boolean): void {
+	_serverTakesPageMarks = value;
+}
+
 /** As `_serverTakesCollectionEntries`. */
 let _serverTakesConnectors = false;
 
@@ -927,6 +959,7 @@ export async function pullSync(): Promise<Set<string>> {
 		}
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
 		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
+		_serverTakesPageMarks = takesPageMarks(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
 		_serverReadsAllOriginalFormats = serverReadsAllOriginalFormats(data.serverCapabilities);
@@ -971,8 +1004,19 @@ export async function pullSync(): Promise<Set<string>> {
 		// the server holds. Without this every push re-uploads the whole library.
 		await setServerContentIds(serverHasContent);
 		await reconcileQuotaBlock(data.contentQuota, serverHasContent, liveBookIds);
+		const wasWithheld = await getWithheldBooks();
 		await setWithheldBooks(data.withheldBookCount, data.withheldBookIds);
 		queryClient.invalidateQueries({ queryKey: syncKeys.all });
+		if (_serverTakesPageMarks) {
+			const nowWithheld = new Set(data.withheldBookIds ?? []);
+			const isBookFreed =
+				wasWithheld.ids.some((id) => !nowWithheld.has(id)) ||
+				(data.withheldBookCount ?? 0) < wasWithheld.count;
+			// Marks never fail the pull: they come again with the next one.
+			await pullPageMarks(fetchPageMarksPage, isBookFreed).catch((err) =>
+				log.warn("sync", "page marks pull failed:", err),
+			);
+		}
 
 		// Invalidate React Query cache so UI reflects pulled changes
 		if (changed) {
@@ -1535,6 +1579,12 @@ async function push(
 					),
 				),
 			});
+		}
+
+		if (_serverTakesPageMarks) {
+			await pushPageMarks(postPageMarks, pushedBookIds).catch((err) =>
+				log.warn("sync", "page marks push failed:", err),
+			);
 		}
 
 		await Preferences.set({

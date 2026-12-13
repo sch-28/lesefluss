@@ -72,6 +72,35 @@ describe("page mark queries", () => {
 		await remove("aaaaaaaa");
 		expect(raw.prepare("SELECT id FROM page_marks").all()).toEqual([{ id: "x1" }]);
 	});
+
+	it("puts a pulled mark over an older one, never over a fresher change or an erase made meanwhile", async () => {
+		await marks.addPageMark(row("old", "aaaaaaaa", 0, 10));
+		await marks.addPageMark(row("fresh", "aaaaaaaa", 0, 10));
+		await marks.addPageMark(row("gone", "aaaaaaaa", 0, 10));
+		await marks.updatePageMark({
+			...row("fresh", "aaaaaaaa", 0, 10),
+			color: "pink",
+			updatedAt: 90,
+		});
+		await marks.setPageMarkDeleted("gone", true, 30);
+		const pulled = (id: string) => ({ ...row(id, "aaaaaaaa", 7, 10), updatedAt: 50, pushedAt: 50 });
+		await marks.putPageMarks([pulled("old"), pulled("fresh"), pulled("gone"), pulled("new")]);
+		const byId = Object.fromEntries(
+			(
+				raw.prepare("SELECT id, page, color, deleted, pushed_at FROM page_marks").all() as {
+					id: string;
+					page: number;
+					color: string;
+					deleted: number;
+					pushed_at: number | null;
+				}[]
+			).map((r) => [r.id, r]),
+		);
+		expect(byId.old).toMatchObject({ page: 7, pushed_at: 50 });
+		expect(byId.new).toMatchObject({ page: 7, pushed_at: 50 });
+		expect(byId.fresh).toMatchObject({ page: 0, color: "pink", pushed_at: null });
+		expect(byId.gone).toMatchObject({ deleted: 1, pushed_at: null });
+	});
 });
 
 describe("migration 0107 on data of the previous shape", () => {

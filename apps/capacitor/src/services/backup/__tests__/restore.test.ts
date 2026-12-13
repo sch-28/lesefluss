@@ -139,6 +139,8 @@ async function seedSource() {
 		INSERT INTO reading_sessions (id, book_id, mode, started_at, ended_at, duration_ms, words_read, start_word, end_word, updated_at)
 			VALUES ('r1', 'b1b1b1b1', 'scroll', 1, 2, 60000, 200, 0, 4, 2);
 		INSERT INTO bookmarks (id, book_id, word, created_at, updated_at) VALUES ('bm1', 'b1b1b1b1', 3, 1, 1);
+		INSERT INTO page_marks (id, book_id, page, kind, color, width, geom, text, deleted, created_at, updated_at)
+			VALUES ('aaaaaaaaaaaaaaa1', 'b1b1b1b1', 0, 'pen', 'yellow', 'medium', '{"pts":[1,2,3,4]}', NULL, 0, 1, 50);
 	`);
 	await queries.getSettings();
 	source.raw.exec("UPDATE settings SET wpm = 520, updated_at = 1000");
@@ -959,6 +961,101 @@ describe("restoring a backup", () => {
 			expect(summary).toMatchObject({ originalsRestored: 0, originalsNotKept: 1 });
 			expect(saveClaimedOriginal).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe("restoring page marks (LESE-297.3)", () => {
+	const PULLED_KEY = "sync_page_marks_pulled_at";
+	const marksOf = (library: ReturnType<typeof createTestDb>) =>
+		library.raw
+			.prepare(
+				"SELECT id, book_id, geom, deleted, updated_at, pushed_at FROM page_marks ORDER BY id",
+			)
+			.all();
+
+	it("brings the marks back, to be pushed, and asks the next pull for every mark", async () => {
+		await Preferences.set({ key: PULLED_KEY, value: "123" });
+		const library = useLibrary();
+		await restore(backup);
+		expect(marksOf(library)).toEqual([
+			{
+				id: "aaaaaaaaaaaaaaa1",
+				book_id: "b1b1b1b1",
+				geom: '{"pts":[1,2,3,4]}',
+				deleted: 0,
+				updated_at: 50,
+				pushed_at: null,
+			},
+		]);
+		expect((await Preferences.get({ key: PULLED_KEY })).value).toBeNull();
+	});
+
+	it("drops malformed and oversized marks and restores the rest", async () => {
+		const tampered = await tamper(backup, async (zip, json) => {
+			const marks = await json("data/pageMarks.json");
+			const good = marks[0];
+			marks.push(
+				{ ...good, markId: "aaaaaaaaaaaaaaa2", geom: { pts: Array(4002).fill(1) } },
+				{ ...good, markId: "aaaaaaaaaaaaaaa3", kind: "text", text: "x".repeat(501) },
+				{ ...good, markId: "aaaaaaaaaaaaaaa4", geom: { pts: [1, 2, 99_999, 4] } },
+				{ ...good, markId: "<img onerror=x>" },
+				{ ...good, markId: "aaaaaaaaaaaaaaa5", page: 2 },
+				"junk",
+			);
+			zip.file("data/pageMarks.json", JSON.stringify(marks));
+		});
+		const opened = await openBackup(tampered);
+		expect(opened.rejected).toBe(5);
+		const library = useLibrary();
+		const { summary } = await restore(tampered);
+		expect(summary).toMatchObject({ booksAdded: 2, rejected: 5 });
+		expect(marksOf(library).map((m) => (m as { id: string }).id)).toEqual([
+			"aaaaaaaaaaaaaaa1",
+			"aaaaaaaaaaaaaaa5",
+		]);
+	});
+
+	it("a damaged marks file costs the marks only; a backup without one restores without marks", async () => {
+		const damaged = await tamper(backup, async (zip) => {
+			zip.file("data/pageMarks.json", "{");
+		});
+		let library = useLibrary();
+		expect((await restore(damaged)).summary).toMatchObject({ booksAdded: 2, rejected: 1 });
+		expect(marksOf(library)).toEqual([]);
+
+		const older = await tamper(backup, async (zip) => {
+			zip.remove("data/pageMarks.json");
+		});
+		library = useLibrary();
+		expect((await restore(older)).summary).toMatchObject({ booksAdded: 2, rejected: 0 });
+		expect(marksOf(library)).toEqual([]);
+	});
+
+	it("keeps a mark erased here erased and one changed here later as it is", async () => {
+		const library = useLibrary();
+		await restore(backup);
+		library.raw.exec(
+			"UPDATE page_marks SET deleted = 1, updated_at = 10 WHERE id = 'aaaaaaaaaaaaaaa1'",
+		);
+		await restore(backup);
+		expect(marksOf(library)).toMatchObject([{ deleted: 1, updated_at: 10 }]);
+
+		library.raw.exec(
+			`UPDATE page_marks SET deleted = 0, geom = '{"pts":[9,9,9,9]}', updated_at = 60, pushed_at = 60`,
+		);
+		await restore(backup);
+		expect(marksOf(library)).toMatchObject([{ geom: '{"pts":[9,9,9,9]}', pushed_at: 60 }]);
+	});
+
+	it("leaves out marks of a book not restored here", async () => {
+		const library = useLibrary();
+		const tampered = await tamper(backup, async (zip, json) => {
+			const marks = await json("data/pageMarks.json");
+			marks.push({ ...marks[0], markId: "aaaaaaaaaaaaaaa6", bookId: "0000f00d" });
+			zip.file("data/pageMarks.json", JSON.stringify(marks));
+		});
+		await restore(tampered);
+		expect(marksOf(library).map((m) => (m as { id: string }).id)).toEqual(["aaaaaaaaaaaaaaa1"]);
 	});
 });
 

@@ -128,6 +128,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	// Loaded late: the upload module reaches back into this one through authedFetch.
 	await (await import("./original-upload")).clearOriginalUploads();
 	await (await import("../social/collection-shares")).clearUnconfirmedCopies();
+	await (await import("./page-mark-sync")).forgetPageMarkSync();
 	await clearServerOlder();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });

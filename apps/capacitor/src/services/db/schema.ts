@@ -666,9 +666,10 @@ export type PageMarkColor = "yellow" | "green" | "blue" | "pink";
 export type PageMarkWidth = "thin" | "medium" | "thick";
 
 /**
- * A mark drawn on a page of a page book or PDF, on this device only. `geom` is JSON in the
- * unturned page's units, 0..10000 both ways, so it stays put at any zoom, fit or rotation.
- * Undo tombstones it (`deleted`) and redo lifts the tombstone.
+ * A mark drawn on a page of a page book or PDF. `geom` is JSON in the unturned page's
+ * units, 0..10000 both ways, so it stays put at any zoom, fit or rotation. Undo tombstones
+ * it (`deleted`) and redo lifts the tombstone. `pushedAt` is the `updatedAt` the server
+ * last took, so a push sends only marks changed since.
  */
 export const pageMarks = sqliteTable(
 	"page_marks",
@@ -684,11 +685,14 @@ export const pageMarks = sqliteTable(
 		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 		createdAt: integer("created_at").notNull(),
 		updatedAt: integer("updated_at").notNull(),
+		pushedAt: integer("pushed_at"),
 	},
 	(t) => [index("page_marks_book_page_idx").on(t.bookId, t.page)],
 );
 
-export type PageMarkRow = typeof pageMarks.$inferSelect;
+export type PageMarkSyncRow = typeof pageMarks.$inferSelect;
+/** A mark as the reader draws it; whether it has been pushed is sync's own business. */
+export type PageMarkRow = Omit<PageMarkSyncRow, "pushedAt">;
 
 /**
  * A theme the user made or imported: four colours, the rest derived. `id` carries the

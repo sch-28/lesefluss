@@ -32,6 +32,7 @@ export * from "./sync";
 export * from "./sync-blobs";
 export * from "./sync-capabilities";
 export * from "./sync-originals";
+export * from "./sync-page-marks";
 export * from "./theme-file";
 export * from "./utf8";
 export * from "./web-storage-hosts";
