@@ -455,6 +455,7 @@ const Library: React.FC = () => {
 			},
 			openSeries: handleOpenSeries,
 			openUrlImport: () => setUrlModalOpen(true),
+			openSearch: () => navigate({ to: "/tabs/library/search" }),
 			pasteFromClipboard: imports.importFromClipboard,
 			isImporting: imports.isImporting || isTransferring,
 		}),
@@ -853,6 +854,7 @@ const Library: React.FC = () => {
 						options={options}
 						inputRef={searchInputRef}
 						onEscape={closeSearch}
+						onSearchEverywhere={(q) => navigate({ to: "/tabs/library/search", search: { q } })}
 					/>
 				</div>
 			) : (

@@ -50,3 +50,17 @@ describe("the reader route's loader", () => {
 		expect(db.loadBookWordIndex).not.toHaveBeenCalled();
 	});
 });
+
+describe("the reader route's search", () => {
+	const validate = (search: Record<string, unknown>) =>
+		(Route.options.validateSearch as (s: Record<string, unknown>) => unknown)(search);
+
+	it("takes `at` as a word index and drops anything else", () => {
+		expect(validate({ at: 120 })).toEqual({ at: 120 });
+		expect(validate({ at: "0" })).toEqual({ at: 0 });
+		for (const at of [-1, 1.5, "12abc", "", null, "1e3", Number.MAX_VALUE, {}]) {
+			expect(validate({ at })).toEqual({});
+		}
+		expect(validate({ at: 7, mode: "rsvp" })).toEqual({ at: 7, mode: "rsvp" });
+	});
+});

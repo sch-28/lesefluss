@@ -33,11 +33,15 @@ afterEach(() => {
 	view = undefined;
 });
 
-function modal(entry: GlossaryEntry | null, onSave: () => void) {
+function modal(
+	entry: GlossaryEntry | null,
+	onSave: () => void,
+	currentBookId: string | null = "b1",
+) {
 	return (
 		<GlossaryEntryModal
 			entry={entry}
-			currentBookId="b1"
+			currentBookId={currentBookId}
 			firstMentionContext={null}
 			onClose={() => {}}
 			onSave={onSave}
@@ -104,5 +108,19 @@ describe("GlossaryEntryModal label", () => {
 		});
 		await view.rerender(modal(null, onSave));
 		expect(onSave).toHaveBeenCalledWith("draft-1", { label: "Ragnar" });
+	});
+});
+
+describe("GlossaryEntryModal outside a book (LESE-9.1)", () => {
+	it("offers no scope switch and no mention jumps, and still saves notes", async () => {
+		const onSave = vi.fn();
+		view = await render(modal({ ...mother, bookId: null }, onSave, null));
+		expect(view.container.querySelector("[aria-label='Global glossary entry']")).toBeNull();
+		const labels = [...view.container.querySelectorAll("button")].map((b) => b.textContent);
+		expect(labels).not.toContain("Jump to first mention");
+		expect(labels).not.toContain("Jump to next mention");
+		const area = await typeNotes("a note");
+		await act(async () => area.blur());
+		expect(onSave).toHaveBeenCalledWith("g1", { notes: "a note" });
 	});
 });

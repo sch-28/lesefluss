@@ -9,6 +9,8 @@ export type LibraryCommandInput = {
 	openBook: (book: Book) => void;
 	openSeries: (series: Series) => void;
 	openUrlImport: () => void;
+	/** Opens the library-wide search: books, highlights and notes, bookmarks, glossary. */
+	openSearch: () => void;
 	pasteFromClipboard: () => void;
 	isImporting: boolean;
 };
@@ -16,6 +18,13 @@ export type LibraryCommandInput = {
 export function libraryCommands(input: LibraryCommandInput): Command[] {
 	const canImport = () => !input.isImporting;
 	const commands: Command[] = [
+		{
+			id: "library.search-everywhere",
+			title: "Search everywhere",
+			keywords: ["find", "highlights", "notes", "bookmarks", "glossary"],
+			scope: "library",
+			run: input.openSearch,
+		},
 		{
 			id: "library.import-url",
 			title: "Import from a link",

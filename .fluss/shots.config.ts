@@ -196,6 +196,18 @@ export default defineShots<Page>({
 			until: SINCE.goalsAndStats,
 		}),
 		screen({
+			id: "library-search",
+			area: "library",
+			route: "/tabs/library/search",
+			url: fixed("/tabs/library/search?q=the"),
+			paths: [
+				routeFile("tabs/library/search.tsx"),
+				...pages("library/search"),
+				`${SRC}/components/search/**`,
+			],
+			wait: heading("Books"),
+		}),
+		screen({
 			id: "all-series",
 			area: "library",
 			route: "/tabs/library/all-series",

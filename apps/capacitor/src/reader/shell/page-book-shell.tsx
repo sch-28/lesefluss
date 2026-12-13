@@ -17,13 +17,16 @@ import { LoadingHeader } from "./reader-opening";
 import { useBookFile } from "./use-book-file";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
+import { type JumpRequest, useJumpStart } from "./use-jump-start";
 import { useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
 import { useSessionPause } from "./use-session-pause";
 
+type Props = { book: Book; filePath: string | null; jumpRequest?: JumpRequest };
+
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device or in reach in the user's storage. */
-export function PageBookShell({ book, filePath }: { book: Book; filePath: string | null }) {
+export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 	const file = useBookFile(book, filePath);
 	const session = useHeldSession(`${book.id}:${book.contentRev}:pages`, book, () => ({
 		pages: () => pageSourceFor(book),
@@ -64,6 +67,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 			setView(null);
 		};
 	}, [controller, positions, isScroll, pastEnd, isLayoutKnown]);
+	useJumpStart(jumpRequest, view?.api.goToWord ?? null);
 	if (!session || !outline || !isLayoutKnown)
 		return (
 			<>

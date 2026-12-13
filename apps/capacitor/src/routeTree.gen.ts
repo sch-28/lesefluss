@@ -22,6 +22,7 @@ import { Route as TabsExploreWishlistRouteImport } from './routes/tabs/explore/w
 import { Route as TabsLibraryIndexRouteImport } from './routes/tabs/library/index'
 import { Route as TabsLibraryAllSeriesRouteImport } from './routes/tabs/library/all-series'
 import { Route as TabsLibraryImportRouteImport } from './routes/tabs/library/import'
+import { Route as TabsLibrarySearchRouteImport } from './routes/tabs/library/search'
 import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stats'
 import { Route as TabsLibraryStorageRouteImport } from './routes/tabs/library/storage'
 import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
@@ -127,6 +128,11 @@ const TabsLibraryAllSeriesRoute = TabsLibraryAllSeriesRouteImport.update({
 const TabsLibraryImportRoute = TabsLibraryImportRouteImport.update({
   id: '/tabs/library/import',
   path: '/tabs/library/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsLibrarySearchRoute = TabsLibrarySearchRouteImport.update({
+  id: '/tabs/library/search',
+  path: '/tabs/library/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsLibraryStatsRoute = TabsLibraryStatsRouteImport.update({
@@ -350,6 +356,7 @@ export interface FileRoutesByFullPath {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
@@ -405,6 +412,7 @@ export interface FileRoutesByTo {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
@@ -461,6 +469,7 @@ export interface FileRoutesById {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
@@ -518,6 +527,7 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
@@ -628,6 +639,7 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
@@ -684,6 +696,7 @@ export interface RootRouteChildren {
   TabsExploreWishlistRoute: typeof TabsExploreWishlistRoute
   TabsLibraryAllSeriesRoute: typeof TabsLibraryAllSeriesRoute
   TabsLibraryImportRoute: typeof TabsLibraryImportRoute
+  TabsLibrarySearchRoute: typeof TabsLibrarySearchRoute
   TabsLibraryStatsRoute: typeof TabsLibraryStatsRoute
   TabsLibraryStorageRoute: typeof TabsLibraryStorageRoute
   TabsReaderIdRoute: typeof TabsReaderIdRoute
@@ -819,6 +832,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/library/import'
       fullPath: '/tabs/library/import'
       preLoaderRoute: typeof TabsLibraryImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/library/search': {
+      id: '/tabs/library/search'
+      path: '/tabs/library/search'
+      fullPath: '/tabs/library/search'
+      preLoaderRoute: typeof TabsLibrarySearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/library/stats': {
@@ -1116,6 +1136,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsExploreWishlistRoute: TabsExploreWishlistRoute,
   TabsLibraryAllSeriesRoute: TabsLibraryAllSeriesRoute,
   TabsLibraryImportRoute: TabsLibraryImportRoute,
+  TabsLibrarySearchRoute: TabsLibrarySearchRoute,
   TabsLibraryStatsRoute: TabsLibraryStatsRoute,
   TabsLibraryStorageRoute: TabsLibraryStorageRoute,
   TabsReaderIdRoute: TabsReaderIdRoute,
