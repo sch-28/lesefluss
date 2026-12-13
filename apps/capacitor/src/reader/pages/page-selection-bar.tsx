@@ -4,6 +4,7 @@ import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar from "@/pages/reader/selection-toolbar";
 import { placeHandle, placeToolbar } from "@/pages/reader/toolbar-position";
 import { markBarPress } from "./bar-presses";
+import { usePageHighlightBar } from "./page-highlight-bar";
 import type { PageText } from "./page-text";
 import { clientRectsOf, type PageSelection, spanOf, wordNear } from "./page-text-layer";
 import { textOfWords } from "./page-words";
@@ -11,9 +12,7 @@ import { textOfWords } from "./page-words";
 /** A handle's finger is on the circle under the word's bar: the word is this far above it. */
 const HANDLE_REACH_PX = 24;
 
-const NOTHING = () => {};
-
-/** An open selection's toolbar (Copy, Look up) and the handles that move its ends along the page's lines. */
+/** An open selection's toolbar (highlight, Copy, Look up) and the handles that move its ends along the page's lines. */
 export function PageSelectionBar({
 	text,
 	host,
@@ -36,8 +35,10 @@ export function PageSelectionBar({
 	const { start, end } = spanOf(selection);
 	const words = text.words(page) ?? [];
 	const chosen = textOfWords(words, start, end);
+	const highlight = usePageHighlightBar(text, selection, words, onClose);
+	const isCovered = lookup !== null || highlight.isNoteOpen;
 	const keep = useRef(false);
-	keep.current = lookup !== null;
+	keep.current = isCovered;
 
 	// The page moves by transform (a pinch, a pan, a turn drag) and by scroll, firing nothing to
 	// listen to: the bar follows it every frame while it is open.
@@ -79,6 +80,7 @@ export function PageSelectionBar({
 			return;
 		}
 		grabbed.current = { id: event.pointerId, edge };
+		onChange({ ...selection, moving: true });
 	};
 	const drag = (event: PointerEvent<HTMLDivElement>) => {
 		const held = grabbed.current;
@@ -89,12 +91,13 @@ export function PageSelectionBar({
 		if (word === null) return;
 		const fixed = held.edge === "start" ? end : start;
 		if (word !== selection.focus || fixed !== selection.anchor)
-			onChange({ page, anchor: fixed, focus: word });
+			onChange({ page, anchor: fixed, focus: word, moving: true });
 	};
 	const letGo = (event: PointerEvent<HTMLDivElement>) => {
 		if (grabbed.current?.id !== event.pointerId) return;
 		event.stopPropagation();
 		grabbed.current = null;
+		onChange({ ...selection, moving: false });
 	};
 	const handle = (edge: "start" | "end", ref: RefObject<HTMLDivElement | null>) => (
 		<div
@@ -116,24 +119,23 @@ export function PageSelectionBar({
 			onPointerUp={markBarPress}
 			onPointerCancel={markBarPress}
 		>
-			<div data-selection-bar className={lookup !== null ? "invisible" : undefined}>
+			<div data-selection-bar className={isCovered ? "invisible" : undefined}>
 				<SelectionToolbar
 					ref={toolbarRef}
-					step="actions"
-					selectedColor={null}
+					{...highlight.toolbar}
 					isSingleWord={start === end}
 					onCopy={() => {
 						void copySelection(chosen);
 						onClose();
 					}}
 					onLookup={() => setLookup(chosen.replace(/[^\p{L}\p{N}'’-]/gu, ""))}
-					onColorChange={NOTHING}
-					onDelete={NOTHING}
 				/>
-				{handle("start", startRef)}
-				{handle("end", endRef)}
+				{/* A highlight running on past the page keeps its ends: a handle here would cut it to the page. */}
+				{selection.opened?.isWhole !== false && handle("start", startRef)}
+				{selection.opened?.isWhole !== false && handle("end", endRef)}
 			</div>
 			<DictionaryModal word={lookup} lang={text.lang} onClose={() => setLookup(null)} />
+			{highlight.drawer}
 		</div>
 	);
 }

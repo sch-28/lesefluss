@@ -20,6 +20,7 @@ import { PageBar } from "./page-bar";
 import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
 import { DrawDock, DrawRail } from "./page-drawing-controls";
+import { useHasPageSheet } from "./page-highlights-tab";
 import { usePageReaderBack } from "./page-reader-back";
 import { PageThumbnails } from "./page-thumbnails";
 import { PausableView, type ShownPause } from "./pausable-view";
@@ -108,8 +109,7 @@ export function PageChrome({
 	usePageTurnKeys(turnable, pageCount, direction, zoom);
 	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
-	const rows = [outline.chapters, outline.blockStarts, bookmarks.rows, drawing.marks.drawnPages()];
-	const hasSheet = rows.some((list) => list.length > 0);
+	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());
 	useRegisterCommands([pageBookmarkCommand(bookmarks, () => !!view && !sheets.isAnyOpen)]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });

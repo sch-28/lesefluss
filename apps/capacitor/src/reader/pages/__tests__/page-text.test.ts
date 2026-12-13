@@ -27,7 +27,13 @@ function fileOf(pages: PageLine[][]): PageRenderer & { read: ReturnType<typeof v
 	};
 }
 
-const options = { rotation: 0 as const, lang: "en", version: 2 as const, book: null };
+const options = {
+	bookId: "book",
+	rotation: 0 as const,
+	lang: "en",
+	version: 2 as const,
+	book: null,
+};
 
 describe("a PDF's page text", () => {
 	it("is none for a book without page text, a comic", () => {

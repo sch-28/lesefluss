@@ -14,6 +14,7 @@ function words(isOnWord = true) {
 			return isOnWord;
 		}),
 		extend: vi.fn(),
+		settle: vi.fn(),
 		close: vi.fn(() => {
 			isOpen = false;
 		}),
@@ -46,7 +47,18 @@ describe("a press on a page's words", () => {
 		expect(select.begin).toHaveBeenCalledWith({ x: 10, y: 10 });
 		expect(press.move({ x: 80, y: 10 })).toBe(true);
 		expect(select.extend).toHaveBeenCalledWith({ x: 80, y: 10 });
+		expect(select.settle).not.toHaveBeenCalled();
 		expect(press.up({ x: 80, y: 10 })).toBe(true);
+		expect(select.settle).toHaveBeenCalledOnce();
+	});
+
+	it("a selecting press cancelled (a second finger) still lets the selection settle", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "touch");
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		press.cancel();
+		expect(select.settle).toHaveBeenCalledOnce();
 	});
 
 	it("a finger that moves past the slop before the hold selects nothing", async () => {

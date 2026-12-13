@@ -4,11 +4,12 @@ import type { Book, Chapter } from "@/services/db/schema";
 import { sourceFormatOf } from "@/services/page-books";
 import type { PageNav } from "./layout-views/pages";
 import { usePageDrawingsTab } from "./page-drawings-list";
+import { usePageHighlightsTab } from "./page-highlights-tab";
 import type { PageBookmarks } from "./use-page-bookmarks";
 
 const noop = () => {};
 
-/** The contents of a book shown as pages, with its bookmarks and the pages drawn on; a jump browses there. `pageOf` is 0-based. */
+/** The contents of a book shown as pages, with its bookmarks, highlights and the pages drawn on; a jump browses there. `pageOf` is 0-based. */
 export function PageContents({
 	book,
 	chapters,
@@ -45,13 +46,11 @@ export function PageContents({
 			onJumpBookmark={view.api.goToWord}
 			onRenameBookmark={bookmarks?.rename ?? noop}
 			onDeleteBookmark={bookmarks?.remove ?? noop}
-			highlights={[]}
-			onJumpHighlight={noop}
 			glossary={[]}
 			currentBookId={book.id}
 			onOpenEntry={noop}
 			onAddEntry={noop}
-			hasWords={false}
+			{...usePageHighlightsTab(book, view)}
 			keepsContentsTab={sourceFormatOf(book) === "pdf"}
 			drawings={usePageDrawingsTab(view.jumpTo)}
 		/>

@@ -486,6 +486,20 @@ html.eink ::highlight(lf-highlight-pink) {
 	text-decoration: underline wavy 1px var(--foreground);
 }
 
+/* A highlight on a PDF's page, a box over its words: the text view's fill, and the same
+ * underline styles where a fill is not enough. --swatch and --cue come with the box. */
+.lf-page-highlight {
+	background-color: color-mix(in srgb, var(--swatch) 35%, transparent);
+}
+
+.high-contrast .lf-page-highlight {
+	border-bottom: 3px var(--cue) var(--swatch);
+}
+
+html.eink .lf-page-highlight {
+	border-bottom: 3px var(--cue) var(--foreground);
+}
+
 /* The selection tint: the text keeps its own colour, so it reads in every theme. */
 ::highlight(lf-selection) {
 	background-color: color-mix(in srgb, var(--reading-text) 16%, transparent);
