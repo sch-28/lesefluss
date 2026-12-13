@@ -3,17 +3,14 @@ import { blankDocument, convertDocument, documentPayload } from "../convert/docu
 import { blobToDataUrl, type ImageSource, ImageStore } from "../convert/image-store";
 import type { BookPayload, DomParserLike, Parser, PrepareImage } from "../types";
 import { normalizeCover } from "../utils/cover-image";
-import { decodeXml } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import { BLOB_IMAGE_LIMITS, MAX_IMAGE_BYTES, prepareImage } from "../utils/image-analysis";
 import { assertDocumentWithinLimit, ImportDeadline } from "../utils/import-limits";
 import { assertBytes } from "../utils/raw-input";
-import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "../utils/untrusted-xml";
+import { parseBookXml } from "../utils/untrusted-xml";
 import { readZipDirectory, readZipEntry, withZipErrors, type ZipEntry } from "../utils/zip";
 import { canParseFb2 } from "./matchers";
 
-/** Deeper than any real book's sections and poems; a hostile file nests thousands. */
-const MAX_DEPTH = 256;
 /** One embedded picture past this, decoded, refuses the book: no FB2 cover or plate is near it. */
 export const MAX_FB2_BINARY_BYTES = 16 * 1024 * 1024;
 
@@ -27,7 +24,7 @@ const NOTE_BODIES = new Set(["notes", "comments", "footnotes"]);
 /**
  * The book-format FB2 importer, for a plain `.fb2` and a zipped one (`.fbz`,
  * `.fb2.zip`). The file is untrusted XML: a DOCTYPE or entity declaration is
- * refused unparsed (`IMPORT_UNSAFE_XML`), as are nesting past `MAX_DEPTH`
+ * refused unparsed (`IMPORT_UNSAFE_XML`), as are deep nesting
  * (`IMPORT_TOO_DEEP`) and a cut-off or malformed file (`IMPORT_DAMAGED`).
  */
 export const fb2FormatParser: Parser = {
@@ -105,19 +102,8 @@ export async function parseFb2(bytes: Uint8Array, ctx: Fb2Context): Promise<Book
 
 /** The parsed `<FictionBook>` element, after the untrusted-XML checks. */
 function readFb2Root(bytes: Uint8Array, domParser: DomParserLike): Element {
-	const xml = decodeXml(bytes);
-	if (declaresDoctypeOrEntity(xml)) throw new Error("IMPORT_UNSAFE_XML");
-	if (nestsTooDeepOrUnclosed(xml, Number.POSITIVE_INFINITY)) throw new Error("IMPORT_DAMAGED");
-	if (nestsTooDeepOrUnclosed(xml, MAX_DEPTH)) throw new Error("IMPORT_TOO_DEEP");
-	let doc: Document;
-	try {
-		doc = domParser.parseFromString(xml, "application/xml");
-	} catch {
-		throw new Error("IMPORT_DAMAGED");
-	}
-	const root = doc.documentElement;
-	if (!root || root.localName !== "FictionBook" || doc.getElementsByTagName("parsererror").length)
-		throw new Error("IMPORT_DAMAGED");
+	const root = parseBookXml(bytes, domParser);
+	if (root.localName !== "FictionBook") throw new Error("IMPORT_DAMAGED");
 	return root;
 }
 

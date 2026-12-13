@@ -107,6 +107,11 @@ export const settingsKeys = {
 };
 
 /** Under `["settings"]`, so a sync pull refreshes it. */
+export const customThemeKeys = {
+	all: ["settings", "custom-themes"] as const,
+};
+
+/** Under `["settings"]`, so a sync pull refreshes it. */
 export const connectorKeys = {
 	all: ["settings", "connectors"] as const,
 };

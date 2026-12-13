@@ -41,14 +41,14 @@ vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 }));
 const themeState = vi.hoisted(() => ({
 	theme: "light",
-	storedTheme: "light",
-	themeMode: "manual",
+	activeSide: "light",
 	setTheme: vi.fn(),
-	setThemeMode: vi.fn(),
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 
 const platform = vi.hoisted(() => ({ hasReaderWindow: false }));
 vi.mock("../../../services/reader-window", async (importActual) => ({
@@ -72,7 +72,7 @@ afterEach(() => {
 	platform.hasReaderWindow = false;
 	appearance.isEinkMode = false;
 	appearance.paginationStyle = "scroll";
-	Object.assign(themeState, { theme: "light", storedTheme: "light", themeMode: "manual" });
+	Object.assign(themeState, { theme: "light", activeSide: "light" });
 });
 
 const onOpenAllSettings = vi.fn();
@@ -106,23 +106,45 @@ function buttonByText(body: HTMLElement, text: string) {
 }
 
 describe("AppearancePopover", () => {
-	it("offers System in the theme row and marks the theme the system picks while it is on", async () => {
-		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
-		const body = await mount();
-		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
-		const system = theme?.querySelector<HTMLElement>("[role=switch][aria-label='System theme']");
-		expect(system?.getAttribute("aria-checked")).toBe("true");
-		const pressed = [...(theme?.querySelectorAll("button[aria-pressed=true]") ?? [])];
-		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Dark"]);
-		if (!system) throw new Error("no System switch");
-		await click(system);
-		expect(themeState.setThemeMode).toHaveBeenCalledWith("manual");
+	it("offers the current side's themes in one tap, and More themes opens Settings > Appearance", async () => {
+		Object.assign(themeState, { theme: "polar-night", activeSide: "dark" });
+		const onOpenChange = vi.fn();
+		view = await render(
+			<AppearancePopover
+				open
+				onOpenChange={onOpenChange}
+				anchor={<span />}
+				onOpenAllSettings={onOpenAllSettings}
+			/>,
+		);
+		const theme = document.body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const cards = [...(theme?.querySelectorAll("button[aria-pressed]") ?? [])];
+		expect(cards.map((b) => b.getAttribute("aria-label"))).toEqual([
+			"Dark",
+			"Polar Night",
+			"Solarized Dark",
+			"Terminal",
+			"High contrast",
+		]);
+		const pressed = cards.filter((b) => b.getAttribute("aria-pressed") === "true");
+		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Polar Night"]);
+		await click(cards[3] as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("terminal");
+		const more = theme?.querySelector<HTMLElement>("[data-testid=appearance-more-themes]");
+		if (!more) throw new Error("no More themes");
+		await click(more);
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/appearance" });
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
-	it("hides System on e-ink, which sets its own look", async () => {
+	it("disables the themes on e-ink, which sets its own look", async () => {
 		appearance.isEinkMode = true;
 		const body = await mount();
-		expect(body.querySelector("[aria-label='System theme']")).toBeNull();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const cards = [...(theme?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? [])];
+		expect(cards.length).toBeGreaterThan(0);
+		expect(cards.every((b) => b.disabled)).toBe(true);
+		expect(body.textContent).toContain("set by E-ink display");
 	});
 
 	it("holds five rows: theme, font and size, spacing, layout, more settings", async () => {

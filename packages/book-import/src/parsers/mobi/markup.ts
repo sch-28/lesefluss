@@ -33,7 +33,7 @@ const MAX_SPLICE_WORK = 1 << 26;
  * Inserts `<a id>` markers at byte positions, moving one that falls inside a
  * tag to after it. One forward pass, so hostile anchor counts stay linear.
  */
-function insertAnchors(text: string, anchors: Map<number, string[]>): string {
+function insertAnchors(text: string, anchors: Map<number, Set<string>>): string {
 	const positions = [...anchors.keys()].sort((a, b) => a - b);
 	const out: string[] = [];
 	let from = 0;
@@ -107,10 +107,10 @@ function withoutElements(html: string, name: string): string {
 	return out.join("");
 }
 
-function addAnchor(anchors: Map<number, string[]>, at: number, id: string): void {
-	const list = anchors.get(at) ?? [];
-	if (!list.includes(id)) list.push(id);
-	anchors.set(at, list);
+function addAnchor(anchors: Map<number, Set<string>>, at: number, id: string): void {
+	const ids = anchors.get(at);
+	if (ids) ids.add(id);
+	else anchors.set(at, new Set([id]));
 }
 
 type Ncx = { title: string; level: number; pos: number | null; fid: [number, number] | null }[];
@@ -156,7 +156,7 @@ export function mobi6Html(
 			.join("");
 		return { html: `<html><body>${raw}</body></html>`, toc: [] };
 	}
-	const anchors = new Map<number, string[]>();
+	const anchors = new Map<number, Set<string>>();
 	for (const m of raw.matchAll(/\bfilepos\s*=\s*["']?0*(\d+)/gi)) {
 		const at = Number(m[1]);
 		addAnchor(anchors, at, `filepos${at}`);
@@ -259,7 +259,7 @@ export function kf8Html(
 		parts.push(pieces.join(""));
 	}
 
-	const anchorsOf = parts.map(() => new Map<number, string[]>());
+	const anchorsOf = parts.map(() => new Map<number, Set<string>>());
 	const posId = (fid: number, off: number) => {
 		const place = fragAt[fid];
 		if (!place) return null;
@@ -278,15 +278,23 @@ export function kf8Html(
 	}
 
 	const styles = new Set<string>();
+	const inlinedFlows = new Set<number>();
+	// Every FDST flow may span the whole text, so the CSS counts against the text limit.
+	let cssBytes = 0;
 	const bodies = parts.map((part, i) => {
 		const html = insertAnchors(part, anchorsOf[i]);
 		const [headAt] = elements(html, "head");
 		const head = headAt ? html.slice(headAt.open, headAt.close) : "";
 		for (const at of elements(head, "style")) styles.add(head.slice(at.start, at.end));
-		const links = onTags(head, (tags) => tags.match(/<link\b[^>]*>/gi)?.join("") ?? "");
-		for (const m of links.matchAll(/<link\b[^>]*kindle:flow:([0-9a-v]+)[^>]*>/gi)) {
-			const css = flows[Number.parseInt(m[1], 32)];
-			if (css && /stylesheet/i.test(m[0])) styles.add(`<style>${css}</style>`);
+		const links = onTags(head, (tags) => tags.match(/<link\b[^<>]*>/gi)?.join("") ?? "");
+		for (const m of links.matchAll(/<link\b[^<>]*kindle:flow:([0-9a-v]+)[^<>]*>/gi)) {
+			const flow = Number.parseInt(m[1], 32);
+			const css = flows[flow];
+			if (!css || inlinedFlows.has(flow) || !/stylesheet/i.test(m[0])) continue;
+			inlinedFlows.add(flow);
+			cssBytes += css.length;
+			if (total + cssBytes > MAX_TEXT_ENTRY_BYTES) throw new ImportLimitError("IMPORT_TOO_LARGE");
+			styles.add(`<style>${css}</style>`);
 		}
 		const [bodyAt] = elements(html, "body");
 		const content = bodyAt

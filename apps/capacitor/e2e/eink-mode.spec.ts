@@ -69,9 +69,10 @@ test.describe("e-ink mode on a small reader", () => {
 		page,
 	}) => {
 		await freshInstallAtLibrary(page);
-		await page.goto("/tabs/settings/general");
-		await page.getByRole("button", { name: "Dark" }).click();
+		await page.goto("/tabs/settings/appearance");
+		await page.getByRole("radio", { name: "Dark", exact: true }).click();
 		await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+		await page.goto("/tabs/settings/general");
 		await page.locator("#eink-mode").click();
 		await expect(page.locator("html")).toHaveClass(/\beink\b/);
 

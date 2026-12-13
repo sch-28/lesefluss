@@ -26,6 +26,7 @@ import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stat
 import { Route as TabsLibraryStorageRouteImport } from './routes/tabs/library/storage'
 import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
 import { Route as TabsSettingsIndexRouteImport } from './routes/tabs/settings/index'
+import { Route as TabsSettingsAppearanceRouteImport } from './routes/tabs/settings/appearance'
 import { Route as TabsSettingsDesktopRouteImport } from './routes/tabs/settings/desktop'
 import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
 import { Route as TabsSettingsDiagnosticsRouteImport } from './routes/tabs/settings/diagnostics'
@@ -146,6 +147,11 @@ const TabsReaderIdRoute = TabsReaderIdRouteImport.update({
 const TabsSettingsIndexRoute = TabsSettingsIndexRouteImport.update({
   id: '/tabs/settings/',
   path: '/tabs/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsAppearanceRoute = TabsSettingsAppearanceRouteImport.update({
+  id: '/tabs/settings/appearance',
+  path: '/tabs/settings/appearance',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsSettingsDesktopRoute = TabsSettingsDesktopRouteImport.update({
@@ -347,6 +353,7 @@ export interface FileRoutesByFullPath {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByTo {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
@@ -456,6 +464,7 @@ export interface FileRoutesById {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
@@ -512,6 +521,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
@@ -566,6 +576,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
@@ -620,6 +631,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
@@ -675,6 +687,7 @@ export interface RootRouteChildren {
   TabsLibraryStatsRoute: typeof TabsLibraryStatsRoute
   TabsLibraryStorageRoute: typeof TabsLibraryStorageRoute
   TabsReaderIdRoute: typeof TabsReaderIdRoute
+  TabsSettingsAppearanceRoute: typeof TabsSettingsAppearanceRoute
   TabsSettingsDesktopRoute: typeof TabsSettingsDesktopRoute
   TabsSettingsDeviceRoute: typeof TabsSettingsDeviceRoute
   TabsSettingsDiagnosticsRoute: typeof TabsSettingsDiagnosticsRoute
@@ -834,6 +847,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/settings'
       fullPath: '/tabs/settings/'
       preLoaderRoute: typeof TabsSettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/appearance': {
+      id: '/tabs/settings/appearance'
+      path: '/tabs/settings/appearance'
+      fullPath: '/tabs/settings/appearance'
+      preLoaderRoute: typeof TabsSettingsAppearanceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/settings/desktop': {
@@ -1099,6 +1119,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryStatsRoute: TabsLibraryStatsRoute,
   TabsLibraryStorageRoute: TabsLibraryStorageRoute,
   TabsReaderIdRoute: TabsReaderIdRoute,
+  TabsSettingsAppearanceRoute: TabsSettingsAppearanceRoute,
   TabsSettingsDesktopRoute: TabsSettingsDesktopRoute,
   TabsSettingsDeviceRoute: TabsSettingsDeviceRoute,
   TabsSettingsDiagnosticsRoute: TabsSettingsDiagnosticsRoute,

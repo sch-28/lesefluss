@@ -12,6 +12,7 @@ import {
 	type ReadingMode,
 	type SpeedWindow,
 	type ThemeMode,
+	type ThemeSide,
 	type WishlistKind,
 	type WordPosition,
 	wordPos,
@@ -109,6 +110,9 @@ export const settings = sqliteTable("settings", {
 	volumeKeyPageTurn: integer("volume_key_page_turn", { mode: "boolean" }),
 	volumeKeyInvert: integer("volume_key_invert", { mode: "boolean" }).notNull().default(false),
 	themeMode: text("theme_mode").$type<ThemeMode>().notNull().default("manual"),
+	themeLight: text("theme_light").notNull().default("light"),
+	themeDark: text("theme_dark").notNull().default("dark"),
+	themeManual: text("theme_manual").$type<ThemeSide>().notNull().default("dark"),
 	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
 		.notNull()
 		.default(false),
@@ -146,7 +150,7 @@ export const books = sqliteTable("books", {
 	id: text("id").primaryKey(), // random 8-char hex, also used as book.hash on ESP32
 	title: text("title").notNull(),
 	author: text("author"),
-	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'fb2' | 'html' | 'pdf' | 'cbz'
+	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'fb2' | 'docx' | 'mobi' | 'html' | 'pdf' | 'cbz'
 	/**
 	 * The kept original (see services/originals): `originals/<sha256>.<ext>`
 	 * under Directory.Data on native and under `/lesefluss` in OPFS on web, or a
@@ -685,6 +689,26 @@ export const pageMarks = sqliteTable(
 export type PageMarkSyncRow = typeof pageMarks.$inferSelect;
 /** A mark as the reader draws it; whether it has been pushed is sync's own business. */
 export type PageMarkRow = Omit<PageMarkSyncRow, "pushedAt">;
+
+/**
+ * A theme the user made or imported: four colours, the rest derived. `id` carries the
+ * `custom:` prefix the settings' theme columns name it by. Delete tombstones it (`deleted`),
+ * so Undo can lift the tombstone and a later sync can carry the delete.
+ */
+export const customThemes = sqliteTable("custom_themes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mode: text("mode").$type<ThemeSide>().notNull(),
+	background: text("background").notNull(),
+	foreground: text("foreground").notNull(),
+	surface: text("surface").notNull(),
+	accent: text("accent").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type CustomThemeRow = typeof customThemes.$inferSelect;
 
 /**
  * A title saved from Explore without importing it. `ref` is what the import

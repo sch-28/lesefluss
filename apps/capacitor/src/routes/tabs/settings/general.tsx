@@ -4,7 +4,6 @@ import { SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { setSidebarShowsCounts, useSidebarShowsCounts } from "@/components/app-shell/sidebar-prefs";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
-import { ThemeCards } from "@/components/appearance-pickers";
 import { PageBody } from "@/components/page-body";
 import { ModeCards, READER_MODE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
@@ -23,7 +22,7 @@ export const Route = createFileRoute("/tabs/settings/general")({
 const { APP_FONT_SIZE } = SETTING_CONSTRAINTS;
 
 function GeneralSettings() {
-	const { theme, storedTheme, themeMode, isEinkMode, setTheme, setThemeMode } = useTheme();
+	const { isEinkMode } = useTheme();
 	const { appFontSize, adjustAppFontSize, setEinkMode } = useAppearanceSettings();
 	const { data: settings } = queryHooks.useSettings();
 	const { mutate: saveSettings } = queryHooks.useSaveSettings();
@@ -34,30 +33,6 @@ function GeneralSettings() {
 		<div className="bg-background">
 			<PageHeader width="text" title="General" icon={SlidersHorizontal} />
 			<PageBody width="text">
-				<SettingsSection title="Theme">
-					<SettingsRow stacked>
-						<ThemeCards
-							value={themeMode === "system" ? theme : storedTheme}
-							onChange={setTheme}
-							disabled={isEinkMode}
-						/>
-						{isEinkMode && (
-							<p className="m-0 mt-3 text-muted-foreground text-xs">
-								E-ink display is on and uses its own black-on-white look. Your theme comes back when
-								you turn it off.
-							</p>
-						)}
-					</SettingsRow>
-					<ToggleRow
-						id="theme-follows-system"
-						title="System"
-						subtitle="Dark or light, as the device is set. Picking a theme above turns this off. On this device only."
-						checked={themeMode === "system"}
-						disabled={isEinkMode}
-						onCheckedChange={(on) => setThemeMode(on ? "system" : "manual")}
-					/>
-				</SettingsSection>
-
 				<SettingsSection title="Display">
 					<StepperRow
 						label="App text size"

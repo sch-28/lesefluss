@@ -359,6 +359,7 @@ export default defineShots<Page>({
 		}),
 		settings("", "Settings"),
 		settings("general", "General"),
+		settings("appearance", "Appearance"),
 		settings("reader", "Reader"),
 		settings("rsvp", /RSVP/),
 		settings("read-aloud", "Listen"),

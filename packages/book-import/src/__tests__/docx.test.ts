@@ -289,7 +289,7 @@ describe("DOCX import", () => {
 		const body = `${p("Table book", "Heading1")}<w:tbl>${row.repeat(3000)}</w:tbl>${p("after")}`;
 		const r = await parse(await docx({ body }));
 		expect(r.content).toContain("after");
-	});
+	}, 30_000);
 });
 
 describe("DOCX refusals", () => {

@@ -442,7 +442,7 @@ clears it. See ADR-0006.
 ### Book-format importer
 
 The importer that writes [book markup](#book-markup) and an import report beside the canonical
-text, for EPUB, TXT, Markdown, HTML and PDF files and for articles fetched by URL
+text, for EPUB, FB2, DOCX, MOBI/AZW3, TXT, Markdown, HTML and PDF files and for articles fetched by URL
 (`BookFormatOptions` in `@lesefluss/book-import`). An EPUB section is styled in a sandboxed frame,
 so class-only styling survives; a section the styled pass fails on keeps its text as plain
 paragraphs. Every file and URL import in the app runs it; only pasted text goes through the legacy

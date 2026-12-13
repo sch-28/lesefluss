@@ -43,7 +43,6 @@ import {
 import { canParseEpub } from "./matchers";
 
 export type { PageListEntry } from "../convert/assemble";
-export { sizeFigures } from "../convert/image-store";
 
 const EXTERNAL_SRC_RE = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 

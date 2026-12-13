@@ -10,8 +10,9 @@ export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 export const READER_THEMES = ["dark", "sepia", "light", "high-contrast"] as const;
 export type ReaderTheme = (typeof READER_THEMES)[number];
 
-/** Kept apart from the theme: "system" picks dark or light, the stored theme stays the manual choice. */
+/** "manual" shows the theme of `ThemeSide` the user fixed; "system" follows the device's light or dark. */
 export type ThemeMode = "manual" | "system";
+export type ThemeSide = "light" | "dark";
 
 export const READER_ORIENTATIONS = ["auto", "portrait", "landscape"] as const;
 export type ReaderOrientation = (typeof READER_ORIENTATIONS)[number];
@@ -98,6 +99,9 @@ export const DEFAULT_SETTINGS = {
 	EINK_MODE: false, // static, high-contrast UI with instant page turns for e-ink screens; device-local
 	VOLUME_KEY_INVERT: false, // volume up turns forward instead of down; device-local
 	THEME_MODE: "manual", // 'manual' | 'system' - 'system' follows the device's light or dark; device-local
+	THEME_LIGHT: "light", // the theme shown while light: a theme registry id; device-local until sync carries it
+	THEME_DARK: "dark", // the theme shown while dark: a theme registry id; device-local until sync carries it
+	THEME_MANUAL: "dark", // 'light' | 'dark' - which of the two the manual mode shows; device-local
 	READER_KEEP_SCREEN_ON: false, // screen stays awake while a book is open; device-local
 	READER_ORIENTATION: "auto", // 'auto' | 'portrait' | 'landscape' while a book is open (Android); device-local
 	READER_FULLSCREEN: false, // system bars hidden while a book is open (Android); device-local
