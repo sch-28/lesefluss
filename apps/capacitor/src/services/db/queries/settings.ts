@@ -3,6 +3,7 @@ import {
 	DEFAULT_SETTINGS,
 	type ReaderTheme,
 	SYNCED_SETTING_KEYS,
+	type ThemeSide,
 } from "@lesefluss/core";
 import { and, eq, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
@@ -33,6 +34,8 @@ export async function getSettings(): Promise<Settings> {
 	if (rows.length > 0) return rows[0];
 
 	// First run - seed defaults
+	const seededTheme = systemReaderTheme();
+	const seededSide: ThemeSide = seededTheme === "dark" ? "dark" : "light";
 	const defaults = {
 		id: SETTINGS_ID,
 		wpm: DEFAULT_SETTINGS.WPM,
@@ -49,7 +52,7 @@ export async function getSettings(): Promise<Settings> {
 		displayOffTimeout: DEFAULT_SETTINGS.DISPLAY_OFF_TIMEOUT,
 		deepSleepTimeout: DEFAULT_SETTINGS.DEEP_SLEEP_TIMEOUT,
 		brightness: DEFAULT_SETTINGS.BRIGHTNESS,
-		readerTheme: systemReaderTheme(),
+		readerTheme: seededTheme,
 		readerFontSize: DEFAULT_SETTINGS.READER_FONT_SIZE,
 		readerFontFamily: DEFAULT_SETTINGS.READER_FONT_FAMILY,
 		readerBold: DEFAULT_SETTINGS.READER_BOLD,
@@ -78,6 +81,9 @@ export async function getSettings(): Promise<Settings> {
 		volumeKeyPageTurn: null,
 		volumeKeyInvert: DEFAULT_SETTINGS.VOLUME_KEY_INVERT,
 		themeMode: DEFAULT_SETTINGS.THEME_MODE,
+		themeLight: DEFAULT_SETTINGS.THEME_LIGHT,
+		themeDark: DEFAULT_SETTINGS.THEME_DARK,
+		themeManual: seededSide,
 		readerKeepScreenOn: DEFAULT_SETTINGS.READER_KEEP_SCREEN_ON,
 		readerOrientation: DEFAULT_SETTINGS.READER_ORIENTATION,
 		readerFullscreen: DEFAULT_SETTINGS.READER_FULLSCREEN,

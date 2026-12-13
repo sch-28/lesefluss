@@ -12,6 +12,7 @@ import {
 	type ReadingMode,
 	type SpeedWindow,
 	type ThemeMode,
+	type ThemeSide,
 	type WishlistKind,
 	type WordPosition,
 	wordPos,
@@ -109,6 +110,9 @@ export const settings = sqliteTable("settings", {
 	volumeKeyPageTurn: integer("volume_key_page_turn", { mode: "boolean" }),
 	volumeKeyInvert: integer("volume_key_invert", { mode: "boolean" }).notNull().default(false),
 	themeMode: text("theme_mode").$type<ThemeMode>().notNull().default("manual"),
+	themeLight: text("theme_light").notNull().default("light"),
+	themeDark: text("theme_dark").notNull().default("dark"),
+	themeManual: text("theme_manual").$type<ThemeSide>().notNull().default("dark"),
 	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
 		.notNull()
 		.default(false),

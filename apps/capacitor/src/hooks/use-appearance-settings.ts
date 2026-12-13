@@ -11,18 +11,12 @@ import {
 } from "@lesefluss/core";
 import { usePrefersReducedMotion } from "@lesefluss/ui/use-prefers-reduced-motion";
 import type React from "react";
-import { type AppTheme, useTheme } from "../contexts/theme-context";
+import { useTheme } from "../contexts/theme-context";
 import { queryHooks } from "../services/db/hooks";
 import type { Settings } from "../services/db/schema";
 import { FONT_FAMILIES } from "../theme/reader-fonts";
-import { THEME_REGISTRY } from "../theme/registry";
 
 export { FONT_FAMILIES };
-
-export const THEMES: { value: AppTheme; label: string }[] = THEME_REGISTRY.map((t) => ({
-	value: t.id,
-	label: t.label,
-}));
 
 const fontFamilyOf = (family: string) => FONT_FAMILIES.find((f) => f.value === family);
 

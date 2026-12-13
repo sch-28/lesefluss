@@ -9,7 +9,8 @@
 		const sys = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 		const eink = localStorage.getItem("app-eink") === "1";
 		const followsSystem = localStorage.getItem("app-theme-mode") === "system";
-		const t = eink ? "light" : followsSystem ? sys : cached || sys;
+		const sideTheme = localStorage.getItem(sys === "dark" ? "app-theme-dark" : "app-theme-light");
+		const t = eink ? "light" : followsSystem ? sideTheme || sys : cached || sys;
 		const theme = boot.themes[t] || boot.themes[boot.fallback];
 		// Only <html>: <body> does not exist yet while <head> is parsed.
 		// theme-context puts the same classes on both once it mounts.

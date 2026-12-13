@@ -3,11 +3,11 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@lesefluss/ui/popover";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Stepper } from "@lesefluss/ui/stepper";
-import { Switch } from "@lesefluss/ui/switch";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { Check, ChevronLeft, ChevronRight, Palette } from "lucide-react";
 import type React from "react";
-import { useId, useState } from "react";
-import { ThemeCards } from "../../components/appearance-pickers";
+import { useState } from "react";
+import { ThemeCards, themeCardActionClass } from "../../components/appearance-pickers";
 import {
 	ColumnsControl,
 	layoutSummary,
@@ -23,6 +23,7 @@ import {
 	useAppearanceSettings,
 } from "../../hooks/use-appearance-settings";
 import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
+import { themesFor } from "../../theme/registry";
 import { BrightnessControl, BrightnessSummary } from "./brightness-control";
 import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 
@@ -80,8 +81,12 @@ const AppearancePopover: React.FC<Props> = ({
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { theme, storedTheme, themeMode, setTheme, setThemeMode } = useTheme();
-	const systemSwitchId = useId();
+	const { theme, activeSide, setTheme } = useTheme();
+	const navigate = useNavigate();
+	const openAppearanceSettings = () => {
+		handleOpenChange(false);
+		navigate({ to: "/tabs/settings/appearance" });
+	};
 	const {
 		fontSize,
 		fontFamily,
@@ -224,31 +229,27 @@ const AppearancePopover: React.FC<Props> = ({
 								Theme · {isEinkMode ? "set by E-ink display" : "applies to the whole app"}
 							</span>
 							<ThemeCards
-								value={themeMode === "system" ? theme : storedTheme}
+								themes={themesFor(activeSide)}
+								value={theme}
 								onChange={setTheme}
 								disabled={isEinkMode}
 								compact
-							/>
-							{!isEinkMode && (
-								<label
-									htmlFor={systemSwitchId}
-									className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"
-									data-testid="appearance-theme-system"
-								>
-									<span className="flex min-w-0 flex-col">
-										<span>System</span>
-										<span className="text-muted-foreground text-xs">
-											Dark or light, as the device is set
+								trailing={
+									<button
+										type="button"
+										onClick={openAppearanceSettings}
+										className={themeCardActionClass(true)}
+										data-testid="appearance-more-themes"
+									>
+										<span className="flex size-8 items-center justify-center">
+											<Palette className="size-5 text-muted-foreground" />
 										</span>
-									</span>
-									<Switch
-										id={systemSwitchId}
-										checked={themeMode === "system"}
-										onCheckedChange={(on) => setThemeMode(on ? "system" : "manual")}
-										aria-label="System theme"
-									/>
-								</label>
-							)}
+										<span className="max-w-full text-balance text-center font-medium text-foreground text-xs leading-tight">
+											More themes
+										</span>
+									</button>
+								}
+							/>
 						</div>
 						{IS_READER_WINDOW_SUPPORTED && !isEinkMode && (
 							<button

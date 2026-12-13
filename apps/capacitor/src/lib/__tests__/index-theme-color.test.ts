@@ -70,4 +70,15 @@ describe("first paint before the app loads", () => {
 		expect(system.classes).toEqual(["dark"]);
 		expect(runThemeScript({}, false).classes).toEqual(["light"]);
 	});
+
+	it("paints the chosen theme of the device's side in the system mode", () => {
+		const cache = {
+			"app-theme": "light",
+			"app-theme-mode": "system",
+			"app-theme-light": "ivory",
+			"app-theme-dark": "polar-night",
+		};
+		expect(runThemeScript(cache, true).classes).toEqual(["dark", "theme-polar-night"]);
+		expect(runThemeScript(cache, false).classes).toEqual(["theme-ivory"]);
+	});
 });

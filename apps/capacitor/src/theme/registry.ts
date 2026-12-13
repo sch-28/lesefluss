@@ -1,11 +1,23 @@
-import type { ReaderTheme } from "@lesefluss/core";
+import type { ReaderTheme, ThemeSide } from "@lesefluss/core";
 
-export type ThemeId = ReaderTheme;
+export const THEME_IDS = [
+	"light",
+	"ivory",
+	"solarized-light",
+	"polar-day",
+	"sepia",
+	"dark",
+	"polar-night",
+	"solarized-dark",
+	"terminal",
+	"high-contrast",
+] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
 
 export type ThemeDefinition = {
 	id: ThemeId;
 	label: string;
-	mode: "light" | "dark";
+	mode: ThemeSide;
 	/**
 	 * Put on <html> and <body>. Sepia's class is not its id: Tailwind's `sepia`
 	 * utility is a filter that would tone the whole page. High contrast carries
@@ -19,7 +31,7 @@ export type ThemeDefinition = {
 };
 
 /**
- * Every theme, light to dark (the order a reader scans for "lighter" or "darker").
+ * Every theme, the light ones first, each side's default first. Colours beyond the first four live in theme/themes.css.
  * Pure data: vite.config.ts and the desktop main process import it too.
  */
 export const THEME_REGISTRY: readonly ThemeDefinition[] = [
@@ -30,6 +42,30 @@ export const THEME_REGISTRY: readonly ThemeDefinition[] = [
 		classes: ["light"],
 		background: "#fdfcfb",
 		swatch: "bg-white text-zinc-900 border-zinc-200",
+	},
+	{
+		id: "ivory",
+		label: "Ivory",
+		mode: "light",
+		classes: ["theme-ivory"],
+		background: "#fbf7ee",
+		swatch: "bg-[#fbf7ee] text-[#2b2620] border-[#e3d9c3]",
+	},
+	{
+		id: "solarized-light",
+		label: "Solarized Light",
+		mode: "light",
+		classes: ["theme-solarized-light"],
+		background: "#fdf6e3",
+		swatch: "bg-[#fdf6e3] text-[#36474f] border-[#dcd4bd]",
+	},
+	{
+		id: "polar-day",
+		label: "Polar Day",
+		mode: "light",
+		classes: ["theme-polar-day"],
+		background: "#eceff4",
+		swatch: "bg-[#eceff4] text-[#2e3440] border-[#d3d9e3]",
 	},
 	{
 		id: "sepia",
@@ -46,6 +82,30 @@ export const THEME_REGISTRY: readonly ThemeDefinition[] = [
 		classes: ["dark"],
 		background: "#0c0d0e",
 		swatch: "bg-zinc-900 text-zinc-100 border-zinc-700",
+	},
+	{
+		id: "polar-night",
+		label: "Polar Night",
+		mode: "dark",
+		classes: ["dark", "theme-polar-night"],
+		background: "#2e3440",
+		swatch: "bg-[#2e3440] text-[#eceff4] border-[#4c566a]",
+	},
+	{
+		id: "solarized-dark",
+		label: "Solarized Dark",
+		mode: "dark",
+		classes: ["dark", "theme-solarized-dark"],
+		background: "#002b36",
+		swatch: "bg-[#002b36] text-[#c5cfcf] border-[#1d4652]",
+	},
+	{
+		id: "terminal",
+		label: "Terminal",
+		mode: "dark",
+		classes: ["dark", "theme-terminal"],
+		background: "#0a0f0a",
+		swatch: "bg-[#0a0f0a] text-[#b6f5b6] border-[#1f3a1f]",
 	},
 	{
 		id: "high-contrast",
@@ -65,6 +125,19 @@ export const DEFAULT_THEME_BY_MODE = { light: "light", dark: "dark" } as const s
 	ThemeDefinition["mode"],
 	ThemeId
 >;
+
+export function themesFor(mode: ThemeSide): ThemeDefinition[] {
+	return THEME_REGISTRY.filter((t) => t.mode === mode);
+}
+
+/**
+ * The synced `readerTheme` older app versions read with a strict four-value enum,
+ * so a newer theme goes out as the nearest of the four.
+ */
+export function legacyThemeFor(id: ThemeId): ReaderTheme {
+	if (id === "sepia" || id === "high-contrast" || id === "light" || id === "dark") return id;
+	return themeDefinition(id).mode;
+}
 
 export function themeDefinition(id: ThemeId): ThemeDefinition {
 	const found = THEME_REGISTRY.find((t) => t.id === id);

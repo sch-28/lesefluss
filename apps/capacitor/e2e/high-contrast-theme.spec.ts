@@ -5,6 +5,9 @@ import { reader } from "./page-objects/reader";
 
 const PHONE = { width: 420, height: 900 };
 
+// The Aa menu offers the showing side's themes; a dark device seeds a fresh install dark.
+test.use({ colorScheme: "dark" });
+
 async function chooseHighContrast(page: Page) {
 	await reader.openAppearance(page);
 	await page.getByRole("button", { name: "High contrast", exact: true }).click();

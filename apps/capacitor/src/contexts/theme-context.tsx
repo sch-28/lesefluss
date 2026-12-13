@@ -1,5 +1,5 @@
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { DEFAULT_SETTINGS, type ThemeMode } from "@lesefluss/core";
+import { DEFAULT_SETTINGS, type ThemeMode, type ThemeSide } from "@lesefluss/core";
 import { EINK_CLASS } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { MotionConfig } from "framer-motion";
 import type React from "react";
@@ -9,6 +9,7 @@ import { getDesktopBridge } from "../services/desktop";
 import {
 	DEFAULT_THEME_BY_MODE,
 	EINK_BACKGROUND,
+	legacyThemeFor,
 	THEME_REGISTRY,
 	type ThemeId,
 	themeDefinition,
@@ -19,6 +20,8 @@ export type AppTheme = ThemeId;
 
 const THEME_CACHE_KEY = "app-theme";
 const THEME_MODE_CACHE_KEY = "app-theme-mode";
+const THEME_LIGHT_CACHE_KEY = "app-theme-light";
+const THEME_DARK_CACHE_KEY = "app-theme-dark";
 const EINK_CACHE_KEY = "app-eink";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
@@ -53,27 +56,40 @@ export function themeClasses(theme: AppTheme): readonly string[] {
 /** Every class a theme can set, plus the bare `sepia` an older build left behind. */
 const ALL_THEME_CLASSES = [...new Set(THEME_REGISTRY.flatMap((t) => [t.id, ...t.classes]))];
 
-/** A theme synced from a newer app version that this build doesn't know falls back to dark. */
-export function storedThemeFor(raw: string | undefined): AppTheme {
-	return isAppTheme(raw) ? raw : DEFAULT_THEME_BY_MODE.dark;
-}
-
 export function themeModeFor(raw: string | undefined): ThemeMode {
 	return raw === "system" ? "system" : "manual";
 }
 
-/** What the device's light or dark setting picks, when the mode follows it. */
-export function systemThemeFor(prefersDark: boolean): AppTheme {
-	return DEFAULT_THEME_BY_MODE[prefersDark ? "dark" : "light"];
+export function themeSideFor(raw: string | undefined): ThemeSide {
+	return raw === "light" ? "light" : "dark";
 }
 
-/** The theme the app shows, before e-ink mode overrides it. */
-export function effectiveThemeFor(
-	storedTheme: AppTheme,
+/** A side's chosen theme; an unknown id (a newer version's theme) or one of the other side shows the side's default. */
+export function sideThemeFor(side: ThemeSide, raw: string | undefined): AppTheme {
+	return isAppTheme(raw) && themeDefinition(raw).mode === side ? raw : DEFAULT_THEME_BY_MODE[side];
+}
+
+/** Which side shows: the device's while the mode follows it, else the one the user fixed. */
+export function activeSideFor(
 	mode: ThemeMode,
+	manualSide: ThemeSide,
 	prefersDark: boolean,
-): AppTheme {
-	return mode === "system" ? systemThemeFor(prefersDark) : storedTheme;
+): ThemeSide {
+	if (mode === "system") return prefersDark ? "dark" : "light";
+	return manualSide;
+}
+
+/** What Settings > Appearance shows as one choice: the device-local mode and side together. */
+export type AppearanceMode = ThemeSide | "system";
+
+export const APPEARANCE_MODE_LABELS: Record<AppearanceMode, string> = {
+	light: "Light",
+	dark: "Dark",
+	system: "System",
+};
+
+export function appearanceModeFor(mode: ThemeMode, manualSide: ThemeSide): AppearanceMode {
+	return mode === "system" ? "system" : manualSide;
 }
 
 function subscribeColorScheme(onChange: () => void): () => void {
@@ -112,11 +128,14 @@ function readCachedEinkMode(): boolean {
 	}
 }
 
+/** What boot/theme.js needs to paint the right theme before the settings load. */
+export type ThemeCache = { mode: ThemeMode; light: AppTheme; dark: AppTheme };
+
 export function applyAppearance(
 	theme: AppTheme,
 	appFontSize: number,
 	isEinkMode: boolean,
-	mode: ThemeMode = "manual",
+	cache?: ThemeCache,
 ) {
 	// Apply to both: <html> so shadcn portals inherit, <body> so legacy Ionic
 	// CSS (monochrome.css uses `body.dark` selectors) still fires during the
@@ -137,7 +156,11 @@ export function applyAppearance(
 	// avoiding a flash of unstyled background before the DB hydrates.
 	try {
 		localStorage.setItem(THEME_CACHE_KEY, theme);
-		localStorage.setItem(THEME_MODE_CACHE_KEY, mode);
+		localStorage.setItem(THEME_MODE_CACHE_KEY, cache?.mode ?? "manual");
+		if (cache) {
+			localStorage.setItem(THEME_LIGHT_CACHE_KEY, cache.light);
+			localStorage.setItem(THEME_DARK_CACHE_KEY, cache.dark);
+		}
 		localStorage.setItem(EINK_CACHE_KEY, isEinkMode ? "1" : "0");
 	} catch {}
 }
@@ -148,16 +171,18 @@ export function systemBarsStyleFor(theme: AppTheme): SystemBarsStyle {
 }
 
 interface ThemeContextValue {
-	/** The theme in effect: `light` while e-ink mode overrides the stored one. */
+	/** The theme in effect: `light` while e-ink mode overrides the chosen one. */
 	theme: AppTheme;
-	/** What the user picked. E-ink mode and the system mode never change it, since it syncs to other devices. */
-	storedTheme: AppTheme;
-	/** On this device only: "system" shows dark or light as the device is set, over the stored theme. */
-	themeMode: ThemeMode;
+	/** The side showing now, light or dark, as e-ink mode leaves it. */
+	activeSide: ThemeSide;
+	themeLight: AppTheme;
+	themeDark: AppTheme;
+	/** On this device only: Light, Dark, or System (the device's light or dark). */
+	appearanceMode: AppearanceMode;
 	isEinkMode: boolean;
-	/** An explicit pick: it also leaves the system mode. */
+	/** Makes `t` its side's theme; which side shows is the mode's alone. */
 	setTheme: (t: AppTheme) => void;
-	setThemeMode: (mode: ThemeMode) => void;
+	setAppearanceMode: (mode: AppearanceMode) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -166,41 +191,53 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const { data: settings } = queryHooks.useSettings();
 	const saveMutation = queryHooks.useSaveSettings();
 
-	const storedTheme = storedThemeFor(settings?.readerTheme);
 	// Until settings load, trust what index.html already painted from the cache.
 	const isEinkMode = settings ? settings.einkMode : readCachedEinkMode();
 	const isLoaded = settings !== undefined;
 	const themeMode = themeModeFor(settings?.themeMode);
+	const manualSide = themeSideFor(settings?.themeManual);
+	const themeLight = sideThemeFor("light", settings?.themeLight);
+	const themeDark = sideThemeFor("dark", settings?.themeDark);
 	const prefersDark = useSyncExternalStore(subscribeColorScheme, prefersDarkScheme);
-	const theme: AppTheme = isEinkMode
-		? "light"
-		: effectiveThemeFor(storedTheme, themeMode, prefersDark);
+	const activeSide = activeSideFor(themeMode, manualSide, prefersDark);
+	const chosen = activeSide === "dark" ? themeDark : themeLight;
+	const theme: AppTheme = isEinkMode ? "light" : chosen;
+	const appearanceMode = appearanceModeFor(themeMode, manualSide);
 	const appFontSize = settings?.appFontSize ?? DEFAULT_SETTINGS.APP_FONT_SIZE;
 
-	const rawTheme = settings?.readerTheme;
+	const rawReaderTheme = settings?.readerTheme;
 	const setTheme = useCallback(
 		(t: AppTheme) => {
+			const side = themeDefinition(t).mode;
+			const legacy = legacyThemeFor(t);
 			const patch = {
-				...(t !== rawTheme ? { readerTheme: t } : {}),
-				...(themeMode === "system" ? { themeMode: "manual" as const } : {}),
+				...(side === "light" ? { themeLight: t } : { themeDark: t }),
+				...(legacy !== rawReaderTheme ? { readerTheme: legacy } : {}),
 			};
-			if (Object.keys(patch).length > 0) saveMutation.mutate(patch);
+			saveMutation.mutate(patch);
 		},
-		[saveMutation, rawTheme, themeMode],
+		[saveMutation, rawReaderTheme],
 	);
-	const setThemeMode = useCallback(
-		(mode: ThemeMode) => {
-			if (mode !== themeMode) saveMutation.mutate({ themeMode: mode });
+	const setAppearanceMode = useCallback(
+		(mode: AppearanceMode) => {
+			if (mode === appearanceMode) return;
+			saveMutation.mutate(
+				mode === "system" ? { themeMode: "system" } : { themeMode: "manual", themeManual: mode },
+			);
 		},
-		[saveMutation, themeMode],
+		[saveMutation, appearanceMode],
 	);
 
 	// Only once settings have loaded: applying the defaults first would strip
 	// the cached classes and flash a dark frame, a full panel refresh on e-ink.
 	useEffect(() => {
 		if (!isLoaded) return;
-		applyAppearance(theme, appFontSize, isEinkMode, themeMode);
-	}, [isLoaded, theme, appFontSize, isEinkMode, themeMode]);
+		applyAppearance(theme, appFontSize, isEinkMode, {
+			mode: themeMode,
+			light: themeLight,
+			dark: themeDark,
+		});
+	}, [isLoaded, theme, appFontSize, isEinkMode, themeMode, themeLight, themeDark]);
 
 	useEffect(() => {
 		if (!isLoaded || !Capacitor.isNativePlatform()) return;
@@ -211,7 +248,16 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
 	return (
 		<ThemeContext.Provider
-			value={{ theme, storedTheme, themeMode, isEinkMode, setTheme, setThemeMode }}
+			value={{
+				theme,
+				activeSide,
+				themeLight,
+				themeDark,
+				appearanceMode,
+				isEinkMode,
+				setTheme,
+				setAppearanceMode,
+			}}
 		>
 			{/* CSS cannot reach framer-motion; this makes every motion component jump to its end state. */}
 			<MotionConfig skipAnimations={isEinkMode} reducedMotion={isEinkMode ? "always" : "user"}>

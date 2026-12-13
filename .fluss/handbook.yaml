@@ -109,12 +109,18 @@ solutions:
       only when its height matches the loaded height exactly, else a spinner in a box of that
       height. Never merge queries just to avoid a shift: it costs load time and navigation delay.
 
-      **Themes:** dark (default), sepia, light and high contrast (`dark high-contrast`, white on
-      black with yellow accents), plus e-ink mode, which renders light with a grey-safe palette
-      (`apps/capacitor/src/theme/`). Every screen works in all of them. The reader theme is the
-      app theme: picking one in the reader changes the whole app (LESE-190.7). The four themes
-      change colours only, never font size, weight or spacing; e-ink mode may add borders, bold
-      and underline cues. High contrast shows no non-HC accent colours (today rings, avatars,
+      **Themes:** every built-in theme is an entry in `apps/capacitor/src/theme/registry.ts`
+      (light side: light, ivory, solarized light, polar day, sepia; dark side: dark (default),
+      polar night, solarized dark, terminal, high contrast, which is `dark high-contrast`, white
+      on black with yellow accents), its tokens in `variables.css` or `themes.css`; a new theme
+      is a registry entry plus a token block, never a branch in a screen. The user picks one
+      theme for light and one for dark in Settings > Appearance and a mode (Light, Dark or
+      System, on this device only); the reader's Aa offers the current side's themes. E-ink
+      mode renders light with a grey-safe palette and disables the theme choice. Every screen
+      works in all of them. The reader theme is the app theme: picking one in the reader
+      changes the whole app (LESE-190.7). Themes change colours only, never font size, weight
+      or spacing; e-ink mode may add borders, bold and underline cues. High contrast shows no
+      non-HC accent colours (today rings, avatars,
       badges keep the yellow palette). Status colours are theme tokens (`success`, `warning`,
       `info`, `heat` for a ramp, `mark` for a search hit) that every theme defines, high contrast
       in its yellow palette and e-ink in black with a non-colour cue; no screen uses a raw

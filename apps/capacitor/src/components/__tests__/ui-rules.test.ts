@@ -140,6 +140,7 @@ const CSS_TOKEN_FILES = new Set([
 	"apps/capacitor/src/theme/variables.css",
 	"apps/capacitor/src/theme/eink.css",
 	"apps/capacitor/src/theme/toast.css",
+	"apps/capacitor/src/theme/themes.css",
 ]);
 
 const NAMED_COLOURS =

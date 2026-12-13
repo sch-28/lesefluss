@@ -1,26 +1,28 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	activeSideFor,
+	appearanceModeFor,
 	applyAppearance,
 	applyThemeColor,
-	effectiveThemeFor,
 	focalLetterColorFor,
 	isDarkTheme,
-	storedThemeFor,
+	sideThemeFor,
 	systemBarsStyleFor,
 	themeClasses,
 	themeColorFor,
 	themeModeFor,
+	themeSideFor,
 } from "../theme-context";
 
 describe("system theme mode", () => {
-	it("follows the device's dark or light setting over the stored theme", () => {
-		expect(effectiveThemeFor("sepia", "system", true)).toBe("dark");
-		expect(effectiveThemeFor("high-contrast", "system", false)).toBe("light");
+	it("shows the device's side while the mode follows it", () => {
+		expect(activeSideFor("system", "light", true)).toBe("dark");
+		expect(activeSideFor("system", "dark", false)).toBe("light");
 	});
 
-	it("leaves the stored theme in effect when the mode is manual", () => {
-		expect(effectiveThemeFor("sepia", "manual", true)).toBe("sepia");
-		expect(effectiveThemeFor("dark", "manual", false)).toBe("dark");
+	it("shows the fixed side when the mode is manual", () => {
+		expect(activeSideFor("manual", "light", true)).toBe("light");
+		expect(activeSideFor("manual", "dark", false)).toBe("dark");
 	});
 
 	it("reads anything but system as manual, today's behaviour", () => {
@@ -29,22 +31,39 @@ describe("system theme mode", () => {
 		expect(themeModeFor("system")).toBe("system");
 	});
 
-	it("caches the mode for the first paint", () => {
-		applyAppearance("dark", 16, false, "system");
+	it("reads an unknown fixed side as dark, the old default", () => {
+		expect(themeSideFor("light")).toBe("light");
+		expect(themeSideFor(undefined)).toBe("dark");
+		expect(themeSideFor("scheduled")).toBe("dark");
+	});
+
+	it("shows the mode and the fixed side as one choice", () => {
+		expect(appearanceModeFor("system", "light")).toBe("system");
+		expect(appearanceModeFor("manual", "light")).toBe("light");
+		expect(appearanceModeFor("manual", "dark")).toBe("dark");
+	});
+
+	it("caches the mode and both sides' themes for the first paint", () => {
+		applyAppearance("dark", 16, false, { mode: "system", light: "ivory", dark: "terminal" });
 		expect(localStorage.getItem("app-theme-mode")).toBe("system");
+		expect(localStorage.getItem("app-theme-light")).toBe("ivory");
+		expect(localStorage.getItem("app-theme-dark")).toBe("terminal");
 		applyAppearance("dark", 16, false);
 		expect(localStorage.getItem("app-theme-mode")).toBe("manual");
 	});
 });
 
-describe("storedThemeFor", () => {
-	it("reads a theme from a newer app version as dark", () => {
-		expect(storedThemeFor("contrast")).toBe("dark");
+describe("sideThemeFor", () => {
+	it("reads a theme from a newer app version as the side's default", () => {
+		expect(sideThemeFor("dark", "contrast")).toBe("dark");
+		expect(sideThemeFor("light", "paper")).toBe("light");
 	});
 
-	it("keeps a known theme", () => {
-		expect(storedThemeFor("sepia")).toBe("sepia");
-		expect(storedThemeFor("high-contrast")).toBe("high-contrast");
+	it("keeps a known theme of the side and refuses one of the other side", () => {
+		expect(sideThemeFor("light", "sepia")).toBe("sepia");
+		expect(sideThemeFor("dark", "high-contrast")).toBe("high-contrast");
+		expect(sideThemeFor("light", "polar-night")).toBe("light");
+		expect(sideThemeFor("dark", "ivory")).toBe("dark");
 	});
 });
 
@@ -67,6 +86,8 @@ describe("high contrast counts as dark", () => {
 		expect(isDarkTheme("high-contrast")).toBe(true);
 		expect(isDarkTheme("dark")).toBe(true);
 		expect(isDarkTheme("light")).toBe(false);
+		expect(isDarkTheme("terminal")).toBe(true);
+		expect(isDarkTheme("ivory")).toBe(false);
 	});
 });
 

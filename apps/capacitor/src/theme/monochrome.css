@@ -103,12 +103,15 @@
 	break-inside: avoid;
 }
 
-/* A white image background is invisible on the light page. On sepia, multiply
+/* A white image background is invisible on the light page. On sepia and the other tinted light themes, multiply
  * lets the page colour show through white pixels; drawings and photos both
  * survive it. On dark, only line art is inverted: white becomes black, which
  * screen then dissolves into the page, leaving light strokes. A photo would
  * come out as a negative, so it keeps its white box instead. */
-.theme-sepia .lf-image {
+.theme-sepia .lf-image,
+.theme-ivory .lf-image,
+.theme-solarized-light .lf-image,
+.theme-polar-day .lf-image {
 	mix-blend-mode: multiply;
 }
 

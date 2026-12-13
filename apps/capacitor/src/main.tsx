@@ -33,6 +33,7 @@ import { IS_WEB } from "./utils/platform";
 // order. See theme/legacy.css for why this file exists.
 import "./theme/legacy.css";
 import "./theme/variables.css";
+import "./theme/themes.css";
 
 async function bootstrap() {
 	shortenBridgeLog();

@@ -652,6 +652,13 @@
       "when": 1788566400000,
       "tag": "0107_page_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1788652800000,
+      "tag": "0108_theme_per_mode",
+      "breakpoints": true
     }
   ]
 }
