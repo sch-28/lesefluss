@@ -37,6 +37,14 @@ export const customThemeColorsSchema = z.strictObject({
 
 export const themeSideSchema = z.enum(["light", "dark"]);
 
+export const CUSTOM_THEME_ID_REGEX =
+	/^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * A built-in id or a custom one. Built-ins are only checked for shape: a newer app's
+ * built-in must reach an older one intact, which then shows its side's default.
+ */
+export const THEME_ID_REGEX = /^(?:[a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$/;
+
 /** The theme itself, as a file and as a synced row carry it. */
 export const customThemeContentSchema = z.strictObject({
 	name: customThemeNameSchema,

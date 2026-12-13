@@ -44,6 +44,7 @@ import {
 	upsertSyncCollections,
 } from "~/lib/sync-collection-upsert";
 import { upsertSyncConnectors } from "~/lib/sync-connector-upsert";
+import { upsertSyncCustomThemes } from "~/lib/sync-custom-theme-upsert";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
@@ -566,6 +567,9 @@ export const Route = createFileRoute("/api/sync")({
 					// Absent from older clients and with stats sync off: nothing to merge.
 					if (payload.speedTests) {
 						await upsertSyncSpeedTests(tx, userId, payload.speedTests);
+					}
+					if (payload.customThemes) {
+						await upsertSyncCustomThemes(tx, userId, payload.customThemes);
 					}
 					if (upserted.rejectedPositions.length > 0) {
 						console.warn(

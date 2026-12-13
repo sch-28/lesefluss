@@ -19,6 +19,7 @@ import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
 	bookKeys,
+	customThemeKeys,
 	glossaryKeys,
 	readingSessionKeys,
 	serialKeys,
@@ -40,6 +41,7 @@ import { buildBookMergeUpdate, finishToAdopt, positionPastText } from "./book-me
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
 import { buildConnectorMerge } from "./connector-sync";
+import { buildCustomThemeMerge } from "./custom-theme-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
@@ -901,6 +903,21 @@ export async function applySnapshot(
 		if (merge.deletes.length > 0 && !backup) await queries.hardDeleteWishlist(merge.deletes);
 		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
 	}
+	// Absent from an older server: leave local custom themes alone.
+	if (data.customThemes) {
+		const merge = buildCustomThemeMerge(
+			await queries.getAllCustomThemesForSync(),
+			data.customThemes,
+		);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed custom theme(s)`);
+		}
+		if (merge.upserts.length > 0) {
+			await queries.upsertCustomThemes(merge.upserts);
+			counts.otherRestored += merge.upserts.length;
+			changed = true;
+		}
+	}
 	// Absent from an older server and an older backup: leave local connections alone.
 	if (data.connectors) {
 		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
@@ -988,6 +1005,7 @@ export async function applySnapshot(
 export function invalidateMergedData(): void {
 	queryClient.invalidateQueries({ queryKey: bookKeys.all });
 	queryClient.invalidateQueries({ queryKey: settingsKeys.all });
+	queryClient.invalidateQueries({ queryKey: customThemeKeys.all });
 	queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
 	queryClient.invalidateQueries({ queryKey: serialKeys.all });
 	queryClient.invalidateQueries({ queryKey: readingSessionKeys.all });

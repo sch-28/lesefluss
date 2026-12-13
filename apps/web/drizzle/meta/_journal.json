@@ -575,6 +575,13 @@
       "when": 1788220800000,
       "tag": "0096_connector_shared_by",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1788393600000,
+      "tag": "0098_theme_sync",
+      "breakpoints": true
     }
   ]
 }

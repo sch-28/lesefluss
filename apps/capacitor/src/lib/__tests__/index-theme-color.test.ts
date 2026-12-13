@@ -81,4 +81,42 @@ describe("first paint before the app loads", () => {
 		expect(runThemeScript(cache, true).classes).toEqual(["dark", "theme-polar-night"]);
 		expect(runThemeScript(cache, false).classes).toEqual(["theme-ivory"]);
 	});
+
+	describe("scheduled mode", () => {
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		const cache = {
+			"app-theme": "light",
+			"app-theme-mode": "scheduled",
+			"app-theme-schedule": "21:00-07:00",
+			"app-theme-light": "ivory",
+			"app-theme-dark": "polar-night",
+		};
+		const at = (hour: number, minute = 0) => {
+			vi.useFakeTimers({ toFake: ["Date"] });
+			vi.setSystemTime(new Date(2026, 11, 13, hour, minute));
+		};
+
+		it("paints the dark side inside an overnight window, either side of midnight", () => {
+			at(23);
+			expect(runThemeScript(cache).classes).toEqual(["dark", "theme-polar-night"]);
+			at(6, 59);
+			expect(runThemeScript(cache).classes).toEqual(["dark", "theme-polar-night"]);
+		});
+
+		it("paints the light side outside it, whatever the device prefers", () => {
+			at(7);
+			expect(runThemeScript(cache, true).classes).toEqual(["theme-ivory"]);
+			at(20, 59);
+			expect(runThemeScript(cache, true).classes).toEqual(["theme-ivory"]);
+		});
+
+		it("keeps the last painted theme when the set times are unreadable", () => {
+			at(23);
+			const broken = { ...cache, "app-theme-schedule": "late" };
+			expect(runThemeScript(broken).classes).toEqual(["light"]);
+		});
+	});
 });

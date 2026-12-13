@@ -14,6 +14,7 @@ import {
 	collectionToSync,
 } from "../sync/collection-sync";
 import { connectorToSync } from "../sync/connector-sync";
+import { customThemeToSync } from "../sync/custom-theme-sync";
 import {
 	bookToSync,
 	entryToSync,
@@ -134,6 +135,7 @@ export async function writeBackup(
 		speedTests,
 		collectionEntries,
 		connectors,
+		customThemes,
 	] = await Promise.all([
 		queries.getAllBooks(),
 		queries.getSettings(),
@@ -150,6 +152,7 @@ export async function writeBackup(
 		queries.getSpeedTests(),
 		queries.getAllCollectionEntriesForSync(),
 		queries.getAllConnectorsForSync(),
+		queries.getAllCustomThemesForSync(),
 	]);
 	signal?.throwIfAborted();
 	const pages = pageLabeller(books);
@@ -172,6 +175,7 @@ export async function writeBackup(
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
 		wishlist: wishlist.map(wishlistItemToSync).filter(isLive),
 		speedTests: speedTests.map(speedTestToSync),
+		customThemes: customThemes.map(customThemeToSync).filter(isLive),
 		settings: settingsForBackup(settings),
 	};
 	const counts: Record<string, number> = {};

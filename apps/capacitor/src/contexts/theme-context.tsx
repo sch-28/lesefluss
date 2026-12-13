@@ -3,7 +3,17 @@ import { DEFAULT_SETTINGS, type ThemeMode, type ThemeSide } from "@lesefluss/cor
 import { EINK_CLASS } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { MotionConfig } from "framer-motion";
 import type React from "react";
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import {
+	createContext,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { toast } from "../components/toast";
+import { useIsForeground } from "../hooks/use-is-foreground";
 import { queryHooks } from "../services/db/hooks";
 import { getDesktopBridge } from "../services/desktop";
 import {
@@ -20,7 +30,9 @@ import {
 	type ThemeId,
 	themeDefinition,
 } from "../theme/registry";
+import { scheduleCacheValue, scheduledSide, scheduleTimerDelay } from "../theme/schedule";
 import { log } from "../utils/log";
+import { keptThemeIds, useHardToReadGuard, withKeptTheme } from "./use-hard-to-read-guard";
 
 export type AppTheme = ThemeId;
 
@@ -30,6 +42,7 @@ const THEME_LIGHT_CACHE_KEY = "app-theme-light";
 const THEME_DARK_CACHE_KEY = "app-theme-dark";
 const EINK_CACHE_KEY = "app-eink";
 const CUSTOM_CACHE_KEY = "app-theme-custom";
+const SCHEDULE_CACHE_KEY = "app-theme-schedule";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 export function isAppTheme(raw: string | undefined): raw is AppTheme {
@@ -64,7 +77,7 @@ export function themeClasses(theme: AppTheme): readonly string[] {
 const ALL_THEME_CLASSES = [...new Set(THEME_REGISTRY.flatMap((t) => [t.id, ...t.classes]))];
 
 export function themeModeFor(raw: string | undefined): ThemeMode {
-	return raw === "system" ? "system" : "manual";
+	return raw === "system" || raw === "scheduled" ? raw : "manual";
 }
 
 export function themeSideFor(raw: string | undefined): ThemeSide {
@@ -98,27 +111,51 @@ export function resolveSideTheme(
 	return { id: base, base, custom: null };
 }
 
-/** Which side shows: the device's while the mode follows it, else the one the user fixed. */
+/** Which side shows: the device's or the schedule's while the mode follows one, else the one the user fixed. */
 export function activeSideFor(
 	mode: ThemeMode,
 	manualSide: ThemeSide,
 	prefersDark: boolean,
+	scheduleSide: ThemeSide = "light",
 ): ThemeSide {
 	if (mode === "system") return prefersDark ? "dark" : "light";
+	if (mode === "scheduled") return scheduleSide;
 	return manualSide;
 }
 
 /** What Settings > Appearance shows as one choice: the device-local mode and side together. */
-export type AppearanceMode = ThemeSide | "system";
+export type AppearanceMode = ThemeSide | "system" | "scheduled";
 
 export const APPEARANCE_MODE_LABELS: Record<AppearanceMode, string> = {
 	light: "Light",
 	dark: "Dark",
 	system: "System",
+	scheduled: "Scheduled",
 };
 
 export function appearanceModeFor(mode: ThemeMode, manualSide: ThemeSide): AppearanceMode {
-	return mode === "system" ? "system" : manualSide;
+	return mode === "manual" ? manualSide : mode;
+}
+
+/**
+ * The side the schedule shows now, re-read when a set time passes and whenever the app
+ * comes back, so a phone that slept through the change shows the right side at once.
+ */
+export function useScheduledSide(isOn: boolean, from: string, to: string): ThemeSide {
+	const [side, setSide] = useState(() => scheduledSide(new Date(), from, to));
+	const isForeground = useIsForeground();
+	useEffect(() => {
+		if (!isOn || !isForeground) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const check = () => {
+			const now = new Date();
+			setSide(scheduledSide(now, from, to));
+			timer = setTimeout(check, scheduleTimerDelay(now, from, to));
+		};
+		check();
+		return () => clearTimeout(timer);
+	}, [isOn, isForeground, from, to]);
+	return side;
 }
 
 function subscribeColorScheme(onChange: () => void): () => void {
@@ -162,6 +199,8 @@ export type ThemeCache = {
 	mode: ThemeMode;
 	light: AppTheme;
 	dark: AppTheme;
+	/** The set times, while the mode is scheduled. */
+	schedule?: { from: string; to: string };
 	/** Each side's custom theme, if one is chosen there. */
 	custom?: { light: CustomTheme | null; dark: CustomTheme | null };
 };
@@ -225,6 +264,12 @@ export function applyAppearance(
 		if (cache) {
 			localStorage.setItem(THEME_LIGHT_CACHE_KEY, cache.light);
 			localStorage.setItem(THEME_DARK_CACHE_KEY, cache.dark);
+			if (cache.schedule)
+				localStorage.setItem(
+					SCHEDULE_CACHE_KEY,
+					scheduleCacheValue(cache.schedule.from, cache.schedule.to),
+				);
+			else localStorage.removeItem(SCHEDULE_CACHE_KEY);
 			localStorage.setItem(
 				CUSTOM_CACHE_KEY,
 				JSON.stringify({
@@ -260,12 +305,20 @@ interface ThemeContextValue {
 	themeLight: string;
 	themeDark: string;
 	customThemes: readonly CustomTheme[];
-	/** On this device only: Light, Dark, or System (the device's light or dark). */
+	/** On this device only: Light, Dark, System (the device's light or dark) or Scheduled. */
 	appearanceMode: AppearanceMode;
+	/** On this device only: dark from `scheduleFrom` until `scheduleTo`, local time. */
+	scheduleFrom: string;
+	scheduleTo: string;
 	isEinkMode: boolean;
 	/** Makes `id` (built-in or custom) its side's theme; which side shows is the mode's alone. */
 	setTheme: (id: string) => void;
 	setAppearanceMode: (mode: AppearanceMode) => void;
+	setSchedule: (times: { from?: string; to?: string }) => void;
+	/** Asks "Keep this theme?" if this custom theme, just edited here, turns out hard to read. */
+	checkEditedTheme: (id: string) => void;
+	/** Back to System with the default light and dark themes; custom themes stay. */
+	resetTheme: () => void;
 }
 
 const NO_CUSTOM_THEMES: readonly CustomTheme[] = [];
@@ -287,7 +340,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const lightSide = resolveSideTheme("light", settings?.themeLight, customThemes);
 	const darkSide = resolveSideTheme("dark", settings?.themeDark, customThemes);
 	const prefersDark = useSyncExternalStore(subscribeColorScheme, prefersDarkScheme);
-	const activeSide = activeSideFor(themeMode, manualSide, prefersDark);
+	const scheduleFrom = settings?.themeScheduleFrom ?? DEFAULT_SETTINGS.THEME_SCHEDULE_FROM;
+	const scheduleTo = settings?.themeScheduleTo ?? DEFAULT_SETTINGS.THEME_SCHEDULE_TO;
+	const scheduleSide = useScheduledSide(themeMode === "scheduled", scheduleFrom, scheduleTo);
+	const activeSide = activeSideFor(themeMode, manualSide, prefersDark, scheduleSide);
 	const chosen = activeSide === "dark" ? darkSide : lightSide;
 	const theme: AppTheme = isEinkMode ? "light" : chosen.base;
 	const customTheme = isEinkMode ? null : chosen.custom;
@@ -296,10 +352,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const appFontSize = settings?.appFontSize ?? DEFAULT_SETTINGS.APP_FONT_SIZE;
 
 	const rawReaderTheme = settings?.readerTheme;
+	const [armedId, setArmedId] = useState<string | null>(null);
 	const setTheme = useCallback(
 		(id: string) => {
 			const custom = customThemes.find((t) => t.id === id);
 			if (!custom && !isAppTheme(id)) return;
+			setArmedId(custom ? id : null);
 			const side = custom ? custom.mode : themeDefinition(id as AppTheme).mode;
 			const legacy = custom ? custom.mode : legacyThemeFor(id as AppTheme);
 			const patch = {
@@ -314,11 +372,47 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 		(mode: AppearanceMode) => {
 			if (mode === appearanceMode) return;
 			saveMutation.mutate(
-				mode === "system" ? { themeMode: "system" } : { themeMode: "manual", themeManual: mode },
+				mode === "system" || mode === "scheduled"
+					? { themeMode: mode }
+					: { themeMode: "manual", themeManual: mode },
 			);
 		},
 		[saveMutation, appearanceMode],
 	);
+	const setSchedule = useCallback(
+		({ from, to }: { from?: string; to?: string }) => {
+			saveMutation.mutate({
+				...(from ? { themeScheduleFrom: from } : {}),
+				...(to ? { themeScheduleTo: to } : {}),
+			});
+		},
+		[saveMutation],
+	);
+	const resetTheme = useCallback(() => {
+		const side = activeSideFor("system", manualSide, prefersDark);
+		saveMutation.mutate({
+			themeMode: "system",
+			themeLight: DEFAULT_THEME_BY_MODE.light,
+			themeDark: DEFAULT_THEME_BY_MODE.dark,
+			readerTheme: legacyThemeFor(DEFAULT_THEME_BY_MODE[side]),
+		});
+		toast.success("Theme reset to default.");
+	}, [saveMutation, manualSide, prefersDark]);
+
+	const rawKept = settings?.themeKept;
+	const kept = useMemo(() => keptThemeIds(rawKept), [rawKept]);
+	useHardToReadGuard({
+		isLoaded,
+		armedId,
+		shown: customTheme,
+		sideIds: { light: lightSide.id, dark: darkSide.id },
+		kept,
+		onKeep: (id) => {
+			setArmedId(null);
+			saveMutation.mutate({ themeKept: withKeptTheme(rawKept, id) });
+		},
+		onRevert: setTheme,
+	});
 
 	// Only once settings have loaded: applying the defaults first would strip
 	// the cached classes and flash a dark frame, a full panel refresh on e-ink.
@@ -330,6 +424,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 			isEinkMode,
 			{
 				mode: themeMode,
+				schedule: themeMode === "scheduled" ? { from: scheduleFrom, to: scheduleTo } : undefined,
 				light: lightSide.base,
 				dark: darkSide.base,
 				custom: { light: lightSide.custom, dark: darkSide.custom },
@@ -342,6 +437,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 		appFontSize,
 		isEinkMode,
 		themeMode,
+		scheduleFrom,
+		scheduleTo,
 		lightSide.base,
 		darkSide.base,
 		lightSide.custom,
@@ -368,9 +465,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 				themeDark: darkSide.id,
 				customThemes,
 				appearanceMode,
+				scheduleFrom,
+				scheduleTo,
 				isEinkMode,
 				setTheme,
 				setAppearanceMode,
+				setSchedule,
+				checkEditedTheme: setArmedId,
+				resetTheme,
 			}}
 		>
 			{/* CSS cannot reach framer-motion; this makes every motion component jump to its end state. */}

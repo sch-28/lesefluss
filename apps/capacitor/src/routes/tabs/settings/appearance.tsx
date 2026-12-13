@@ -1,9 +1,10 @@
 import type { ThemeSide } from "@lesefluss/core";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
+import { InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Palette } from "lucide-react";
+import { Check, Moon, Palette, RotateCcw, Sun } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -15,7 +16,7 @@ import {
 	NewThemeCard,
 	useCustomThemeActions,
 } from "@/components/settings/custom-themes";
-import { SettingsRow } from "@/components/settings/settings-row";
+import { NavRow, RowLabel, SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { APPEARANCE_MODE_LABELS, type AppearanceMode, useTheme } from "@/contexts/theme-context";
 import type { CustomTheme } from "@/theme/custom-theme";
@@ -31,12 +32,19 @@ export const Route = createFileRoute("/tabs/settings/appearance")({
 	component: AppearanceSettings,
 });
 
-const MODE_OPTIONS = (["light", "dark", "system"] as const).map((value) => ({
+const MODE_OPTIONS = (["light", "dark", "system", "scheduled"] as const).map((value) => ({
 	value,
 	label: APPEARANCE_MODE_LABELS[value],
 }));
 
 type GalleryFilter = ThemeSide | "custom";
+
+const MODE_HINTS: Record<AppearanceMode, string> = {
+	light: "Always the light theme. On this device only.",
+	dark: "Always the dark theme. On this device only.",
+	system: "System follows the device's light or dark. On this device only.",
+	scheduled: "Dark between the set times, light the rest of the day. On this device only.",
+};
 
 const FILTER_LABELS: Record<GalleryFilter, string> = {
 	light: "Light",
@@ -51,9 +59,13 @@ function AppearanceSettings() {
 		themeDark,
 		customThemes,
 		appearanceMode,
+		scheduleFrom,
+		scheduleTo,
 		isEinkMode,
 		setTheme,
 		setAppearanceMode,
+		setSchedule,
+		resetTheme,
 	} = useTheme();
 	const [filter, setFilter] = useState<GalleryFilter>(activeSide);
 	const chosen: Record<ThemeSide, string> = { light: themeLight, dark: themeDark };
@@ -96,9 +108,27 @@ function AppearanceSettings() {
 						<p className="m-0 mt-2 text-muted-foreground text-xs">
 							{isEinkMode
 								? "E-ink display is on and uses its own black-on-white look. Your themes come back when you turn it off."
-								: "System follows the device's light or dark. On this device only."}
+								: MODE_HINTS[appearanceMode]}
 						</p>
 					</SettingsRow>
+					{appearanceMode === "scheduled" && !isEinkMode && (
+						<>
+							<ScheduleTimeRow
+								icon={Moon}
+								label="Dark from"
+								value={scheduleFrom}
+								onChange={(from) => setSchedule({ from })}
+								testId="theme-schedule-from"
+							/>
+							<ScheduleTimeRow
+								icon={Sun}
+								label="Light from"
+								value={scheduleTo}
+								onChange={(to) => setSchedule({ to })}
+								testId="theme-schedule-to"
+							/>
+						</>
+					)}
 				</SettingsSection>
 
 				<SettingsSection title="Themes">
@@ -157,9 +187,53 @@ function AppearanceSettings() {
 						)}
 					</SettingsRow>
 				</SettingsSection>
+
+				{/* Default colours whatever the theme, so a way back stays readable. */}
+				<SettingsSection title="Reset" className="theme-safe bg-background text-foreground">
+					<NavRow
+						icon={RotateCcw}
+						title="Reset theme to default"
+						subtitle="System mode, default light and dark themes. Custom themes stay."
+						onClick={resetTheme}
+						inPlace
+					/>
+				</SettingsSection>
 			</PageBody>
 			{actions.editorElement}
 		</div>
+	);
+}
+
+function ScheduleTimeRow({
+	icon: Icon,
+	label,
+	value,
+	onChange,
+	testId,
+}: {
+	icon: React.ComponentType<{ className?: string }>;
+	label: string;
+	value: string;
+	onChange: (time: string) => void;
+	testId: string;
+}) {
+	return (
+		<SettingsRow>
+			<Icon className="size-5 text-muted-foreground" />
+			<RowLabel title={label} />
+			<InputHitArea className="ml-auto">
+				<input
+					type="time"
+					aria-label={label}
+					data-testid={testId}
+					value={value}
+					onChange={(e) => {
+						if (e.target.value) onChange(e.target.value);
+					}}
+					className="min-h-9 rounded-md border border-input bg-background px-2 text-foreground tabular-nums"
+				/>
+			</InputHitArea>
+		</SettingsRow>
 	);
 }
 

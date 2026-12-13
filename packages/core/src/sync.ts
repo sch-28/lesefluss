@@ -27,6 +27,13 @@ import {
 } from "./settings";
 import { SPEED_WINDOWS } from "./speed-model";
 import { SHA256_HEX } from "./sync-blobs";
+import {
+	CUSTOM_THEME_ID_REGEX,
+	customThemeColorsSchema,
+	customThemeNameSchema,
+	THEME_ID_REGEX,
+	themeSideSchema,
+} from "./theme-file";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -267,6 +274,9 @@ export const SyncSettingsSchema = z.object({
 		.min(SETTING_CONSTRAINTS.WORD_OFFSET.min)
 		.max(SETTING_CONSTRAINTS.WORD_OFFSET.max),
 	readerTheme: z.enum(READER_THEMES),
+	// No default: a backup or server from before theme sync must not reset a device's pick.
+	themeLight: z.string().regex(THEME_ID_REGEX).optional(),
+	themeDark: z.string().regex(THEME_ID_REGEX).optional(),
 	readerFontSize: z
 		.number()
 		.int()
@@ -670,6 +680,19 @@ export const SyncSpeedTestSchema = z.object({
 	updatedAt: epochMs(),
 });
 
+export const CUSTOM_THEMES_PUSH_MAX = 200;
+
+/** Untrusted like a theme file: the same name and colour rules, no contrast floor. */
+export const SyncCustomThemeSchema = z.object({
+	themeId: z.string().regex(CUSTOM_THEME_ID_REGEX),
+	name: customThemeNameSchema,
+	mode: themeSideSchema,
+	colors: customThemeColorsSchema,
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
 export const SyncPayloadSchema = z.object({
 	// Cap is generous because serial chapter rows (seriesId set) carry no body
 	// content/cover/TOC, so a 50k-row payload is still small in bytes. The real
@@ -700,6 +723,8 @@ export const SyncPayloadSchema = z.object({
 	wishlist: z.array(SyncWishlistItemSchema).max(WISHLIST_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
+	// No default, as with goals: an omitted array never means "no custom themes".
+	customThemes: z.array(SyncCustomThemeSchema).max(CUSTOM_THEMES_PUSH_MAX).optional(),
 	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
 	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
@@ -825,6 +850,7 @@ export type SyncCollectionEntry = z.infer<typeof SyncCollectionEntrySchema>;
 export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
+export type SyncCustomTheme = z.infer<typeof SyncCustomThemeSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
 export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
@@ -910,6 +936,8 @@ export type SyncResponse = {
 	wishlist?: SyncWishlistItem[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	customThemes?: SyncCustomTheme[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	connectors?: SyncConnector[];
 	/**

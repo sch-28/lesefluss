@@ -37,6 +37,7 @@ import {
 	syncBookCopy,
 	syncBookmarks,
 	syncBooks,
+	syncCustomThemes,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingSessions,
@@ -163,6 +164,18 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			kind: "catalog",
 			ref: "gutenberg:84",
 			title: "Frankenstein",
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db.insert(syncCustomThemes).values({
+			userId,
+			themeId: "custom:00000000-0000-4000-8000-0000000000aa",
+			name: "Dusk",
+			mode: "dark",
+			background: "#101418",
+			foreground: "#e6e1d8",
+			surface: "#1a2026",
+			accent: "#7fb0d8",
 			createdAt: now,
 			updatedAt: now,
 		});
@@ -426,6 +439,9 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 		).toHaveLength(0);
 		expect(
 			await db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, userId)),
 		).toHaveLength(0);
 
 		// Social profile and avatar cascade from the user row.

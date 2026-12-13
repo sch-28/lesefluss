@@ -13,6 +13,7 @@ import {
 	READING_GOAL_MODES,
 	READING_GOAL_STATUSES,
 	READING_MODES,
+	type ThemeSide,
 	type WishlistKind,
 } from "@lesefluss/core";
 import { sql } from "drizzle-orm";
@@ -215,6 +216,8 @@ export const syncSettings = pgTable(
 		wordOffset: integer("word_offset").notNull().default(5),
 		// Reader appearance
 		readerTheme: text("reader_theme").notNull().default("dark"),
+		themeLight: text("theme_light").notNull().default("light"),
+		themeDark: text("theme_dark").notNull().default("dark"),
 		readerFontSize: integer("reader_font_size").notNull().default(16),
 		readerFontFamily: text("reader_font_family").notNull().default("sans"),
 		readerBold: boolean("reader_bold").notNull().default(false),
@@ -251,6 +254,14 @@ export const syncSettings = pgTable(
 		check(
 			"sync_settings_speed_window_check",
 			sql`${table.speedWindow} IN ('recent', '30d', 'all')`,
+		),
+		check(
+			"sync_settings_theme_light_check",
+			sql`${table.themeLight} ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$'`,
+		),
+		check(
+			"sync_settings_theme_dark_check",
+			sql`${table.themeDark} ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$'`,
 		),
 	],
 );
@@ -510,6 +521,30 @@ export const syncWishlist = pgTable(
 );
 
 export type NewSyncWishlistItem = typeof syncWishlist.$inferInsert;
+
+/** Custom themes: four colours and a name; see `SyncCustomThemeSchema`. */
+export const syncCustomThemes = pgTable(
+	"sync_custom_themes",
+	{
+		userId: text("user_id").notNull(),
+		themeId: text("theme_id").notNull(),
+		name: text("name").notNull(),
+		mode: text("mode").$type<ThemeSide>().notNull(),
+		background: text("background").notNull(),
+		foreground: text("foreground").notNull(),
+		surface: text("surface").notNull(),
+		accent: text("accent").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.themeId] }),
+		check("sync_custom_themes_mode_check", sql`${t.mode} IN ('light', 'dark')`),
+	],
+);
+
+export type NewSyncCustomTheme = typeof syncCustomThemes.$inferInsert;
 
 /**
  * A user's S3 or OPDS connections, by label and host only: keys, passwords and

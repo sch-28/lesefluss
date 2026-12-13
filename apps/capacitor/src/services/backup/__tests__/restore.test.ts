@@ -284,6 +284,36 @@ describe("restoring a backup", () => {
 		expect((await queries.getSettings()).wpm).toBe(520);
 	});
 
+	it("brings custom themes back, so a restored light or dark pick still finds its theme", async () => {
+		useLibrary();
+		const id = "custom:00000000-0000-4000-8000-0000000000aa";
+		const file = await tamper(backup, async (zip) => {
+			zip.file(
+				"data/customThemes.json",
+				JSON.stringify([
+					{
+						themeId: id,
+						name: "Dusk",
+						mode: "dark",
+						colors: {
+							background: "#101418",
+							foreground: "#e6e1d8",
+							surface: "#1a2026",
+							accent: "#7fb0d8",
+						},
+						deleted: false,
+						createdAt: 1,
+						updatedAt: 2,
+					},
+				]),
+			);
+		});
+		await restore(file);
+		expect(await queries.getAllCustomThemesForSync()).toMatchObject([
+			{ id, name: "Dusk", mode: "dark" },
+		]);
+	});
+
 	it("brings a collection's watched folder back (LESE-270.6)", async () => {
 		const from = useLibrary();
 		from.raw.exec(
