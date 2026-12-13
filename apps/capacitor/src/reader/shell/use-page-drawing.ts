@@ -1,10 +1,9 @@
-import { useEffect } from "react";
-import { hasOpenOverlay, isTypingTarget } from "@/commands/guard";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import type { Book } from "@/services/db/schema";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { useDrawingState } from "../pages/marks/use-drawing-state";
 import type { PageCommentControl } from "./page-comment-button";
+import { useDrawingKeys } from "./use-drawing-keys";
 import { usePageOptions } from "./use-page-options";
 
 /**
@@ -22,23 +21,6 @@ export function usePageDrawing(
 		if (pageComment?.isPlacing) pageComment.toggle();
 	});
 	useBackHandler(drawing.isOn, drawing.done);
-	const { isOn, done, undo, redo, marks } = drawing;
-	useEffect(() => {
-		if (!isOn) return;
-		const onKey = (event: KeyboardEvent) => {
-			if (isTypingTarget(event.target as Element | null) || hasOpenOverlay()) return;
-			const isCommand = event.ctrlKey || event.metaKey;
-			const key = event.key.toLowerCase();
-			if (event.key === "Escape") done();
-			else if (isCommand && key === "z") (event.shiftKey ? redo : undo)();
-			else if (isCommand && key === "y") redo();
-			else if ((event.key === "Delete" || event.key === "Backspace") && marks.picked())
-				marks.remove([marks.picked()].flatMap((mark) => mark ?? []));
-			else return;
-			event.preventDefault();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [isOn, done, undo, redo, marks]);
+	useDrawingKeys(drawing);
 	return drawing;
 }

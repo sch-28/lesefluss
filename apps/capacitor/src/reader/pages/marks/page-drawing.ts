@@ -28,10 +28,10 @@ export type PageDrawing = {
 export const PageDrawingContext = createContext<PageDrawing | null>(null);
 
 /** Null outside a page book or PDF shown as pages. */
-export const usePageDrawing = () => useContext(PageDrawingContext);
+export const usePageDrawingContext = () => useContext(PageDrawingContext);
 
 /** The drawing, only while it takes the pages' pointers. */
 export function useActiveDrawing(): PageDrawing | null {
-	const drawing = usePageDrawing();
+	const drawing = usePageDrawingContext();
 	return drawing?.isOn ? drawing : null;
 }

@@ -189,6 +189,12 @@ describe("pdfWithMarks", () => {
 			fn === OPS.setStrokeRGBColor ? [ops.argsArray[i]] : [],
 		);
 		expect(colours.flat()).toContain("#3b82f6");
+		const transforms = ops.fnArray.flatMap((fn, i) =>
+			fn === OPS.transform ? [Array.from(ops.argsArray[i] as number[])] : [],
+		);
+		expect(transforms, "the marks are drawn in the page as the reader shows it").toContainEqual([
+			0, 1, 1, 0, 20, 40,
+		]);
 	});
 
 	it("leaves the original's bytes as they were", async () => {
@@ -304,6 +310,49 @@ describe("comicWithMarks", () => {
 		expect(drawn[0]).toEqual({ images: 1, strokes: [] });
 		expect(drawn[1].images).toBe(1);
 		expect(drawn[1].strokes).toContain("#3b82f6");
+	});
+
+	it("embeds each page's picture before it reads the next, so one page's pixels are held at a time", async () => {
+		const pictures = [greyPng(40, 60), greyPng(50, 30)];
+		const steps: string[] = [];
+		const embedPng = PDFDocument.prototype.embedPng;
+		const spy = vi.spyOn(PDFDocument.prototype, "embedPng").mockImplementation(async function (
+			this: PDFDocument,
+			...args: Parameters<PDFDocument["embedPng"]>
+		) {
+			const image = await embedPng.apply(this, args);
+			const embed = image.embed.bind(image);
+			image.embed = async () => {
+				steps.push("embed");
+				await embed();
+			};
+			return image;
+		});
+		try {
+			await comicWithMarks(
+				{
+					count: pictures.length,
+					read: async (i) => {
+						steps.push(`read ${i}`);
+						return pictures[i];
+					},
+				},
+				[],
+				vi.fn(),
+				fontIO(),
+			);
+		} finally {
+			spy.mockRestore();
+		}
+		expect(steps.slice(0, 3)).toEqual(["read 0", "embed", "read 1"]);
+	});
+
+	it("stops once the embedded pictures pass the size cap, reading no further page", async () => {
+		const read = vi.fn(async () => greyPng(40, 60));
+		await expect(comicWithMarks({ count: 3, read }, [], vi.fn(), fontIO(), 1)).rejects.toThrow(
+			"COMIC_PAGE_TOO_LARGE",
+		);
+		expect(read).toHaveBeenCalledTimes(1);
 	});
 
 	it("refuses a page bigger than the reader can draw, before decoding it", async () => {

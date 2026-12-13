@@ -17,6 +17,7 @@ import {
 	type PDFName,
 	type PDFOperator,
 	type PDFPage,
+	PDFStream,
 	popGraphicsState,
 	pushGraphicsState,
 	rectangle,
@@ -103,8 +104,10 @@ export async function comicWithMarks(
 	marks: readonly MarkOnPage[],
 	toJpeg: ToJpeg,
 	fontIO?: FontIO,
+	maxImageBytes = Number.POSITIVE_INFINITY,
 ): Promise<Uint8Array> {
 	const doc = await PDFDocument.create();
+	let imageBytes = 0;
 	const writer = await marksWriter(doc, marks, fontIO);
 	const onPages = byPage(marks);
 	let lastSize = { width: 1000, height: 1500 };
@@ -117,7 +120,15 @@ export async function comicWithMarks(
 		const page = doc.addPage([size.width, size.height]);
 		const embedded =
 			bytes && image ? await embedImage(doc, bytes, image.type, toJpeg).catch(() => null) : null;
-		if (embedded) page.drawImage(embedded, { x: 0, y: 0, ...size });
+		if (embedded) {
+			page.drawImage(embedded, { x: 0, y: 0, ...size });
+			// A PNG stays decoded to raw pixels until embedded; doing it per page keeps one page's pixels in memory, not the book's.
+			await embedded.embed();
+			// A small PNG can embed hundreds of times larger, so the cap counts what the PDF holds, before save copies it all.
+			const stream = doc.context.lookup(embedded.ref);
+			imageBytes += stream instanceof PDFStream ? stream.getContentsSize() : 0;
+			if (imageBytes > maxImageBytes) throw new Error("COMIC_PAGE_TOO_LARGE");
+		}
 		const onPage = onPages.get(index);
 		if (onPage) {
 			const space = displaySpaceOf({ x0: 0, y0: 0, x1: size.width, y1: size.height, rotate: 0 });

@@ -10,7 +10,7 @@ import {
 	strokeWidthOf,
 } from "./mark-model";
 import { arrowPath, ellipseOf, rectPath } from "./mark-shapes";
-import { usePageDrawing } from "./page-drawing";
+import { usePageDrawingContext } from "./page-drawing";
 import { PageNotes } from "./page-notes";
 
 /** Where a press's page is found under a pointer: the marks layer is on every drawn page. */
@@ -73,7 +73,7 @@ export function PageMarksLayer({
 	/** A turn's copy of the page: it shows the marks but takes no press. */
 	isCopy?: boolean;
 }) {
-	const drawing = usePageDrawing();
+	const drawing = usePageDrawingContext();
 	const store = drawing?.marks;
 	const isActive = !!drawing?.isOn && !isCopy;
 	useSyncExternalStore(store?.subscribe ?? noSubscribe, () => store?.version() ?? 0);

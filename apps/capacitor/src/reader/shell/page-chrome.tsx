@@ -30,9 +30,8 @@ import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
 import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
 import { usePageDrawing } from "./use-page-drawing";
-import { usePageTurnKeys } from "./use-page-turn-keys";
+import { usePageTurns } from "./use-page-turns";
 import { useSheets } from "./use-sheets";
-import { useVolumeKeys } from "./use-volume-keys";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
 const DOCUMENT = { current: document.documentElement };
@@ -103,10 +102,7 @@ export function PageChrome({
 		pageLabel(pageOf(word), pageCount),
 	);
 	const drawing = usePageDrawing(book, fullscreen, pageComment);
-	// While drawing nothing turns a page: the place it saves stays where drawing began.
-	const turnable = drawing.isOn ? null : view;
-	useVolumeKeys(appearance.volumeKeys, turnable, NO_PLAYBACK);
-	usePageTurnKeys(turnable, pageCount, direction, zoom);
+	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
 	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());

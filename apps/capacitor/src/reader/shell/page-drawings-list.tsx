@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { MARK_COLORS } from "../pages/marks/mark-model";
-import { type PageDrawing, usePageDrawing } from "../pages/marks/page-drawing";
+import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
 import { DrawingsToolbar } from "./drawings-toolbar";
 
 const countLabel = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
@@ -55,10 +55,10 @@ export function PageDrawingsList({
 
 /** The contents sheet's Drawings tab; a jump there closes the sheet. */
 export function usePageDrawingsTab(onJump: (page: number) => void) {
-	const drawing = usePageDrawing();
+	const drawing = usePageDrawingContext();
 	if (!drawing) return undefined;
 	return {
-		pageCount: drawing.marks.drawnPages().length,
+		drawnPageCount: drawing.marks.drawnPages().length,
 		list: (close: () => void) => (
 			<PageDrawingsList
 				drawing={drawing}

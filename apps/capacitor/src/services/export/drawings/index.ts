@@ -90,7 +90,7 @@ async function writtenPdf(
 		if (format === "pdf") return await writer.pdfWithMarks(await readWhole(source), marks);
 		const comic = await openComicArchive(source);
 		const pages = { count: comic.pages.length, read: (index: number) => comic.readPage(index) };
-		return await writer.comicWithMarks(pages, marks, canvasJpeg);
+		return await writer.comicWithMarks(pages, marks, canvasJpeg, undefined, EXPORT_MAX_BYTES * 1.5);
 	} catch (err) {
 		if (err instanceof writer.ExportRefusedError) return "encrypted";
 		if (err instanceof FontUnavailableError) return "fonts-offline";

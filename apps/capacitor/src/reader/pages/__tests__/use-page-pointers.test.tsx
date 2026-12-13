@@ -499,6 +499,25 @@ describe("drawing on the page (LESE-297)", () => {
 		expect(onAction).not.toHaveBeenCalled();
 	});
 
+	it("a finger that only pans, once a pen was seen, turns no page and follows no link on release", async () => {
+		const onAction = vi.fn();
+		const onTapAt = vi.fn(() => true);
+		const { sink, draw } = strokes();
+		const el = await openPage(onAction, onTapAt, undefined, draw);
+		await touch(el, "pointerdown", 150, 9, "pen");
+		await touch(el, "pointerup", 150, 9, "pen");
+		await touch(el, "pointerdown", FORWARD, 1);
+		await touch(el, "pointerup", FORWARD, 1);
+		await touch(el, "pointerdown", 350, 2);
+		await touch(el, "pointermove", 200, 2);
+		await touch(el, "pointermove", 40, 2);
+		await touch(el, "pointerup", 40, 2);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(sink.begin).toHaveBeenCalledOnce();
+		expect(onAction).not.toHaveBeenCalled();
+		expect(onTapAt).not.toHaveBeenCalled();
+	});
+
 	it("a hand that lands before the pen moves no view while the pen draws", async () => {
 		const { sink, draw } = strokes();
 		const el = await openPage(vi.fn(), undefined, undefined, draw);

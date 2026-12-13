@@ -44,6 +44,42 @@ describe("displaySpaceOf", () => {
 });
 
 describe("strokedMark", () => {
+	it("puts a shape where its units fall on a page that is not square", () => {
+		const rect = strokedMark(
+			{
+				kind: "rect",
+				color: "blue",
+				width: "thin",
+				geom: { x1: 1000, y1: 2000, x2: 5000, y2: 9000 },
+				text: null,
+			},
+			400,
+			600,
+		);
+		expect(rect?.path).toEqual([
+			{ op: "M", x: 40, y: 120 },
+			{ op: "L", x: 200, y: 120 },
+			{ op: "L", x: 200, y: 540 },
+			{ op: "L", x: 40, y: 540 },
+			{ op: "Z" },
+		]);
+		const arrow = strokedMark(
+			{
+				kind: "arrow",
+				color: "pink",
+				width: "thin",
+				geom: { x1: 0, y1: 10000, x2: 10000, y2: 5000 },
+				text: null,
+			},
+			400,
+			600,
+		);
+		expect(arrow?.path.slice(0, 2)).toEqual([
+			{ op: "M", x: 0, y: 600 },
+			{ op: "L", x: 400, y: 300 },
+		]);
+	});
+
 	it("draws a single-point pen stroke as a dot", () => {
 		const mark = strokedMark(
 			{ kind: "pen", color: "blue", width: "thin", geom: { pts: [5000, 5000] }, text: null },
