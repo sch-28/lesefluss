@@ -5,7 +5,7 @@ import type { MarksStore } from "./marks-store";
 
 /**
  * Marks on the open book's pages and the drawing mode that adds them. While `isOn` the
- * pages take strokes instead of turns, taps, selections and comment spots.
+ * pages take the drawing tools' presses instead of turns, taps, selections and comment spots.
  */
 export type PageDrawing = {
 	marks: MarksStore;
@@ -21,8 +21,8 @@ export type PageDrawing = {
 	toggleHidden(): void;
 	undo(): void;
 	redo(): void;
-	/** A finished stroke, its points in the unturned page's units. */
-	commit(page: number, pts: number[]): void;
+	/** Shows the marks again once a new one is made while they were hidden. */
+	reveal(): void;
 };
 
 export const PageDrawingContext = createContext<PageDrawing | null>(null);

@@ -9,7 +9,7 @@ import { pageOptionsOf } from "./use-page-options";
 
 /**
  * The page reader's drawing mode. Starting it shows the chrome and puts a comment spot being
- * picked away; Back and Escape end it, and the keyboard's undo and redo work in it.
+ * picked away; Back and Escape end it, and the keyboard's undo, redo and delete work in it.
  */
 export function usePageDrawing(
 	book: Book,
@@ -22,7 +22,7 @@ export function usePageDrawing(
 		if (pageComment?.isPlacing) pageComment.toggle();
 	});
 	useBackHandler(drawing.isOn, drawing.done);
-	const { isOn, done, undo, redo } = drawing;
+	const { isOn, done, undo, redo, marks } = drawing;
 	useEffect(() => {
 		if (!isOn) return;
 		const onKey = (event: KeyboardEvent) => {
@@ -32,11 +32,13 @@ export function usePageDrawing(
 			if (event.key === "Escape") done();
 			else if (isCommand && key === "z") (event.shiftKey ? redo : undo)();
 			else if (isCommand && key === "y") redo();
+			else if ((event.key === "Delete" || event.key === "Backspace") && marks.picked())
+				marks.remove([marks.picked()].flatMap((mark) => mark ?? []));
 			else return;
 			event.preventDefault();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [isOn, done, undo, redo]);
+	}, [isOn, done, undo, redo, marks]);
 	return drawing;
 }

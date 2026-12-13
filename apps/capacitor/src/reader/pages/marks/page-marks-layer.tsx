@@ -1,84 +1,66 @@
 import type { PageRotation } from "@lesefluss/core";
 import { memo, useSyncExternalStore } from "react";
-import type { PageMarkColor, PageMarkKind, PageMarkWidth } from "@/services/db/schema";
 import type { PageSize } from "../page-renderer";
 import { marksBox, strokePath } from "./mark-coords";
-import { MARK_COLORS, MARK_UNITS, type PageMark, strokeWidthOf } from "./mark-model";
-import type { MarksStore } from "./marks-store";
+import {
+	MARK_COLORS,
+	MARK_UNITS,
+	type MarkShape,
+	type PageMark,
+	strokeWidthOf,
+} from "./mark-model";
+import { arrowPath, ellipseOf, rectPath } from "./mark-shapes";
 import { usePageDrawing } from "./page-drawing";
+import { PageNotes } from "./page-notes";
 
-/** Where a stroke's page is found under a pointer: the marks layer is on every drawn page. */
+/** Where a press's page is found under a pointer: the marks layer is on every drawn page. */
 export const MARKS_SURFACE = "data-marks-surface";
 
-function Stroke({
-	kind,
-	color,
-	width,
-	pts,
-	rotation,
-	box,
-}: {
-	kind: PageMarkKind;
-	color: PageMarkColor;
-	width: PageMarkWidth;
-	pts: readonly number[];
-	rotation: PageRotation;
-	box: ReturnType<typeof marksBox>;
-}) {
-	const isMarker = kind === "highlighter";
-	return (
-		<path
-			d={strokePath(pts, rotation, box.height)}
-			fill="none"
-			stroke={MARK_COLORS[color]}
-			strokeOpacity={isMarker ? 0.4 : 1}
-			strokeWidth={(strokeWidthOf(kind, width) * box.pageWidth) / MARK_UNITS}
-			strokeLinecap={isMarker ? "butt" : "round"}
-			strokeLinejoin="round"
-			style={isMarker ? { mixBlendMode: "multiply" } : undefined}
-		/>
-	);
+type Box = ReturnType<typeof marksBox>;
+
+function Shape({ shape, rotation, box }: { shape: MarkShape; rotation: PageRotation; box: Box }) {
+	const isMarker = shape.kind === "highlighter";
+	const strokeWidth = (strokeWidthOf(shape.kind, shape.width) * box.pageWidth) / MARK_UNITS;
+	const look = {
+		fill: "none",
+		stroke: MARK_COLORS[shape.color],
+		strokeOpacity: isMarker ? 0.4 : 1,
+		strokeWidth,
+		strokeLinecap: isMarker ? ("butt" as const) : ("round" as const),
+		strokeLinejoin: "round" as const,
+		style: isMarker ? { mixBlendMode: "multiply" as const } : undefined,
+	};
+	switch (shape.kind) {
+		case "pen":
+		case "highlighter":
+			return <path d={strokePath(shape.geom.pts, rotation, box.height)} {...look} />;
+		case "rect":
+			return <path d={rectPath(shape.geom, rotation, box.height)} {...look} />;
+		case "ellipse":
+			return <ellipse {...ellipseOf(shape.geom, rotation, box.height)} {...look} />;
+		case "arrow":
+			return <path d={arrowPath(shape.geom, rotation, box.height, strokeWidth)} {...look} />;
+		case "text":
+			return null;
+	}
 }
 
-const Marks = memo(function Marks({
+const Shapes = memo(function Shapes({
 	marks,
 	rotation,
 	box,
 }: {
 	marks: readonly PageMark[];
 	rotation: PageRotation;
-	box: ReturnType<typeof marksBox>;
+	box: Box;
 }) {
-	return marks.map((mark) => (
-		<Stroke key={mark.id} {...mark} pts={mark.geom.pts} rotation={rotation} box={box} />
-	));
+	return marks.map((mark) => <Shape key={mark.id} shape={mark} rotation={rotation} box={box} />);
 });
-
-function LiveStroke({
-	store,
-	index,
-	rotation,
-	box,
-}: {
-	store: MarksStore;
-	index: number;
-	rotation: PageRotation;
-	box: ReturnType<typeof marksBox>;
-}) {
-	const live = useSyncExternalStore(store.subscribeLive, () => {
-		const stroke = store.live();
-		return stroke?.page === index ? stroke : null;
-	});
-	if (!live) return null;
-	const { tool, color, width } = live.style;
-	return (
-		<Stroke kind={tool} color={color} width={width} pts={live.pts} rotation={rotation} box={box} />
-	);
-}
 
 /**
  * A page's marks, drawn over its pixels below its words, links and pins, stretched over the page.
- * It takes no pointer: a stroke reaches it through the view's own pointers.
+ * It takes no pointer but its picked mark's buttons and the note being written: the tools'
+ * presses reach it through the view's own pointers.
  */
 export function PageMarksLayer({
 	index,
@@ -88,31 +70,47 @@ export function PageMarksLayer({
 	index: number;
 	/** The page's shape as shown; null while it is not known. */
 	size: PageSize | null;
-	/** A turn's copy of the page: it shows the marks but takes no stroke. */
+	/** A turn's copy of the page: it shows the marks but takes no press. */
 	isCopy?: boolean;
 }) {
 	const drawing = usePageDrawing();
 	const store = drawing?.marks;
+	const isActive = !!drawing?.isOn && !isCopy;
 	useSyncExternalStore(store?.subscribe ?? noSubscribe, () => store?.version() ?? 0);
-	if (!drawing || !store || !size || size.width <= 0 || size.height <= 0) return null;
-	const marks = drawing.isHidden ? [] : store.marksOn(index);
-	if (!drawing.isOn && marks.length === 0) return null;
+	const live = useSyncExternalStore(store?.subscribeLive ?? noSubscribe, () => {
+		const live = store?.live();
+		return isActive && live?.page === index ? live : null;
+	});
+	if (!drawing || !size || size.width <= 0 || size.height <= 0) return null;
+	const kept = drawing.isHidden ? NONE : drawing.marks.marksOn(index);
+	if (!drawing.isOn && kept.length === 0) return null;
+	const marks = live?.hides.size ? kept.filter((mark) => !live.hides.has(mark.id)) : kept;
 	const box = marksBox(size.height / size.width, drawing.rotation);
 	return (
-		<svg
-			aria-hidden="true"
+		<div
 			{...(isCopy ? {} : { [MARKS_SURFACE]: index })}
 			data-testid="page-marks"
-			className="pointer-events-none absolute inset-0 size-full"
-			viewBox={`0 0 ${box.width} ${box.height}`}
-			preserveAspectRatio="none"
+			className="pointer-events-none absolute inset-0"
 		>
-			<Marks marks={marks} rotation={drawing.rotation} box={box} />
-			{drawing.isOn && !isCopy && (
-				<LiveStroke store={store} index={index} rotation={drawing.rotation} box={box} />
-			)}
-		</svg>
+			<svg
+				aria-hidden="true"
+				className="absolute inset-0 size-full"
+				viewBox={`0 0 ${box.width} ${box.height}`}
+				preserveAspectRatio="none"
+			>
+				<Shapes marks={marks} rotation={drawing.rotation} box={box} />
+				{live?.shape && <Shape shape={live.shape} rotation={drawing.rotation} box={box} />}
+			</svg>
+			<PageNotes
+				index={index}
+				marks={marks}
+				live={live?.shape ?? null}
+				rotation={drawing.rotation}
+				drawing={isActive ? drawing : null}
+			/>
+		</div>
 	);
 }
 
+const NONE: readonly PageMark[] = [];
 const noSubscribe = () => () => {};
