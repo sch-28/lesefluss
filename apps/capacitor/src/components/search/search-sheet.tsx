@@ -33,6 +33,8 @@ type Props = {
 	onKindChange: (kind: SearchKind | null) => void;
 	labels: Record<SearchKind, string>;
 	onOpen: (result: SearchResult) => void;
+	/** Shown in place of the hint and results while there is nothing to search. */
+	status?: string | null;
 	/** A line under the results, e.g. that a kind stopped at its cap. */
 	note?: React.ReactNode;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -92,7 +94,7 @@ export function SearchSheet(props: Props) {
 						autoCapitalize="off"
 						spellCheck={false}
 					/>
-					{hasQuery && groups.length > 0 && (
+					{!props.status && hasQuery && groups.length > 0 && (
 						<SearchKindChips
 							groups={groups}
 							kind={shownKind}
@@ -102,8 +104,10 @@ export function SearchSheet(props: Props) {
 					)}
 				</div>
 				<div className="flex-1 overflow-y-auto px-4 pb-6">
-					{!hasQuery ? (
-						<p className="m-0 py-8 text-center text-muted-foreground text-sm">{props.emptyHint}</p>
+					{props.status || !hasQuery ? (
+						<p className="m-0 py-8 text-center text-muted-foreground text-sm">
+							{props.status || props.emptyHint}
+						</p>
 					) : groups.length === 0 ? (
 						<p className="m-0 py-8 text-center text-muted-foreground text-sm">No results</p>
 					) : (

@@ -1,3 +1,4 @@
+import { WordIndex } from "@lesefluss/core";
 import type React from "react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1249,5 +1250,113 @@ describe("a text PDF's pages in Scroll, Double and right to left (LESE-352)", ()
 		await keyDown(bar, "ArrowLeft");
 		for (let i = 0; i < 10; i++) await flush();
 		expect(area.dataset.page, "the slider's left arrow goes on").toBe("3");
+	});
+});
+
+describe("searching a PDF's text in Page view (LESE-289.2)", () => {
+	/** The book's words `w0 w1 …`, with "needle" at the given words. */
+	const bookOf = (wordCount: number, needles: number[]) =>
+		WordIndex.build(
+			Array.from({ length: wordCount }, (_, i) => (needles.includes(i) ? "needle" : `w${i}`)).join(
+				" ",
+			),
+		);
+	/** Each page's first words, as the book has them from the page's linked start. */
+	const linkedLines = (needles: number[]) => async (index: number) => {
+		const start = index * WORDS_PER_PAGE;
+		const words = [0, 1, 2, 3].map((i) =>
+			needles.includes(start + i) ? "needle" : `w${start + i}`,
+		);
+		return [{ top: 0.1, bottom: 0.15, text: words.join(" ") }];
+	};
+	async function openSearch(query: string) {
+		await act(async () => {
+			dispatchCommandKey(new KeyboardEvent("keydown", { key: "/", cancelable: true }));
+		});
+		await flush();
+		const input = document.querySelector<HTMLInputElement>("input[aria-label='Search in book']");
+		if (!input) throw new Error("no search field");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		return [...document.querySelectorAll<HTMLButtonElement>("[data-testid=search-result]")];
+	}
+	const hitStatus = (r: Rendered) =>
+		r.container.querySelector("[role=toolbar][aria-label='Search hits']")?.textContent ?? null;
+	/** The hit boxes once the shown page's words have loaded, which waits for an idle moment. */
+	async function marks(r: Rendered) {
+		await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+		return [...r.container.querySelectorAll<HTMLElement>("[data-testid=page-search-hit]")];
+	}
+	afterEach(() => {
+		db.loadBookWordIndex.mockResolvedValue(null);
+	});
+
+	it("lists hits by page, marks the current one, and jumps without saving until Read here", async () => {
+		const needles = [2 * WORDS_PER_PAGE + 2, 3 * WORDS_PER_PAGE + 2];
+		const renderer = fakePdf(5);
+		renderer.textLines = linkedLines(needles);
+		pdf.open.mockResolvedValue(renderer);
+		db.loadBookWordIndex.mockResolvedValue(bookOf(5 * WORDS_PER_PAGE, needles) as never);
+		view = await openPdf("pdf-search", { wordCount: 5 * WORDS_PER_PAGE, wordPosition: 1000 });
+		const results = await openSearch("needle");
+		expect(results.map((r) => r.textContent)).toEqual([
+			expect.stringContaining("Page 3"),
+			expect.stringContaining("Page 4"),
+		]);
+		await click(results[1]);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		expect(hitStatus(view)).toContain("Hit 2 of 2");
+		expect((await marks(view)).filter((m) => m.dataset.current !== undefined)).toHaveLength(1);
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await click(view.getButton("Next hit"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("3");
+		expect(hitStatus(view)).toContain("Hit 1 of 2");
+		expect((await marks(view)).length).toBeGreaterThan(0);
+		nothingSaved();
+		await click(view.getButton("Read here, save this place"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(needles[0]);
+	});
+
+	it("opens a hit on an unlinked page at the nearest linked page, without a mark, and still steps on", async () => {
+		const needles = [WORDS_PER_PAGE + 2, 3 * WORDS_PER_PAGE + 2];
+		maps.unlinked.add(3);
+		const renderer = fakePdf(5);
+		renderer.textLines = linkedLines(needles);
+		pdf.open.mockResolvedValue(renderer);
+		db.loadBookWordIndex.mockResolvedValue(bookOf(5 * WORDS_PER_PAGE, needles) as never);
+		view = await openPdf("pdf-search-unlinked", {
+			wordCount: 5 * WORDS_PER_PAGE,
+			wordPosition: 1000,
+		});
+		const results = await openSearch("needle");
+		const label = results[1]?.textContent?.match(/Page (\d+)/)?.[1];
+		expect(label).toBeDefined();
+		expect(label).not.toBe("4");
+		await click(results[1]);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe(label);
+		expect(hitStatus(view)).toContain("Hit 2 of 2");
+		expect(await marks(view)).toHaveLength(0);
+		nothingSaved();
+		await click(view.getButton("Next hit"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(hitStatus(view)).toContain("Hit 1 of 2");
+		expect((await marks(view)).length).toBeGreaterThan(0);
+	});
+
+	it("says a PDF without text has no searchable text", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-search-empty", { wordCount: 0 });
+		const results = await openSearch("needle");
+		expect(results).toHaveLength(0);
+		expect(document.body.textContent).toContain("This book has no searchable text");
 	});
 });

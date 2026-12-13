@@ -4,13 +4,13 @@ import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import type { PageMap } from "@/services/page-maps/build";
 import { log } from "@/utils/log";
-import type { HereWord } from "../pages/here-mark";
 import type { PageRenderer } from "../pages/page-renderer";
 import { createPageText, type PageText } from "../pages/page-text";
 import type { PagePositions, ShownPage } from "./layout-views/page-positions";
+import { usePdfSearch } from "./page-search";
 import { useHereWord } from "./use-here-word";
 
-/** The words of a PDF's pages, and the kept word's place on the shown page for its mark. */
+/** The words of a PDF's pages, the kept word's mark, and the search over the book's words. */
 export function usePdfWords(
 	file: PageRenderer,
 	book: Book,
@@ -20,9 +20,10 @@ export function usePdfWords(
 		shown: ShownPage | null;
 		positions: PagePositions | null;
 	},
-): { text: PageText | null; here: HereWord | null } {
+) {
 	const here = useHereWord(on.shown, on.positions, book.tokenizerVersion);
-	return { text: usePageText(file, book, on.rotation, on.map), here };
+	const { text, index } = usePageText(file, book, on.rotation, on.map);
+	return { text, here, search: usePdfSearch(book, index, on.map) };
 }
 
 /**
@@ -34,7 +35,7 @@ function usePageText(
 	book: Book,
 	rotation: PageRotation,
 	map: PageMap | null | undefined,
-): PageText | null {
+): { text: PageText | null; index: WordIndex | null } {
 	const [index, setIndex] = useState<WordIndex | null>(null);
 	const isLinked = map?.starts.some((start) => start !== null) ?? false;
 	const { id, contentRev, language, tokenizerVersion } = book;
@@ -53,7 +54,7 @@ function usePageText(
 			isLive = false;
 		};
 	}, [id, contentRev, isLinked]);
-	return useMemo(
+	const text = useMemo(
 		() =>
 			createPageText(file, {
 				bookId: id,
@@ -64,4 +65,5 @@ function usePageText(
 			}),
 		[file, id, rotation, language, tokenizerVersion, index, map],
 	);
+	return { text, index };
 }

@@ -3,8 +3,6 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
-import { createPageZoom } from "../pages/page-zoom-store";
-import { pageZoomLevelOf, setPageZoomLevel } from "../pages/remembered-zoom";
 import { usePageEnd } from "./collection-next";
 import { FilePages } from "./file-pages";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -15,6 +13,7 @@ import { PageChrome } from "./page-chrome";
 import { usePageDiscussion } from "./page-discussion";
 import { LoadingHeader } from "./reader-opening";
 import { useBookFile } from "./use-book-file";
+import { useBookZoom } from "./use-book-zoom";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
 import { type JumpRequest, useJumpStart } from "./use-jump-start";
@@ -32,11 +31,7 @@ export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 		pages: () => pageSourceFor(book),
 	}));
 	const [shown, setShown] = useState<ShownPage | null>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the store lives for the open book
-	const zoom = useMemo(
-		() => createPageZoom(pageZoomLevelOf(book.id), (level) => setPageZoomLevel(book.id, level)),
-		[],
-	);
+	const zoom = useBookZoom(book.id);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
 	const { isScroll, spreads, spread, isLayoutKnown } = layout;

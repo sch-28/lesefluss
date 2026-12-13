@@ -3,9 +3,7 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
-import { createPageZoom } from "../pages/page-zoom-store";
 import { keptFile } from "../pages/pages-file";
-import { pageZoomLevelOf, setPageZoomLevel } from "../pages/remembered-zoom";
 import { usePageEnd } from "./collection-next";
 import { FileView } from "./file-view";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -18,6 +16,7 @@ import { PagesStatus, useReadAsText } from "./pages-status";
 import { linkedPageSpan } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
+import { useBookZoom } from "./use-book-zoom";
 import { useHeldSession } from "./use-held-session";
 import { useLinkedPdfOutline } from "./use-linked-pdf-outline";
 import { usePageLinking } from "./use-page-linking";
@@ -56,11 +55,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 		pdfWords: book.wordCount,
 	}));
 	const { pageCount } = file;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the store lives for the open book
-	const zoom = useMemo(
-		() => createPageZoom(pageZoomLevelOf(book.id), (level) => setPageZoomLevel(book.id, level)),
-		[],
-	);
+	const zoom = useBookZoom(book.id);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(
@@ -100,7 +95,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			setView(null);
 		};
 	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown]);
-	const words = usePdfWords(file, book, { rotation, map, shown, positions });
+	const { search, ...words } = usePdfWords(file, book, { rotation, map, shown, positions });
 	if (!controller || !isLayoutKnown) return <PagesStatus book={book} reason={null} />;
 	const page = shown?.page ?? 0;
 	return (
@@ -120,6 +115,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			spread={layout.spread}
 			spreadWidthPx={layout.spreadWidthPx}
 			isScroll={isScroll}
+			search={search}
 			pause={pause}
 		>
 			<PageLinkingStatus linking={linking} />

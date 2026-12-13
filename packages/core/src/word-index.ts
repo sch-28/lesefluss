@@ -65,6 +65,11 @@ export class WordIndex {
 		return this.byteOffsets.length;
 	}
 
+	/** The content the offsets index into. */
+	get text(): string {
+		return this.content;
+	}
+
 	wordAt(pos: WordPosition): WordEntry {
 		if (pos < 0 || pos >= this.byteOffsets.length) {
 			throw new RangeError(`WordPosition out of range: ${pos}`);

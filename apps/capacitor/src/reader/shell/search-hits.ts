@@ -6,7 +6,7 @@ import { wordAtOrAfterChar } from "../model/book-model";
 export type SearchHits = { spans: WordSpan[]; index: number; isCapped: boolean };
 
 /** The word whose text holds `char`. */
-const wordHolding = (wordChars: Int32Array, char: number) =>
+export const wordHolding = (wordChars: Int32Array, char: number) =>
 	Math.max(0, wordAtOrAfterChar(wordChars, char + 1) - 1);
 
 /** The matches of `query` the search modal lists, with the one at `atChar` current; null without matches. */

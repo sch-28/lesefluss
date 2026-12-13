@@ -22,6 +22,10 @@ export interface SearchModalProps {
 	/** A jump preview to a highlight's word: the saved place stays until Read here. */
 	onJumpWord: (word: number) => void;
 	initialQuery?: string;
+	/** Where a hit is, by its char offset or word; its share of the book by default. */
+	placeOf?: { char: (offset: number) => string; word: (word: number) => string } | null;
+	/** Why there is nothing to search, in place of the results. */
+	status?: string | null;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
 }
@@ -86,8 +90,12 @@ export function buildResults(content: string, query: string): SearchResult[] {
 	return results;
 }
 
-/** The text hits as rows, each at its char offset (its id) and its share of the book. */
-function textGroup(content: string, query: string): SearchGroup | null {
+/** The text hits as rows, each at its char offset (its id) and where it is. */
+function textGroup(
+	content: string,
+	query: string,
+	placeOf: (r: SearchResult) => string,
+): SearchGroup | null {
 	const found = buildResults(content, query);
 	if (found.length === 0) return null;
 	const items = found.map((r): Hit => {
@@ -105,7 +113,7 @@ function textGroup(content: string, query: string): SearchGroup | null {
 			sub: null,
 			detail: null,
 			word: null,
-			place: formatPercent(r.pct),
+			place: placeOf(r),
 			date: null,
 		};
 	});
@@ -132,16 +140,22 @@ export default function SearchModal(props: SearchModalProps) {
 	if (!isOpen) lastInitialRef.current = undefined;
 
 	const query = normalizeQuery(input);
+	const { placeOf } = props;
 	const groups = useMemo(() => {
-		const text = textGroup(content, query);
-		const marks = searchBookHighlights(highlights, query, wordCount);
+		const text = textGroup(content, query, (r) =>
+			placeOf ? placeOf.char(r.offset) : formatPercent(r.pct),
+		);
+		const found = searchBookHighlights(highlights, query, wordCount);
+		const marks = placeOf
+			? found.map((h) => (h.word === null ? h : { ...h, place: placeOf.word(h.word) }))
+			: found;
 		return [
 			...(text ? [text] : []),
 			...(marks.length > 0
 				? [{ kind: "highlight" as const, count: marks.length, items: marks }]
 				: []),
 		];
-	}, [content, query, highlights, wordCount]);
+	}, [content, query, highlights, wordCount, placeOf]);
 	const isCapped = groups[0]?.kind === "text" && groups[0].count === MAX_RESULTS;
 
 	const open = (hit: Hit) => {
@@ -165,6 +179,7 @@ export default function SearchModal(props: SearchModalProps) {
 			onKindChange={setKind}
 			labels={BOOK_KIND_LABEL}
 			onOpen={open}
+			status={props.status}
 			note={
 				isCapped && (
 					<p className="m-0 pt-3 text-muted-foreground text-xs">
