@@ -75,12 +75,13 @@ describe("a book's marks", () => {
 		expect(store.marksOn(0)).toEqual([first]);
 		expect(store.marksOn(1)).toEqual([]);
 		store.redo();
-		expect(store.marksOn(0)).toEqual([first, second]);
+		const shown = store.marksOn(0);
+		expect(shown.map((mark) => mark.geom)).toEqual([first.geom, second.geom]);
 		expect(store.canRedo()).toBe(true);
 		store.forgetHistory();
 		expect(store.canUndo()).toBe(false);
 		expect(store.canRedo()).toBe(false);
-		await vi.waitFor(() => expect(live()).toEqual([first.id, second.id]));
+		await vi.waitFor(() => expect(live()).toEqual([first.id, shown[1].id]));
 		expect(third).toBeDefined();
 	});
 
@@ -169,10 +170,56 @@ describe("a book's marks", () => {
 		expect(store.marksOn(0)).toEqual([second]);
 		await vi.waitFor(() => expect(live()).toEqual([second.id]));
 		store.undo();
-		expect(store.marksOn(0)).toEqual([first, second, third]);
+		expect(store.marksOn(0).map((mark) => mark.geom)).toEqual(
+			[first, second, third].map((m) => m.geom),
+		);
 		await vi.waitFor(() => expect(live()).toHaveLength(3));
 		store.redo();
 		expect(store.marksOn(0)).toEqual([second]);
+	});
+
+	it("brings an erased mark back under a new id, since a synced erase is final", async () => {
+		const { io, row, live } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1);
+		const [mark] = store.marksOn(0);
+		store.remove([mark]);
+		store.undo();
+		const [back] = store.marksOn(0);
+		expect(back).toMatchObject({ geom: mark.geom, createdAt: mark.createdAt });
+		expect(back.id).not.toBe(mark.id);
+		await vi.waitFor(() => expect(live()).toEqual([back.id]));
+		expect(row(mark.id)?.deleted).toBe(true);
+		store.redo();
+		await vi.waitFor(() => expect(live()).toEqual([]));
+		expect(row(back.id)?.deleted).toBe(true);
+	});
+
+	it("redoes an undone stroke under a new id, and later undos follow it", async () => {
+		const { io, live } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1);
+		const [drawn] = store.marksOn(0);
+		store.undo();
+		store.redo();
+		const [back] = store.marksOn(0);
+		expect(back.id).not.toBe(drawn.id);
+		const moved = { ...stroke(1), geom: { pts: [51, 51, 61, 61] } } as MarkShape;
+		store.change(back, moved);
+		store.undo();
+		expect(store.marksOn(0)).toMatchObject([{ id: back.id, geom: drawn.geom }]);
+		store.undo();
+		expect(store.marksOn(0)).toEqual([]);
+		await vi.waitFor(() => expect(live()).toEqual([]));
+	});
+
+	it("stamps a change past the mark's own stamp when this device's clock is behind", () => {
+		const { io } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1_000);
+		const [mark] = store.marksOn(0);
+		store.change(mark, { ...stroke(1), color: "pink" }, 5);
+		expect(store.marksOn(0)[0].updatedAt).toBe(1_001);
 	});
 
 	it("moves a mark under its id, and undo puts it back", async () => {
@@ -243,9 +290,18 @@ describe("a book's marks", () => {
 			store.closeNote();
 			expect(store.marksOn(0)).toEqual([]);
 			store.undo();
-			expect(store.marksOn(0)).toMatchObject([{ id: note.id, text: "second" }]);
+			const [back] = store.marksOn(0);
+			expect(back).toMatchObject({ text: "second" });
 			store.undo();
-			expect(store.marksOn(0)).toMatchObject([{ id: note.id, text: "first" }]);
+			expect(store.marksOn(0)).toMatchObject([{ id: back.id, text: "first" }]);
+		});
+
+		it("keeps only words it can sync, a split character included", () => {
+			const store = createMarksStore("b", memoryIO().io);
+			store.openNote(editor(null));
+			store.setDraft(`a\u0000b${"x".repeat(496)}\ud83d\ude00`);
+			store.closeNote();
+			expect(store.marksOn(0)[0].text).toBe(`a\ufffdb${"x".repeat(496)}\ufffd`);
 		});
 
 		it("keeps the open note when another opens", () => {

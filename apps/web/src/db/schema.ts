@@ -13,6 +13,7 @@ import {
 	READING_GOAL_MODES,
 	READING_GOAL_STATUSES,
 	READING_MODES,
+	type SyncPageMark,
 	type WishlistKind,
 } from "@lesefluss/core";
 import { sql } from "drizzle-orm";
@@ -490,6 +491,38 @@ export const syncBookmarks = pgTable(
 );
 
 export type NewSyncBookmark = typeof syncBookmarks.$inferInsert;
+
+/**
+ * Marks drawn on a page book's pages (`SyncPageMarkSchema`). `bytes` is the
+ * mark's `pageMarkBytes`, for the per-book limit. `changedAt` is server time at
+ * the last write that won, the order a pull pages them in.
+ */
+export const syncPageMarks = pgTable(
+	"sync_page_marks",
+	{
+		userId: text("user_id").notNull(),
+		markId: text("mark_id").notNull(),
+		bookId: text("book_id").notNull(),
+		page: integer("page").notNull(),
+		kind: text("kind").$type<SyncPageMark["kind"]>().notNull(),
+		color: text("color").$type<SyncPageMark["color"]>().notNull(),
+		width: text("width").$type<SyncPageMark["width"]>().notNull(),
+		geom: jsonb("geom").$type<SyncPageMark["geom"]>().notNull(),
+		text: text("text"),
+		bytes: integer("bytes").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+		changedAt: timestamp("changed_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.markId] }),
+		index("sync_page_marks_changed_idx").on(t.userId, t.changedAt, t.markId),
+		index("sync_page_marks_book_idx").on(t.userId, t.bookId, t.page),
+	],
+);
+
+export type NewSyncPageMark = typeof syncPageMarks.$inferInsert;
 
 /** Wishlist items. `ref` is a catalog id or a series URL; see `SyncWishlistItemSchema`. */
 export const syncWishlist = pgTable(

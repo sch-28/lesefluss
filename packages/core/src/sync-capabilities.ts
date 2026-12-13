@@ -14,6 +14,7 @@ export type SyncCapability =
 	| typeof BOOK_REVISIONS_CAPABILITY
 	| typeof BOOK_FORMAT_CAPABILITY
 	| typeof PAGE_BOOKS_CAPABILITY
+	| typeof PAGE_MARKS_CAPABILITY
 	| typeof COLLECTION_ENTRIES_CAPABILITY
 	| typeof CONNECTORS_CAPABILITY
 	| typeof FOLDER_WATCH_CAPABILITY
@@ -40,6 +41,13 @@ export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
  * never pushes it to a server without it.
  */
 export const PAGE_BOOKS_CAPABILITY = "page-books:v1";
+
+/**
+ * Sends and receives marks drawn on a page book's pages over /api/sync/page-marks.
+ * Only with `PAGE_BOOKS_CAPABILITY`: a client that cannot read a page book has no
+ * page to draw on.
+ */
+export const PAGE_MARKS_CAPABILITY = "page-marks:v1";
 
 /**
  * Stores and sends `collectionEntries`. A client pushes them only to a server
@@ -93,6 +101,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	BOOK_REVISIONS_CAPABILITY,
 	BOOK_FORMAT_CAPABILITY,
 	PAGE_BOOKS_CAPABILITY,
+	PAGE_MARKS_CAPABILITY,
 	COLLECTION_ENTRIES_CAPABILITY,
 	CONNECTORS_CAPABILITY,
 	FOLDER_WATCH_CAPABILITY,
@@ -119,6 +128,12 @@ export function serverKeepsRevisions(serverCapabilities: readonly string[] | und
 /** Whether a pull answer comes from a server that stores page books as such. */
 export function serverTakesPageBooks(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(PAGE_BOOKS_CAPABILITY) ?? false;
+}
+
+/** Whether a client or a server, by the capabilities it lists, syncs page marks. */
+export function takesPageMarks(capabilities: Iterable<string> | undefined): boolean {
+	const caps = new Set(capabilities ?? []);
+	return caps.has(PAGE_MARKS_CAPABILITY) && caps.has(PAGE_BOOKS_CAPABILITY);
 }
 
 export function serverTakesCollectionEntries(

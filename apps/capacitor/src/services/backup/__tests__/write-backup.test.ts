@@ -8,6 +8,7 @@ import {
 	SYNCED_SETTING_KEYS,
 	SyncBookmarkSchema,
 	SyncBookSchema,
+	SyncPageMarkSchema,
 	SyncReadingSessionSchema,
 } from "@lesefluss/core";
 import JSZip from "jszip";
@@ -129,6 +130,11 @@ async function seed() {
 		INSERT INTO collection_entries (id, collection_id, title, series_index, created_at, updated_at) VALUES ('e000000000000001', 'c1', 'Missing', 2, 1, 1);
 		INSERT INTO collection_entries (id, collection_id, title, linked_book_id, deleted, created_at, updated_at) VALUES ('e000000000000002', 'c1', 'Linked', 'b1b1b1b1', 1, 1, 1);
 		INSERT INTO smart_shelves (id, name, conditions, sort_order, created_at, updated_at) VALUES ('ss1', 'Smart', '[]', 0, 1, 1);
+		INSERT INTO page_marks (id, book_id, page, kind, color, width, geom, text, deleted, created_at, updated_at) VALUES
+			('aaaaaaaaaaaaaaa1', 'b1b1b1b1', 3, 'pen', 'yellow', 'medium', '{"pts":[1,2,3,4]}', NULL, 0, 1, 2),
+			('aaaaaaaaaaaaaaa2', 'b1b1b1b1', 3, 'text', 'blue', 'thin', '{"x":5,"y":6,"w":3500}', 'see p. 4', 0, 1, 1),
+			('aaaaaaaaaaaaaaa3', 'b1b1b1b1', 4, 'rect', 'pink', 'thick', '{"x1":1,"y1":2,"x2":3,"y2":4}', NULL, 1, 1, 1),
+			('aaaaaaaaaaaaaaa4', 'b1b1b1b1', 4, 'pen', 'pink', 'thick', 'not json', NULL, 0, 1, 1);
 	`);
 }
 
@@ -201,6 +207,30 @@ describe("writeBackup", () => {
 		expect(settings.localOnly).not.toHaveProperty("wpm");
 		expect(settings.localOnly).not.toHaveProperty("id");
 		expect(read.file("data/devices.json")).toBeNull();
+	});
+
+	it("holds the live page marks in their sync shape, tombstones and unreadable rows left out (LESE-297.3)", async () => {
+		const marks = await data("pageMarks");
+		expect(marks.map((m) => SyncPageMarkSchema.safeParse(m).success)).toEqual([true, true]);
+		expect(marks).toEqual([
+			expect.objectContaining({
+				markId: "aaaaaaaaaaaaaaa1",
+				bookId: "b1b1b1b1",
+				page: 3,
+				kind: "pen",
+				geom: { pts: [1, 2, 3, 4] },
+				updatedAt: 2,
+			}),
+			expect.objectContaining({ markId: "aaaaaaaaaaaaaaa2", kind: "text", text: "see p. 4" }),
+		]);
+		expect(manifest.counts.pageMarks).toBe(2);
+		expect(manifest.version).toBe(3);
+	});
+
+	it("keeps the original file exactly as imported, marks or not (LESE-297.3)", async () => {
+		expect(
+			Buffer.from((await read.file(`originals/${sha(ORIGINAL)}.epub`)?.async("uint8array")) ?? []),
+		).toEqual(ORIGINAL);
 	});
 
 	it("keeps a collection's watched folder as its connection id and path only (LESE-270.6)", async () => {

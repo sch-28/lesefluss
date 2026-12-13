@@ -4,6 +4,7 @@ import { log } from "../../utils/log";
 import { type BlobBackend, blobBackend, bookImageBytes } from "../blobs";
 import { queries } from "../db/queries";
 import { getBookContent, getBookImages, getBookWordIndexJson } from "../db/queries/books";
+import { getLivePageMarks } from "../db/queries/page-marks";
 import type { Book, Settings } from "../db/schema";
 import { sha256OfRanges } from "../originals";
 import { type ByteSource, sha256OfBytes } from "../originals/paths";
@@ -23,6 +24,7 @@ import {
 	sessionToSync,
 	settingsToSync,
 } from "../sync/index";
+import { pageMarkToSync } from "../sync/page-mark-sync";
 import { openStreamHasher } from "../sync/part-hash";
 import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
@@ -134,6 +136,7 @@ export async function writeBackup(
 		speedTests,
 		collectionEntries,
 		connectors,
+		pageMarks,
 	] = await Promise.all([
 		queries.getAllBooks(),
 		queries.getSettings(),
@@ -150,6 +153,7 @@ export async function writeBackup(
 		queries.getSpeedTests(),
 		queries.getAllCollectionEntriesForSync(),
 		queries.getAllConnectorsForSync(),
+		getLivePageMarks(),
 	]);
 	signal?.throwIfAborted();
 	const pages = pageLabeller(books);
@@ -172,6 +176,7 @@ export async function writeBackup(
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
 		wishlist: wishlist.map(wishlistItemToSync).filter(isLive),
 		speedTests: speedTests.map(speedTestToSync),
+		pageMarks: pageMarks.flatMap((row) => pageMarkToSync(row) ?? []),
 		settings: settingsForBackup(settings),
 	};
 	const counts: Record<string, number> = {};

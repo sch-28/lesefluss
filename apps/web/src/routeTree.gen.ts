@@ -111,6 +111,7 @@ import { Route as ApiSocialSharesForBookRouteImport } from './routes/api/social/
 import { Route as ApiSocialUnblockRouteImport } from './routes/api/social/unblock'
 import { Route as ApiSyncDeleteSessionRouteImport } from './routes/api/sync/delete-session'
 import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/delete-sessions'
+import { Route as ApiSyncPageMarksRouteImport } from './routes/api/sync/page-marks'
 import { Route as ApiSyncPullRouteImport } from './routes/api/sync/pull'
 import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
 import { Route as ApiSocialAvatarImageIdRouteImport } from './routes/api/social/avatar-image/$id'
@@ -664,6 +665,11 @@ const ApiSyncDeleteSessionsRoute = ApiSyncDeleteSessionsRouteImport.update({
   path: '/delete-sessions',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncPageMarksRoute = ApiSyncPageMarksRouteImport.update({
+  id: '/page-marks',
+  path: '/page-marks',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 const ApiSyncPullRoute = ApiSyncPullRouteImport.update({
   id: '/pull',
   path: '/pull',
@@ -832,6 +838,7 @@ export interface FileRoutesByFullPath {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
@@ -948,6 +955,7 @@ export interface FileRoutesByTo {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
@@ -1066,6 +1074,7 @@ export interface FileRoutesById {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
@@ -1184,6 +1193,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account/'
@@ -1300,6 +1310,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account'
@@ -1417,6 +1428,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/_authenticated/account/'
@@ -2252,6 +2264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncDeleteSessionsRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/page-marks': {
+      id: '/api/sync/page-marks'
+      path: '/page-marks'
+      fullPath: '/api/sync/page-marks'
+      preLoaderRoute: typeof ApiSyncPageMarksRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
     '/api/sync/pull': {
       id: '/api/sync/pull'
       path: '/pull'
@@ -2366,6 +2385,7 @@ const AuthenticatedRouteRouteWithChildren =
 interface ApiSyncRouteChildren {
   ApiSyncDeleteSessionRoute: typeof ApiSyncDeleteSessionRoute
   ApiSyncDeleteSessionsRoute: typeof ApiSyncDeleteSessionsRoute
+  ApiSyncPageMarksRoute: typeof ApiSyncPageMarksRoute
   ApiSyncPullRoute: typeof ApiSyncPullRoute
   ApiSyncWipeSessionsRoute: typeof ApiSyncWipeSessionsRoute
   ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
@@ -2382,6 +2402,7 @@ interface ApiSyncRouteChildren {
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncDeleteSessionRoute: ApiSyncDeleteSessionRoute,
   ApiSyncDeleteSessionsRoute: ApiSyncDeleteSessionsRoute,
+  ApiSyncPageMarksRoute: ApiSyncPageMarksRoute,
   ApiSyncPullRoute: ApiSyncPullRoute,
   ApiSyncWipeSessionsRoute: ApiSyncWipeSessionsRoute,
   ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,

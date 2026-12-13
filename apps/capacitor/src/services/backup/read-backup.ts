@@ -17,6 +17,8 @@ import {
 	SyncConnectorSchema,
 	SyncGlossaryEntrySchema,
 	SyncHighlightSchema,
+	type SyncPageMark,
+	SyncPageMarkSchema,
 	SyncReadingGoalSchema,
 	SyncReadingSessionSchema,
 	type SyncResponse,
@@ -65,6 +67,8 @@ export type BackupBookExtras = {
 export type OpenedBackup = {
 	manifest: BackupManifest;
 	data: SyncResponse;
+	/** Live marks drawn on pages; none from a backup made before marks travelled. */
+	pageMarks: SyncPageMark[];
 	extras: Map<string, BackupBookExtras>;
 	/** Rows that failed validation and were left out. */
 	rejected: number;
@@ -385,6 +389,14 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		connectors: await rows(SyncConnectorSchema, "connectors"),
 	};
 
+	// Marks are the one optional file: a damaged one costs the marks, not the restore.
+	const rawPageMarks = await readData("data/pageMarks.json").catch((err) => {
+		if (!(err instanceof BackupDamagedError)) throw err;
+		reject();
+		return undefined;
+	});
+	const pageMarks = validRows(SyncPageMarkSchema, rawPageMarks, reject);
+
 	// A damaged book costs that book, not the rest of the restore.
 	const readBookJson = (name: string, maxBytes?: number) =>
 		readJson(name, maxBytes).catch((err) => {
@@ -507,6 +519,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	return {
 		manifest: manifest as BackupManifest,
 		data,
+		pageMarks,
 		extras,
 		rejected,
 		readBookContent,

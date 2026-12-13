@@ -1,14 +1,8 @@
 import { z } from "zod";
 import type { PageMarkColor, PageMarkKind, PageMarkWidth } from "@/services/db/schema";
+import { MARK_UNITS, MAX_NOTE_CHARS, MAX_STROKE_POINTS } from "./mark-limits";
 
-/** A page is this many units wide and high, unturned, whatever its shape. */
-export const MARK_UNITS = 10000;
-export const MAX_STROKE_POINTS = 2000;
-export const MAX_MARKS_PER_PAGE = 1000;
-export const MAX_MARKS_PER_BOOK = 20000;
-/** What a book's marks may weigh: their points and note text, as stored. */
-export const MAX_MARK_BYTES_PER_BOOK = 4_000_000;
-export const MAX_NOTE_CHARS = 500;
+export * from "./mark-limits";
 
 export type DrawTool = PageMarkKind | "select" | "eraser";
 /** The tools in the order the rail and the tool sheet show them, in two groups. */

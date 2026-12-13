@@ -1,6 +1,8 @@
+import { storableNoteText } from "@lesefluss/core";
 import type { PageMarkRow } from "@/services/db/schema";
 import { log } from "@/utils/log";
 import { randomSessionId } from "@/utils/random-id";
+import { after, type Op, renameMarks } from "./mark-history";
 import {
 	MAX_MARK_BYTES_PER_BOOK,
 	MAX_MARKS_PER_BOOK,
@@ -35,10 +37,6 @@ export type NoteEditor = {
 	text: string;
 	style: Pick<MarkShape, "color" | "width">;
 };
-
-type Op =
-	| { kind: "add" | "remove"; marks: PageMark[] }
-	| { kind: "change"; before: PageMark; after: PageMark };
 
 const UNDO_DEPTH = 100;
 const NONE: readonly PageMark[] = Object.freeze([]);
@@ -119,14 +117,20 @@ export function createMarksStore(
 			undo();
 			changed();
 		});
-	const tombstone = (marks: readonly PageMark[], isDeleted: boolean, now: number) =>
-		Promise.all(marks.map((mark) => io.setDeleted(mark.id, isDeleted, now)));
+	const tombstone = (marks: readonly PageMark[], now: number) =>
+		Promise.all(marks.map((mark) => io.setDeleted(mark.id, true, now)));
+	/** Brings erased marks back under new ids: a synced delete is final, so the old id stays deleted. */
+	const revive = (op: Extract<Op, { kind: "add" | "remove" }>, now: number) => {
+		renameMarks([...undos, ...redos], new Map(op.marks.map((m) => [m.id, randomSessionId()])), now);
+		for (const mark of op.marks) put(mark);
+		return Promise.all(op.marks.map((mark) => io.add(rowOf(mark))));
+	};
 
 	/** Plays an op forwards (redo) or backwards (undo); the answer takes it back if unsaved. */
 	const play = (op: Op, isForward: boolean, now: number) => {
 		if (op.kind === "change") {
 			const from = isForward ? op.before : op.after;
-			const to = { ...(isForward ? op.after : op.before), updatedAt: now };
+			const to = { ...(isForward ? op.after : op.before), updatedAt: after(from, now) };
 			take(from);
 			put(to);
 			return {
@@ -138,9 +142,9 @@ export function createMarksStore(
 			};
 		}
 		const isShown = (op.kind === "add") === isForward;
-		for (const mark of op.marks) (isShown ? put : take)(mark);
+		if (!isShown) for (const mark of op.marks) take(mark);
 		return {
-			done: tombstone(op.marks, !isShown, now),
+			done: isShown ? revive(op, now) : tombstone(op.marks, now),
 			revert: () => {
 				for (const mark of op.marks) (isShown ? take : put)(mark);
 			},
@@ -186,7 +190,7 @@ export function createMarksStore(
 		for (const mark of kept) take(mark);
 		did(op);
 		changed();
-		write("erase", tombstone(kept, true, now), () => {
+		write("erase", tombstone(kept, now), () => {
 			for (const mark of kept) put(mark);
 			drop(op);
 		});
@@ -197,14 +201,14 @@ export function createMarksStore(
 		if (!kept) return "done";
 		if (bytes - markBytes(kept) + markBytes(shape) > MAX_MARK_BYTES_PER_BOOK)
 			return refuse("book-full");
-		const after = { ...kept, ...shape, updatedAt: now } as PageMark;
-		const op: Op = { kind: "change", before: kept, after };
+		const changedMark = { ...kept, ...shape, updatedAt: after(kept, now) } as PageMark;
+		const op: Op = { kind: "change", before: kept, after: changedMark };
 		take(kept);
-		put(after);
+		put(changedMark);
 		did(op);
 		changed();
-		write("change", io.update(rowOf(after)), () => {
-			take(after);
+		write("change", io.update(rowOf(changedMark)), () => {
+			take(changedMark);
 			put(kept);
 			drop(op);
 		});
@@ -272,8 +276,7 @@ export function createMarksStore(
 			changed();
 		},
 		note: () => note,
-		/** Opens a note to write, keeping the one that was open. */
-		/** Refuses before any word is typed when the note, written out in full, could not be kept. */
+		/** Opens a note, keeping the open one; refused up front when the note written out in full could not be kept. */
 		openNote(editor: NoteEditor): MarkResult {
 			closeNote();
 			const kept = editor.markId ? byId.get(editor.markId) : undefined;
@@ -293,7 +296,7 @@ export function createMarksStore(
 			return "done";
 		},
 		setDraft(text: string) {
-			draft = text.slice(0, MAX_NOTE_CHARS);
+			draft = storableNoteText(text.slice(0, MAX_NOTE_CHARS));
 		},
 		/** Keeps what was written: a new note, a changed one, or none when it was emptied. */
 		closeNote,

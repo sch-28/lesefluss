@@ -1,24 +1,12 @@
 import type { PageRotation } from "@lesefluss/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/toast";
-import {
-	addPageMark,
-	getPageMarksByBook,
-	setPageMarkDeleted,
-	updatePageMark,
-} from "@/services/db/queries/page-marks";
+import { DB_MARKS } from "./db-marks";
 import { DEFAULT_DRAW_STYLE, type DrawStyle, DrawStyleSchema } from "./mark-model";
 import { createMarksStore, type MarkResult, type MarksIO } from "./marks-store";
 import type { PageDrawing } from "./page-drawing";
 
 const STYLE_KEY = "lesefluss:draw-style";
-
-const DB_MARKS: MarksIO = {
-	load: getPageMarksByBook,
-	add: addPageMark,
-	update: updatePageMark,
-	setDeleted: (id, deleted) => setPageMarkDeleted(id, deleted),
-};
 
 const REFUSALS: Record<Exclude<MarkResult, "done">, string> = {
 	"page-full": "This page holds as many marks as it can. Erase some to add more.",
