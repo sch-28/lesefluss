@@ -350,6 +350,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/page-book-shell.tsx": 125,
 	"shell/page-chrome.tsx": 181,
 	"shell/page-drawing-controls.tsx": 325,
+	"shell/page-drawings-list.tsx": 89,
 	"shell/use-page-drawing.ts": 45,
 	"shell/page-comment-button.tsx": 30,
 	"shell/page-discussion.tsx": 205,

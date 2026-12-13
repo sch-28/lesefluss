@@ -1,4 +1,4 @@
-import type { PageRotation } from "@lesefluss/core";
+import type { PageOptions } from "@lesefluss/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/toast";
 import { DB_MARKS } from "./db-marks";
@@ -33,10 +33,13 @@ function keepStyle(style: DrawStyle) {
 	}
 }
 
+/** The book's kept page options: their rotation, and whether its marks are hidden. */
+export type BookPageOptions = { options: PageOptions; change(patch: Partial<PageOptions>): void };
+
 /** The open book's marks and its drawing mode; `onStart` runs as the drawing begins. */
 export function useDrawingState(
 	bookId: string,
-	rotation: PageRotation,
+	pageOptions: BookPageOptions,
 	onStart?: () => void,
 	io: MarksIO = DB_MARKS,
 ): PageDrawing {
@@ -44,7 +47,19 @@ export function useDrawingState(
 	const marks = useMemo(() => createMarksStore(bookId, io, refused), [bookId]);
 	useSyncExternalStore(marks.subscribe, marks.version);
 	const [isOn, setOn] = useState(false);
-	const [isHidden, setHidden] = useState(false);
+	const { rotation = 0, marksHidden = false } = pageOptions.options;
+	// Shown at once, before the kept option comes back; a change from another device replaces it.
+	const [isHidden, setHidden] = useState(marksHidden);
+	const [keptHidden, setKeptHidden] = useState(marksHidden);
+	if (keptHidden !== marksHidden) {
+		setKeptHidden(marksHidden);
+		setHidden(marksHidden);
+	}
+	const hide = (next: boolean) => {
+		if (next === isHidden) return;
+		setHidden(next);
+		pageOptions.change({ marksHidden: next });
+	};
 	const [style, setStyleState] = useState(storedStyle);
 	useEffect(() => () => marks.setLive(null), [marks]);
 	const start = () => {
@@ -80,10 +95,10 @@ export function useDrawingState(
 		toggleHidden() {
 			marks.closeNote();
 			marks.pick(null);
-			setHidden((hidden) => !hidden);
+			hide(!isHidden);
 		},
 		undo: marks.undo,
 		redo: marks.redo,
-		reveal: () => setHidden(false),
+		reveal: () => hide(false),
 	};
 }

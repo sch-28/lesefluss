@@ -30,7 +30,7 @@ import GlossaryAvatar, { colorFromLabel } from "./glossary-avatar";
 import { PercentGoTo } from "./percent-go-to";
 import { HIGHLIGHT_COLOR_STYLE } from "./selection-toolbar";
 
-type Tab = "contents" | "chapters" | "bookmarks" | "highlights" | "glossary";
+type Tab = "contents" | "chapters" | "bookmarks" | "drawings" | "highlights" | "glossary";
 
 function snippetFromText(text: string | null): string {
 	if (!text) return "(no preview)";
@@ -66,6 +66,8 @@ interface AnnotationsSheetProps {
 	goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
 	/** A PDF can have an outline, so it keeps the Contents tab, empty, like its text view; a comic has none. */
 	keepsContentsTab?: boolean;
+	/** A page book's pages with marks drawn on them: how many, and their list. */
+	drawings?: { pageCount: number; list: (close: () => void) => React.ReactNode };
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -97,6 +99,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	hasWords = true,
 	goToPercent,
 	keepsContentsTab = false,
+	drawings,
 	browse,
 	onCloseAutoFocus,
 }) => {
@@ -106,6 +109,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;
+	const hasDrawings = (drawings?.pageCount ?? 0) > 0;
 	const movedIds = useMemo(() => movedHighlightIds(highlights), [highlights]);
 
 	// Chapters wins over Contents when both apply (web-novel imports have both;
@@ -114,13 +118,17 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		? "chapters"
 		: hasContents
 			? "contents"
-			: hasBookmarks || !hasWords
+			: hasBookmarks
 				? "bookmarks"
-				: hasHighlights
-					? "highlights"
-					: hasContentsTab
-						? "contents"
-						: "glossary";
+				: hasDrawings
+					? "drawings"
+					: !hasWords
+						? "bookmarks"
+						: hasHighlights
+							? "highlights"
+							: hasContentsTab
+								? "contents"
+								: "glossary";
 	const wordTabs = [
 		{
 			value: "highlights" as const,
@@ -181,6 +189,20 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				</>
 			),
 		},
+		...(hasDrawings && drawings
+			? [
+					{
+						value: "drawings" as const,
+						ariaLabel: "Drawings",
+						label: (
+							<>
+								Drawings
+								<span className="text-muted-foreground tabular-nums">{drawings.pageCount}</span>
+							</>
+						),
+					},
+				]
+			: []),
 		...(hasWords ? wordTabs : []),
 	];
 	// Bookmarks is the one tab every book has: alone, it needs no tab control (a comic without contents).
@@ -286,6 +308,8 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							onDelete={onDeleteBookmark}
 						/>
 					)}
+
+					{tab === "drawings" && hasDrawings && drawings?.list(onClose)}
 
 					{tab === "highlights" &&
 						(highlights.length === 0 ? (

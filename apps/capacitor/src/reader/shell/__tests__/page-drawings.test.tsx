@@ -1,0 +1,205 @@
+import { DEFAULT_PAGE_OPTIONS } from "@lesefluss/core";
+import { type ComponentProps, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PageMarkRow } from "../../../services/db/schema";
+import { makeBook } from "../../../test/book-fixture";
+import { click, flush, type Rendered, render } from "../../../test/render";
+import type { MarkShape } from "../../pages/marks/mark-model";
+import type { MarksIO, MarksStore } from "../../pages/marks/marks-store";
+import { PageDrawingContext } from "../../pages/marks/page-drawing";
+import { PageMarksLayer } from "../../pages/marks/page-marks-layer";
+import { useDrawingState } from "../../pages/marks/use-drawing-state";
+import type { PageNav } from "../layout-views/pages";
+import { PageContents } from "../page-contents";
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+});
+
+const NO_IO: MarksIO = {
+	load: async () => [],
+	add: async () => {},
+	update: async () => {},
+	setDeleted: async () => {},
+};
+
+type Seed = { page: number; shape: MarkShape };
+const stroke: MarkShape = {
+	kind: "pen",
+	color: "blue",
+	width: "medium",
+	geom: { pts: [100, 100, 900, 900] },
+	text: null,
+};
+const note = (text: string): MarkShape => ({
+	kind: "text",
+	color: "pink",
+	width: "thin",
+	geom: { x: 1000, y: 2000, w: 3500 },
+	text,
+});
+
+const ioWith = (seeds: Seed[]): MarksIO => ({
+	...NO_IO,
+	load: async (bookId) =>
+		seeds.map(
+			({ page, shape }, i): PageMarkRow => ({
+				...shape,
+				id: `m${i}`,
+				bookId,
+				page,
+				geom: JSON.stringify(shape.geom),
+				deleted: false,
+				createdAt: i + 1,
+				updatedAt: i + 1,
+			}),
+		),
+});
+
+const keepOption =
+	(keep: (hidden: boolean) => void) =>
+	({ marksHidden }: { marksHidden?: boolean }) =>
+		keep(!!marksHidden);
+
+/** The drawer portals out of the render container. */
+const all = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)];
+const buttonNamed = (name: string) =>
+	all("button").find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name);
+
+/** A page book's notes list and its first page's marks, with the hidden option kept as the book keeps it. */
+function Reader({
+	seeds,
+	onJumpPage = () => {},
+	onKeep = () => {},
+	onStore = () => {},
+	isOpen = true,
+}: {
+	seeds: Seed[];
+	isOpen?: boolean;
+	onJumpPage?: (page: number) => void;
+	onKeep?: (hidden: boolean) => void;
+	onStore?: (store: MarksStore) => void;
+}) {
+	const [isHidden, setHidden] = useState(false);
+	const [io] = useState(() => ioWith(seeds));
+	const keep = (hidden: boolean) => {
+		onKeep(hidden);
+		setHidden(hidden);
+	};
+	const options = {
+		options: { ...DEFAULT_PAGE_OPTIONS, marksHidden: isHidden },
+		change: keepOption(keep),
+	};
+	const drawing = useDrawingState("b", options, undefined, io);
+	onStore(drawing.marks);
+	return (
+		<PageDrawingContext.Provider value={drawing}>
+			<PageMarksLayer index={0} size={{ width: 400, height: 600 }} />
+			<PageContents
+				book={makeBook({ id: "b", fileFormat: "cbz" })}
+				chapters={[]}
+				bookmarks={null}
+				isOpen={isOpen}
+				onClose={() => {}}
+				position={0}
+				pageOf={() => 0}
+				view={{ jumpTo: onJumpPage, api: { goToWord: () => {} } } as unknown as PageNav}
+			/>
+		</PageDrawingContext.Provider>
+	);
+}
+
+/** Opens the notes list once the marks are read, as a reader opens it. */
+async function openReader(props: ComponentProps<typeof Reader>) {
+	view = await render(<Reader {...props} isOpen={false} />);
+	await flush();
+	await view.rerender(<Reader {...props} isOpen />);
+	await flush();
+}
+
+describe("the notes list's drawings", () => {
+	it("opens on the pages with marks, in page order, each with its count and its text notes in full", async () => {
+		const onJumpPage = vi.fn();
+		const long = `Who is this? ${"word ".repeat(80)}<b>not bold</b>`;
+		await openReader({
+			onJumpPage,
+			seeds: [
+				{ page: 11, shape: note(long) },
+				{ page: 11, shape: stroke },
+				{ page: 2, shape: stroke },
+				{ page: 11, shape: note("Second note") },
+			],
+		});
+		const rows = all('[data-testid="drawings-page"]');
+		expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual([
+			"Page 31 mark",
+			"Page 123 marks",
+		]);
+		expect(rows[1].textContent).toContain(long);
+		expect(rows[1].textContent).toContain("Second note");
+		expect(rows[1].querySelector("b")).toBeNull();
+
+		await click(rows[1]);
+		expect(onJumpPage).toHaveBeenCalledWith(11);
+	});
+
+	it("hides every mark and shows them again unchanged, kept with the book", async () => {
+		const onKeep = vi.fn();
+		let store: MarksStore | undefined;
+		await openReader({
+			onKeep,
+			onStore: (kept) => {
+				store = kept;
+			},
+			seeds: [
+				{ page: 0, shape: stroke },
+				{ page: 0, shape: note("Keep me") },
+			],
+		});
+		const before = store?.marksOn(0);
+		const shapes = () => view?.container.querySelectorAll("svg path").length ?? 0;
+		const notes = () => view?.container.querySelectorAll('[data-testid="page-note"]').length ?? 0;
+		expect([shapes(), notes()]).toEqual([1, 1]);
+
+		await click(document.body.querySelector('[data-testid="drawings-hide"]') as HTMLElement);
+		expect(onKeep).toHaveBeenLastCalledWith(true);
+		expect([shapes(), notes()]).toEqual([0, 0]);
+		expect(buttonNamed("Show marks")).toBeDefined();
+
+		await click(document.body.querySelector('[data-testid="drawings-hide"]') as HTMLElement);
+		expect(onKeep).toHaveBeenLastCalledWith(false);
+		expect([shapes(), notes()]).toEqual([1, 1]);
+		expect(store?.marksOn(0)).toEqual(before);
+	});
+});
+
+describe("hidden marks kept with the book", () => {
+	function Probe({ isHidden, keep }: { isHidden: boolean; keep: (hidden: boolean) => void }) {
+		const options = {
+			options: { ...DEFAULT_PAGE_OPTIONS, marksHidden: isHidden },
+			change: keepOption(keep),
+		};
+		const drawing = useDrawingState("b", options, undefined, NO_IO);
+		return (
+			<button type="button" onClick={drawing.reveal} data-hidden={String(drawing.isHidden)}>
+				reveal
+			</button>
+		);
+	}
+
+	it("follows a change from another device, and a new mark shows them again", async () => {
+		const keep = vi.fn();
+		view = await render(<Probe isHidden={false} keep={keep} />);
+		const shown = () => view?.container.querySelector("button")?.dataset.hidden;
+		expect(shown()).toBe("false");
+		await view.rerender(<Probe isHidden keep={keep} />);
+		await flush();
+		expect(shown()).toBe("true");
+		expect(keep).not.toHaveBeenCalled();
+		await click(view.container.querySelector("button") as HTMLElement);
+		expect(shown()).toBe("false");
+		expect(keep).toHaveBeenCalledWith(false);
+	});
+});
