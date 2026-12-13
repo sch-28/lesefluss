@@ -17,6 +17,7 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		sourceSha256: null,
 		sourceConnectorId: null,
 		sourcePath: null,
+		placeUpdatedAt: 0,
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
@@ -438,6 +439,33 @@ describe("the storage place a book came from, on merge", () => {
 	it("never takes a copy's place in its owner's storage as the book's own", () => {
 		expect(buildBookMergeUpdate(makeLocal({ isCopy: true }), makeServer(pair))).toBeNull();
 		expect(buildBookMergeUpdate(makeLocal(), { ...makeServer(pair), isCopy: true })).toBeNull();
+	});
+
+	it("takes a newer move from another device, re-pointing or clearing the pair (LESE-397.3)", () => {
+		const local = makeLocal({ ...pair, placeUpdatedAt: 100 });
+		const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz" };
+		expect(
+			buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 200 })),
+		).toMatchObject({ ...moved, placeUpdatedAt: 200 });
+		expect(
+			buildBookMergeUpdate(
+				local,
+				makeServer({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 200 }),
+			),
+		).toMatchObject({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 200 });
+	});
+
+	it("keeps this device's own newer or equal move over the server's", () => {
+		const local = makeLocal({ ...pair, placeUpdatedAt: 300 });
+		const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz" };
+		expect(buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 300 }))).toBeNull();
+		expect(buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 200 }))).toBeNull();
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ isCopy: true }),
+				makeServer({ ...moved, placeUpdatedAt: 900 }),
+			),
+		).toBeNull();
 	});
 });
 

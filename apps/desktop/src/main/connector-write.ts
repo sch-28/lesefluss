@@ -16,6 +16,7 @@ import {
 } from "./connector-http";
 import { E_CONNECTOR_REFUSED } from "./connector-store";
 import { E_KEY_TEST_LIMIT, type KeyTestBudget } from "./key-test-budget";
+import { isStoredName } from "./originals-store";
 
 /** A 64 MB part over a slow uplink; an answer that takes longer than this is a dead connection. */
 const WRITE_TIMEOUT_MS = 10 * 60_000;
@@ -25,7 +26,20 @@ const ANSWER_BODY_BYTES = 64 * 1024;
 /** Uploads of one page at a time; more would be a runaway page holding 64 MB each. */
 const MAX_WRITES_PER_PAGE = 4;
 
-type WriteCall = { id: string; op: unknown; body: Uint8Array | null };
+type OriginalRange = { name: string; offset: number; length: number };
+type WriteCall = { id: string; op: unknown; body: Uint8Array | OriginalRange | null };
+
+const isRangeNumber = (value: unknown): value is number =>
+	typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** A range of a stored original, so a file larger than one IPC message is never copied through the page. */
+function parseOriginalRange(value: unknown): OriginalRange | null {
+	if (!isPlainObject(value)) return null;
+	const { name, offset, length } = value;
+	if (!isStoredName(name) || !isRangeNumber(offset) || !isRangeNumber(length)) return null;
+	if (length > MAX_WRITE_BYTES) return null;
+	return { name, offset, length };
+}
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 	!!value && typeof value === "object" && !Array.isArray(value);
@@ -35,9 +49,12 @@ export function parseWrite(value: unknown): WriteCall | null {
 	if (!isPlainObject(value)) return null;
 	const { connection, op, body } = value;
 	if (!isPlainObject(connection) || typeof connection.id !== "string") return null;
-	if (body !== null && !(body instanceof Uint8Array)) return null;
-	if (body && body.byteLength > MAX_WRITE_BYTES) return null;
-	return { id: connection.id, op, body: body ?? null };
+	if (body === null || body === undefined) return { id: connection.id, op, body: null };
+	if (body instanceof Uint8Array) {
+		return body.byteLength > MAX_WRITE_BYTES ? null : { id: connection.id, op, body };
+	}
+	const range = isPlainObject(body) ? parseOriginalRange(body.original) : null;
+	return range ? { id: connection.id, op, body: range } : null;
 }
 
 async function readCapped(res: Response): Promise<Uint8Array> {
@@ -64,6 +81,8 @@ async function readCapped(res: Response): Promise<Uint8Array> {
 export type ConnectorWriteDeps = {
 	config(id: string): Promise<ConnectorConfig | null>;
 	isShared(id: string): Promise<boolean>;
+	/** Exactly `length` bytes of a stored original, or a throw. */
+	readOriginal(name: string, offset: number, length: number): Promise<Uint8Array>;
 	fetch: typeof fetch;
 	lookup: HostLookup;
 	now?: () => Date;
@@ -79,6 +98,7 @@ export type ConnectorWriteDeps = {
 export function createConnectorWrite({
 	config,
 	isShared,
+	readOriginal,
 	fetch,
 	lookup,
 	now = () => new Date(),
@@ -114,12 +134,24 @@ export function createConnectorWrite({
 			throw new Error(E_CONNECTOR_REFUSED);
 		});
 		const carriesBytes = request.bodyText === null && request.method === "PUT";
-		if (carriesBytes ? call.body?.byteLength !== request.bodySize : call.body !== null)
+		const bodySize = call.body
+			? call.body instanceof Uint8Array
+				? call.body.byteLength
+				: call.body.length
+			: null;
+		if (carriesBytes ? bodySize !== request.bodySize : call.body !== null)
 			throw new Error(E_CONNECTOR_REFUSED);
 		const url = new URL(request.url);
 		if (!schemeAllowed(url, conf) || isLinkLocal(url.hostname))
 			throw new Error(E_CONNECTOR_REFUSED);
 		await refuseLinkLocalName(url.hostname);
+		const bytes =
+			call.body && !(call.body instanceof Uint8Array)
+				? await readOriginal(call.body.name, call.body.offset, call.body.length).catch(() => {
+						throw new Error(E_CONNECTOR_REFUSED);
+					})
+				: call.body;
+		if (bytes && bytes.byteLength !== bodySize) throw new Error(E_CONNECTOR_REFUSED);
 		const headers = await signS3Write(conf, request, now());
 		const abort = new AbortController();
 		const timer = setTimeout(() => abort.abort(), WRITE_TIMEOUT_MS);
@@ -127,7 +159,7 @@ export function createConnectorWrite({
 			const res = await fetch(url.href, {
 				method: request.method,
 				headers,
-				body: request.bodyText ?? (carriesBytes ? (call.body as Uint8Array<ArrayBuffer>) : null),
+				body: request.bodyText ?? (carriesBytes ? (bytes as Uint8Array<ArrayBuffer>) : null),
 				redirect: "manual",
 				credentials: "omit",
 				cache: "no-store",

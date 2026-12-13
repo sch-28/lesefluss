@@ -10,6 +10,7 @@ import {
 	parseSyncCapabilities,
 	SERVER_SYNC_CAPABILITIES,
 	STORAGE_COPIES_CAPABILITY,
+	serverMovesPlaces,
 	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
@@ -209,6 +210,12 @@ describe("page books", () => {
 		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain(
 			"connector-sharing",
 		);
+	});
+
+	it("only the server lists place moves", () => {
+		expect(serverMovesPlaces(undefined)).toBe(false);
+		expect(serverMovesPlaces(CLIENT_SYNC_CAPABILITIES)).toBe(false);
+		expect(serverMovesPlaces(SERVER_SYNC_CAPABILITIES)).toBe(true);
 	});
 
 	const entry = {

@@ -13,6 +13,7 @@ import { senderWindow } from "./ipc";
 import { type KeyTestBudget, pageKeyTests } from "./key-test-budget";
 import { safeStorageCipher } from "./keyring";
 import { isAppNavigation } from "./navigation";
+import { originals } from "./originals";
 import { APP_ORIGIN } from "./protocol";
 import { createSecretStore } from "./secret-store";
 
@@ -54,6 +55,7 @@ export function registerConnectorHandlers(): void {
 	const writer = createConnectorWrite({
 		...transportDeps(pageKeyTests, untestedIds),
 		isShared: (id) => connectorStore().isShared(id),
+		readOriginal: (name, offset, length) => originals().readRange(name, offset, length),
 	});
 	const watched = new Set<number>();
 	const ownerOf = (sender: WebContents) => {

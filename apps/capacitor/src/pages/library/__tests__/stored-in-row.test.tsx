@@ -1,4 +1,5 @@
 import type { OriginalListResponse } from "@lesefluss/core";
+import type { QueryClient } from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,25 @@ const env = vi.hoisted(() => ({
 	retryOriginalUpload: vi.fn(async (_id: string) => {}),
 	moveToYourStorage: vi.fn(async (_id: string, _o: unknown) => "moved" as string),
 	stopBeforeStored: vi.fn(async (_id: string, _sha: string) => "stopped" as string),
+	movesPlaces: false,
+	readers: [] as { name: string; reaches: string[] }[] | undefined,
+	readersError: false,
+	moveToConnection: vi.fn(async (_id: string, _c: string, _o: unknown) => "moved" as string),
+}));
+
+vi.mock("../../../services/db/hooks/use-server-moves-places", () => ({
+	useServerMovesPlaces: () => env.movesPlaces,
+}));
+vi.mock("../../../services/files/book-readers", () => ({
+	useBookReaders: (_id: string, enabled: boolean) => ({
+		data: enabled ? env.readers : undefined,
+		isError: env.readersError,
+	}),
+}));
+vi.mock("../../../services/files/move", () => ({ moveToConnection: env.moveToConnection }));
+vi.mock("../../../services/connectors/write-access", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/connectors/write-access")>()),
+	writeAccess: { of: () => "store-and-remove" },
 }));
 
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
@@ -113,7 +133,11 @@ beforeEach(() => {
 	env.uploadView = null;
 	env.connections = [];
 	env.buddyReads = [];
+	env.movesPlaces = false;
+	env.readersError = false;
+	env.readers = [];
 	env.moveToYourStorage.mockResolvedValue("moved");
+	env.moveToConnection.mockResolvedValue("moved");
 });
 afterEach(() => {
 	view?.unmount();
@@ -245,5 +269,62 @@ describe("Stored in (LESE-397.2)", () => {
 		expect(view?.container.querySelector('[role="alert"]')?.textContent).toContain(
 			"The copy in Lesefluss cloud stays.",
 		);
+	});
+});
+
+describe("Move into your own storage (LESE-397.3)", () => {
+	const other = { ...bucket, id: "c2", label: "Office bucket" };
+
+	it("moves this device's file into a connection, keeping it on this device", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		await show();
+		const invalidate = vi.spyOn(view?.queryClient as QueryClient, "invalidateQueries");
+		await moveTo("connection:c2");
+		expect(env.moveToConnection).toHaveBeenCalledWith(
+			"b1",
+			"c2",
+			expect.objectContaining({ keepDeviceCopy: true }),
+		);
+		expect(view?.container.querySelector('[role="alert"]')).toBeNull();
+		// The row then reads the book's new place.
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ["books"] });
+	});
+
+	it("says a failed move left the book where it was, and Try again starts it once more", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		env.moveToConnection.mockRejectedValueOnce(new Error("MOVE_MISMATCH"));
+		await show();
+		await moveTo("connection:c2");
+		const alert = view?.container.querySelector('[role="alert"]')?.textContent ?? "";
+		expect(alert).toContain("didn't match");
+		expect(alert).toContain("nothing was removed there");
+		await click(view?.getButton("Try again") as HTMLElement);
+		expect(env.moveToConnection).toHaveBeenCalledTimes(2);
+		expect(view?.container.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("blocks a connection friends who read the book can't reach, naming them", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		env.readers = [{ name: "Ben", reaches: ["c1"] }];
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(view?.text()).toContain(
+			"Ben reads this book from you and could not open it after the move.",
+		);
+		expect(radio("connection:c2").disabled).toBe(true);
+	});
+
+	it("blocks every connection when this opening's lookup failed, whatever an earlier one said", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		env.readers = [];
+		env.readersError = true;
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(view?.text()).toContain("Couldn't check who reads this book from you.");
+		expect(radio("connection:c2").disabled).toBe(true);
 	});
 });

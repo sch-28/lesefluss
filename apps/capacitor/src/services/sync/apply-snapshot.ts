@@ -237,11 +237,19 @@ export function buildBookRowFromServer(
 	};
 }
 
-function ownPlaceOf(serverBook: SyncResponseBook): Pick<Book, "sourceConnectorId" | "sourcePath"> {
-	if (serverBook.isCopy || !serverBook.sourceConnectorId || !serverBook.sourcePath) {
-		return { sourceConnectorId: null, sourcePath: null };
+function ownPlaceOf(
+	serverBook: SyncResponseBook,
+): Pick<Book, "sourceConnectorId" | "sourcePath" | "placeUpdatedAt"> {
+	if (serverBook.isCopy) return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 0 };
+	const placeUpdatedAt = serverBook.placeUpdatedAt ?? 0;
+	if (!serverBook.sourceConnectorId || !serverBook.sourcePath) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt };
 	}
-	return { sourceConnectorId: serverBook.sourceConnectorId, sourcePath: serverBook.sourcePath };
+	return {
+		sourceConnectorId: serverBook.sourceConnectorId,
+		sourcePath: serverBook.sourcePath,
+		placeUpdatedAt,
+	};
 }
 
 type CopyPlace = Pick<

@@ -28,7 +28,7 @@ const IMPORT_ID = /^[A-Za-z0-9._-]{1,64}$/;
 let store: OriginalsStore | null = null;
 
 // Lazily: userData is redirected (e2e, dev) before anything calls this.
-function originals(): OriginalsStore {
+export function originals(): OriginalsStore {
 	store ??= createOriginalsStore(path.join(app.getPath("userData"), "originals"));
 	return store;
 }

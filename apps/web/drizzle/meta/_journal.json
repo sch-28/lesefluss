@@ -589,6 +589,13 @@
       "when": 1788393600000,
       "tag": "0098_theme_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1788480000000,
+      "tag": "0099_place_moves",
+      "breakpoints": true
     }
   ]
 }

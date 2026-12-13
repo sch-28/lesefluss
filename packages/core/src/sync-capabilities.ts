@@ -20,6 +20,7 @@ export type SyncCapability =
 	| typeof FOLDER_WATCH_CAPABILITY
 	| typeof PAGE_COMMENTS_CAPABILITY
 	| typeof CONNECTOR_SHARING_CAPABILITY
+	| typeof PLACE_MOVES_CAPABILITY
 	| typeof STORAGE_COPIES_CAPABILITY
 	| typeof ORIGINAL_FORMATS_V2_CAPABILITY;
 
@@ -81,6 +82,13 @@ export const PAGE_COMMENTS_CAPABILITY = "page-comments:v1";
 export const CONNECTOR_SHARING_CAPABILITY = "connector-sharing";
 
 /**
+ * A server that re-points a book's storage place on a newer `placeUpdatedAt`.
+ * Only a server lists it: a client sends the revision, and offers a move that
+ * re-points, only to a server that has it.
+ */
+export const PLACE_MOVES_CAPABILITY = "place-moves";
+
+/**
  * Reads a storage copy: another account's page book whose storage place the
  * pull resolves from its owner's book. A client without it would open that
  * place through its own connection of the same id, so it is never sent one.
@@ -114,6 +122,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...CLIENT_SYNC_CAPABILITIES,
 	CONNECTOR_SHARING_CAPABILITY,
+	PLACE_MOVES_CAPABILITY,
 ];
 
 /**
@@ -158,6 +167,10 @@ export function serverReadsAllOriginalFormats(
 
 export function serverSharesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(CONNECTOR_SHARING_CAPABILITY) ?? false;
+}
+
+export function serverMovesPlaces(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(PLACE_MOVES_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

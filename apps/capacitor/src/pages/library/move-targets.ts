@@ -5,8 +5,11 @@ import type { Book } from "@/services/db/schema";
 import { UPLOAD_REASONS } from "@/services/sync/original-upload";
 import { formatBytes } from "@/utils/format-bytes";
 
-/** Device to cloud, cloud back to this device only, cloud to the connection that already holds the file. */
-export type MoveKind = "upload" | "stop-syncing" | "to-place";
+/**
+ * Device to cloud, cloud back to this device only, cloud to the connection
+ * that already holds the file, this device's file into a connection.
+ */
+export type MoveKind = "upload" | "stop-syncing" | "to-place" | "to-connection";
 
 export type MoveTarget = {
 	id: string;
@@ -28,9 +31,14 @@ export type TargetConnection = {
 	access: WriteAccess;
 };
 
+/** A friend who reads this book from the user, and the user's connections shared with them. */
+export type FileReader = { name: string; reaches: readonly string[] };
+
 export type MoveTargetsInput = {
 	current: StoredPlace;
 	isSignedIn: boolean;
+	/** The server keeps a moved place (`place-moves`); an older one keeps the first. */
+	serverMovesPlaces: boolean;
 	isOnline: boolean;
 	hasFileHere: boolean;
 	isUnreadable: boolean;
@@ -40,8 +48,8 @@ export type MoveTargetsInput = {
 	/** The connection the book has a place in, also while it is in Lesefluss cloud. */
 	placeConnectionId: string | null;
 	connections: readonly TargetConnection[];
-	/** Friends whose copy reads the file from Lesefluss cloud; null while they are looked up. */
-	readers: readonly string[] | null;
+	/** Friends who read the file from the user; null while they are looked up. */
+	readers: readonly FileReader[] | null;
 	readersFailed: boolean;
 };
 
@@ -57,6 +65,16 @@ export function readersCutOffText(readers: readonly string[]): string {
 	const verb = readers.length === 1 ? "reads" : "read";
 	return `${joinNames(readers)} ${verb} this book from you and could not open it after the move.`;
 }
+
+/** The readers a move to `connectionId` would cut off; to this device only, every one. */
+function cutOff(readers: readonly FileReader[], connectionId: string | null): string[] {
+	return readers
+		.filter((r) => !connectionId || !r.reaches.includes(connectionId))
+		.map((r) => r.name);
+}
+
+const CHECKING_READERS = "Checking who reads this book from you…";
+const READERS_FAILED = "Couldn't check who reads this book from you. Close and try again.";
 
 function target(
 	id: string,
@@ -84,15 +102,9 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 		);
 	if (!input.isOnline) return target("device", title, OFFLINE);
 	if (input.readers === null)
-		return target(
-			"device",
-			title,
-			input.readersFailed
-				? "Couldn't check who reads this book from you. Close and try again."
-				: "Checking who reads this book from you…",
-		);
-	if (input.readers.length > 0)
-		return target("device", title, readersCutOffText(input.readers), { isWarning: true });
+		return target("device", title, input.readersFailed ? READERS_FAILED : CHECKING_READERS);
+	const lost = cutOff(input.readers, null);
+	if (lost.length > 0) return target("device", title, readersCutOffText(lost), { isWarning: true });
 	const frees = input.fileBytes === null ? "" : ` Frees ${formatBytes(input.fileBytes)}.`;
 	return target(
 		"device",
@@ -142,6 +154,15 @@ function cloudTarget(input: MoveTargetsInput): MoveTarget {
 	return target("cloud", title, sub, { move: "upload" });
 }
 
+/** Friends reading the book from the user keep it only through a connection shared with them. */
+function readersBlock(input: MoveTargetsInput, c: TargetConnection): MoveTarget | null {
+	const id = `connection:${c.id}`;
+	if (input.readers === null)
+		return target(id, c.label, input.readersFailed ? READERS_FAILED : CHECKING_READERS);
+	const lost = cutOff(input.readers, c.id);
+	return lost.length > 0 ? target(id, c.label, readersCutOffText(lost), { isWarning: true }) : null;
+}
+
 function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTarget {
 	const id = `connection:${c.id}`;
 	const { current } = input;
@@ -156,6 +177,8 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 	if (current.kind === "cloud" && isPlace) {
 		if (!c.connectedHere) return target(id, c.label, "Not set up on this device.");
 		if (!input.isOnline) return target(id, c.label, OFFLINE);
+		const blocked = readersBlock(input, c);
+		if (blocked) return blocked;
 		return target(id, c.label, "The file is there already. Leaves Lesefluss cloud once checked.", {
 			move: "to-place",
 		});
@@ -166,7 +189,31 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 	if (c.access === "read-only") return target(id, c.label, "Read only: its key can't store books.");
 	if (c.access === "untested")
 		return target(id, c.label, "Run the storing test in Your storage first.");
-	return target(id, c.label, NOT_YET);
+	if (!input.serverMovesPlaces) return target(id, c.label, NOT_YET);
+	if (!input.hasFileHere)
+		return target(
+			id,
+			c.label,
+			current.kind === "storage"
+				? "Turn on Keep offline first: the file is stored from this device."
+				: current.kind === "cloud"
+					? "Open the book here first to download its file: the file is stored from this device."
+					: "The file isn't on this device.",
+		);
+	if (input.isUnreadable) return target(id, c.label, UPLOAD_REASONS.unreadable);
+	if (!input.isOnline) return target(id, c.label, OFFLINE);
+	const blocked = readersBlock(input, c);
+	if (blocked) return blocked;
+	const frees = current.kind === "cloud" ? " Leaves Lesefluss cloud once checked." : "";
+	const size = input.fileBytes === null ? "" : ` Stores ${formatBytes(input.fileBytes)}.`;
+	return target(
+		id,
+		c.label,
+		`Your devices with this connection can open it from here.${size}${frees}`,
+		{
+			move: "to-connection",
+		},
+	);
 }
 
 export function moveTargets(input: MoveTargetsInput): MoveTarget[] {

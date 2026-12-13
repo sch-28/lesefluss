@@ -78,3 +78,81 @@ describe("applyBookMerge on a page book's fields, guarded in SQL", () => {
 		expect(row()).toMatchObject({ page_options: null, page_options_updated_at: 4000 });
 	});
 });
+
+describe("applyBookMerge on a book's place, guarded by its revision (LESE-397.3)", () => {
+	type PlaceRow = {
+		source_connector_id: string | null;
+		source_path: string | null;
+		place_updated_at: number;
+	};
+	const place = () =>
+		raw
+			.prepare(
+				"SELECT source_connector_id, source_path, place_updated_at FROM books WHERE id = 'b1'",
+			)
+			.get() as PlaceRow;
+
+	function insertPlace(cols: { at: number; isCopy?: boolean }) {
+		raw.exec("DELETE FROM books");
+		raw
+			.prepare(
+				`INSERT INTO books (id, title, file_format, size, word_position, word_count, is_active, added_at, deleted, updated_at, metadata_updated_at, source_connector_id, source_path, place_updated_at, is_copy)
+				 VALUES ('b1', 'Book', 'pdf', 0, 0, 0, 0, 500, 0, 1000, 1000, 'old-conn', 'old/a.pdf', ?, ?)`,
+			)
+			.run(cols.at, cols.isCopy ? 1 : 0);
+	}
+
+	it("re-points the book under a newer revision", async () => {
+		insertPlace({ at: 1000 });
+		await applyBookMerge(
+			"b1",
+			{ sourceConnectorId: "new-conn", sourcePath: "books/a.pdf", placeUpdatedAt: 2000 },
+			2000,
+		);
+		expect(place()).toEqual({
+			source_connector_id: "new-conn",
+			source_path: "books/a.pdf",
+			place_updated_at: 2000,
+		});
+	});
+
+	it("clears the place when a newer revision carries no pair", async () => {
+		insertPlace({ at: 1000 });
+		await applyBookMerge(
+			"b1",
+			{ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 2000 },
+			2000,
+		);
+		expect(place()).toEqual({
+			source_connector_id: null,
+			source_path: null,
+			place_updated_at: 2000,
+		});
+	});
+
+	it("keeps the place under an equal or older revision", async () => {
+		insertPlace({ at: 2000 });
+		for (const at of [2000, 1500]) {
+			await applyBookMerge(
+				"b1",
+				{ sourceConnectorId: "new-conn", sourcePath: "books/a.pdf", placeUpdatedAt: at },
+				at,
+			);
+			expect(place()).toEqual({
+				source_connector_id: "old-conn",
+				source_path: "old/a.pdf",
+				place_updated_at: 2000,
+			});
+		}
+	});
+
+	it("never re-points a copy", async () => {
+		insertPlace({ at: 0, isCopy: true });
+		await applyBookMerge(
+			"b1",
+			{ sourceConnectorId: "new-conn", sourcePath: "books/a.pdf", placeUpdatedAt: 2000 },
+			2000,
+		);
+		expect(place().source_connector_id).toBe("old-conn");
+	});
+});

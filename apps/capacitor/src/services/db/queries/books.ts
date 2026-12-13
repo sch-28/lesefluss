@@ -923,6 +923,7 @@ export async function applyBookMerge(
 		pageOptionsUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
+		placeUpdatedAt,
 		...unrouted
 	} = update;
 	// A column added to BookMergeUpdate must be routed above, under its stamp.
@@ -940,6 +941,7 @@ export async function applyBookMerge(
 		pageOptionsUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
+		placeUpdatedAt,
 	});
 	let skippedPosition: PositionRow | null = null;
 	if (wordPosition !== undefined && updatedAt !== undefined) {
@@ -1023,10 +1025,25 @@ async function applyPageBookMerge(
 		| "pageOptionsUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
+		| "placeUpdatedAt"
 	>,
 ): Promise<void> {
 	const local = { isDeviceLocal: true };
-	if (update.sourceConnectorId && update.sourcePath) {
+	if (update.placeUpdatedAt !== undefined) {
+		await updateBook(
+			id,
+			{
+				sourceConnectorId: update.sourceConnectorId ?? null,
+				sourcePath: update.sourcePath ?? null,
+				placeUpdatedAt: update.placeUpdatedAt,
+			},
+			undefined,
+			{
+				...local,
+				onlyIf: and(eq(books.isCopy, false), lt(books.placeUpdatedAt, update.placeUpdatedAt)),
+			},
+		);
+	} else if (update.sourceConnectorId && update.sourcePath) {
 		await updateBook(
 			id,
 			{ sourceConnectorId: update.sourceConnectorId, sourcePath: update.sourcePath },

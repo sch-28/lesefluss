@@ -183,7 +183,7 @@ export type DesktopConnectors = {
 export type DesktopConnectorWriteCall = {
 	connection: { id: string };
 	op: unknown;
-	body: Uint8Array | null;
+	body: Uint8Array | { original: { name: string; offset: number; length: number } } | null;
 };
 
 export type DesktopConnectorWriteAnswer = { status: number; etag: string | null; body: string };

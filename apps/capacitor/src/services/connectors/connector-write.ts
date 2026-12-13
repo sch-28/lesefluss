@@ -18,12 +18,14 @@ import {
 import { loadConnectorConfig } from "./secrets";
 
 /**
- * A write's body: bytes in memory, or on Android a range of a file in the
- * app's own storage, which the plugin streams from disk.
+ * A write's body: bytes in memory, on Android a range of a file in the app's
+ * own storage, which the plugin streams from disk, or on the desktop a range
+ * of a stored original, which the shell reads itself.
  */
 export type WriteBody =
 	| { bytes: Uint8Array }
 	| { nativeFile: { path: string; offset: number; length: number } }
+	| { original: { name: string; offset: number; length: number } }
 	| null;
 
 export type WriteAnswer = { status: number; etag: string | null; body: string };
@@ -37,7 +39,8 @@ const refused = () => new ConnectorHttpError("refused", "Write refused");
 
 function bodySize(body: WriteBody): number | null {
 	if (!body) return null;
-	return "bytes" in body ? body.bytes.byteLength : body.nativeFile.length;
+	if ("bytes" in body) return body.bytes.byteLength;
+	return "nativeFile" in body ? body.nativeFile.length : body.original.length;
 }
 
 function bodyFits(request: S3WriteRequest, body: WriteBody): boolean {
@@ -68,12 +71,12 @@ export async function connectorWrite(
 
 	const shell = getDesktopBridge()?.connectors;
 	if (shell) {
-		if (!shell.write || (body && !("bytes" in body))) throw refused();
+		if (!shell.write || (body && "nativeFile" in body)) throw refused();
 		try {
 			return await shell.write({
 				connection: { id: connectionId },
 				op,
-				body: body ? body.bytes : null,
+				body: !body ? null : "bytes" in body ? body.bytes : { original: body.original },
 			});
 		} catch (err) {
 			throw shellError(err);
@@ -92,6 +95,7 @@ export async function connectorWrite(
 	if (!bodyFits(request, body) || !isSchemeAllowed(request.url, plainHttpHost)) throw refused();
 	const headers = await signS3Write(config, request, new Date());
 
+	if (body && "original" in body) throw refused();
 	if (native) {
 		if (body && "bytes" in body && body.bytes.byteLength > MAX_INLINE_NATIVE_BYTES) throw refused();
 		try {

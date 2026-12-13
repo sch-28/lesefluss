@@ -33,6 +33,9 @@ function setup(
 	answer?: Response,
 ) {
 	const sent: Sent[] = [];
+	const readOriginal = vi.fn(async (_name: string, offset: number, length: number) =>
+		new Uint8Array(length).fill(offset % 256),
+	);
 	const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
 		sent.push({
 			url: String(url),
@@ -48,8 +51,9 @@ function setup(
 		fetch,
 		lookup: async () => ["203.0.113.5"],
 		now: () => new Date("2026-12-13T00:00:00Z"),
+		readOriginal,
 	});
-	return { sent, writer };
+	return { sent, writer, readOriginal };
 }
 
 const bytes = (n: number) => new Uint8Array(n).fill(7);
@@ -179,6 +183,7 @@ describe("desktop writes to the user's storage", () => {
 				throw new TypeError("socket hang up");
 			}) as unknown as typeof fetch,
 			lookup: async () => ["203.0.113.5"],
+			readOriginal: vi.fn(),
 		});
 		await expect(
 			failing.write(1, {
@@ -198,6 +203,7 @@ describe("desktop writes to the user's storage", () => {
 			isShared: async () => false,
 			fetch: vi.fn() as unknown as typeof fetch,
 			lookup: async () => [],
+			readOriginal: vi.fn(),
 			draftTests: budget,
 			untestedIds,
 		});
@@ -214,5 +220,50 @@ describe("desktop writes to the user's storage", () => {
 		expect(parseWrite({ connection: { id: "c1" }, op: {}, body: null })).not.toBeNull();
 		expect(parseWrite({ connection: { id: 1 }, op: {}, body: null })).toBeNull();
 		expect(parseWrite({ connection: { id: "c1" }, op: {}, body: [1, 2] })).toBeNull();
+	});
+
+	it("takes a stored original's byte range as a body, and nothing outside the store's names", () => {
+		const name = `${"a".repeat(64)}.cbz`;
+		const range = (over: Record<string, unknown>) => ({
+			connection: { id: "c1" },
+			op: {},
+			body: { original: { name, offset: 0, length: 4, ...over } },
+		});
+		expect(parseWrite(range({}))?.body).toEqual({ name, offset: 0, length: 4 });
+		expect(parseWrite(range({ name: "../secrets" }))).toBeNull();
+		expect(parseWrite(range({ name: "a.cbz" }))).toBeNull();
+		expect(parseWrite(range({ offset: -1 }))).toBeNull();
+		expect(parseWrite(range({ length: 1.5 }))).toBeNull();
+		expect(parseWrite(range({ length: 1024 ** 4 }))).toBeNull();
+	});
+
+	it("sends a part read from the stored original, and refuses a range that comes back short", async () => {
+		const { sent, writer, readOriginal } = setup();
+		const name = `${"b".repeat(64)}.pdf`;
+		await writer.write(1, {
+			connection: { id: "c1" },
+			op: { op: "uploadPart", key: "comics/a.pdf", uploadId: "u", partNumber: 2, size: 5 },
+			body: { original: { name, offset: 10, length: 5 } },
+		});
+		expect(readOriginal).toHaveBeenCalledWith(name, 10, 5);
+		expect(sent[0].body).toEqual(new Uint8Array(5).fill(10));
+
+		readOriginal.mockResolvedValueOnce(new Uint8Array(3));
+		await expect(
+			writer.write(1, {
+				connection: { id: "c1" },
+				op: { op: "uploadPart", key: "comics/a.pdf", uploadId: "u", partNumber: 3, size: 5 },
+				body: { original: { name, offset: 15, length: 5 } },
+			}),
+		).rejects.toThrow();
+		readOriginal.mockRejectedValueOnce(new Error("NOT_FOUND"));
+		await expect(
+			writer.write(1, {
+				connection: { id: "c1" },
+				op: { op: "uploadPart", key: "comics/a.pdf", uploadId: "u", partNumber: 3, size: 5 },
+				body: { original: { name, offset: 15, length: 5 } },
+			}),
+		).rejects.toThrow(E_CONNECTOR_REFUSED);
+		expect(sent).toHaveLength(1);
 	});
 });

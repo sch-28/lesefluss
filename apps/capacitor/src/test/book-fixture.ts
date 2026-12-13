@@ -14,6 +14,7 @@ export function makeBook(overrides: Partial<Book> = {}): Book {
 		sourceSha256: null,
 		sourceConnectorId: null,
 		sourcePath: null,
+		placeUpdatedAt: 0,
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,

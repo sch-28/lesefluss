@@ -293,6 +293,7 @@ export const syncKeys = {
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,
 	serverSharesConnectors: ["sync", "server-shares-connectors"] as const,
+	serverMovesPlaces: ["sync", "server-moves-places"] as const,
 };
 
 export const socialKeys = {
@@ -340,6 +341,8 @@ export const socialKeys = {
 
 	/** The user's buddy reads, active and finished. */
 	buddyReads: ["social", "buddy-reads"] as const,
+	/** Who reads an own book's file (LESE-397.3); under "social", so sign-out drops it. */
+	bookReaders: (bookId: string) => ["social", "book-readers", bookId] as const,
 
 	/** One buddy read with its participants. */
 	buddyRead: (id: string) => ["social", "buddy-read", id] as const,

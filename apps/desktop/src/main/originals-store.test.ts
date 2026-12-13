@@ -276,4 +276,12 @@ describe("answerOriginal", () => {
 		expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("Range");
 		expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(APP);
 	});
+
+	it("reads a byte range of a stored file, and nothing past its end or outside the store", async () => {
+		const name = await storeFile(new TextEncoder().encode("0123456789"));
+		expect(new TextDecoder().decode(await store.readRange(name, 3, 4))).toBe("3456");
+		await expect(store.readRange(name, 8, 4)).rejects.toThrow("NOT_FOUND");
+		await expect(store.readRange("../outside", 0, 1)).rejects.toThrow("BAD_NAME");
+		await expect(store.readRange(`${"c".repeat(64)}.cbz`, 0, 1)).rejects.toThrow("NOT_FOUND");
+	});
 });

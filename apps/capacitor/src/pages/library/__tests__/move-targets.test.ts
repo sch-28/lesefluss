@@ -9,6 +9,8 @@ import {
 
 const MB = 1024 * 1024;
 
+const reader = (name: string, reaches: string[] = []) => ({ name, reaches });
+
 const s3 = (over: Partial<TargetConnection> = {}): TargetConnection => ({
 	id: "s3",
 	label: "MinIO home",
@@ -22,6 +24,7 @@ const s3 = (over: Partial<TargetConnection> = {}): TargetConnection => ({
 const input = (over: Partial<MoveTargetsInput> = {}): MoveTargetsInput => ({
 	current: { kind: "device" },
 	isSignedIn: true,
+	serverMovesPlaces: false,
 	isOnline: true,
 	hasFileHere: true,
 	isUnreadable: false,
@@ -120,7 +123,10 @@ describe("Move sheet places (LESE-397.2)", () => {
 	it("offers this device from Lesefluss cloud, blocked while friends read the book from it, naming them", () => {
 		const cloud = input({ current: { kind: "cloud" } });
 		expect(byId(moveTargets(cloud), "device").move).toBe("stop-syncing");
-		const blocked = byId(moveTargets({ ...cloud, readers: ["Ben", "Mia"] }), "device");
+		const blocked = byId(
+			moveTargets({ ...cloud, readers: [reader("Ben"), reader("Mia")] }),
+			"device",
+		);
 		expect(blocked).toMatchObject({ move: null, isWarning: true });
 		expect(blocked.sub).toBe(
 			"Ben and Mia read this book from you and could not open it after the move.",
@@ -158,6 +164,53 @@ describe("Move sheet places (LESE-397.2)", () => {
 			isCurrent: true,
 			title: "Your storage",
 		});
+	});
+});
+
+describe("moving into the user's own storage (LESE-397.3)", () => {
+	const moving = (over: Partial<MoveTargetsInput> = {}) =>
+		input({ serverMovesPlaces: true, connections: [s3({ id: "ok" })], ...over });
+	const ok = (over: Partial<MoveTargetsInput> = {}) =>
+		byId(moveTargets(moving(over)), "connection:ok");
+
+	it("offers a storable connection once the server keeps moves, from this device or the cloud", () => {
+		expect(ok()).toMatchObject({ move: "to-connection", isWarning: false });
+		expect(ok().sub).toContain("Your devices with this connection can open it from here.");
+		expect(ok({ current: { kind: "cloud" } }).sub).toContain(
+			"Leaves Lesefluss cloud once checked.",
+		);
+		expect(ok({ serverMovesPlaces: false }).move).toBeNull();
+	});
+
+	it("needs the file on this device, readable, and a connection", () => {
+		expect(ok({ current: { kind: "cloud" }, hasFileHere: false }).sub).toContain(
+			"download its file",
+		);
+		expect(ok({ isUnreadable: true }).move).toBeNull();
+		expect(ok({ isOnline: false }).sub).toBe("You're offline.");
+	});
+
+	it("is blocked, naming them, while friends who read it can't reach that connection", () => {
+		const blocked = ok({ readers: [reader("Ben", ["other"]), reader("Mia", ["ok"])] });
+		expect(blocked).toMatchObject({ move: null, isWarning: true });
+		expect(blocked.sub).toBe("Ben reads this book from you and could not open it after the move.");
+		expect(ok({ readers: [reader("Mia", ["ok"])] }).move).toBe("to-connection");
+	});
+
+	it("waits for who reads the book, and says when that lookup failed", () => {
+		expect(ok({ readers: null }).sub).toBe("Checking who reads this book from you…");
+		expect(ok({ readers: null, readersFailed: true }).sub).toContain("Couldn't check");
+		expect(ok({ readers: null }).move).toBeNull();
+	});
+
+	it("blocks this device for every reader, and the place connection for those it doesn't reach", () => {
+		const cloud = moving({ current: { kind: "cloud" }, placeConnectionId: "ok" });
+		const readers = [reader("Ben", ["ok"])];
+		expect(byId(moveTargets({ ...cloud, readers }), "device").move).toBeNull();
+		expect(byId(moveTargets({ ...cloud, readers }), "connection:ok").move).toBe("to-place");
+		expect(
+			byId(moveTargets({ ...cloud, readers: [reader("Ben")] }), "connection:ok").move,
+		).toBeNull();
 	});
 });
 
