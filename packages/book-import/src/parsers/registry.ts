@@ -1,6 +1,7 @@
 import type { ImportPipelineOptions, Parser, RawInput } from "../types";
 import {
 	canParseCbz,
+	canParseDocx,
 	canParseEpub,
 	canParseFb2,
 	canParseHtml,
@@ -71,6 +72,10 @@ const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
 	{
 		canParse: canParseFb2,
 		load: async () => (await import("./fb2")).fb2FormatParser,
+	},
+	{
+		canParse: canParseDocx,
+		load: async () => (await import("./docx")).docxFormatParser,
 	},
 	{
 		canParse: canParseZip,

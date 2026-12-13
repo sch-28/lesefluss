@@ -1,4 +1,5 @@
 import type { RawInput } from "../types";
+import { DOCX_MIME_TYPE } from "../utils/file-format";
 
 export function canParseEpub(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
@@ -42,6 +43,11 @@ const FB2_MIME_TYPES = new Set([
 export function canParseFb2(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
 	return /\.(fb2|fbz)$/i.test(input.fileName) || FB2_MIME_TYPES.has(input.mimeType ?? "");
+}
+
+export function canParseDocx(input: RawInput): boolean {
+	if (input.kind !== "bytes") return false;
+	return /\.docx$/i.test(input.fileName) || input.mimeType === DOCX_MIME_TYPE;
 }
 
 /**

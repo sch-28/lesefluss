@@ -53,6 +53,7 @@ const EXTENSION_BY_MIME: Record<string, string> = Object.assign(Object.create(nu
 	"text/fb2+xml": "fb2",
 	"application/fb2+zip": "fbz",
 	"application/x-zip-compressed-fb2": "fbz",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
 });
 
 /** The file extension a catalog's MIME type stands for, or null for a format this app does not read. */

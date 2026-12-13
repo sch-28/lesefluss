@@ -159,13 +159,13 @@ export async function readZipDirectory(source: PdfByteSource): Promise<ZipEntry[
  * `COMIC_UNSUPPORTED` for a method other than stored or deflate, and
  * `IMPORT_TOO_LARGE` past the entry cap or the inflation ratio.
  */
-export function entryIssue(entry: ZipEntry): string | null {
+export function entryIssue(entry: ZipEntry, maxRatio: number = ZIP_LIMITS.ratio): string | null {
 	if (entry.isEncrypted) return "COMIC_ENCRYPTED";
 	if (entry.method !== METHOD_STORED && entry.method !== METHOD_DEFLATE) return "COMIC_UNSUPPORTED";
 	if (entry.size > ZIP_LIMITS.entryBytes) return "IMPORT_TOO_LARGE";
 	if (entry.method === METHOD_STORED && entry.compressedSize !== entry.size) return "COMIC_DAMAGED";
 	if (entry.compressedSize > maxDeflated(entry.size)) return "COMIC_DAMAGED";
-	if (entry.size > Math.max(1, entry.compressedSize) * ZIP_LIMITS.ratio) return "IMPORT_TOO_LARGE";
+	if (entry.size > Math.max(1, entry.compressedSize) * maxRatio) return "IMPORT_TOO_LARGE";
 	return null;
 }
 
@@ -173,8 +173,8 @@ export function entryIssue(entry: ZipEntry): string | null {
 const maxDeflated = (size: number) =>
 	size + Math.floor((size + 7) / 8) + Math.floor((size + 63) / 64) + 5;
 
-function assertReadable(entry: ZipEntry): void {
-	const issue = entryIssue(entry);
+function assertReadable(entry: ZipEntry, maxRatio?: number): void {
+	const issue = entryIssue(entry, maxRatio);
 	if (issue === "IMPORT_TOO_LARGE") throw new ImportLimitError(issue);
 	if (issue) throw new Error(issue);
 }
@@ -234,9 +234,16 @@ async function inflate(compressed: Uint8Array, limit: number, whole: boolean): P
 	return out.subarray(0, length);
 }
 
-/** The whole inflated entry, never more than it declared. */
-export async function readZipEntry(source: PdfByteSource, entry: ZipEntry): Promise<Uint8Array> {
-	assertReadable(entry);
+/**
+ * The whole inflated entry, never more than it declared. `maxRatio` replaces
+ * the picture-sized inflation ratio for a caller that bounds the size itself.
+ */
+export async function readZipEntry(
+	source: PdfByteSource,
+	entry: ZipEntry,
+	maxRatio?: number,
+): Promise<Uint8Array> {
+	assertReadable(entry, maxRatio);
 	const offset = await dataOffset(source, entry);
 	const stored = await source.read(offset, entry.compressedSize);
 	if (stored.byteLength !== entry.compressedSize) throw damaged();

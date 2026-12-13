@@ -40,7 +40,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		color: "warning",
 	},
 	IMPORT_DAMAGED: { msg: "This file is damaged and can't be opened", color: "warning" },
-	IMPORT_PASSWORD: { msg: "Password-protected files aren't supported", color: "warning" },
+	IMPORT_PASSWORD: { msg: "This document is password-protected", color: "warning" },
 	IMPORT_UNSAFE_XML: {
 		msg: "This file declares its own entities, which can't be imported safely",
 		color: "warning",
