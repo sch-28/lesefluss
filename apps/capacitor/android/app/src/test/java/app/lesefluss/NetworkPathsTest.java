@@ -75,7 +75,7 @@ public class NetworkPathsTest {
         REVIEWED.put("app:ReaderWindowPlugin", "no request");
         REVIEWED.put("app:AuthTabPlugin", "https only, opened in the browser");
         REVIEWED.put("app:SecureStorePlugin", "no request");
-        REVIEWED.put("app:ConnectorHttpPlugin", "CleartextGuard.connectorMaySend, http only to a host registered through its confirmPlainHttp");
+        REVIEWED.put("app:ConnectorHttpPlugin", "CleartextGuard.connectorMaySend, http only to a host registered through its confirmPlainHttp; write only the S3 ops ConnectorWriteGuard allows");
         REVIEWED.put("app:DisabledCapacitorHttp", "refuses every call");
     }
 
@@ -88,7 +88,7 @@ public class NetworkPathsTest {
     private static final TreeMap<String, Integer> REVIEWED_CALL_SITES = new TreeMap<>();
 
     static {
-        REVIEWED_CALL_SITES.put("main/java/app/lesefluss/ConnectorHttpPlugin.java", 1);
+        REVIEWED_CALL_SITES.put("main/java/app/lesefluss/ConnectorHttpPlugin.java", 5);
         REVIEWED_CALL_SITES.put("main/java/app/lesefluss/ImageProxyWebViewClient.java", 1);
         REVIEWED_CALL_SITES.put("main/java/app/lesefluss/NativeHttpPlugin.java", 3);
         REVIEWED_CALL_SITES.put("main/java/app/lesefluss/PlainHttpGuard.java", 3);

@@ -1,9 +1,14 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { MAX_BODY_CHARS, MAX_READ_BYTES, MAX_TEXT_BYTES } from "@lesefluss/core/connectors";
+import {
+	MAX_BODY_CHARS,
+	MAX_READ_BYTES,
+	MAX_TEXT_BYTES,
+	type S3WriteRequest,
+} from "@lesefluss/core/connectors";
 import { type DesktopConnectors, getDesktopBridge } from "../desktop";
 import type { ConnectorConfig, TestResult } from "./types";
 
-/** The only methods a connector ever sends: it reads the user's storage and never changes it. */
+/** The only methods a connector reads with; writes go through connector-write.ts alone. */
 export type ConnectorMethod = "GET" | "HEAD";
 
 /**
@@ -69,7 +74,20 @@ type NativeBytesAnswer = {
 	body?: string;
 };
 
-type ConnectorHttpPlugin = {
+/** One S3 write op as the app built and signed it; the body is the op's XML, a few bytes, or a range of a file in the app's storage. */
+export type NativeWriteRequest = {
+	url: string;
+	method: S3WriteRequest["method"];
+	headers: Record<string, string>;
+	plainHttpGrant: string | null;
+	bodyText?: string;
+	bodyBase64?: string;
+	filePath?: string;
+	offset?: number;
+	length?: number;
+};
+
+export type ConnectorHttpPlugin = {
 	confirmPlainHttp(options: { address: string }): Promise<{ plainHttpGrant: string }>;
 	request(options: NativeConnectorRequest): Promise<ConnectorResponse>;
 	download(
@@ -82,6 +100,9 @@ type ConnectorHttpPlugin = {
 			maxBytes: number;
 		},
 	): Promise<NativeBytesAnswer>;
+	write(
+		options: NativeWriteRequest,
+	): Promise<{ status: number; etag: string | null; body: string }>;
 	cancelDownload(options: { id: string }): Promise<void>;
 	discard(options: { path: string }): Promise<void>;
 	addListener(
@@ -90,7 +111,7 @@ type ConnectorHttpPlugin = {
 	): Promise<{ remove: () => Promise<void> }>;
 };
 
-const native =
+export const native =
 	Capacitor.getPlatform() === "android"
 		? registerPlugin<ConnectorHttpPlugin>("ConnectorHttp")
 		: null;
@@ -149,7 +170,7 @@ async function browserFetch(
 
 const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304]);
 
-function shellError(err: unknown, signal?: AbortSignal): Error {
+export function shellError(err: unknown, signal?: AbortSignal): Error {
 	if (signal?.aborted) return new Error("CANCELLED");
 	// An error crosses IPC as "Error invoking remote method '…': Error: E_CONNECTOR_REFUSED".
 	if (err instanceof Error && err.message.includes("E_CONNECTOR_REFUSED"))
@@ -280,7 +301,10 @@ export async function reachableIgnoringCors(url: string): Promise<boolean> {
 
 const grantByHost = new Map<string, string>();
 
-async function plainHttpGrantFor(plugin: ConnectorHttpPlugin, host: string): Promise<string> {
+export async function plainHttpGrantFor(
+	plugin: ConnectorHttpPlugin,
+	host: string,
+): Promise<string> {
 	const key = host.toLowerCase();
 	const known = grantByHost.get(key);
 	if (known) return known;

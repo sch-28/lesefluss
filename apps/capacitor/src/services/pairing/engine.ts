@@ -1,6 +1,7 @@
 import { createPairEngine, type PairSendItem } from "@lesefluss/core/pairing";
 import { testConnection } from "../connectors/connections";
 import { loadConnectorConfig, saveConnectorConfig } from "../connectors/secrets";
+import { writeAccess } from "../connectors/write-access";
 import { queries } from "../db/queries";
 import { type DesktopPairing, getDesktopBridge, HAS_DESKTOP_BRIDGE } from "../desktop";
 
@@ -28,11 +29,16 @@ export async function withSharedFrom(items: PairSendItem[]): Promise<PairSendIte
 	});
 }
 
-function markingShared(engine: DesktopPairing): DesktopPairing {
+/** Received keys may differ from the tested ones, so the storing test starts over. */
+export function forThisDevice(engine: DesktopPairing): DesktopPairing {
 	return {
 		...engine,
 		sealConnections: async (handle, input) =>
 			engine.sealConnections(handle, { ...input, items: await withSharedFrom(input.items) }),
+		saveReceived: async (handle, id, input) => {
+			await engine.saveReceived(handle, id, input);
+			writeAccess.set(input.saveAs ?? id, "untested");
+		},
 	};
 }
 
@@ -41,7 +47,7 @@ export function getPairEngine(): DesktopPairing | null {
 	if (HAS_DESKTOP_BRIDGE) {
 		const bridged = getDesktopBridge()?.pairing;
 		if (!bridged) return null;
-		desktopEngine ??= markingShared(bridged);
+		desktopEngine ??= forThisDevice(bridged);
 		return desktopEngine;
 	}
 	if (!pageEngine) {
@@ -50,7 +56,7 @@ export function getPairEngine(): DesktopPairing | null {
 			saveConfig: (id, config, { remember }) => saveConnectorConfig(id, config, { remember }),
 			testConfig: testConnection,
 		});
-		pageEngine = markingShared({
+		pageEngine = forThisDevice({
 			createInitiator: (input) => engine.createInitiator(input),
 			createResponder: (input) => engine.createResponder(input),
 			revealKey: (handle, input) => engine.revealKey(handle, input),

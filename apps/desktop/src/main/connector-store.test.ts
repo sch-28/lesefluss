@@ -146,3 +146,18 @@ describe("keys bound to the address they were entered for", () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 });
+
+describe("keys another account shared", () => {
+	it("stay marked through a re-save and lose the mark only with the keys", async () => {
+		const store = fresh();
+		await store.save("f1", s3);
+		expect(await store.isShared("f1")).toBe(false);
+		await store.markShared("f1");
+		await store.save("f1", s3);
+		expect(await store.isShared("f1")).toBe(true);
+		expect(await store.isShared("c1")).toBe(false);
+		await store.remove("f1");
+		expect(await store.isShared("f1")).toBe(false);
+		await expect(store.markShared("../x")).rejects.toThrow(E_CONNECTOR_REFUSED);
+	});
+});

@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
@@ -23,15 +24,19 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
+import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okio.BufferedSink;
 import okio.BufferedSource;
 
 /**
- * Requests to a user's own storage (S3, OPDS). Read-only by construction: GET
- * and HEAD only, no cookies, no redirects (a redirect could carry the
+ * Requests to a user's own storage (S3, OPDS). Reads are GET and HEAD only;
+ * write() alone sends the S3 store and remove ops ConnectorWriteGuard allows.
+ * No cookies, no redirects (a redirect could carry the
  * credentials to another host or onto plain http). Logs the host, never the URL.
  */
 @CapacitorPlugin(name = "ConnectorHttp")
@@ -42,6 +47,7 @@ public class ConnectorHttpPlugin extends Plugin {
     private static final long MAX_ERROR_BODY_BYTES = 64L * 1024;
     private static final String DOWNLOAD_DIR = "connector-downloads";
     private static final long MAX_READ_BYTES = 64L * 1024 * 1024;
+
 
     private OkHttpClient client;
     private final ConfirmedHosts confirmedHosts = new ConfirmedHosts();
@@ -278,6 +284,115 @@ public class ConnectorHttpPlugin extends Plugin {
                 call.reject("No answer", "NETWORK");
             }
         }).start();
+    }
+
+    /**
+     * One S3 write op (LESE-397.1), built and signed by the app from the
+     * connection's own bucket and folder. Only PUT, POST and DELETE with the
+     * ops' query names; the body is the op's own text, or a range of a file
+     * in the app's private storage, streamed from disk.
+     */
+    @PluginMethod
+    public void write(PluginCall call) {
+        String url = call.getString("url");
+        String method = call.getString("method", "");
+        String plainHttpHost = confirmedHosts.hostOf(call.getString("plainHttpGrant", null));
+        if (!CleartextGuard.connectorMaySend(url, plainHttpHost) || !ConnectorWriteGuard.queryAllowed(url)) {
+            call.reject("Write refused", "REFUSED");
+            return;
+        }
+        RequestBody body;
+        try {
+            body = writeBody(method, call.getString("bodyText", null), call.getString("bodyBase64", null),
+                    call.getString("filePath", null), call.getData().optLong("offset", -1),
+                    call.getData().optLong("length", -1));
+        } catch (IOException | IllegalArgumentException e) {
+            call.reject("Write refused", "REFUSED");
+            return;
+        }
+        JSObject headers = call.getObject("headers", new JSObject());
+        RequestBody sent = body;
+
+        new Thread(() -> {
+            try {
+                Request.Builder req = new Request.Builder().url(url).method(method, sent);
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String value = headers.optString(key, null);
+                    if (value != null) req.header(key, value);
+                }
+                OkHttpClient writer = client.newBuilder()
+                        .writeTimeout(60, TimeUnit.SECONDS)
+                        .readTimeout(120, TimeUnit.SECONDS)
+                        .build();
+                try (Response res = writer.newCall(req.build()).execute()) {
+                    JSObject result = new JSObject();
+                    result.put("status", res.code());
+                    result.put("etag", orNull(res.header("ETag")));
+                    result.put("body", readCapped(res.body(), MAX_ERROR_BODY_BYTES));
+                    call.resolve(result);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "write to " + hostOf(url) + " failed: " + e.getClass().getSimpleName());
+                call.reject("No answer", "NETWORK");
+            }
+        }).start();
+    }
+
+    private RequestBody writeBody(String method, String text, String base64, String path, long offset, long length)
+            throws IOException {
+        switch (ConnectorWriteGuard.bodyOf(method, text, base64, path, offset, length)) {
+            case NONE:
+                return null;
+            case EMPTY:
+                return RequestBody.create(new byte[0], null);
+            case TEXT:
+                return RequestBody.create(text.getBytes(StandardCharsets.UTF_8), MediaType.get("application/xml"));
+            case INLINE:
+                return RequestBody.create(Base64.decode(base64, Base64.NO_WRAP), null);
+            default:
+                File file = ConnectorWriteGuard.fileInside(path, offset, length,
+                        getContext().getFilesDir(), getContext().getCacheDir());
+                return new FileRangeBody(file, offset, length);
+        }
+    }
+
+    private static final class FileRangeBody extends RequestBody {
+        private final File file;
+        private final long offset;
+        private final long length;
+
+        FileRangeBody(File file, long offset, long length) {
+            this.file = file;
+            this.offset = offset;
+            this.length = length;
+        }
+
+        @Override
+        public MediaType contentType() {
+            return null;
+        }
+
+        @Override
+        public long contentLength() {
+            return length;
+        }
+
+        @Override
+        public void writeTo(BufferedSink sink) throws IOException {
+            try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+                in.seek(offset);
+                byte[] buffer = new byte[64 * 1024];
+                long left = length;
+                while (left > 0) {
+                    int n = in.read(buffer, 0, (int) Math.min(buffer.length, left));
+                    if (n < 0) throw new IOException("file shorter than its range");
+                    sink.write(buffer, 0, n);
+                    left -= n;
+                }
+            }
+        }
     }
 
     @PluginMethod

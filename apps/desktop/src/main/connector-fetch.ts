@@ -13,6 +13,14 @@ const systemResolve: ResolveAll = (hostname, family) =>
 		),
 	);
 
+/** A writer's body as bytes; undefined for a kind the connector code never sends. */
+function bodyBytes(body: RequestInit["body"]): Buffer | null | undefined {
+	if (body === null || body === undefined) return null;
+	if (typeof body === "string") return Buffer.from(body, "utf8");
+	if (body instanceof Uint8Array) return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+	return undefined;
+}
+
 const NO_BODY = new Set([101, 103, 204, 205, 304]);
 
 /**
@@ -50,9 +58,16 @@ export function createCheckedFetch(
 				return;
 			}
 			const method = init?.method ?? "GET";
+			const body = bodyBytes(init?.body);
+			if (body === undefined) {
+				reject(new TypeError("unsupported body"));
+				return;
+			}
+			const headers = Object.fromEntries(new Headers(init?.headers).entries());
+			if (body) headers["content-length"] = String(body.byteLength);
 			const req = client.request(url, {
 				method,
-				headers: Object.fromEntries(new Headers(init?.headers).entries()),
+				headers,
 				lookup,
 				signal: init?.signal ?? undefined,
 			});
@@ -78,6 +93,6 @@ export function createCheckedFetch(
 					reject(err);
 				}
 			});
-			req.end();
+			req.end(body ?? undefined);
 		});
 }

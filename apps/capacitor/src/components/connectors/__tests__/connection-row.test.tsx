@@ -57,12 +57,14 @@ const handlers = () => ({
 	onFromDevice: vi.fn(),
 	onRemove: vi.fn(),
 	onForget: vi.fn(),
+	onTestStoring: vi.fn(),
 });
 
 let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	store.readBack = true;
+	localStorage.clear();
 });
 
 describe("ConnectionRow (LESE-365, LESE-376)", () => {
@@ -71,7 +73,7 @@ describe("ConnectionRow (LESE-365, LESE-376)", () => {
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...on} />);
 		expect(view.queryButton("Set up")).toBeNull();
 		await click(view.getButton("More for Shelf"));
-		expect(menuLabels(view)).toEqual(["Edit", "Remove"]);
+		expect(menuLabels(view)).toEqual(["Edit", "Test storing books", "Remove"]);
 		await click(view.getButton("Edit"));
 		expect(on.onEdit).toHaveBeenCalledOnce();
 	});
@@ -89,9 +91,8 @@ describe("ConnectionRow (LESE-365, LESE-376)", () => {
 	it("offers no edit where the keys are never read back, so an edit can't save them empty", async () => {
 		store.readBack = false;
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
-		expect(view.queryButton("More for Shelf")).toBeNull();
-		expect(view.queryButton("Edit")).toBeNull();
-		expect(view.getButton("Remove Shelf")).toBeTruthy();
+		await click(view.getButton("More for Shelf"));
+		expect(menuLabels(view)).toEqual(["Test storing books", "Remove"]);
 	});
 
 	it("names who shared a received connection and offers no Share on it (LESE-368)", async () => {
@@ -115,7 +116,12 @@ describe("ConnectionRow (LESE-365, LESE-376)", () => {
 		);
 		expect(view.queryButton("Share Shelf with someone")).toBeNull();
 		await click(view.getButton("More for Shelf"));
-		expect(menuLabels(view)).toEqual(["Edit", "Share with someone", "Remove"]);
+		expect(menuLabels(view)).toEqual([
+			"Edit",
+			"Share with someone",
+			"Test storing books",
+			"Remove",
+		]);
 		expect(
 			view.container
 				.querySelector('[data-testid="row-menu"] button:last-child')
@@ -132,6 +138,26 @@ describe("ConnectionRow (LESE-365, LESE-376)", () => {
 		// No onShare is how a server without connector sharing hides it.
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
 		await click(view.getButton("More for Shelf"));
+		expect(menuLabels(view)).toEqual(["Edit", "Test storing books", "Remove"]);
+	});
+
+	it("tests storing only on her own S3 connection set up here, and shows what it found (LESE-397.1)", async () => {
+		const on = handlers();
+		localStorage.setItem("lesefluss:connector-write:Shelf", "store-and-remove");
+		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...on} />);
+		expect(view.container.textContent).toContain("Connected on this device · can store books");
+		await click(view.getButton("More for Shelf"));
+		await click(view.getButton("Test storing books"));
+		expect(on.onTestStoring).toHaveBeenCalledOnce();
+		view.unmount();
+		const opds = { ...connection("Calibre", true), kind: "opds" as const };
+		view = await render(<ConnectionRow connection={opds} {...handlers()} />);
+		await click(view.getButton("More for Calibre"));
 		expect(menuLabels(view)).toEqual(["Edit", "Remove"]);
+		view.unmount();
+		localStorage.setItem("lesefluss:connector-write:Comics", "store-and-remove");
+		const received = { ...connection("Comics", true), sharedBy: "user-jan", sharedByName: "Jan" };
+		view = await render(<ConnectionRow connection={received} {...handlers()} />);
+		expect(view.container.textContent).not.toContain("can store");
 	});
 });

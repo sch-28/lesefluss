@@ -56,7 +56,7 @@ function decodedKey(encoded: string): string | null {
 	}
 }
 
-function schemeAllowed(url: URL, config: ConnectorConfig): boolean {
+export function schemeAllowed(url: URL, config: ConnectorConfig): boolean {
 	if (url.protocol === "https:") return true;
 	return url.protocol === "http:" && plainHttpHostOf(config) === url.hostname;
 }
@@ -103,7 +103,7 @@ export function urlAllowed(raw: string, config: ConnectorConfig): URL | null {
 }
 
 /** Cloud metadata services live here; no storage or catalog does. */
-function isLinkLocal(hostname: string): boolean {
+export function isLinkLocal(hostname: string): boolean {
 	return isLinkLocalAddress(hostname.replace(/^\[(.*)\]$/, "$1"));
 }
 
@@ -119,7 +119,7 @@ export function isLinkLocalAddress(address: string): boolean {
 	);
 }
 
-const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i;
+export const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i;
 
 /** Every address the host resolves to; a name that leads to link-local is refused. */
 export type HostLookup = (hostname: string) => Promise<string[]>;

@@ -40,6 +40,7 @@ export const CHANNELS = {
 	connectorsOpen: "connectors:open",
 	connectorsRead: "connectors:read",
 	connectorsCancel: "connectors:cancel",
+	connectorsWrite: "connectors:write",
 	serialFetch: "serial:fetch",
 	pairCall: "pair:call",
 } as const;
@@ -230,6 +231,20 @@ export type ConnectorHead = {
 	location: string | null;
 	hasBody: boolean;
 };
+
+/**
+ * CHANNELS.connectorsWrite (LESE-397.1): one S3 write op on a saved
+ * connection. Main builds the URL from the connection's bucket and folder and
+ * signs it; `body` is the bytes of a putObject or uploadPart, null otherwise.
+ */
+export type ConnectorWriteCall = {
+	connection: { id: string };
+	op: unknown;
+	body: Uint8Array | null;
+};
+
+/** The answer to CHANNELS.connectorsWrite; `body` is at most 64 KB of the server's text, keys scrubbed. */
+export type ConnectorWriteAnswer = { status: number; etag: string | null; body: string };
 
 /**
  * CHANNELS.serialFetch (LESE-357): one page for the web-novel scrapers, fetched

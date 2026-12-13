@@ -4,6 +4,8 @@ import {
 	CHANNELS,
 	type ConnectorHead,
 	type ConnectorOpen,
+	type ConnectorWriteAnswer,
+	type ConnectorWriteCall,
 	type DbOp,
 	type DesktopSettings,
 	type DesktopStatus,
@@ -188,6 +190,9 @@ const bridge = {
 		},
 		cancel(stream: string): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.connectorsCancel, { stream });
+		},
+		write(call: ConnectorWriteCall): Promise<ConnectorWriteAnswer> {
+			return ipcRenderer.invoke(CHANNELS.connectorsWrite, call);
 		},
 	},
 	/** Connecting another device (LESE-364): main runs the handshake and keeps the keys; the page holds handles. */

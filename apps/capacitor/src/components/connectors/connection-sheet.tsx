@@ -537,9 +537,9 @@ const ConnectionForm: React.FC<{
 	);
 };
 
-/** The bucket must let this site read it before the browser shows the app any answer. */
-const CorsRule: React.FC = () => {
-	const rule = corsRuleFor(window.location.origin);
+/** The bucket must let this site read it (and, to store books, write it) before the browser shows the app any answer. */
+export const CorsRule: React.FC<{ write?: boolean }> = ({ write = false }) => {
+	const rule = corsRuleFor(window.location.origin, { write });
 	const copy = () =>
 		navigator.clipboard.writeText(rule).then(
 			() => toast.success("CORS rule copied"),
@@ -554,8 +554,9 @@ const CorsRule: React.FC = () => {
 				</Button>
 			</div>
 			<p className="m-0 text-muted-foreground text-xs">
-				Add this to the bucket&apos;s CORS settings so this site may read it. On B2, the rule&apos;s
-				allowed operations are s3_get and s3_head.
+				{write
+					? "Put this in place of the bucket's CORS rule so this site may read it and store books in it. On B2, the rule's allowed operations are s3_get, s3_head, s3_put, s3_post and s3_delete."
+					: "Add this to the bucket's CORS settings so this site may read it. On B2, the rule's allowed operations are s3_get and s3_head."}
 			</p>
 			<pre className="m-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-3 text-xs">{rule}</pre>
 		</div>

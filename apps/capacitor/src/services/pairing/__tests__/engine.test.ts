@@ -6,7 +6,8 @@ vi.mock("../../db/queries", () => ({
 	queries: { getAllConnectorsForSync: async () => rows },
 }));
 
-const { withSharedFrom } = await import("../engine");
+const { forThisDevice, withSharedFrom } = await import("../engine");
+const { writeAccess } = await import("../../connectors/write-access");
 
 const row = (over: Partial<ConnectorRow>): ConnectorRow => ({
 	id: "a1b2c3d4e5f60001",
@@ -53,5 +54,28 @@ describe("sending connections from this device", () => {
 			},
 			{ id: "a1b2c3d4e5f60003", label: "Half" },
 		]);
+	});
+});
+
+describe("receiving connections on this device", () => {
+	it("starts the storing test over for the id the keys were saved under", async () => {
+		const saveReceived = vi.fn(async () => {});
+		const engine = forThisDevice({ saveReceived } as unknown as Parameters<
+			typeof forThisDevice
+		>[0]);
+		writeAccess.set("a1b2c3d4e5f60001", "store-and-remove");
+		writeAccess.set("0123456789abcdef", "store-only");
+		await engine.saveReceived("h", "a1b2c3d4e5f60001", {
+			plainHttpConfirmed: false,
+			remember: false,
+		});
+		expect(writeAccess.of("a1b2c3d4e5f60001")).toBe("untested");
+		await engine.saveReceived("h", "a1b2c3d4e5f60009", {
+			plainHttpConfirmed: false,
+			remember: false,
+			saveAs: "0123456789abcdef",
+		});
+		expect(writeAccess.of("0123456789abcdef")).toBe("untested");
+		expect(saveReceived).toHaveBeenCalledTimes(2);
 	});
 });

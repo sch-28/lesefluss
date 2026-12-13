@@ -500,8 +500,17 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 
 A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
 display host) syncs; the address and keys live only in the device's secure store, so another
-device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
-with GET and HEAD.
+device shows it as "not connected here" until set up there. Lesefluss reads a connection with GET
+and HEAD; an S3 connection whose key may write can also store books (put, multipart upload and
+delete of one object, signed for a key under the connection's own bucket and folder). OPDS and
+shared connections are never written to.
+
+### Storing test
+
+The on-demand check whether an S3 connection can store books: it puts `.lesefluss-write-test` in
+the connection's folder and deletes it again. The result is one of can store books here, can store
+but not remove, or read only, and is kept on this device only; saving or forgetting the connection
+resets it to untested.
 
 ### Connect another device
 

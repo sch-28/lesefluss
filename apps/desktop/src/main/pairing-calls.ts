@@ -35,6 +35,23 @@ const MAX_BLOB = 96 * 1024;
 
 export const E_PAIR_CALL = "E_PAIR_CALL";
 
+/**
+ * The engine takes `saveAs` only for keys from another account: those are
+ * marked as shared before they are saved, so a failed save stays unwritable.
+ */
+export function markingSharedSaves(
+	engine: PairEngine,
+	markShared: (id: string) => Promise<void>,
+): PairEngine {
+	return {
+		...engine,
+		async saveReceived(handle, id, input) {
+			if (input.saveAs !== undefined) await markShared(input.saveAs);
+			return engine.saveReceived(handle, id, input);
+		},
+	};
+}
+
 function refuse(): never {
 	throw new Error(`${E_PAIR_CALL}: refused a pairing call`);
 }
