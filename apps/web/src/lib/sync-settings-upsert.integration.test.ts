@@ -3,8 +3,9 @@
 // Settings upsert against a real Postgres database. Skipped when DATABASE_URL
 // is unset so it never breaks `pnpm test`.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { SyncPushSchema, type SyncSettings, type SyncSettingsPush } from "@lesefluss/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
 import { db } from "~/db";
 import { syncSettings } from "~/db/schema";
@@ -170,6 +171,34 @@ describe.skipIf(!hasDb)("sync_settings upsert (integration)", () => {
 		expect(await read()).toMatchObject({ themeLight: "ivory", themeDark: dusk });
 		await upsertSyncSettings(db, userId, parsed({ ...full, wpm: 500, updatedAt: 2_000_000 }));
 		expect(await read()).toMatchObject({ wpm: 500, themeLight: "ivory", themeDark: dusk });
+	});
+
+	test("the theme sync migration carries a sepia or high contrast theme into its side's pick", async () => {
+		const migration = readFileSync(
+			new URL("../../drizzle/0098_theme_sync.sql", import.meta.url),
+			"utf8",
+		);
+		const backfill = migration
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim())
+			.filter((statement) => statement.startsWith("UPDATE"));
+		expect(backfill).toHaveLength(2);
+
+		const readBackfilled = async (readerTheme: string) => {
+			await upsertSyncSettings(db, userId, parsed({ ...full, readerTheme }));
+			for (const statement of backfill) {
+				await db.execute(sql.raw(`${statement.replace(/;$/, "")} AND "user_id" = '${userId}'`));
+			}
+			const row = await read();
+			await db.delete(syncSettings).where(eq(syncSettings.userId, userId));
+			return { themeLight: row?.themeLight, themeDark: row?.themeDark };
+		};
+		expect(await readBackfilled("sepia")).toEqual({ themeLight: "sepia", themeDark: "dark" });
+		expect(await readBackfilled("high-contrast")).toEqual({
+			themeLight: "light",
+			themeDark: "high-contrast",
+		});
+		expect(await readBackfilled("light")).toEqual({ themeLight: "light", themeDark: "dark" });
 	});
 
 	test("a malformed theme id never reaches the row", async () => {

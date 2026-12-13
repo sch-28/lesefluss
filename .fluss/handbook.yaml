@@ -114,8 +114,11 @@ solutions:
       polar night, solarized dark, terminal, high contrast, which is `dark high-contrast`, white
       on black with yellow accents), its tokens in `variables.css` or `themes.css`; a new theme
       is a registry entry plus a token block, never a branch in a screen. The user picks one
-      theme for light and one for dark in Settings > Appearance and a mode (Light, Dark or
-      System, on this device only); the reader's Aa offers the current side's themes. E-ink
+      theme for light and one for dark in Settings > Appearance and a mode (Light, Dark, System
+      or Scheduled by set times, on this device only); the reader's Aa offers the current
+      side's themes. Custom themes are four colours with derived tokens; text below 3:1 only
+      warns, with a 15 s "Keep this theme?" revert. Reset theme to default and the way to it
+      carry `.theme-safe`, so they stay readable under any theme. E-ink
       mode renders light with a grey-safe palette and disables the theme choice. Every screen
       works in all of them. The reader theme is the app theme: picking one in the reader
       changes the whole app (LESE-190.7). Themes change colours only, never font size, weight

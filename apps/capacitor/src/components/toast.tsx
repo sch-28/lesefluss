@@ -23,6 +23,8 @@ export interface ToastOptions {
 	secondAction?: { label: string; onClick: () => void };
 	/** "wishlist" makes it a wishlist toast: heart, primary colour, tick, shorter time. */
 	icon?: "wishlist";
+	/** Drawn in the default colours, readable under any theme (the hard-to-read theme prompt). */
+	themeSafe?: boolean;
 }
 
 const DEFAULT_DURATION = 2500;
@@ -62,6 +64,7 @@ function emit(raw: string, kind: ToastKind | "loading", opts: ToastOptions = {})
 		secondAction: opts.secondAction,
 		duration: opts.duration ?? defaultDuration(cardKind, message, opts),
 		version,
+		themeSafe: opts.themeSafe,
 	};
 	// The card runs its own timer (pausing while held), so sonner's never fires.
 	// An explicit `id: undefined` would override the id sonner hands the card, so the card's dismiss would miss.

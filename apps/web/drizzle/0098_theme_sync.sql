@@ -1,5 +1,7 @@
 ALTER TABLE "sync_settings" ADD COLUMN "theme_light" text DEFAULT 'light' NOT NULL;--> statement-breakpoint
 ALTER TABLE "sync_settings" ADD COLUMN "theme_dark" text DEFAULT 'dark' NOT NULL;--> statement-breakpoint
+UPDATE "sync_settings" SET "theme_light" = 'sepia' WHERE "reader_theme" = 'sepia';--> statement-breakpoint
+UPDATE "sync_settings" SET "theme_dark" = 'high-contrast' WHERE "reader_theme" = 'high-contrast';--> statement-breakpoint
 ALTER TABLE "sync_settings" ADD CONSTRAINT "sync_settings_theme_light_check" CHECK ("sync_settings"."theme_light" ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$');--> statement-breakpoint
 ALTER TABLE "sync_settings" ADD CONSTRAINT "sync_settings_theme_dark_check" CHECK ("sync_settings"."theme_dark" ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$');--> statement-breakpoint
 CREATE TABLE "sync_custom_themes" (

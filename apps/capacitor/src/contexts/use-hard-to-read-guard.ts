@@ -45,14 +45,14 @@ export function useHardToReadGuard({
 	const callbacks = useRef({ onKeep, onRevert });
 	callbacks.current = { onKeep, onRevert };
 
-	const needsAsking =
-		!!shown && shown.id === armedId && isHardToRead(shown.colors) && !kept.has(shown.id);
+	const isShownReadable = !shown || !isHardToRead(shown.colors) || kept.has(shown.id);
+	const needsAsking = !isShownReadable && shown?.id === armedId;
 	const askId = isLoaded && needsAsking && shown ? shown.id : null;
 	const askSide = shown?.mode;
 	const askName = shown?.name;
 
 	useEffect(() => {
-		if (isLoaded && !needsAsking) readableIds.current = { ...sideIds };
+		if (isLoaded && isShownReadable) readableIds.current = { ...sideIds };
 	});
 
 	useEffect(() => {
@@ -63,11 +63,12 @@ export function useHardToReadGuard({
 		const timer = setTimeout(() => {
 			isSettled = true;
 			callbacks.current.onRevert(revertTo);
-			toast.info("Switched back to a readable theme.", { id: KEEP_TOAST_ID });
+			toast.info("Switched back to a readable theme.", { id: KEEP_TOAST_ID, themeSafe: true });
 		}, KEEP_THEME_MS);
 		toast.warning(`"${askName}" is hard to read. Keep this theme?`, {
 			id: KEEP_TOAST_ID,
 			duration: KEEP_THEME_MS,
+			themeSafe: true,
 			action: {
 				label: "Keep",
 				onClick: () => {

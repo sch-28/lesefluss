@@ -37,7 +37,7 @@ export function ThemeCards({
 			<div
 				className={cn(
 					"grid @max-[12rem]:grid-cols-1",
-					compact ? "grid-cols-3 gap-2" : "@max-[28rem]:grid-cols-3 grid-cols-5 gap-3",
+					compact ? "grid-cols-3 gap-2" : "@max-[36rem]:grid-cols-3 grid-cols-5 gap-3",
 				)}
 			>
 				{themes.map((t) => (

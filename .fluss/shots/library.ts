@@ -507,7 +507,16 @@ const PENDING_CHAPTER = 1;
 export const PENDING_CHAPTER_ID = chapterId(PENDING_CHAPTER);
 
 function themed(base: Uint8Array, theme: string): Uint8Array {
-	return withDb(base, (db) => update(db, "settings", { reader_theme: theme }, "1 = 1", []));
+	// reader_theme for the base side; the per-mode columns since LESE-298.2 (update skips a missing column).
+	return withDb(base, (db) =>
+		update(
+			db,
+			"settings",
+			{ reader_theme: theme, theme_mode: "manual", theme_manual: theme },
+			"1 = 1",
+			[],
+		),
+	);
 }
 
 let SQL: Sql | null = null;

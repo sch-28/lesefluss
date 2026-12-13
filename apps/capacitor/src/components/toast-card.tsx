@@ -20,6 +20,7 @@ export interface ToastCardContent {
 	duration: number;
 	/** Bumped on every emit, so a toast replaced under the same id restarts its timer. */
 	version: number;
+	themeSafe?: boolean;
 }
 
 const TICK_MS = 100;
@@ -131,7 +132,7 @@ export function ToastCard({
 	return (
 		<div
 			ref={pillRef}
-			className="toast-pill"
+			className={shown.themeSafe ? "toast-pill theme-safe" : "toast-pill"}
 			data-kind={shown.kind}
 			data-testid="toast-card"
 			style={style}

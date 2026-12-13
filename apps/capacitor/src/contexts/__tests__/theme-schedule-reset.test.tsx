@@ -6,7 +6,12 @@ const state = vi.hoisted(() => ({
 	settings: {} as Record<string, unknown>,
 	customThemes: [] as unknown[],
 	save: vi.fn(),
-	toasts: [] as { kind: string; message: string; action?: { onClick: () => void } }[],
+	toasts: [] as {
+		kind: string;
+		message: string;
+		action?: { onClick: () => void };
+		themeSafe?: boolean;
+	}[],
 }));
 vi.mock("../../services/db/hooks", () => ({
 	queryHooks: {
@@ -21,8 +26,10 @@ vi.mock("@capacitor/core", () => ({
 	SystemBarsStyle: { Dark: "DARK", Light: "LIGHT" },
 }));
 vi.mock("../../components/toast", () => {
-	const record = (kind: string) => (message: string, opts?: { action?: { onClick: () => void } }) =>
-		state.toasts.push({ kind, message, action: opts?.action });
+	const record =
+		(kind: string) =>
+		(message: string, opts?: { action?: { onClick: () => void }; themeSafe?: boolean }) =>
+			state.toasts.push({ kind, message, action: opts?.action, themeSafe: opts?.themeSafe });
 	return {
 		toast: {
 			success: record("success"),
@@ -173,12 +180,25 @@ describe("Keep this theme?", () => {
 	it("asks when a hard-to-read theme is picked, and goes back to the last readable one after 15 s", async () => {
 		await mount();
 		await pickMurky();
-		expect(state.toasts.at(-1)).toMatchObject({ kind: "warning" });
+		expect(state.toasts.at(-1)).toMatchObject({ kind: "warning", themeSafe: true });
 		expect(state.toasts.at(-1)?.message).toContain("Keep this theme?");
 		state.save.mockClear();
-		act(() => vi.advanceTimersByTime(KEEP_THEME_MS - 1));
+		act(() => vi.advanceTimersByTime(15_000 - 1));
 		expect(state.save).not.toHaveBeenCalled();
 		act(() => vi.advanceTimersByTime(1));
+		expect(state.save).toHaveBeenCalledWith({ themeLight: "ivory" });
+	});
+
+	it("goes back to the last readable theme when a second hard-to-read one is picked before the first is kept", async () => {
+		const dim = { ...murky, id: "custom:dim", name: "Dim" };
+		state.customThemes = [murky, dim];
+		await mount();
+		await pickMurky();
+		act(() => theme?.setTheme(dim.id));
+		state.settings = { ...state.settings, themeLight: dim.id };
+		await rerender();
+		state.save.mockClear();
+		act(() => vi.advanceTimersByTime(15_000));
 		expect(state.save).toHaveBeenCalledWith({ themeLight: "ivory" });
 	});
 

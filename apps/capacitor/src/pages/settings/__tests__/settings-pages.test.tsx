@@ -58,11 +58,13 @@ const themeState = vi.hoisted(() => ({
 	isEinkMode: false,
 	setTheme: vi.fn(),
 	setAppearanceMode: vi.fn(),
+	resetTheme: vi.fn(),
 }));
 const APPEARANCE_MODE_LABELS = vi.hoisted(() => ({
 	light: "Light",
 	dark: "Dark",
 	system: "System",
+	scheduled: "Scheduled",
 }));
 vi.mock("@/contexts/theme-context", () => ({
 	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
@@ -243,6 +245,7 @@ beforeEach(() => {
 	});
 	themeState.setTheme.mockClear();
 	themeState.setAppearanceMode.mockClear();
+	themeState.resetTheme.mockClear();
 });
 afterEach(() => {
 	view?.unmount();
@@ -417,6 +420,20 @@ describe("Appearance page", () => {
 		if (!system) throw new Error("no System option");
 		await click(system);
 		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("system");
+	});
+
+	it("draws Reset theme to default and the way to it in the default colours, and Reset resets", async () => {
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).not.toBeNull();
+		view.unmount();
+		view = await renderPage(appearancePage);
+		const reset = [...view.container.querySelectorAll<HTMLElement>("button")].find((b) =>
+			b.textContent?.includes("Reset theme to default"),
+		);
+		if (!reset) throw new Error("no Reset theme to default");
+		expect(reset.closest(".theme-safe")).not.toBeNull();
+		await click(reset);
+		expect(themeState.resetTheme).toHaveBeenCalledTimes(1);
 	});
 
 	it("disables the mode and the themes on e-ink, as before", async () => {

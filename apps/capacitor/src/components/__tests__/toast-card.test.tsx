@@ -44,6 +44,11 @@ const undo = (onClick = vi.fn()): Content => ({
 });
 
 describe("ToastCard", () => {
+	it("draws a theme-safe toast in the default colours", async () => {
+		view = await render(card({ ...undo(), themeSafe: true }));
+		expect(q("toast-card")?.classList.contains("theme-safe")).toBe(true);
+	});
+
 	it("counts an Undo toast down in seconds and dismisses it when time runs out", async () => {
 		view = await render(card(undo()));
 		expect(q("toast-undo-seconds")?.textContent).toBe("6");
