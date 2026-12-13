@@ -70,6 +70,8 @@ const KnownPageOptionsSchema = z.object({
 	contrast: percentOf(PAGE_ADJUSTMENTS.contrast),
 	brightness: percentOf(PAGE_ADJUSTMENTS.brightness),
 	rotation: z.union([z.literal(0), ...PAGE_ROTATIONS.map((turn) => z.literal(turn))]).optional(),
+	/** The marks drawn on the pages are kept but not shown. */
+	marksHidden: z.boolean().optional(),
 });
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set(Object.keys(KnownPageOptionsSchema.shape));
@@ -126,6 +128,7 @@ export function storedPageOptions({
 	contrast,
 	brightness,
 	rotation,
+	marksHidden,
 	...rest
 }: PageOptions): PageOptions {
 	return {
@@ -135,6 +138,7 @@ export function storedPageOptions({
 		...(contrast !== undefined && contrast !== 100 && { contrast }),
 		...(brightness !== undefined && brightness !== 100 && { brightness }),
 		...(rotation && { rotation }),
+		...(marksHidden && { marksHidden }),
 	};
 }
 

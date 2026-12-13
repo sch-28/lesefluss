@@ -5,7 +5,7 @@ import type { Book } from "@/services/db/schema";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { useDrawingState } from "../pages/marks/use-drawing-state";
 import type { PageCommentControl } from "./page-comment-button";
-import { pageOptionsOf } from "./use-page-options";
+import { usePageOptions } from "./use-page-options";
 
 /**
  * The page reader's drawing mode. Starting it shows the chrome and puts a comment spot being
@@ -16,8 +16,8 @@ export function usePageDrawing(
 	fullscreen: { exit: () => void } | null,
 	pageComment: PageCommentControl | null,
 ): PageDrawing {
-	const rotation = pageOptionsOf(book).rotation ?? 0;
-	const drawing = useDrawingState(book.id, rotation, () => {
+	// Hiding the marks is a page option, so it follows the book to other devices.
+	const drawing = useDrawingState(book.id, usePageOptions(book), () => {
 		fullscreen?.exit();
 		if (pageComment?.isPlacing) pageComment.toggle();
 	});

@@ -2,11 +2,13 @@ import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import type { Book, Chapter } from "@/services/db/schema";
 import { sourceFormatOf } from "@/services/page-books";
+import type { PageNav } from "./layout-views/pages";
+import { usePageDrawingsTab } from "./page-drawings-list";
 import type { PageBookmarks } from "./use-page-bookmarks";
 
 const noop = () => {};
 
-/** The contents of a book shown as pages, with a page book's bookmarks; a jump browses there. `pageOf` is 0-based. */
+/** The contents of a book shown as pages, with its bookmarks and the pages drawn on; a jump browses there. `pageOf` is 0-based. */
 export function PageContents({
 	book,
 	chapters,
@@ -15,7 +17,7 @@ export function PageContents({
 	onClose,
 	position,
 	pageOf,
-	onJump,
+	view,
 }: {
 	book: Book;
 	chapters: Chapter[];
@@ -24,7 +26,7 @@ export function PageContents({
 	onClose: () => void;
 	position: number;
 	pageOf: (word: number) => number;
-	onJump: (word: number) => void;
+	view: PageNav;
 }) {
 	return (
 		<AnnotationsSheet
@@ -35,12 +37,12 @@ export function PageContents({
 			currentChapterIndex={chapterIndexAt(chapters, position)}
 			chapterPageNumberOf={(start) => pageOf(start) + 1}
 			onJumpChapter={(at) => {
-				onJump(at);
+				view.api.goToWord(at);
 				onClose();
 			}}
 			bookmarks={bookmarks?.rows ?? []}
 			currentBookmarkId={bookmarks?.currentId ?? null}
-			onJumpBookmark={onJump}
+			onJumpBookmark={view.api.goToWord}
 			onRenameBookmark={bookmarks?.rename ?? noop}
 			onDeleteBookmark={bookmarks?.remove ?? noop}
 			highlights={[]}
@@ -51,6 +53,7 @@ export function PageContents({
 			onAddEntry={noop}
 			hasWords={false}
 			keepsContentsTab={sourceFormatOf(book) === "pdf"}
+			drawings={usePageDrawingsTab(view.jumpTo)}
 		/>
 	);
 }

@@ -64,6 +64,13 @@ describe("a book's page rotation", () => {
 		expect(storedPageOptions({ ...base, rotation: 0 })).toEqual(base);
 		expect(storedPageOptions({ ...base, rotation: 270 })).toEqual({ ...base, rotation: 270 });
 	});
+
+	it("keeps hidden marks only while they are hidden, and refuses anything but a boolean", () => {
+		expect(storedPageOptions({ ...base, marksHidden: false })).toEqual(base);
+		const hidden = storedPageOptions({ ...base, marksHidden: true });
+		expect(parsePageOptions(JSON.stringify(hidden))).toEqual({ ...base, marksHidden: true });
+		expect(PageOptionsSchema.safeParse({ ...base, marksHidden: "yes" }).success).toBe(false);
+	});
 });
 
 describe("a page option a newer build added", () => {

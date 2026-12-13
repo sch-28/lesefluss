@@ -108,8 +108,8 @@ export function PageChrome({
 	usePageTurnKeys(turnable, pageCount, direction, zoom);
 	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
-	const hasSheet =
-		outline.chapters.length > 0 || outline.blockStarts.length > 0 || bookmarks.rows.length > 0;
+	const rows = [outline.chapters, outline.blockStarts, bookmarks.rows, drawing.marks.drawnPages()];
+	const hasSheet = rows.some((list) => list.length > 0);
 	useRegisterCommands([pageBookmarkCommand(bookmarks, () => !!view && !sheets.isAnyOpen)]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });
@@ -172,7 +172,7 @@ export function PageChrome({
 					onClose={() => sheets.setSheets({ search: false, annotations: false, onContents: false })}
 					position={position}
 					pageOf={pageOf}
-					onJump={view.api.goToWord}
+					view={view}
 				/>
 			)}
 		</PageDrawingContext.Provider>
