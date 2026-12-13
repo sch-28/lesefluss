@@ -13,7 +13,6 @@ import {
 	PageCommentComposerSheet,
 } from "@/components/social/discussion-sheets";
 import { useSyncContext } from "@/contexts/sync-context-value";
-import { useTheme } from "@/contexts/theme-context";
 import { useIsForeground } from "@/hooks/use-is-foreground";
 import { useBookBuddyRead } from "@/pages/library/book-buddy-read";
 import type { Book } from "@/services/db/schema";
@@ -125,7 +124,6 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 		() => (threadId ? (items ?? []).filter((i) => i.id === threadId) : null),
 		[threadId, items],
 	);
-	const { theme } = useTheme();
 	if (!buddyReadId) return { header: null, pins: null, ui: null };
 
 	const place = (at: PinSpot) => {
@@ -186,13 +184,11 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 				buddyReadId={buddyReadId}
 				items={threadItems}
 				onClose={() => setThreadId(null)}
-				theme={theme}
 			/>
 			<PageCommentComposerSheet
 				buddyReadId={buddyReadId}
 				spot={spot}
 				onClose={() => setSpot(null)}
-				theme={theme}
 				onCloseAutoFocus={backToCommentButton}
 			/>
 		</>

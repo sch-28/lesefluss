@@ -26,7 +26,6 @@ export interface SearchModalProps {
 	content: string;
 	/** The match's char offset and the query it matched, for hit navigation. */
 	onJump: (charOffset: number, query: string) => void;
-	theme?: string;
 	initialQuery?: string;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
@@ -97,7 +96,6 @@ const SearchModal: React.FC<SearchModalProps> = ({
 	onClose,
 	content,
 	onJump,
-	theme,
 	initialQuery,
 	onCloseAutoFocus,
 }) => {
@@ -144,10 +142,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
 				}
 			}}
 		>
-			<DrawerContent
-				className={theme ? `reader-theme-${theme}` : undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-			>
+			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 				<DrawerHeader className="flex flex-row items-center justify-between gap-2 pb-2">
 					<DrawerTitle className="flex-1">Search</DrawerTitle>
 					<DrawerDescription className="sr-only">

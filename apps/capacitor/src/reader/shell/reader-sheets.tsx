@@ -1,4 +1,3 @@
-import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import SearchModal from "@/pages/reader/search-modal";
@@ -29,7 +28,6 @@ type Props = {
 /** The search and the contents and annotations sheet, over the book. */
 export function ReaderSheets(props: Props) {
 	const { book, sheets, setSheets, goToWord } = props;
-	const { theme } = useTheme();
 	const { data: highlights = [] } = queryHooks.useHighlights(book.id);
 	const { data: glossary = [] } = queryHooks.useGlossary(book.id);
 	const { mutate: rename } = queryHooks.useRenameBookmark();
@@ -44,7 +42,6 @@ export function ReaderSheets(props: Props) {
 				onClose={close}
 				content={props.text}
 				onJump={props.onSearchJump}
-				theme={theme}
 				initialQuery={sheets.query}
 				onCloseAutoFocus={refocus}
 			/>
@@ -52,7 +49,6 @@ export function ReaderSheets(props: Props) {
 				isOpen={sheets.annotations}
 				opensOnContents={sheets.onContents}
 				onClose={close}
-				theme={theme}
 				chapters={props.chapters}
 				currentChapterIndex={chapterIndexAt(props.chapters, props.viewWord)}
 				onJumpChapter={goToWord}

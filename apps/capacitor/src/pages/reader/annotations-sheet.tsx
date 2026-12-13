@@ -43,7 +43,6 @@ interface AnnotationsSheetProps {
 	/** Opens on Contents (the ⋮ entry) instead of the default tab, when the book has one. */
 	opensOnContents?: boolean;
 	onClose: () => void;
-	theme?: string;
 	chapters: Chapter[];
 	currentChapterIndex: number;
 	onJumpChapter: (startWord: number) => void;
@@ -79,7 +78,6 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	isOpen,
 	opensOnContents = false,
 	onClose,
-	theme,
 	chapters,
 	currentChapterIndex,
 	onJumpChapter,
@@ -201,10 +199,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 			<DrawerContent
 				aria-describedby={undefined}
 				onCloseAutoFocus={onCloseAutoFocus}
-				className={cn(
-					"h-full md:data-[vaul-drawer-direction=right]:max-w-md",
-					theme ? `reader-theme-${theme}` : undefined,
-				)}
+				className="h-full md:data-[vaul-drawer-direction=right]:max-w-md"
 			>
 				<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
 					<DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>

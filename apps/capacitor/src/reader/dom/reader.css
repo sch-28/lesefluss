@@ -10,7 +10,7 @@
 	text-align: var(--reader-text-align, start);
 	hyphens: var(--reader-hyphens, manual);
 	overflow-wrap: break-word;
-	color: var(--reader-text, var(--foreground));
+	color: var(--reading-text);
 	/* The reader draws its own selection; the system's callout would follow a long press. */
 	-webkit-touch-callout: none;
 }
@@ -39,7 +39,7 @@
 	font-weight: 600;
 	line-height: 1.3;
 	margin: 1.2em 0 0.6em;
-	color: var(--reader-heading, inherit);
+	color: var(--reading-heading);
 	/* Page mode's columns: a heading goes over with its picture or first line, as long as they fit. */
 	break-after: avoid;
 	break-inside: avoid;
@@ -265,8 +265,8 @@
 	outline-offset: -2px;
 }
 
-.reader-theme-high-contrast :is(.lf-scroll, .lf-pages)[data-tab-focus] {
-	outline-color: #ffd60a;
+.high-contrast :is(.lf-scroll, .lf-pages)[data-tab-focus] {
+	outline-color: var(--primary);
 }
 
 .lf-pages-clip {
@@ -283,10 +283,10 @@
 /* Both reach over the view's padding, so the page below shows nowhere above or below the one dragged. */
 .lf-pages[data-dragging] .lf-pages-clip,
 .lf-pages-shot {
-	background: var(--reader-bg);
+	background: var(--background);
 	box-shadow:
-		0 calc(-1 * var(--lf-pages-pad)) 0 var(--reader-bg),
-		0 var(--lf-pages-pad) 0 var(--reader-bg);
+		0 calc(-1 * var(--lf-pages-pad)) 0 var(--background),
+		0 var(--lf-pages-pad) 0 var(--background);
 }
 
 /* Page style: the page on top casts its edge on the one below, at the sides only. */
@@ -296,7 +296,7 @@
 }
 
 .dark .lf-pages [data-top] {
-	filter: drop-shadow(0 0 1px color-mix(in srgb, var(--reader-text, #fff) 30%, transparent))
+	filter: drop-shadow(0 0 1px color-mix(in srgb, var(--reading-text) 30%, transparent))
 		drop-shadow(0 0 12px rgb(0 0 0 / 0.7));
 }
 
@@ -317,7 +317,7 @@
 	inset: 0;
 	/* The clip takes a right-to-left section's direction; the page after the book is the app's. */
 	direction: ltr;
-	background: var(--reader-bg);
+	background: var(--background);
 }
 
 .lf-pages-end:not([hidden]) {
@@ -331,7 +331,7 @@
 /* Its own stacking context: the image blend modes need the page colour inside it. */
 .lf-pages .lf-reader {
 	will-change: transform;
-	background: var(--reader-bg);
+	background: var(--background);
 }
 
 /* Placed from the words' boxes once per layout, outside every section. */
@@ -369,9 +369,9 @@
 	position: absolute;
 	pointer-events: none;
 	border-radius: 4px;
-	background: color-mix(in srgb, var(--reader-text, currentColor) 6%, transparent);
-	outline: 1px solid color-mix(in srgb, var(--reader-text, currentColor) 25%, transparent);
-	box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--reader-bg, Canvas) 55%, transparent);
+	background: color-mix(in srgb, var(--reading-text) 6%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--reading-text) 25%, transparent);
+	box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--background) 55%, transparent);
 }
 
 /* A spread dims only the page holding the band: the shadow is cut to the band's width, plus room for its outline. */
@@ -387,16 +387,16 @@
 	visibility: hidden;
 }
 
-.reader-theme-high-contrast .lf-ruler {
+.high-contrast .lf-ruler {
 	background: none;
-	outline: 2px solid #ffd60a;
+	outline: 2px solid var(--primary);
 }
 
 /* A grey wash ghosts on e-ink, and moving it repaints the panel: outline only. */
 html.eink .lf-ruler {
 	background: none;
 	box-shadow: none;
-	outline: 2px solid #000000;
+	outline: 2px solid var(--foreground);
 }
 
 .lf-overlays .lf-goal {
@@ -433,62 +433,66 @@ html.eink .lf-ruler {
 }
 
 ::highlight(lf-highlight-yellow) {
+	/* ui-rules-allow: raw-colour -- the user's highlight colour */
 	background-color: rgba(255, 235, 59, 0.35);
 }
 
 ::highlight(lf-highlight-blue) {
+	/* ui-rules-allow: raw-colour -- the user's highlight colour */
 	background-color: rgba(100, 181, 246, 0.35);
 }
 
 ::highlight(lf-highlight-orange) {
+	/* ui-rules-allow: raw-colour -- the user's highlight colour */
 	background-color: rgba(255, 183, 77, 0.35);
 }
 
 ::highlight(lf-highlight-pink) {
+	/* ui-rules-allow: raw-colour -- the user's highlight colour */
 	background-color: rgba(240, 98, 146, 0.35);
 }
 
 /* A fill is faint on black and grey on e-ink, so each colour also gets an underline whose
  * style tells the four apart. Dotted stays the glossary's, solid 2px the active word's. */
-.reader-theme-high-contrast ::highlight(lf-highlight-yellow) {
-	text-decoration: underline solid 1px #ffeb3b;
+.high-contrast ::highlight(lf-highlight-yellow) {
+	text-decoration: underline solid 1px #ffeb3b; /* ui-rules-allow: raw-colour -- the user's highlight colour */
 }
 
-.reader-theme-high-contrast ::highlight(lf-highlight-blue) {
-	text-decoration: underline double 2px #64b5f6;
+.high-contrast ::highlight(lf-highlight-blue) {
+	text-decoration: underline double 2px #64b5f6; /* ui-rules-allow: raw-colour -- the user's highlight colour */
 }
 
-.reader-theme-high-contrast ::highlight(lf-highlight-orange) {
-	text-decoration: underline dashed 2px #ffb74d;
+.high-contrast ::highlight(lf-highlight-orange) {
+	text-decoration: underline dashed 2px #ffb74d; /* ui-rules-allow: raw-colour -- the user's highlight colour */
 }
 
-.reader-theme-high-contrast ::highlight(lf-highlight-pink) {
-	text-decoration: underline wavy 1px #f06292;
+.high-contrast ::highlight(lf-highlight-pink) {
+	text-decoration: underline wavy 1px #f06292; /* ui-rules-allow: raw-colour -- the user's highlight colour */
 }
 
 html.eink ::highlight(lf-highlight-yellow) {
-	text-decoration: underline solid 1px #000000;
+	text-decoration: underline solid 1px var(--foreground);
 }
 
 html.eink ::highlight(lf-highlight-blue) {
-	text-decoration: underline double 2px #000000;
+	text-decoration: underline double 2px var(--foreground);
 }
 
 html.eink ::highlight(lf-highlight-orange) {
-	text-decoration: underline dashed 2px #000000;
+	text-decoration: underline dashed 2px var(--foreground);
 }
 
 html.eink ::highlight(lf-highlight-pink) {
-	text-decoration: underline wavy 1px #000000;
+	text-decoration: underline wavy 1px var(--foreground);
 }
 
 /* The selection tint: the text keeps its own colour, so it reads in every theme. */
 ::highlight(lf-selection) {
-	background-color: color-mix(in srgb, var(--reader-text, var(--foreground)) 16%, transparent);
+	background-color: color-mix(in srgb, var(--reading-text) 16%, transparent);
 }
 
 ::highlight(lf-search) {
-	background-color: color-mix(in srgb, var(--primary, #c94b2a) 30%, transparent);
+	background-color: color-mix(in srgb, var(--primary) 30%, transparent);
 }
 
 ::highlight(lf-glossary) {
@@ -505,20 +509,20 @@ html.eink ::highlight(lf-highlight-pink) {
 	text-decoration: none;
 }
 [data-active-underline="off"][data-voice] ::highlight(lf-active) {
-	background-color: color-mix(in srgb, var(--reader-text) 32%, transparent);
+	background-color: color-mix(in srgb, var(--reading-text) 32%, transparent);
 }
 html.eink [data-active-underline="off"][data-voice] ::highlight(lf-active) {
 	background-color: transparent;
-	text-decoration: underline 3px var(--reader-text);
+	text-decoration: underline 3px var(--reading-text);
 }
 
-.reader-theme-high-contrast ::highlight(lf-active) {
+.high-contrast ::highlight(lf-active) {
 	text-decoration-style: dotted;
-	text-decoration-color: var(--reader-text);
+	text-decoration-color: var(--reading-text);
 }
 
 /* A tint ghosts on e-ink; underlines refresh cleanly. */
 html.eink ::highlight(lf-search) {
 	background-color: transparent;
-	text-decoration: underline 3px #000000;
+	text-decoration: underline 3px var(--foreground);
 }

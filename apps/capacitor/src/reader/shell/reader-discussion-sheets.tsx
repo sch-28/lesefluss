@@ -7,7 +7,6 @@ import {
 	ShareHighlightSheet,
 } from "@/components/social/discussion-sheets";
 import { useSyncContext } from "@/contexts/sync-context-value";
-import { useTheme } from "@/contexts/theme-context";
 import type { Book, Highlight } from "@/services/db/schema";
 import { focusBack } from "./focus-back";
 
@@ -33,11 +32,10 @@ export function useDiscussionSheets(
 	hostRef: RefObject<HTMLElement | null>,
 ) {
 	const { syncNow } = useSyncContext();
-	const { theme } = useTheme();
 	const [comment, setComment] = useState<CommentSelection | null>(null);
 	const [share, setShare] = useState<HighlightShare | null>(null);
 	const onCloseAutoFocus = (event: Event) => focusBack(event, hostRef.current, null);
-	const shared = { theme, onCloseAutoFocus };
+	const shared = { onCloseAutoFocus };
 	const sheets = buddyReadId && (
 		<>
 			<DiscussionThreadSheet

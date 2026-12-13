@@ -51,7 +51,6 @@ export interface GlossaryEntryModalProps {
 	onDelete: (id: string) => void;
 	onJumpFirst: (label: string) => void;
 	onJumpNext: (label: string) => void;
-	theme?: string;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
 }
@@ -65,7 +64,6 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 	onDelete,
 	onJumpFirst,
 	onJumpNext,
-	theme,
 	onCloseAutoFocus,
 }) => {
 	const [label, setLabel] = useState("");
@@ -162,10 +160,7 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 				if (!open) onClose();
 			}}
 		>
-			<DrawerContent
-				className={theme ? `reader-theme-${theme}` : undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-			>
+			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 				<DrawerHeader>
 					<DrawerTitle>Glossary entry</DrawerTitle>
 					<DrawerDescription className="sr-only">

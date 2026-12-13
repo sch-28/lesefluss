@@ -1,10 +1,8 @@
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { cn } from "@lesefluss/ui/utils";
 import { LayoutGrid, X } from "lucide-react";
 import { useState } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { PageRenderer } from "../pages/page-renderer";
 import { ThumbnailGrid } from "../pages/thumbnail-grid";
@@ -21,7 +19,6 @@ export function PageThumbnails({
 }) {
 	const [isOpen, setOpen] = useState(false);
 	const onClose = () => setOpen(false);
-	const { theme } = useTheme();
 	const isSidePanel = useMediaQuery("(min-width: 768px)");
 	return (
 		<>
@@ -40,10 +37,7 @@ export function PageThumbnails({
 			>
 				<DrawerContent
 					aria-describedby={undefined}
-					className={cn(
-						"h-full md:data-[vaul-drawer-direction=right]:max-w-md",
-						theme ? `reader-theme-${theme}` : undefined,
-					)}
+					className="h-full md:data-[vaul-drawer-direction=right]:max-w-md"
 					data-testid="page-thumbnails-sheet"
 				>
 					<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">

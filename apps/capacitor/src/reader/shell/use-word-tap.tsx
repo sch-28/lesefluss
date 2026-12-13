@@ -22,7 +22,6 @@ export function useWordTap(
 	options: {
 		language: string | null;
 		isVoiceOn: boolean;
-		theme: string;
 		onAddToGlossary: (word: string) => void;
 		onSearch: (word: string) => void;
 	},
@@ -73,7 +72,6 @@ export function useWordTap(
 				setLookup(null);
 				options.onSearch(word);
 			}}
-			theme={options.theme}
 		/>
 	);
 	return { wordTap, dictionary, lookup: setLookup };

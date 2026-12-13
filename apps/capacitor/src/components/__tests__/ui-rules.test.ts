@@ -131,7 +131,30 @@ function offenders(rule: RuleName): string[] {
 }
 
 const CSS_ROOTS = ["apps/capacitor/src/theme", "packages/ui/src/styles"];
-type CssRule = "font-size" | "uppercase-tracked" | "transition-all";
+const CSS_EXTRA_FILES = ["apps/capacitor/src/reader/dom/reader.css"];
+type CssRule = "font-size" | "uppercase-tracked" | "transition-all" | "raw-colour";
+
+/** Where each theme's colour values live: only their custom-property declarations may hold a literal. */
+const CSS_TOKEN_FILES = new Set([
+	"packages/ui/src/styles/tokens.css",
+	"apps/capacitor/src/theme/variables.css",
+	"apps/capacitor/src/theme/eink.css",
+	"apps/capacitor/src/theme/toast.css",
+]);
+
+const NAMED_COLOURS =
+	"white|black|red|green|blue|yellow|orange|purple|pink|gr[ae]y|silver|maroon|navy|teal|olive|lime|aqua|cyan|magenta|fuchsia|brown|gold|indigo|violet";
+const COLOUR_LITERAL = new RegExp(
+	`#[0-9a-fA-F]{3,8}(?![\\w-])|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(|(?<![\\w.-])(?:${NAMED_COLOURS})(?![\\w-])`,
+);
+/** Black below full alpha only darkens what is under it, the same in every theme: shadows and scrims. */
+const BLACK_ALPHA = /rgba?\(\s*0[\s,]+0[\s,]+0\s*[,/]\s*(?:0?\.\d+|\d{1,2}(?:\.\d+)?%)\s*\)/g;
+
+function rawColour(line: string, path: string): boolean {
+	if (/\{\s*$/.test(line) || /mask-image:/.test(line)) return false;
+	if (CSS_TOKEN_FILES.has(path) && /^\s*--[\w-]+:/.test(line)) return false;
+	return COLOUR_LITERAL.test(line.replace(BLACK_ALPHA, ""));
+}
 
 /** The type scale in rem; px values are read at the default 16px. */
 const TYPE_SCALE_REM = new Set([0.6875, 0.75, 0.875, 1, 1.125, 1.25, 1.5, 2.25]);
@@ -152,12 +175,16 @@ function blockAround(code: string[], i: number): string {
 	return code.slice(start, end + 1).join("\n");
 }
 
-const CSS_RULES: Record<CssRule, (line: string, code: string[], i: number) => boolean> = {
+const CSS_RULES: Record<
+	CssRule,
+	(line: string, code: string[], i: number, path: string) => boolean
+> = {
 	"font-size": (line) => offScaleFontSize(line),
 	"transition-all": (line) => /transition(-property)?:\s*all\b/.test(line),
 	"uppercase-tracked": (line, code, i) =>
 		/text-transform:\s*uppercase/.test(line) &&
 		Number(/letter-spacing:\s*([\d.]+)/.exec(blockAround(code, i))?.[1] ?? 0) > 0,
+	"raw-colour": (line, _code, _i, path) => rawColour(line, path),
 };
 
 function cssOffendersIn(rule: CssRule, path: string, source: string): string[] {
@@ -167,7 +194,7 @@ function cssOffendersIn(rule: CssRule, path: string, source: string): string[] {
 		.split("\n");
 	const commentOnly = (i: number) => /^\s*$/.test(code[i] ?? "");
 	return code.flatMap((line, i) =>
-		CSS_RULES[rule](line, code, i) &&
+		CSS_RULES[rule](line, code, i, path) &&
 		!allows(raw[i], rule) &&
 		!(commentOnly(i - 1) && allows(raw[i - 1], rule))
 			? [`${path}:${i + 1}`]
@@ -179,7 +206,9 @@ const cssFiles = CSS_ROOTS.flatMap((root) =>
 	readdirSync(join(REPO, root))
 		.filter((name) => name.endsWith(".css"))
 		.map((name) => join(REPO, root, name)),
-).map((file) => ({ path: relative(REPO, file), source: readFileSync(file, "utf8") }));
+)
+	.concat(CSS_EXTRA_FILES.map((file) => join(REPO, file)))
+	.map((file) => ({ path: relative(REPO, file), source: readFileSync(file, "utf8") }));
 
 function cssOffenders(rule: CssRule): string[] {
 	return cssFiles.flatMap(({ path, source }) => cssOffendersIn(rule, path, source));
@@ -403,6 +432,47 @@ describe("ui rules: the scanner", () => {
 		expect(cssOffendersIn("transition-all", css, source)).toEqual([`${css}:11`]);
 	});
 
+	it("finds a fixed colour in screen CSS and names its line, unless a reason allows it", () => {
+		const css = "apps/capacitor/src/theme/monochrome.css";
+		const source = [
+			".a {",
+			"\tcolor: #ffd60a;",
+			"\tbackground: rgba(128, 128, 128, 0.25);",
+			"\tborder: 1px solid white;",
+			"\tcolor: var(--reading-text);",
+			"\tbox-shadow: 0 2px 8px rgb(0 0 0 / 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);",
+			"\tmask-image: linear-gradient(to top, #000 50%, transparent);",
+			"\tcolor: #fff; /* ui-rules-allow: raw-colour -- on the user's own colour */",
+			"\tcolor: red;",
+			"\tbackground: rgba(0, 0, 0, 1);",
+			"\t--local: #123456;",
+			"}",
+			"#fade {",
+			"}",
+		].join("\n");
+		expect(cssOffendersIn("raw-colour", css, source)).toEqual([
+			`${css}:2`,
+			`${css}:3`,
+			`${css}:4`,
+			`${css}:9`,
+			`${css}:10`,
+			`${css}:11`,
+		]);
+	});
+
+	it("lets a theme's token declarations hold its colours, and nothing else in that file", () => {
+		const tokens = "apps/capacitor/src/theme/variables.css";
+		const source = [
+			".dark {",
+			"\t--reading-text: #e4e4e4;",
+			"}",
+			".x {",
+			"\tcolor: #000000;",
+			"}",
+		].join("\n");
+		expect(cssOffendersIn("raw-colour", tokens, source)).toEqual([`${tokens}:5`]);
+	});
+
 	it("keeps a URL in a string as code", () => {
 		const source = 'const u = "https://x.org"; n.toLocaleString();';
 		expect(offendersIn("locale-format", path, source)).toEqual([`${path}:1`]);
@@ -444,6 +514,10 @@ describe("ui rules (LESE-215)", () => {
 			...cssOffenders("uppercase-tracked"),
 			...cssOffenders("transition-all"),
 		]).toEqual([]);
+	});
+
+	it("theme and reader CSS take colours from tokens, never a fixed colour", () => {
+		expect(cssOffenders("raw-colour")).toEqual([]);
 	});
 
 	it("radii come from the radius scale, never an arbitrary value", () => {

@@ -26,7 +26,7 @@ interface SelectionBarProps extends SelectionDiscussion {
 	hostRef: RefObject<HTMLElement | null>;
 	onAddToGlossary(snippet: string): void;
 	/** What the looked-up word's dictionary needs to offer search in book. */
-	dictionary: { theme: string; onSearch(word: string): void };
+	dictionary: { onSearch(word: string): void };
 }
 
 /** The toolbar and the handles of the reader's own selection; a handle resizes a saved highlight on let-go. */
@@ -115,7 +115,6 @@ export function SelectionBar({
 				onClose={() => setLookup(null)}
 				onAddToGlossary={addToGlossary}
 				onSearch={search}
-				theme={dictionary.theme}
 			/>
 			<Drawer open={note !== null} onOpenChange={(open) => !open && saveNote()}>
 				<DrawerContent>

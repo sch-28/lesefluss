@@ -25,8 +25,7 @@ test("high contrast paints white on black with its yellow accent and highlight u
 	await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 	const painted = await page.evaluate(() => {
 		const p = document.querySelector<HTMLElement>("[data-testid=reader-text] p");
-		const readerRoot = document.querySelector(".reader-theme-high-contrast");
-		if (!p || !readerRoot) throw new Error("reader not rendered");
+		if (!p) throw new Error("reader not rendered");
 		// The rule under test, read off the highlight's style: no word need be highlighted through the UI.
 		const highlight = getComputedStyle(p, "::highlight(lf-highlight-yellow)");
 		return {
@@ -34,7 +33,9 @@ test("high contrast paints white on black with its yellow accent and highlight u
 			highlightUnderline: `${highlight.textDecorationLine} ${highlight.textDecorationStyle} ${highlight.textDecorationColor}`,
 			body: getComputedStyle(document.body).backgroundColor,
 			primary: getComputedStyle(document.documentElement).getPropertyValue("--primary").trim(),
-			readerText: getComputedStyle(readerRoot).getPropertyValue("--reader-text").trim(),
+			readingText: getComputedStyle(document.documentElement)
+				.getPropertyValue("--reading-text")
+				.trim(),
 		};
 	});
 	expect(painted).toEqual({
@@ -42,7 +43,7 @@ test("high contrast paints white on black with its yellow accent and highlight u
 		highlightUnderline: "underline solid rgb(255, 235, 59)",
 		body: "rgb(0, 0, 0)",
 		primary: "#ffd60a",
-		readerText: "#ffffff",
+		readingText: "#ffffff",
 	});
 });
 

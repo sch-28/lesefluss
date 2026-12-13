@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
@@ -36,7 +35,6 @@ export function RenderedBook({
 	const hostRef = useRef<HTMLDivElement>(null);
 	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
-	const { theme } = useTheme();
 	const { paginationStyle, pageTurnAnimation, pageTurnStyle, fontSize, margin, readingRuler } =
 		appearance;
 	const session = useReaderSession(props);
@@ -92,7 +90,6 @@ export function RenderedBook({
 	const wordTaps = useWordTap(view, controller, session?.renderer.model, {
 		language: props.book.language,
 		isVoiceOn: playback.voice.status !== "off",
-		theme,
 		onAddToGlossary: taps.glossary.editor.findOrCreate,
 		onSearch: (word) => searchRef.current(word),
 	});
@@ -190,7 +187,7 @@ export function RenderedBook({
 					view={view}
 					hostRef={hostRef}
 					onAddToGlossary={taps.glossary.editor.findOrCreate}
-					dictionary={{ theme, onSearch: (word) => searchRef.current(word) }}
+					dictionary={{ onSearch: (word) => searchRef.current(word) }}
 					{...discussion.selection}
 				/>
 			)}

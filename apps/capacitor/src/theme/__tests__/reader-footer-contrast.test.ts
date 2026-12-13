@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
-const monochrome = read("../monochrome.css");
+const variables = read("../variables.css");
 const tokens = read("../../../../../packages/ui/src/styles/tokens.css");
 
 function variable(css: string, selector: string, name: string): string {
@@ -30,7 +30,7 @@ function contrast(a: string, b: string): number {
 
 describe("reader footer contrast", () => {
 	it("keeps the sepia footer label at 4.5:1 on the sepia page", () => {
-		const label = variable(monochrome, ".reader-theme-sepia", "--reader-progress-label");
+		const label = variable(variables, ".theme-sepia", "--reading-muted");
 		const page = variable(tokens, ".theme-sepia", "--background");
 		expect(contrast(label, page)).toBeGreaterThanOrEqual(4.5);
 	});
