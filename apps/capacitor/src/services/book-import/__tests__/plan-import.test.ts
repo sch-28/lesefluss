@@ -53,6 +53,12 @@ describe("routeOf", () => {
 		expect(
 			codeOf(() => assertNamedIfGeneric({ name: "Book.fb2.zip", mimeType: generic, size: 10 })),
 		).toBeUndefined();
+		for (const name of ["Book.azw3", "Book.mobi", "Book.kfx"]) {
+			expect(
+				codeOf(() => assertNamedIfGeneric({ name, mimeType: generic, size: 10 })),
+				name,
+			).toBeUndefined();
+		}
 		expect(
 			codeOf(() => assertNamedIfGeneric({ name: "song.mp3", mimeType: generic, size: 10 })),
 		).toBe("FORMAT_UNSUPPORTED");

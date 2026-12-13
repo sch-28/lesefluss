@@ -41,6 +41,14 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	},
 	IMPORT_DAMAGED: { msg: "This file is damaged and can't be opened", color: "warning" },
 	IMPORT_PASSWORD: { msg: "This document is password-protected", color: "warning" },
+	IMPORT_DRM: {
+		msg: "This book is copy-protected (DRM) and can't be opened",
+		color: "warning",
+	},
+	IMPORT_KFX: {
+		msg: "Kindle KFX books can't be imported. Convert it to AZW3 or EPUB first",
+		color: "warning",
+	},
 	IMPORT_UNSAFE_XML: {
 		msg: "This file declares its own entities, which can't be imported safely",
 		color: "warning",

@@ -1,5 +1,5 @@
 import type { RawInput } from "../types";
-import { DOCX_MIME_TYPE } from "../utils/file-format";
+import { BOOK_FILE_MIME_TYPES, DOCX_MIME_TYPE, isKfxName } from "../utils/file-format";
 
 export function canParseEpub(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
@@ -48,6 +48,19 @@ export function canParseFb2(input: RawInput): boolean {
 export function canParseDocx(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
 	return /\.docx$/i.test(input.fileName) || input.mimeType === DOCX_MIME_TYPE;
+}
+
+export function canParseMobi(input: RawInput): boolean {
+	if (input.kind !== "bytes") return false;
+	return (
+		/\.(mobi|azw3|azw|prc)$/i.test(input.fileName) ||
+		BOOK_FILE_MIME_TYPES.mobi.includes(input.mimeType ?? "")
+	);
+}
+
+/** A KFX book is recognised only to be refused with its own message. */
+export function canParseKfx(input: RawInput): boolean {
+	return input.kind === "bytes" && isKfxName(input.fileName);
 }
 
 /**

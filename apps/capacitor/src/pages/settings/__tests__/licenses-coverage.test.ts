@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -45,6 +45,16 @@ describe("open source licences (LESE-264.8)", () => {
 		const bundled = [...table.matchAll(/^\| ([^|]+?) \| [\d.]+ \|/gm)].map((m) => m[1]);
 		expect(bundled.length).toBeGreaterThan(0);
 		for (const title of bundled) expect(licensesPage).toContain(`title: "${title}"`);
+	});
+
+	it("the MOBI/AZW3 reader is the app's own code, with no library to list (LESE-293.3)", () => {
+		const dir = resolve(REPO, "packages/book-import/src/parsers/mobi");
+		const files = readdirSync(dir).filter((f) => f.endsWith(".ts"));
+		expect(files.length).toBeGreaterThan(0);
+		for (const file of files) {
+			const sources = [...read(resolve(dir, file)).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+			for (const source of sources) expect(source, file).toMatch(/^(\.|@lesefluss\/)/);
+		}
 	});
 
 	it("the repo's own licence fields name the AGPL like LICENSE does", () => {

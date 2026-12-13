@@ -14,6 +14,11 @@ describe("bookFormatForFileName", () => {
 		expect(bookFormatForFileName("a.fbz")).toBe("fb2");
 		expect(bookFormatForFileName("a.fb2.zip")).toBe("fb2");
 		expect(bookFormatForFileName("Notes.DOCX")).toBe("docx");
+		expect(bookFormatForFileName("a.mobi")).toBe("mobi");
+		expect(bookFormatForFileName("a.AZW3")).toBe("mobi");
+		expect(bookFormatForFileName("a.azw")).toBe("mobi");
+		expect(bookFormatForFileName("a.prc")).toBe("mobi");
+		expect(bookFormatForFileName("a.kfx")).toBeNull();
 		expect(bookFormatForFileName("photos.zip")).toBeNull();
 	});
 

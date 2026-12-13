@@ -172,7 +172,7 @@ export type BookPayload = {
 	/** Positions of body images, in reading order. Null when none found. */
 	imageAnchors?: ImportImageAnchor[] | null;
 	/** `md` only from the book-format importer; the legacy one stores Markdown as `txt`. */
-	fileFormat: "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2" | "docx";
+	fileFormat: "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2" | "docx" | "mobi";
 	/** Blocks and marks over `content` (book format v1). Only the book-format importer sets it. */
 	markup?: BookMarkup | null;
 	/** What the book-format importer could not carry over as it was. Only that importer sets it. */

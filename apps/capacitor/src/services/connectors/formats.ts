@@ -54,6 +54,9 @@ const EXTENSION_BY_MIME: Record<string, string> = Object.assign(Object.create(nu
 	"application/fb2+zip": "fbz",
 	"application/x-zip-compressed-fb2": "fbz",
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+	"application/x-mobipocket-ebook": "mobi",
+	"application/vnd.amazon.ebook": "azw",
+	"application/vnd.amazon.mobi8-ebook": "azw3",
 });
 
 /** The file extension a catalog's MIME type stands for, or null for a format this app does not read. */

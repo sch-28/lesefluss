@@ -204,7 +204,10 @@ export async function commitBook(
 			coverImage,
 			payload.chapters ?? null,
 			payload.linkRanges ?? null,
-			payload.fileFormat === "epub" || payload.fileFormat === "fb2" || payload.fileFormat === "docx"
+			payload.fileFormat === "epub" ||
+				payload.fileFormat === "fb2" ||
+				payload.fileFormat === "docx" ||
+				payload.fileFormat === "mobi"
 				? (payload.imageAnchors ?? [])
 				: null,
 			payload.markup ? serializeBookMarkup(payload.markup) : null,

@@ -79,6 +79,12 @@ export async function probeBookMetadata(
 			return { title, author, coverImage, format };
 		}
 
+		if (format === "mobi") {
+			const { probeMobi } = await import("./parsers/mobi/parser");
+			const { title, author, coverImage } = await probeMobi(input.bytes, input.fileName);
+			return { title, author, coverImage, format };
+		}
+
 		if (format === "html") {
 			const { probeHtml } = await import("./parsers/html");
 			const { title } = probeHtml(input.bytes, options.domParser);

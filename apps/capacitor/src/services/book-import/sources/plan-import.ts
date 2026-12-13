@@ -1,4 +1,4 @@
-import { bookFormatForFileName, CBR_MIME_TYPES } from "@lesefluss/book-import";
+import { bookFormatForFileName, CBR_MIME_TYPES, isKfxName } from "@lesefluss/book-import";
 import { PAGE_FILE_CAPS, type PageFileFormat, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 
 export type PickedFileInfo = { name: string; mimeType?: string; size: number };
@@ -42,7 +42,9 @@ export function assertNotPlainRar({ name }: PickedFileInfo): void {
  */
 export function assertNamedIfGeneric({ name, mimeType }: PickedFileInfo): void {
 	if (mimeType !== "application/octet-stream") return;
-	if (!bookFormatForFileName(name) && !/\.zip$/i.test(name)) throw new Error("FORMAT_UNSUPPORTED");
+	if (!bookFormatForFileName(name) && !isKfxName(name) && !/\.zip$/i.test(name)) {
+		throw new Error("FORMAT_UNSUPPORTED");
+	}
 }
 
 /** Throws `PDF_TOO_LARGE` or `COMIC_TOO_LARGE` past the page-file cap, `FILE_TOO_LARGE` for any other large file. */

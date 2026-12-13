@@ -57,7 +57,7 @@ const komgaSeries = `<?xml version="1.0" encoding="UTF-8"?>
     <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/1/file" type="application/zip"/>
   </entry>
   <entry><id>book-3</id><title>Saga Artbook</title>
-    <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/3/file" type="application/x-mobipocket-ebook"/>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/3/file" type="image/vnd.djvu"/>
   </entry>
   <entry><id>book-4</id><title>Saga Extra</title>
     <link rel="http://opds-spec.org/acquisition" href="https://cdn.other.example/4.epub" type="application/epub+zip"/>
@@ -125,7 +125,7 @@ describe("OPDS feeds", () => {
 		const feedUrl = "https://komga.example/opds/v1.2/series/0A";
 		const feed = parseOpdsFeed(komgaSeries, false, feedUrl, komga);
 		expect(feed.next).toBe("https://komga.example/opds/v1.2/series/0A?page=1");
-		const [two, one, mobi, offOrigin] = feed.entries as StorageFile[];
+		const [two, one, djvu, offOrigin] = feed.entries as StorageFile[];
 		expect(two).toMatchObject({
 			name: "Saga 002.cbz",
 			size: 48234567,
@@ -134,7 +134,7 @@ describe("OPDS feeds", () => {
 		});
 		expect(two.unavailable).toBeUndefined();
 		expect(one).toMatchObject({ name: "Saga 001.cbz", size: null });
-		expect(mobi.unavailable).toBe("No format this app reads (MOBIPOCKET-EBOOK)");
+		expect(djvu.unavailable).toBe("No format this app reads (DJVU)");
 		expect(offOrigin.unavailable).toBe("The file is served from another address");
 	});
 

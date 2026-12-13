@@ -6,7 +6,16 @@
  * all you have is a name; use the `matchers.ts` predicates once you have bytes
  * and a mime type.
  */
-export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2" | "docx";
+export type BookFileFormat =
+	| "txt"
+	| "md"
+	| "epub"
+	| "html"
+	| "pdf"
+	| "cbz"
+	| "fb2"
+	| "docx"
+	| "mobi";
 
 // Null-prototype: a file named `x.constructor` or `x.__proto__` would otherwise
 // resolve through Object.prototype and return a function where a format belongs,
@@ -22,6 +31,10 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 	fb2: "fb2",
 	fbz: "fb2",
 	docx: "docx",
+	mobi: "mobi",
+	azw3: "mobi",
+	azw: "mobi",
+	prc: "mobi",
 });
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);
@@ -48,6 +61,11 @@ export const BOOK_FILE_MIME_TYPES: Readonly<Record<BookFileFormat, readonly stri
 		"application/x-zip-compressed-fb2",
 	],
 	docx: [DOCX_MIME_TYPE],
+	mobi: [
+		"application/x-mobipocket-ebook",
+		"application/vnd.amazon.ebook",
+		"application/vnd.amazon.mobi8-ebook",
+	],
 };
 
 /** Generic types a .cbz often arrives as; the import takes them by the .cbz name only. */
@@ -88,6 +106,9 @@ export function bookFileAccept(): Record<string, string[]> {
 
 /** A zipped FB2 named the way Flibusta and most libraries ship it. */
 export const isZippedFb2Name = (fileName: string) => /\.fb2\.zip$/i.test(fileName);
+
+/** A Kindle KFX book: not importable, but recognised so it is refused with its own message. */
+export const isKfxName = (fileName: string) => /\.kfx$/i.test(fileName);
 
 /** The format `fileName` implies, or null when the extension isn't importable. */
 export function bookFormatForFileName(fileName: string): BookFileFormat | null {

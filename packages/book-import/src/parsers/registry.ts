@@ -5,7 +5,9 @@ import {
 	canParseEpub,
 	canParseFb2,
 	canParseHtml,
+	canParseKfx,
 	canParseMarkdown,
+	canParseMobi,
 	canParsePdf,
 	canParseText,
 	canParseTxt,
@@ -76,6 +78,14 @@ const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
 	{
 		canParse: canParseDocx,
 		load: async () => (await import("./docx")).docxFormatParser,
+	},
+	{
+		canParse: canParseMobi,
+		load: async () => (await import("./mobi/parser")).mobiFormatParser,
+	},
+	{
+		canParse: canParseKfx,
+		load: async () => (await import("./mobi/parser")).kfxFormatParser,
 	},
 	{
 		canParse: canParseZip,

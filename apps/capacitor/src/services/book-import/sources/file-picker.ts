@@ -48,6 +48,7 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 					"application/x-cbz",
 					...BOOK_FILE_MIME_TYPES.fb2,
 					...BOOK_FILE_MIME_TYPES.docx,
+					...BOOK_FILE_MIME_TYPES.mobi,
 					...ANDROID_ONLY_FILE_MIME_TYPES,
 					// Many file managers call a .cbz or .cbr a plain zip or rar; one not named so is refused by name.
 					"application/zip",
