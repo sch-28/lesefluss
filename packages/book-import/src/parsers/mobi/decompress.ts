@@ -101,6 +101,8 @@ const TWO_32 = 2 ** 32;
 const MAX_PHRASE_DEPTH = 32;
 /** A phrase expands to a few words; this keeps a hostile dictionary's memo bounded. */
 const MAX_PHRASE_BYTES = 256 * 1024;
+/** All expanded phrases kept; a real dictionary's whole memo stays far below. */
+const MAX_MEMO_BYTES = 32 * 1024 * 1024;
 
 type Phrase = { data: Uint8Array; literal: boolean };
 
@@ -112,6 +114,7 @@ export class HuffCdic {
 	private readonly minCode: number[] = [0];
 	private readonly maxCode: number[] = [0];
 	private readonly phrases: (Phrase | null)[] = [];
+	private memoBytes = 0;
 
 	constructor(records: Uint8Array[]) {
 		const [huff, ...cdics] = records;
@@ -178,6 +181,8 @@ export class HuffCdic {
 			const expanded = new TextSink(Math.min(MAX_PHRASE_BYTES, out.limit - out.length), 256);
 			this.unpack(phrase.data, expanded, depth + 1);
 			const bytes = expanded.bytes();
+			this.memoBytes += bytes.length;
+			if (this.memoBytes > MAX_MEMO_BYTES) throw new ImportLimitError("IMPORT_TOO_LARGE");
 			this.phrases[r] = { data: bytes, literal: true };
 			out.append(bytes);
 		}

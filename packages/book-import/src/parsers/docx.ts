@@ -4,7 +4,6 @@ import { blobToDataUrl, type ImageSource, ImageStore } from "../convert/image-st
 import type { PdfByteSource } from "../pdf/range";
 import type { BookPayload, DomParserLike, Parser, PrepareImage } from "../types";
 import { normalizeCover } from "../utils/cover-image";
-import { decodeXml } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import {
 	BLOB_IMAGE_LIMITS,
@@ -14,12 +13,10 @@ import {
 } from "../utils/image-analysis";
 import { assertDocumentWithinLimit, ImportDeadline } from "../utils/import-limits";
 import { assertBytes } from "../utils/raw-input";
-import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "../utils/untrusted-xml";
+import { parseBookXml } from "../utils/untrusted-xml";
 import { readZipDirectory, readZipEntry, withZipErrors, type ZipEntry } from "../utils/zip";
 import { canParseDocx } from "./matchers";
 
-/** Deeper than any real document's tables in tables; a hostile file nests thousands. */
-const MAX_DEPTH = 256;
 /**
  * Word's XML deflates far past the picture-sized zip ratio (an empty
  * 3000-row table measured 170x), so its parts are bounded by their inflated
@@ -43,7 +40,7 @@ const RASTER_IMAGE = /\.(png|jpe?g|gif|webp)$/i;
  * an OLE container instead of a zip: that is refused with `IMPORT_PASSWORD`,
  * any other file that is no readable Word package with `IMPORT_DAMAGED`. Each
  * XML part is untrusted: a DOCTYPE or entity declaration is refused unparsed
- * (`IMPORT_UNSAFE_XML`), as is nesting past `MAX_DEPTH` (`IMPORT_TOO_DEEP`).
+ * (`IMPORT_UNSAFE_XML`), as is deep nesting (`IMPORT_TOO_DEEP`).
  * Only the document, its styles, numbering, notes and pictures are read:
  * comments, headers, text boxes and macros never are.
  */
@@ -111,7 +108,7 @@ class DocxPackage {
 		const bytes = await withZipErrors(ZIP_ERRORS, () =>
 			readZipEntry(this.source, entry, XML_PART_RATIO),
 		);
-		return parseXml(bytes, this.domParser);
+		return parseBookXml(bytes, this.domParser);
 	}
 
 	async bytes(path: string): Promise<Uint8Array | null> {
@@ -159,22 +156,6 @@ function resolvePart(dir: string, target: string): string {
 		else if (part !== "." && part !== "") out.push(part);
 	}
 	return out.join("/");
-}
-
-function parseXml(bytes: Uint8Array, domParser: DomParserLike): Element {
-	const xml = decodeXml(bytes);
-	if (declaresDoctypeOrEntity(xml)) throw new Error("IMPORT_UNSAFE_XML");
-	if (nestsTooDeepOrUnclosed(xml, Number.POSITIVE_INFINITY)) throw new Error("IMPORT_DAMAGED");
-	if (nestsTooDeepOrUnclosed(xml, MAX_DEPTH)) throw new Error("IMPORT_TOO_DEEP");
-	let doc: Document;
-	try {
-		doc = domParser.parseFromString(xml, "application/xml");
-	} catch {
-		throw new Error("IMPORT_DAMAGED");
-	}
-	const root = doc.documentElement;
-	if (!root || doc.getElementsByTagName("parsererror").length) throw new Error("IMPORT_DAMAGED");
-	return root;
 }
 
 const kids = (el: Element | null | undefined, name: string): Element[] =>

@@ -146,7 +146,7 @@ export const books = sqliteTable("books", {
 	id: text("id").primaryKey(), // random 8-char hex, also used as book.hash on ESP32
 	title: text("title").notNull(),
 	author: text("author"),
-	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'fb2' | 'html' | 'pdf' | 'cbz'
+	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'fb2' | 'docx' | 'mobi' | 'html' | 'pdf' | 'cbz'
 	/**
 	 * The kept original (see services/originals): `originals/<sha256>.<ext>`
 	 * under Directory.Data on native and under `/lesefluss` in OPFS on web, or a

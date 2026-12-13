@@ -2,6 +2,13 @@ import { latin, viewOf } from "./decompress";
 
 /** More than any real book's skeleton, fragment or NCX table holds. */
 const MAX_ENTRIES = 200_000;
+/** Real tables describe a handful of tags in one or two control bytes; each entry walks all of them. */
+const MAX_TAGX = 64;
+const MAX_CONTROL_BYTES = 8;
+/** The tags the skeleton, fragment and NCX readers use; storing every tag of a hostile table costs gigabytes. */
+const KEPT_TAGS = new Set([1, 3, 4, 6]);
+/** Values kept across one table; a real NCX keeps a few per entry. */
+const MAX_TAG_VALUES = 300_000;
 
 export type IndexEntry = { name: string; tags: Map<number, number[]> };
 
@@ -56,6 +63,7 @@ export function readIndex(
 	if (latin(head, tagxAt, 4) !== "TAGX") damaged();
 	const tagxEnd = Math.min(head.length, tagxAt + view.getUint32(tagxAt + 4));
 	const controlBytes = view.getUint32(tagxAt + 8);
+	if (controlBytes > MAX_CONTROL_BYTES || (tagxEnd - tagxAt - 12) / 4 > MAX_TAGX) damaged();
 	const tagx: TagX[] = [];
 	for (let p = tagxAt + 12; p + 4 <= tagxEnd; p += 4)
 		tagx.push({ tag: head[p], perEntry: head[p + 1], mask: head[p + 2], eof: head[p + 3] === 1 });
@@ -63,6 +71,7 @@ export function readIndex(
 	const decoder = new TextDecoder(codec);
 	const cncx = new Cncx(records.slice(at + 1 + count, at + 1 + count + ncncx), decoder);
 	const entries: IndexEntry[] = [];
+	let kept = 0;
 	for (let r = at + 1; r <= at + count; r++) {
 		const data = records[r];
 		if (data.length < 28 || latin(data, 0, 4) !== "INDX") damaged();
@@ -76,11 +85,11 @@ export function readIndex(
 			if (start >= end || end > data.length) damaged();
 			const entry = data.subarray(start, end);
 			const nameLength = entry[0];
-			if (1 + nameLength > entry.length) damaged();
-			entries.push({
-				name: latin(entry, 1, nameLength),
-				tags: tagMap(controlBytes, tagx, entry.subarray(1 + nameLength)),
-			});
+			if (1 + nameLength + controlBytes > entry.length) damaged();
+			const tags = tagMap(controlBytes, tagx, entry.subarray(1 + nameLength));
+			for (const values of tags.values()) kept += values.length;
+			if (kept > MAX_TAG_VALUES) damaged();
+			entries.push({ name: latin(entry, 1, nameLength), tags });
 		}
 	}
 	return { entries, cncx };
@@ -133,7 +142,7 @@ function tagMap(controlCount: number, tagx: TagX[], data: Uint8Array): Map<numbe
 				values.push(v.value);
 			}
 		}
-		tags.set(p.tag, values);
+		if (values.length > 0 && KEPT_TAGS.has(p.tag)) tags.set(p.tag, values);
 	}
 	return tags;
 }

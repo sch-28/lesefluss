@@ -150,6 +150,9 @@ describe("FB2 import", () => {
 			expect(r.title, name).toBe("War and Peace");
 			expect(r.original?.extension, name).toBe("fbz");
 		}
+		const cutOff = zipped.slice(0, zipped.byteLength / 2);
+		expect(await codeOf(parse(cutOff, "book.fb2.zip"))).toBe("IMPORT_DAMAGED");
+		expect(await codeOf(parse(cutOff, "book.fbz"))).toBe("IMPORT_DAMAGED");
 	});
 
 	it("still refuses any other zip, and keeps a .cbz without an FB2 a comic", async () => {

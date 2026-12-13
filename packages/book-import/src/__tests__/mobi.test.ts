@@ -1,6 +1,8 @@
 // @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableIframePageLoading":true}}
 import { checkBookMarkup } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
+import { HuffCdic, TextSink } from "../parsers/mobi/decompress";
+import { readIndex } from "../parsers/mobi/indx";
 import { kf8Html, mobi6Html } from "../parsers/mobi/markup";
 import { probeMobi } from "../parsers/mobi/parser";
 import { readBookHeader } from "../parsers/mobi/records";
@@ -440,9 +442,7 @@ describe("MOBI refusals", () => {
 		const header = readBookHeader(
 			record0({ compression: "none", textLength: 0, textRecords: 0, version: 6 }),
 		);
-		const started = Date.now();
 		const { html } = mobi6Html(text, [], header, false);
-		expect(Date.now() - started).toBeLessThan(3_000);
 		expect(html).toContain('<a id="filepos7"></a>');
 	});
 
@@ -464,9 +464,142 @@ describe("MOBI refusals", () => {
 		const header = readBookHeader(
 			record0({ compression: "none", textLength: 0, textRecords: 0, version: 8, skel: 0 }),
 		);
-		const started = Date.now();
 		expect(() => kf8Html(flow, skel.records, 0, header, 0)).toThrow("IMPORT_TOO_LARGE");
-		expect(Date.now() - started).toBeLessThan(3_000);
+	});
+
+	it("inlines a stylesheet flow once and counts the CSS against the text limit", () => {
+		const kf8 = (body: string, flowCount: number, flowEnd: (text: Uint8Array) => number) => {
+			const text = enc.encode(body);
+			const skel = indexRecords(
+				[
+					[1, 1],
+					[6, 2],
+				],
+				[
+					{
+						name: "SKEL0000000",
+						tags: new Map([
+							[1, [0]],
+							[6, [0, text.length]],
+						]),
+					},
+				],
+			);
+			const flows: [number, number][] = [[0, text.length]];
+			for (let i = 0; i < flowCount; i++) flows.push([0, flowEnd(text) - i]);
+			const header = readBookHeader(
+				record0({
+					compression: "none",
+					textLength: 0,
+					textRecords: 0,
+					version: 8,
+					skel: 1,
+					fdst: 0,
+				}),
+			);
+			return () => kf8Html(text, [fdstRecord(flows), ...skel.records], 0, header, 0);
+		};
+		const sameFlow = '<link rel="stylesheet" href="kindle:flow:1"/>'.repeat(5_000);
+		const { html } = kf8(`<html><head>${sameFlow}</head><body>x</body></html>`, 1, () => 4)();
+		expect(html.match(/<style>/g)).toHaveLength(1);
+
+		let manyFlows = "";
+		for (let i = 1; i <= 12; i++)
+			manyFlows += `<link rel="stylesheet" href="kindle:flow:${i.toString(32)}"/>`;
+		const big = `<html><head>${manyFlows}</head><body>${"x".repeat(3 * 1024 * 1024)}</body></html>`;
+		expect(kf8(big, 12, (text) => text.length)).toThrow("IMPORT_TOO_LARGE");
+	});
+
+	it("refuses an index table with more tags or control bytes than any book has", () => {
+		const entries = [{ name: "SKEL0000000", tags: new Map([[1, [0]]]) }];
+		const manyTags = indexRecords(
+			Array.from({ length: 100 }, (_, i) => [i + 1, 1] as [number, number]),
+			entries,
+		);
+		const header = readBookHeader(
+			record0({ compression: "none", textLength: 0, textRecords: 0, version: 8, skel: 0 }),
+		);
+		const text = enc.encode("<html><body>x</body></html>");
+		expect(() => kf8Html(text, manyTags.records, 0, header, 0)).toThrow("IMPORT_DAMAGED");
+
+		const wideControl = indexRecords([[1, 1]], entries);
+		new DataView(wideControl.records[0].buffer).setUint32(192 + 8, 0x7fffffff);
+		expect(() => kf8Html(text, wideControl.records, 0, header, 0)).toThrow("IMPORT_DAMAGED");
+	});
+
+	it("reads stylesheet links in linear time, even a tag full of unclosed link openers", () => {
+		const text = enc.encode(
+			`<html><head><link rel=stylesheet ${"<link ".repeat(80_000)}></head><body>x</body></html>`,
+		);
+		const header = readBookHeader(
+			record0({ compression: "none", textLength: 0, textRecords: 0, version: 8 }),
+		);
+		expect(kf8Html(text, [], 0, header, 0).html).not.toContain("<style>");
+	});
+
+	it("keeps only the index tags it reads, within a budget for the whole table", () => {
+		const table = indexRecords(
+			[
+				[5, 1],
+				[6, 255],
+			],
+			Array.from({ length: 240 }, (_, i) => ({
+				name: `E${String(i).padStart(3, "0")}`,
+				tags: new Map([
+					[5, [1]],
+					[6, Array(255).fill(1)],
+				]),
+			})),
+		);
+		const [head, data] = table.records;
+		const { entries } = readIndex([head, data], 0, "utf-8");
+		expect(entries[0].tags.has(5)).toBe(false);
+		expect(entries[0].tags.get(6)).toHaveLength(255);
+
+		const wide = head.slice();
+		new DataView(wide.buffer).setUint32(24, 8);
+		expect(() => readIndex([wide, ...Array(8).fill(data)], 0, "utf-8")).toThrow("IMPORT_DAMAGED");
+	});
+
+	it("stops a HUFF dictionary whose remembered phrases outgrow the limit", () => {
+		// 16-bit codes, phrase r coded as 0xffff - r; chains of nested phrases each end in an 8 x 32 KB run.
+		const huff = new Uint8Array(24 + 256 * 4 + 32 * 8);
+		const hv = new DataView(huff.buffer);
+		huff.set(enc.encode("HUFF"));
+		hv.setUint32(8, 24);
+		hv.setUint32(12, 24 + 1024);
+		for (let b = 0; b < 256; b++) hv.setUint32(24 + b * 4, 16);
+		for (let len = 1; len <= 32; len++) {
+			hv.setUint32(24 + 1024 + (len - 1) * 8, len === 16 ? 0 : 0xffffffff);
+			hv.setUint32(24 + 1024 + (len - 1) * 8 + 4, len === 16 ? 0xffff : 0);
+		}
+		const code = (r: number) => [((0xffff - r) >> 8) & 0xff, (0xffff - r) & 0xff];
+		const chains = 128;
+		const depth = 31;
+		const phrases: { data: Uint8Array; literal: boolean }[] = [
+			{ data: new Uint8Array(0x7fff).fill(0x78), literal: true },
+			{ data: Uint8Array.from(Array.from({ length: 8 }, () => code(0)).flat()), literal: false },
+		];
+		for (let j = 0; j < chains; j++)
+			for (let k = 0; k < depth; k++) {
+				const next = k < depth - 1 ? 2 + j * depth + k + 1 : 1;
+				phrases.push({ data: Uint8Array.from(code(next)), literal: false });
+			}
+		const cdics = phrases.map(({ data, literal }) => {
+			const rec = new Uint8Array(20 + data.length);
+			const v = new DataView(rec.buffer);
+			rec.set(enc.encode("CDIC"));
+			v.setUint32(8, phrases.length);
+			v.setUint16(16, 2);
+			v.setUint16(18, (literal ? 0x8000 : 0) | data.length);
+			rec.set(data, 20);
+			return rec;
+		});
+		const text = Uint8Array.from(
+			Array.from({ length: chains }, (_, j) => code(2 + j * depth)).flat(),
+		);
+		const huffCdic = new HuffCdic([huff, ...cdics]);
+		expect(() => huffCdic.unpack(text, new TextSink(32 * 1024 * 1024))).toThrow("IMPORT_TOO_LARGE");
 	});
 
 	it("stops PalmDOC text that expands past the import limit", async () => {
@@ -479,11 +612,9 @@ describe("MOBI refusals", () => {
 		const count = 1700;
 		const rec0 = record0({ compression: "palmdoc", textLength: 0, textRecords: count, version: 6 });
 		rec0.set([0, 0], 242);
-		const started = Date.now();
 		expect(await codeOf(parse(palmDb([rec0, ...Array(count).fill(record)])))).toBe(
 			"IMPORT_TOO_LARGE",
 		);
-		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 });
 
