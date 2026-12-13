@@ -1,22 +1,45 @@
 import { Button } from "@lesefluss/ui/button";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
-import { Check, Eye, EyeOff, Highlighter, type LucideIcon, Pen, Redo2, Undo2 } from "lucide-react";
+import {
+	Check,
+	Circle,
+	Eraser,
+	Eye,
+	EyeOff,
+	Highlighter,
+	type LucideIcon,
+	MousePointer2,
+	MoveUpRight,
+	Pen,
+	Redo2,
+	Square,
+	Type,
+	Undo2,
+} from "lucide-react";
+import { Fragment, useState } from "react";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { PageMarkColor, PageMarkWidth } from "@/services/db/schema";
 import {
-	DRAW_TOOLS,
 	type DrawTool,
 	MARK_COLOR_KEYS,
 	MARK_COLORS,
 	MARK_WIDTHS,
+	TOOL_GROUPS,
 } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 
 const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
+	select: { label: "Select", Icon: MousePointer2 },
 	pen: { label: "Pen", Icon: Pen },
 	highlighter: { label: "Marker", Icon: Highlighter },
+	eraser: { label: "Eraser", Icon: Eraser },
+	rect: { label: "Rectangle", Icon: Square },
+	ellipse: { label: "Circle", Icon: Circle },
+	arrow: { label: "Arrow", Icon: MoveUpRight },
+	text: { label: "Text", Icon: Type },
 };
 const COLOR_LABELS: Record<PageMarkColor, string> = {
 	yellow: "Yellow",
@@ -212,21 +235,71 @@ export function DrawRail({ drawing }: { drawing: PageDrawing }) {
 			role="toolbar"
 			aria-label="Drawing tools"
 			aria-orientation="vertical"
-			className="absolute top-1/2 left-3 z-10 flex -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-border bg-background p-1 shadow-md"
+			className="absolute top-1/2 left-3 z-10 flex max-h-[calc(100%-1.5rem)] -translate-y-1/2 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-border bg-background p-1 shadow-md"
 			data-testid="draw-rail"
 		>
-			{DRAW_TOOLS.map((tool) => (
-				<ToolButton key={tool} drawing={drawing} tool={tool} />
+			{TOOL_GROUPS.map((group) => (
+				<Fragment key={group[0]}>
+					{group.map((tool) => (
+						<ToolButton key={tool} drawing={drawing} tool={tool} />
+					))}
+					<div aria-hidden className="my-0.5 h-px w-6 bg-border" />
+				</Fragment>
 			))}
-			<div aria-hidden className="my-0.5 h-px w-6 bg-border" />
 			<StyleButton drawing={drawing} side="right" />
 		</div>
 	);
 }
 
+/** A phone's tool chip: the tools open in a sheet, all eight too many for a popover. */
+function ToolSheet({ drawing }: { drawing: PageDrawing }) {
+	const [isOpen, setOpen] = useState(false);
+	const { label, Icon } = TOOLS[drawing.style.tool];
+	return (
+		<>
+			<Button
+				variant="outline"
+				aria-label={`Tool: ${label}`}
+				onClick={() => setOpen(true)}
+				data-testid="draw-tool"
+			>
+				<Icon aria-hidden data-icon="inline-start" />
+				{label}
+			</Button>
+			<Drawer open={isOpen} onOpenChange={setOpen}>
+				<DrawerContent aria-describedby={undefined} data-testid="draw-tool-sheet">
+					<DrawerHeader>
+						<DrawerTitle>Tool</DrawerTitle>
+					</DrawerHeader>
+					<div className="grid grid-cols-4 gap-2 px-4 pb-[calc(var(--safe-bottom)+16px)]">
+						{TOOL_GROUPS.flat().map((tool) => {
+							const { label, Icon } = TOOLS[tool];
+							return (
+								<Button
+									key={tool}
+									variant="ghost"
+									aria-pressed={drawing.style.tool === tool}
+									onClick={() => {
+										drawing.setStyle({ tool });
+										setOpen(false);
+									}}
+									className="h-auto min-h-16 flex-col gap-1 py-2 aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"
+									data-testid={`draw-tool-${tool}`}
+								>
+									<Icon aria-hidden />
+									{label}
+								</Button>
+							);
+						})}
+					</div>
+				</DrawerContent>
+			</Drawer>
+		</>
+	);
+}
+
 /** A phone's tools in place of the page bar: tool, colour and width, undo, redo and Done. */
 export function DrawDock({ drawing }: { drawing: PageDrawing }) {
-	const { label, Icon } = TOOLS[drawing.style.tool];
 	return (
 		<div
 			role="toolbar"
@@ -235,19 +308,7 @@ export function DrawDock({ drawing }: { drawing: PageDrawing }) {
 			style={{ paddingBottom: "calc(var(--safe-bottom) + 4px)" }}
 			data-testid="draw-dock"
 		>
-			<Popover>
-				<PopoverTrigger asChild>
-					<Button variant="outline" aria-label={`Tool: ${label}`} data-testid="draw-tool">
-						<Icon aria-hidden data-icon="inline-start" />
-						{label}
-					</Button>
-				</PopoverTrigger>
-				<PopoverContent side="top" align="start" sideOffset={8} className="flex w-auto gap-1 p-2">
-					{DRAW_TOOLS.map((tool) => (
-						<ToolButton key={tool} drawing={drawing} tool={tool} />
-					))}
-				</PopoverContent>
-			</Popover>
+			<ToolSheet drawing={drawing} />
 			<StyleButton drawing={drawing} side="top" />
 			<div className="flex-1" />
 			<UndoRedo drawing={drawing} />

@@ -19,3 +19,12 @@ export async function addPageMark(row: PageMarkRow): Promise<void> {
 export async function setPageMarkDeleted(id: string, deleted: boolean, now = Date.now()) {
 	await db.update(pageMarks).set({ deleted, updatedAt: now }).where(eq(pageMarks.id, id));
 }
+
+/** A mark moved or rewritten: its look, place and words, kept under the same id. */
+export async function updatePageMark(row: PageMarkRow): Promise<void> {
+	const { color, width, geom, text, updatedAt } = row;
+	await db
+		.update(pageMarks)
+		.set({ color, width, geom, text, updatedAt })
+		.where(eq(pageMarks.id, row.id));
+}

@@ -5,35 +5,28 @@ import {
 	useMemo,
 	useRef,
 } from "react";
+import { isOnButton } from "../page-zones";
 import { type DrawArbiter, type DrawPress, drawArbiter, drawPressOf } from "./draw-arbiter";
-import { unitsAt } from "./mark-coords";
-import { MAX_STROKE_POINTS } from "./mark-model";
+import { beginGesture, type DrawSurface, type ToolGesture } from "./mark-tools";
 import { useActiveDrawing } from "./page-drawing";
 import { MARKS_SURFACE } from "./page-marks-layer";
-import { simplifyStroke } from "./simplify";
 
 type Point = { x: number; y: number };
-type Stroke = { page: number; rect: DOMRect; points: Point[] };
-
-/** A stroke stops growing here; what it kept is simplified down to `MAX_STROKE_POINTS` as it ends. */
-const MAX_RAW_POINTS = MAX_STROKE_POINTS * 4;
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** The drawn page under a client point, among the marks layers inside `root`. */
-function surfaceAt(root: HTMLElement, at: Point): { page: number; rect: DOMRect } | null {
-	for (const surface of root.querySelectorAll<SVGElement>(`[${MARKS_SURFACE}]`)) {
-		const rect = surface.getBoundingClientRect();
+function surfaceAt(root: HTMLElement, at: Point): DrawSurface | null {
+	for (const element of root.querySelectorAll(`[${MARKS_SURFACE}]`)) {
+		const rect = element.getBoundingClientRect();
 		if (rect.width <= 0 || rect.height <= 0) continue;
 		if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) continue;
-		return { page: Number(surface.getAttribute(MARKS_SURFACE)), rect };
+		return { page: Number(element.getAttribute(MARKS_SURFACE)), rect, element };
 	}
 	return null;
 }
 
 /**
  * The pointers of the pages inside `root` while drawing: who draws and who moves the view (see
- * `drawArbiter`), and the stroke under way, shown once a frame and kept simplified once it ends.
+ * `drawArbiter`), and the picked tool's press under way, shown once a frame and kept as it ends.
  * Null while the pages are not drawn on.
  */
 export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter | null {
@@ -43,55 +36,43 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 	const isOn = drawing !== null;
 	const arbiter = useMemo(() => {
 		if (!isOn) return null;
-		let stroke: Stroke | null = null;
+		let gesture: ToolGesture | null = null;
 		let frame = 0;
-		const unitsOf = (at: Point, rect: DOMRect) => {
-			const shown = {
-				x: clamp01((at.x - rect.left) / rect.width),
-				y: clamp01((at.y - rect.top) / rect.height),
-			};
-			const units = unitsAt(shown, current.current?.rotation ?? 0);
-			return { x: Math.round(units.x), y: Math.round(units.y) };
-		};
 		const showLive = () => {
 			frame = 0;
-			const drawing = current.current;
-			if (!stroke || !drawing) return;
-			drawing.marks.setLive({
-				page: stroke.page,
-				style: drawing.style,
-				pts: stroke.points.flatMap((point) => [point.x, point.y]),
-			});
+			gesture?.show();
 		};
 		const take = (at: DrawPress) => {
-			if (!stroke) return;
-			if (stroke.points.length > MAX_RAW_POINTS) return;
-			for (const point of at.trail ?? [at]) stroke.points.push(unitsOf(point, stroke.rect));
+			if (!gesture) return;
+			for (const point of at.trail ?? [at]) gesture.take(point);
 			if (!frame) frame = requestAnimationFrame(showLive);
 		};
 		const clear = () => {
 			if (frame) cancelAnimationFrame(frame);
 			frame = 0;
-			stroke = null;
+			gesture = null;
 			current.current?.marks.setLive(null);
 		};
 		return drawArbiter({
 			begin(at) {
 				const host = root.current;
+				const drawing = current.current;
 				const under = host ? surfaceAt(host, at) : null;
-				if (!under) return false;
-				stroke = { ...under, points: [] };
-				take(at);
+				if (!under || !drawing) return false;
+				gesture = beginGesture(drawing, under, at);
 				return true;
 			},
 			extend: take,
 			end(at) {
 				take(at);
-				const ended = stroke;
+				const ended = gesture;
 				clear();
-				if (ended) current.current?.commit(ended.page, simplifyStroke(ended.points));
+				ended?.end();
 			},
-			cancel: clear,
+			cancel() {
+				gesture?.cancel();
+				clear();
+			},
 		});
 	}, [isOn, root]);
 	useEffect(() => () => arbiter?.drop(), [arbiter]);
@@ -136,6 +117,7 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 export function strokeOnlyPointers(draw: DrawArbiter) {
 	return {
 		onPointerDown(event: ReactPointerEvent<HTMLElement>) {
+			if (isOnButton(event)) return;
 			if (draw.down(drawPressOf(event)) !== "draw") return;
 			try {
 				event.currentTarget.setPointerCapture(event.pointerId);

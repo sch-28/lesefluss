@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PageMarkRow } from "@/services/db/schema";
-import { DEFAULT_DRAW_STYLE, MAX_MARKS_PER_PAGE } from "../mark-model";
+import {
+	MAX_MARK_BYTES_PER_BOOK,
+	MAX_MARKS_PER_BOOK,
+	MAX_MARKS_PER_PAGE,
+	type MarkShape,
+	markBytes,
+} from "../mark-model";
 import { createMarksStore, type MarksIO } from "../marks-store";
 
 function memoryIO(rows: PageMarkRow[] = []) {
@@ -10,15 +16,28 @@ function memoryIO(rows: PageMarkRow[] = []) {
 		add: vi.fn(async (row: PageMarkRow) => {
 			kept.set(row.id, row);
 		}),
+		update: vi.fn(async (row: PageMarkRow) => {
+			kept.set(row.id, row);
+		}),
 		setDeleted: vi.fn(async (id: string, deleted: boolean) => {
 			const row = kept.get(id);
 			if (row) kept.set(id, { ...row, deleted });
 		}),
 	};
-	return { io, live: () => [...kept.values()].filter((row) => !row.deleted).map((row) => row.id) };
+	return {
+		io,
+		row: (id: string) => kept.get(id),
+		live: () => [...kept.values()].filter((row) => !row.deleted).map((row) => row.id),
+	};
 }
 
-const stroke = (x: number) => ({ pts: [x, x, x + 10, x + 10] });
+const stroke = (x: number): MarkShape => ({
+	kind: "pen",
+	color: "yellow",
+	width: "medium",
+	geom: { pts: [x, x, x + 10, x + 10] },
+	text: null,
+});
 
 describe("a book's marks", () => {
 	it("loads stored marks by page, skipping a stroke this build cannot draw", async () => {
@@ -46,9 +65,9 @@ describe("a book's marks", () => {
 		const { io, live } = memoryIO();
 		const store = createMarksStore("b", io);
 		await store.loaded;
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 1);
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(2), 2);
-		store.add(1, DEFAULT_DRAW_STYLE, stroke(3), 3);
+		store.add(0, stroke(1), 1);
+		store.add(0, stroke(2), 2);
+		store.add(1, stroke(3), 3);
 		const [first, second] = store.marksOn(0);
 		const third = store.marksOn(1)[0];
 		store.undo();
@@ -68,9 +87,9 @@ describe("a book's marks", () => {
 	it("drops the redo once a new stroke is drawn", async () => {
 		const { io } = memoryIO();
 		const store = createMarksStore("b", io);
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 1);
+		store.add(0, stroke(1), 1);
 		store.undo();
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(2), 2);
+		store.add(0, stroke(2), 2);
 		expect(store.canRedo()).toBe(false);
 		expect(store.marksOn(0)).toHaveLength(1);
 	});
@@ -81,7 +100,7 @@ describe("a book's marks", () => {
 			throw new Error("disk full");
 		});
 		const store = createMarksStore("b", io);
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 1);
+		store.add(0, stroke(1), 1);
 		expect(store.marksOn(0)).toHaveLength(1);
 		await vi.waitFor(() => expect(store.marksOn(0)).toEqual([]));
 		expect(store.canUndo()).toBe(false);
@@ -93,7 +112,7 @@ describe("a book's marks", () => {
 			throw new Error("disk full");
 		});
 		const store = createMarksStore("b", io);
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 1);
+		store.add(0, stroke(1), 1);
 		store.undo();
 		await vi.waitFor(() => expect(store.canRedo()).toBe(false));
 	});
@@ -101,7 +120,7 @@ describe("a book's marks", () => {
 	it("shows a stroke again when its undo could not be kept", async () => {
 		const { io, live } = memoryIO();
 		const store = createMarksStore("b", io);
-		store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 1);
+		store.add(0, stroke(1), 1);
 		io.setDeleted = vi.fn(async () => {
 			throw new Error("disk full");
 		});
@@ -115,8 +134,210 @@ describe("a book's marks", () => {
 	it("refuses a stroke on a page that holds as many as it can", async () => {
 		const { io } = memoryIO();
 		const store = createMarksStore("b", io);
-		for (let i = 0; i < MAX_MARKS_PER_PAGE; i++) store.add(0, DEFAULT_DRAW_STYLE, stroke(1), i);
-		expect(store.add(0, DEFAULT_DRAW_STYLE, stroke(1), 9999)).toBe(false);
-		expect(store.add(1, DEFAULT_DRAW_STYLE, stroke(1), 9999)).toBe(true);
+		for (let i = 0; i < MAX_MARKS_PER_PAGE; i++) store.add(0, stroke(1), i);
+		expect(store.add(0, stroke(1), 9999)).toBe("page-full");
+		expect(store.add(1, stroke(1), 9999)).toBe("done");
+	});
+
+	it("refuses a mark past the book's count or weight, keeping every mark it holds", async () => {
+		const { io } = memoryIO();
+		const refused = vi.fn();
+		const store = createMarksStore("b", io, refused);
+		for (let i = 0; i < MAX_MARKS_PER_BOOK; i++) store.add(i, stroke(1), i);
+		expect(store.add(MAX_MARKS_PER_BOOK, stroke(1), 1)).toBe("book-full");
+		expect(refused).toHaveBeenCalledWith("book-full");
+		expect(store.marksOn(0)).toHaveLength(1);
+		expect(store.marksOn(MAX_MARKS_PER_BOOK - 1)).toHaveLength(1);
+
+		const heavy = createMarksStore("c", memoryIO().io);
+		const pts = Array.from({ length: 4000 }, () => 9999);
+		const big: MarkShape = { ...stroke(1), geom: { pts } } as MarkShape;
+		let added = 0;
+		while (heavy.add(added, big, added) === "done") added++;
+		expect(added).toBe(Math.floor(MAX_MARK_BYTES_PER_BOOK / JSON.stringify({ pts }).length));
+		expect(heavy.add(added + 1, stroke(1), 1)).toBe("done");
+	});
+
+	it("erases marks together, and one undo brings them all back", async () => {
+		const { io, live } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1);
+		store.add(0, stroke(2), 2);
+		store.add(0, stroke(3), 3);
+		const [first, second, third] = store.marksOn(0);
+		store.remove([first, third]);
+		expect(store.marksOn(0)).toEqual([second]);
+		await vi.waitFor(() => expect(live()).toEqual([second.id]));
+		store.undo();
+		expect(store.marksOn(0)).toEqual([first, second, third]);
+		await vi.waitFor(() => expect(live()).toHaveLength(3));
+		store.redo();
+		expect(store.marksOn(0)).toEqual([second]);
+	});
+
+	it("moves a mark under its id, and undo puts it back", async () => {
+		const { io, row } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1);
+		const [mark] = store.marksOn(0);
+		const moved = { ...stroke(1), geom: { pts: [51, 51, 61, 61] } } as MarkShape;
+		expect(store.change(mark, moved, 5)).toBe("done");
+		expect(store.marksOn(0)[0]).toMatchObject({ id: mark.id, geom: moved.geom });
+		await vi.waitFor(() => expect(row(mark.id)?.geom).toBe(JSON.stringify(moved.geom)));
+		store.undo();
+		expect(store.marksOn(0)[0]).toMatchObject({ id: mark.id, geom: mark.geom });
+		await vi.waitFor(() => expect(row(mark.id)?.geom).toBe(JSON.stringify(mark.geom)));
+	});
+
+	it("puts a moved mark back when the move could not be kept", async () => {
+		const { io } = memoryIO();
+		const store = createMarksStore("b", io);
+		store.add(0, stroke(1), 1);
+		const [mark] = store.marksOn(0);
+		io.update = vi.fn(async () => {
+			throw new Error("disk full");
+		});
+		store.change(mark, { ...stroke(1), geom: { pts: [51, 51, 61, 61] } } as MarkShape, 5);
+		await vi.waitFor(() => expect(store.marksOn(0)[0].geom).toEqual(mark.geom));
+		expect(store.canRedo()).toBe(false);
+		store.undo();
+		expect(store.marksOn(0)).toEqual([]);
+	});
+
+	describe("a note", () => {
+		const editor = (markId: string | null, text = "") => ({
+			page: 0,
+			markId,
+			geom: { x: 100, y: 200, w: 3500 },
+			text,
+			style: { color: "blue" as const, width: "medium" as const },
+		});
+
+		it("is kept as written when it closes, and an empty one is not kept", async () => {
+			const { io } = memoryIO();
+			const store = createMarksStore("b", io);
+			store.openNote(editor(null));
+			store.closeNote();
+			expect(store.marksOn(0)).toEqual([]);
+			store.openNote(editor(null));
+			store.setDraft("<b>bold</b>");
+			store.closeNote();
+			expect(store.marksOn(0)).toMatchObject([{ kind: "text", text: "<b>bold</b>" }]);
+			expect(store.note()).toBeNull();
+			expect(store.closeNote()).toBeNull();
+		});
+
+		it("is rewritten under its id, and emptied it is erased, each undone in one step", async () => {
+			const { io } = memoryIO();
+			const store = createMarksStore("b", io);
+			store.openNote(editor(null));
+			store.setDraft("first");
+			store.closeNote();
+			const [note] = store.marksOn(0);
+			store.openNote(editor(note.id, "first"));
+			store.setDraft("second");
+			store.closeNote();
+			expect(store.marksOn(0)).toMatchObject([{ id: note.id, text: "second" }]);
+			store.openNote(editor(note.id, "second"));
+			store.setDraft("   ");
+			store.closeNote();
+			expect(store.marksOn(0)).toEqual([]);
+			store.undo();
+			expect(store.marksOn(0)).toMatchObject([{ id: note.id, text: "second" }]);
+			store.undo();
+			expect(store.marksOn(0)).toMatchObject([{ id: note.id, text: "first" }]);
+		});
+
+		it("keeps the open note when another opens", () => {
+			const store = createMarksStore("b", memoryIO().io);
+			store.openNote(editor(null));
+			store.setDraft("kept");
+			store.openNote({ ...editor(null), page: 1 });
+			expect(store.marksOn(0)).toMatchObject([{ text: "kept" }]);
+			expect(store.note()?.page).toBe(1);
+		});
+
+		it("is refused before a word is typed on a full page or book, losing no mark", () => {
+			const refused = vi.fn();
+			const store = createMarksStore("b", memoryIO().io, refused);
+			for (let i = 0; i < MAX_MARKS_PER_PAGE; i++) store.add(0, stroke(i), i);
+			expect(store.openNote(editor(null))).toBe("page-full");
+			expect(store.note()).toBeNull();
+			expect(store.marksOn(0)).toHaveLength(MAX_MARKS_PER_PAGE);
+
+			const heavy = createMarksStore("c", memoryIO().io, refused);
+			const pts = Array.from({ length: 4000 }, () => 9999);
+			const big: MarkShape = { ...stroke(1), geom: { pts } } as MarkShape;
+			let added = 0;
+			while (heavy.add(added, big, added) === "done") added++;
+			while (heavy.add(added, stroke(1), added) === "done") added++;
+			expect(heavy.openNote(editor(null))).toBe("book-full");
+			expect(refused).toHaveBeenLastCalledWith("book-full");
+			expect(heavy.note()).toBeNull();
+		});
+
+		it("weighs its words in stored bytes", () => {
+			const latin = {
+				...stroke(1),
+				kind: "text",
+				geom: { x: 0, y: 0, w: 1 },
+				text: "aaa",
+			} as MarkShape;
+			const wide = { ...latin, text: "\u6f22\u5b57\u{1F600}" } as MarkShape;
+			expect(markBytes(wide) - markBytes(latin)).toBe(3 + 3 + 4 - 3);
+		});
+	});
+
+	it("loads every kind of mark and leaves out a note without words", async () => {
+		const base = {
+			bookId: "b",
+			color: "pink",
+			width: "thick",
+			deleted: false,
+			updatedAt: 1,
+		} as const;
+		const { io } = memoryIO([
+			{
+				...base,
+				id: "r",
+				kind: "rect",
+				page: 0,
+				geom: '{"x1":1,"y1":2,"x2":3,"y2":4}',
+				text: null,
+				createdAt: 1,
+			},
+			{
+				...base,
+				id: "t",
+				kind: "text",
+				page: 0,
+				geom: '{"x":1,"y":2,"w":3}',
+				text: "hi",
+				createdAt: 2,
+			},
+			{
+				...base,
+				id: "e",
+				kind: "text",
+				page: 0,
+				geom: '{"x":1,"y":2,"w":3}',
+				text: "",
+				createdAt: 3,
+			},
+			{ ...base, id: "a", kind: "arrow", page: 0, geom: '{"pts":[1,2]}', text: null, createdAt: 4 },
+		]);
+		const store = createMarksStore("b", io);
+		await store.loaded;
+		expect(store.marksOn(0).map((mark) => mark.id)).toEqual(["r", "t"]);
+	});
+
+	it("forgets a picked mark once it is gone", () => {
+		const store = createMarksStore("b", memoryIO().io);
+		store.add(0, stroke(1), 1);
+		const [mark] = store.marksOn(0);
+		store.pick(mark);
+		expect(store.picked()).toEqual(mark);
+		store.undo();
+		expect(store.picked()).toBeNull();
 	});
 });
