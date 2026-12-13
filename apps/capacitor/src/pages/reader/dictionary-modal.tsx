@@ -29,7 +29,6 @@ export interface DictionaryModalProps {
 	onClose: () => void;
 	onSearch?: (word: string) => void;
 	onAddToGlossary?: (word: string) => void;
-	theme?: string;
 }
 
 const MAX_DEFINITIONS = 3;
@@ -58,7 +57,6 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	onClose,
 	onSearch,
 	onAddToGlossary,
-	theme,
 }) => {
 	const { data, isPending, isError } = useQuery({
 		queryKey: dictionaryKeys.lookup(word ?? "", lang ?? null),
@@ -83,7 +81,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 				if (!open) onClose();
 			}}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent>
 				<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 					<DrawerTitle className="flex min-w-0 flex-1 items-center gap-2">
 						<span className="truncate">{word ?? ""}</span>

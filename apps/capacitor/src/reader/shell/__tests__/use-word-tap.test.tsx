@@ -76,7 +76,6 @@ async function mount(f: ReturnType<typeof fakes>, isVoiceOn = false) {
 		const taps = useWordTap(f.view, f.controller as unknown as PositionController, model, {
 			language: "en",
 			isVoiceOn,
-			theme: "light",
 			onAddToGlossary,
 			onSearch,
 		});

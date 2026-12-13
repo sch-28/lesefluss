@@ -36,13 +36,14 @@ const appearance = vi.hoisted(() => ({
 	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
 }));
+const themeState = vi.hoisted(() => ({ theme: "light" }));
 const openLink = vi.hoisted(() => vi.fn());
 const goBack = vi.hoisted(() => vi.fn());
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => themeState,
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title, onBack }: { title: string; onBack?: () => void }) => (
@@ -456,6 +457,33 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(dialog()).toBeNull();
 		expect(goBack).not.toHaveBeenCalled();
 		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+	});
+});
+
+describe("a theme change while reading (LESE-298.5)", () => {
+	it.each([
+		"scroll",
+		"page",
+	] as const)("in %s view keeps the same reader, word and page, and saves nothing", async (style) => {
+		appearance.paginationStyle = style;
+		try {
+			view = await openReady();
+			const shell = view.container.querySelector("[data-testid=reader-shell]");
+			const word = controller()?.word();
+			expect(word).toBeTypeOf("number");
+			const before = saved();
+			for (const theme of ["dark", "sepia", "high-contrast", "light"]) {
+				themeState.theme = theme;
+				await view.rerender(<ReaderShell id={bookId} />);
+				for (let i = 0; i < 5; i++) await flush();
+				expect(view.container.querySelector("[data-testid=reader-shell]"), theme).toBe(shell);
+				expect(controller()?.word(), theme).toBe(word);
+			}
+			expect(saved()).toBe(before);
+		} finally {
+			appearance.paginationStyle = "scroll";
+			themeState.theme = "light";
+		}
 	});
 });
 

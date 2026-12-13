@@ -24,8 +24,6 @@ interface Props {
 	selected: string | null;
 	speech: ReadAloudSpeech;
 	onSelect: (voice: string | null) => void;
-	/** Sheet classes, e.g. the reader theme. */
-	className?: string;
 }
 
 export const VoiceSheet: React.FC<Props> = ({
@@ -36,7 +34,6 @@ export const VoiceSheet: React.FC<Props> = ({
 	selected,
 	speech,
 	onSelect,
-	className,
 }) => {
 	const { data: voices = [], isPending } = useTtsVoices(open);
 	const [isShowingOnline, setIsShowingOnline] = useState(false);
@@ -79,7 +76,7 @@ export const VoiceSheet: React.FC<Props> = ({
 
 	return (
 		<Drawer open={open} onOpenChange={onOpenChange}>
-			<DrawerContent className={className}>
+			<DrawerContent>
 				<DrawerHeader>
 					<DrawerTitle>Voice · {languageLabel}</DrawerTitle>
 				</DrawerHeader>

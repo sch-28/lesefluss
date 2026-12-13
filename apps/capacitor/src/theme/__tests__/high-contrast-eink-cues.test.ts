@@ -37,12 +37,14 @@ function contrast(a: string, b: string): number {
 
 describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 	it.each([
-		["high contrast", ".reader-theme-high-contrast"],
+		["high contrast", ".high-contrast"],
 		["e-ink", "html.eink"],
 	])("%s tells the four colours apart by the underline's style, never the glossary's dotted", (_, theme) => {
 		const styles = COLORS.map((color) => {
 			const rule = block(readerCss, `${theme} ::highlight(lf-highlight-${color})`);
-			return rule.match(/underline (solid|double|dashed|wavy) \dpx #[0-9a-f]{6}/i)?.[1];
+			return rule.match(
+				/underline (solid|double|dashed|wavy) \dpx (#[0-9a-f]{6}|var\(--foreground\))/i,
+			)?.[1];
 		});
 		expect(styles.every(Boolean)).toBe(true);
 		expect(new Set(styles).size).toBe(COLORS.length);
@@ -53,7 +55,7 @@ describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 			block(readerCss, selector)
 				.match(/text-decoration:\s*([^;]+);/)?.[1]
 				.replace(/\bsolid /, "")
-				.replace(/ #000000$/, "");
+				.replace(/ var\(--foreground\)$/, "");
 		const cues = [
 			decoration("::highlight(lf-active)"),
 			decoration("html.eink ::highlight(lf-search)"),
@@ -65,10 +67,10 @@ describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 		}
 	});
 
-	it("e-ink draws every underline black", () => {
+	it("e-ink draws every underline in the ink colour", () => {
 		for (const color of COLORS)
 			expect(block(readerCss, `html.eink ::highlight(lf-highlight-${color})`), color).toMatch(
-				/#000000/,
+				/var\(--foreground\)/,
 			);
 	});
 });
@@ -89,7 +91,7 @@ describe("the resting progress line (LESE-247)", () => {
 	const RESTING =
 		".reader-progress-bar--resting:not(:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible)))";
 	const fullStrength = css.indexOf(
-		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .reader-theme-high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
+		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
 	);
 
 	it("is drawn at full strength in e-ink and high contrast, in both readers", () => {

@@ -55,7 +55,7 @@ export default function ReaderShell({
 	return (
 		<div
 			ref={shellRef}
-			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
+			className="flex h-dvh flex-col bg-background"
 			data-testid="reader-shell"
 			data-book-id={id}
 		>

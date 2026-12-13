@@ -1,4 +1,3 @@
-import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import type { Book, Chapter } from "@/services/db/schema";
@@ -27,13 +26,11 @@ export function PageContents({
 	pageOf: (word: number) => number;
 	onJump: (word: number) => void;
 }) {
-	const { theme } = useTheme();
 	return (
 		<AnnotationsSheet
 			isOpen={isOpen}
 			opensOnContents
 			onClose={onClose}
-			theme={theme}
 			chapters={chapters}
 			currentChapterIndex={chapterIndexAt(chapters, position)}
 			chapterPageNumberOf={(start) => pageOf(start) + 1}

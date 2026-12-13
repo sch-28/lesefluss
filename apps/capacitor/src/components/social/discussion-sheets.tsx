@@ -26,13 +26,11 @@ export function DiscussionThreadSheet({
 	buddyReadId,
 	items,
 	onClose,
-	theme,
 	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	items: DiscussionItem[] | null;
 	onClose: () => void;
-	theme?: string;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -41,10 +39,7 @@ export function DiscussionThreadSheet({
 	return (
 		<>
 			<Drawer open={Boolean(items?.length)} onOpenChange={(open) => !open && onClose()}>
-				<DrawerContent
-					className={theme ? `reader-theme-${theme}` : undefined}
-					onCloseAutoFocus={onCloseAutoFocus}
-				>
+				<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 					<DrawerHeader>
 						<DrawerTitle>Discussion</DrawerTitle>
 					</DrawerHeader>
@@ -85,7 +80,6 @@ export function CommentComposerSheet({
 	contentRev,
 	selection,
 	onClose,
-	theme,
 	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
@@ -93,7 +87,6 @@ export function CommentComposerSheet({
 	contentRev: number;
 	selection: CommentSelection | null;
 	onClose: () => void;
-	theme?: string;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
@@ -104,10 +97,7 @@ export function CommentComposerSheet({
 			dismissible={!post.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent
-				className={theme ? `reader-theme-${theme}` : undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-			>
+			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 				<DrawerHeader>
 					<DrawerTitle>Comment on this passage</DrawerTitle>
 				</DrawerHeader>
@@ -164,7 +154,6 @@ export function ShareHighlightSheet({
 	text,
 	syncNow,
 	onClose,
-	theme,
 	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
@@ -172,7 +161,6 @@ export function ShareHighlightSheet({
 	text: string;
 	syncNow: () => Promise<void>;
 	onClose: () => void;
-	theme?: string;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
@@ -184,10 +172,7 @@ export function ShareHighlightSheet({
 			dismissible={!share.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent
-				className={theme ? `reader-theme-${theme}` : undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-			>
+			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 				<DrawerHeader>
 					<DrawerTitle>Share to the buddy read</DrawerTitle>
 				</DrawerHeader>
@@ -243,14 +228,12 @@ export function PageCommentComposerSheet({
 	buddyReadId,
 	spot,
 	onClose,
-	theme,
 	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	/** The page and its spot in fractions of the unturned page. */
 	spot: { page: number; x: number; y: number } | null;
 	onClose: () => void;
-	theme?: string;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
@@ -261,10 +244,7 @@ export function PageCommentComposerSheet({
 			dismissible={!post.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent
-				className={theme ? `reader-theme-${theme}` : undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-			>
+			<DrawerContent onCloseAutoFocus={onCloseAutoFocus}>
 				<DrawerHeader>
 					<DrawerTitle>Comment on page {(spot?.page ?? 0) + 1}</DrawerTitle>
 				</DrawerHeader>

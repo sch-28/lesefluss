@@ -1,5 +1,4 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import { copySelection } from "@/pages/reader/copy-selection";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar from "@/pages/reader/selection-toolbar";
@@ -28,7 +27,6 @@ export function PageSelectionBar({
 	onChange: (next: PageSelection) => void;
 	onClose: () => void;
 }) {
-	const { theme } = useTheme();
 	const [lookup, setLookup] = useState<string | null>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const startRef = useRef<HTMLDivElement>(null);
@@ -135,12 +133,7 @@ export function PageSelectionBar({
 				{handle("start", startRef)}
 				{handle("end", endRef)}
 			</div>
-			<DictionaryModal
-				word={lookup}
-				lang={text.lang}
-				onClose={() => setLookup(null)}
-				theme={theme}
-			/>
+			<DictionaryModal word={lookup} lang={text.lang} onClose={() => setLookup(null)} />
 		</div>
 	);
 }

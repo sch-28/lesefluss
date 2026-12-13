@@ -111,7 +111,7 @@ export function ReadAloudControls({
 				</Button>
 				<Stepper
 					label="Voice speed"
-					className="border-0 text-[var(--reader-text)]"
+					className="border-0 text-(--reading-text)"
 					valueClassName="min-w-[6ch] font-normal"
 					canDecrement={wpm > TTS_WPM_RANGE.min}
 					canIncrement={wpm < TTS_WPM_RANGE.max}

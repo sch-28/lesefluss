@@ -147,7 +147,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
-				dictionary={{ theme: "light", onSearch: () => {} }}
+				dictionary={{ onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Glossary"));
@@ -172,7 +172,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
-				dictionary={{ theme: "light", onSearch: () => {} }}
+				dictionary={{ onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Look up"));
@@ -198,7 +198,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={() => {}}
-				dictionary={{ theme: "light", onSearch }}
+				dictionary={{ onSearch }}
 			/>,
 		);
 		await click(r.getButton("Look up"));

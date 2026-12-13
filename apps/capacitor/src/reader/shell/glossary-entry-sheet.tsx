@@ -1,6 +1,5 @@
 import type { WordIndex } from "@lesefluss/core";
 import { useMemo } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import GlossaryEntryModal from "@/pages/reader/glossary-entry-modal";
 import {
 	findFirstMention,
@@ -32,7 +31,6 @@ export function GlossaryEntrySheet({
 	wordIndex,
 	...props
 }: Props) {
-	const { theme } = useTheme();
 	const { entry } = editor;
 	const context = useMemo(
 		() => (entry ? getMentionContext(entry.label, paragraphs) : null),
@@ -55,7 +53,6 @@ export function GlossaryEntrySheet({
 			onJumpNext={(label) =>
 				jump(findNextMention(label, props.viewWord, paragraphs, paragraphOffsets, wordIndex))
 			}
-			theme={theme}
 			onCloseAutoFocus={props.onCloseAutoFocus}
 		/>
 	);

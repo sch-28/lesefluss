@@ -392,7 +392,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 	if (words.length === 0) {
 		return (
 			<div className="rsvp-display">
-				<Loader2 className="absolute top-1/2 left-1/2 size-8 -translate-x-1/2 -translate-y-1/2 animate-spin text-[var(--reader-text,currentColor)]" />
+				<Loader2 className="absolute top-1/2 left-1/2 size-8 -translate-x-1/2 -translate-y-1/2 animate-spin text-(--reading-text)" />
 			</div>
 		);
 	}
