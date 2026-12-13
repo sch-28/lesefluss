@@ -13,6 +13,7 @@ describe("bookFormatForFileName", () => {
 		expect(bookFormatForFileName("a.fb2")).toBe("fb2");
 		expect(bookFormatForFileName("a.fbz")).toBe("fb2");
 		expect(bookFormatForFileName("a.fb2.zip")).toBe("fb2");
+		expect(bookFormatForFileName("Notes.DOCX")).toBe("docx");
 		expect(bookFormatForFileName("photos.zip")).toBeNull();
 	});
 

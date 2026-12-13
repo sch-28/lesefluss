@@ -264,6 +264,7 @@ public class ShareIntentPlugin extends Plugin {
                 case "application/x-fictionbook":
                 case "text/fb2+xml": raw = "fb2"; break;
                 case "application/x-zip-compressed-fb2": raw = "fbz"; break;
+                case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": raw = "docx"; break;
                 default: break;
             }
         }

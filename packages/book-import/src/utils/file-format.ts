@@ -6,7 +6,7 @@
  * all you have is a name; use the `matchers.ts` predicates once you have bytes
  * and a mime type.
  */
-export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2";
+export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz" | "fb2" | "docx";
 
 // Null-prototype: a file named `x.constructor` or `x.__proto__` would otherwise
 // resolve through Object.prototype and return a function where a format belongs,
@@ -21,9 +21,13 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 	cbz: "cbz",
 	fb2: "fb2",
 	fbz: "fb2",
+	docx: "docx",
 });
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);
+
+export const DOCX_MIME_TYPE =
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /**
  * The MIME types other apps and pickers name each format by. Android's share
@@ -43,6 +47,7 @@ export const BOOK_FILE_MIME_TYPES: Readonly<Record<BookFileFormat, readonly stri
 		"text/fb2+xml",
 		"application/x-zip-compressed-fb2",
 	],
+	docx: [DOCX_MIME_TYPE],
 };
 
 /** Generic types a .cbz often arrives as; the import takes them by the .cbz name only. */

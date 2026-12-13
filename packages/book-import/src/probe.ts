@@ -69,6 +69,16 @@ export async function probeBookMetadata(
 			return { title, author, coverImage, format };
 		}
 
+		if (format === "docx") {
+			const { probeDocx } = await import("./parsers/docx");
+			const { title, author, coverImage } = await probeDocx(
+				input.bytes,
+				input.fileName,
+				options.domParser?.(),
+			);
+			return { title, author, coverImage, format };
+		}
+
 		if (format === "html") {
 			const { probeHtml } = await import("./parsers/html");
 			const { title } = probeHtml(input.bytes, options.domParser);
