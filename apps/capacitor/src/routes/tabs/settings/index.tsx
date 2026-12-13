@@ -24,6 +24,7 @@ import {
 	Sparkles,
 	SquarePlus,
 	Target,
+	TextSearch,
 	Users,
 	Zap,
 } from "lucide-react";
@@ -174,6 +175,12 @@ function SettingsLanding() {
 						title="Backup & export"
 						subtitle="Backup · Restore · Highlights"
 						to="/tabs/settings/export"
+					/>
+					<NavRow
+						icon={TextSearch}
+						title="Search"
+						subtitle="Search inside book text"
+						to="/tabs/settings/search"
 					/>
 				</SettingsSection>
 

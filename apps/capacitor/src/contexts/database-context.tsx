@@ -14,6 +14,7 @@ import { bookKeys, statsKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
 import { startOriginalsMaintenance } from "../services/originals";
 import { queryClient } from "../services/query-client";
+import { startTextIndex } from "../services/search/text-index";
 import { log } from "../utils/log";
 
 interface DatabaseContextType {
@@ -133,6 +134,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					startCoverShrink();
 					startOriginalsMaintenance();
 					startBlobsMaintenance();
+					startTextIndex();
 				})
 				.catch((err) => {
 					if (current !== attempt.current) return;

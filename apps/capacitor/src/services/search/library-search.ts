@@ -3,9 +3,19 @@ import { db } from "../db/index";
 import { bookmarks, books, type GlossaryEntry, glossaryEntries, highlights } from "../db/schema";
 import { excerpt, likePattern, type Marked, markMatches, normalizeQuery } from "./marked";
 
-export type SearchKind = "book" | "highlight" | "bookmark" | "glossary";
+export type SearchKind = "book" | "text" | "highlight" | "bookmark" | "glossary";
 
-export const SEARCH_KINDS: readonly SearchKind[] = ["book", "highlight", "bookmark", "glossary"];
+export const SEARCH_KINDS: readonly SearchKind[] = [
+	"book",
+	"text",
+	"highlight",
+	"bookmark",
+	"glossary",
+];
+
+/** The kinds `searchLibrary` finds with LIKE; text comes from the book text index. */
+type LikeKind = Exclude<SearchKind, "text">;
+const LIKE_KINDS: readonly LikeKind[] = ["book", "highlight", "bookmark", "glossary"];
 
 export type SearchResult = {
 	kind: SearchKind;
@@ -19,12 +29,24 @@ export type SearchResult = {
 	detail: string | null;
 	/** Where the result opens in its book; null opens it at its saved place. */
 	word: number | null;
+	/** A text hit's place: the UTF-16 offset of its match in the book's text, turned into a word on open. */
+	char?: number;
+	/** A text hit's whole passage with its matches, for the preview. */
+	passage?: Marked;
+	/** In the All view, the book's further text hits not shown there. */
+	more?: number;
 	date: number | null;
 	/** A glossary hit's entry, for its sheet. */
 	glossaryEntry?: GlossaryEntry;
 };
 
-export type SearchGroup = { kind: SearchKind; count: number; items: SearchResult[] };
+export type SearchGroup = {
+	kind: SearchKind;
+	count: number;
+	items: SearchResult[];
+	/** The rows the All view takes from, when not the first `items`. */
+	overview?: SearchResult[];
+};
 
 /** Rows read per kind; a count at the cap means at least that many. */
 export const KIND_LIMIT = 500;
@@ -162,21 +184,21 @@ async function searchGlossary(query: string, pattern: string): Promise<SearchRes
 	}));
 }
 
-const SOURCES: Record<SearchKind, (query: string, pattern: string) => Promise<SearchResult[]>> = {
+const SOURCES: Record<LikeKind, (query: string, pattern: string) => Promise<SearchResult[]>> = {
 	book: searchBooks,
 	highlight: searchHighlights,
 	bookmark: searchBookmarks,
 	glossary: searchGlossary,
 };
 
-/** Every kind's hits for `raw`, in kind order; a kind without hits has no group. */
+/** Every LIKE kind's hits for `raw`, in kind order; a kind without hits has no group. */
 export async function searchLibrary(raw: string, signal?: AbortSignal): Promise<SearchGroup[]> {
 	const query = normalizeQuery(raw);
 	if (!query) return [];
 	const pattern = likePattern(query);
-	const found = await Promise.all(SEARCH_KINDS.map((kind) => SOURCES[kind](query, pattern)));
+	const found = await Promise.all(LIKE_KINDS.map((kind) => SOURCES[kind](query, pattern)));
 	signal?.throwIfAborted();
-	return SEARCH_KINDS.flatMap((kind, i) => {
+	return LIKE_KINDS.flatMap((kind, i) => {
 		const items = found[i] ?? [];
 		return items.length > 0 ? [{ kind, count: items.length, items }] : [];
 	});

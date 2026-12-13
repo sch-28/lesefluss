@@ -680,6 +680,13 @@
       "when": 1788912000000,
       "tag": "0111_theme_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "6",
+      "when": 1789000000000,
+      "tag": "0112_search_index",
+      "breakpoints": true
     }
   ]
 }

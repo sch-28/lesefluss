@@ -76,6 +76,7 @@ import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
+import { textIndex } from "../search/text-index";
 import { getSecretStore } from "../secure-store";
 import { reportEvent } from "../telemetry";
 import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
@@ -1021,6 +1022,9 @@ export async function pullSync(): Promise<Set<string>> {
 		// Invalidate React Query cache so UI reflects pulled changes
 		if (changed) {
 			invalidateMergedData();
+			textIndex
+				.reconcile()
+				.catch((err) => log.warn("sync", "book text index reconcile failed:", err));
 		}
 
 		markPullCompleted();

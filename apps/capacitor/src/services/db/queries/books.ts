@@ -34,6 +34,7 @@ import {
 } from "drizzle-orm";
 import { log } from "../../../utils/log";
 import { clearPendingPosition } from "../../pending-position";
+import { touchBookText } from "../../search/text-index-signals";
 import type { BookMergeUpdate } from "../../sync/book-merge";
 import { serverClockOffset, serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -469,6 +470,7 @@ async function commitBookContent(
 			}
 		}
 		await db.insert(books).values(book);
+		touchBookText(book.id);
 	} catch (err) {
 		await db
 			.delete(bookContent)
@@ -1348,6 +1350,7 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 	await db.delete(glossaryEntries).where(eq(glossaryEntries.bookId, id));
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
+	touchBookText(id);
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
@@ -1377,7 +1380,10 @@ export async function deleteOrphanedContentRows(): Promise<number> {
 		.select({ bookId: bookContent.bookId })
 		.from(bookContent)
 		.where(noBook(bookContent.bookId));
-	if (orphans.length > 0) await db.delete(bookContent).where(noBook(bookContent.bookId));
+	if (orphans.length > 0) {
+		await db.delete(bookContent).where(noBook(bookContent.bookId));
+		touchBookText(...orphans.map((o) => o.bookId));
+	}
 	// Each write rewrites the whole legacy web store, so a clean start must write nothing.
 	const orphanImage = await db
 		.select({ bookId: bookImages.bookId })
@@ -1416,5 +1422,6 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(pageMarks).where(eq(pageMarks.bookId, id));
 	await db.delete(originalUploads).where(eq(originalUploads.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
+	touchBookText(id);
 	clearPendingPosition(id);
 }

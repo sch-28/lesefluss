@@ -6,6 +6,7 @@ import type { SearchResult } from "@/services/search/library-search";
 import { formatRelative } from "@/utils/date-utils";
 import { KIND_ICON } from "./kinds";
 import { MarkedText } from "./marked-text";
+import { TextHitPlace } from "./text-hit-place";
 
 type Props = {
 	result: SearchResult;
@@ -49,10 +50,16 @@ export function SearchResultRow({ result, cover, isSelected = false, onOpen }: P
 				<span className={cn(LIST_ROW_LABEL, "truncate")}>
 					<MarkedText value={result.title} />
 				</span>
-				{result.sub && (
+				{result.char !== undefined && result.bookId !== null ? (
 					<span className={cn(LIST_ROW_SUB, "truncate")}>
-						<MarkedText value={result.sub} />
+						<TextHitPlace bookId={result.bookId} char={result.char} more={result.more} />
 					</span>
+				) : (
+					result.sub && (
+						<span className={cn(LIST_ROW_SUB, "truncate")}>
+							<MarkedText value={result.sub} />
+						</span>
+					)
 				)}
 			</span>
 			{place ? (
