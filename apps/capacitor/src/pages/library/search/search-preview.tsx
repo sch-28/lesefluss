@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { KIND_ICON, KIND_LABEL } from "@/components/search/kinds";
 import { MarkedText } from "@/components/search/marked-text";
+import { TextHitPlace } from "@/components/search/text-hit-place";
 import { SECTION_TITLE } from "@/components/section-header";
 import type { SearchResult } from "@/services/search/library-search";
 import { markMatches } from "@/services/search/marked";
@@ -27,7 +28,7 @@ export function SearchPreview({
 			: result.kind === "glossary"
 				? markMatches(result.bookTitle ?? "All books", query)
 				: null;
-	const body = result.detail ? markMatches(result.detail, query) : null;
+	const body = result.passage ?? (result.detail ? markMatches(result.detail, query) : null);
 	return (
 		<section
 			aria-label="Preview"
@@ -43,10 +44,16 @@ export function SearchPreview({
 				<h2 className={SECTION_TITLE}>
 					<MarkedText value={heading} />
 				</h2>
-				{byline && (
+				{result.char !== undefined && result.bookId !== null ? (
 					<p className="m-0 text-muted-foreground text-sm">
-						<MarkedText value={byline} />
+						<TextHitPlace bookId={result.bookId} char={result.char} />
 					</p>
+				) : (
+					byline && (
+						<p className="m-0 text-muted-foreground text-sm">
+							<MarkedText value={byline} />
+						</p>
+					)
 				)}
 			</div>
 			{body && (

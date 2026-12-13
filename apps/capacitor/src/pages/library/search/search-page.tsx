@@ -1,5 +1,6 @@
 import { SearchField } from "@lesefluss/ui/search-field";
 import { cn } from "@lesefluss/ui/utils";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -14,20 +15,36 @@ import { useGlossaryEditor } from "@/pages/reader/use-glossary-editor";
 import { queryHooks } from "@/services/db/hooks";
 import type { SearchKind, SearchResult } from "@/services/search/library-search";
 import { normalizeQuery, QUERY_MAX } from "@/services/search/marked";
+import { textPlace, textPlaceKey } from "@/services/search/text-place";
 import { useDebounced } from "@/utils/use-debounced";
 import { resultTarget } from "./open-result";
 import { SearchPreview } from "./search-preview";
-import { useSearchResults } from "./use-search-results";
+import { TextSearchNote } from "./text-search-note";
+import { useSearchResults, useTextCoverage } from "./use-search-results";
 
 export const SEARCH_DEBOUNCE_MS = 200;
+
+/** The word a text hit opens at; without the book's text it opens at the saved place. */
+async function wordOfChar(
+	queryClient: QueryClient,
+	bookId: string,
+	char: number,
+): Promise<number | undefined> {
+	const place = await queryClient
+		.fetchQuery({ queryKey: textPlaceKey(bookId, char), queryFn: () => textPlace(bookId, char) })
+		.catch(() => null);
+	return place?.word;
+}
 const NO_COVERS: ReadonlyMap<string, string> = new Map();
 
 /** Everything in the library that matches: books, highlights and notes, bookmarks, glossary. */
 export default function LibrarySearchPage({ q, kind }: { q: string; kind: SearchKind | null }) {
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 	const [input, setInput] = useState(q);
 	const query = useDebounced(input, SEARCH_DEBOUNCE_MS);
-	const { groups, isStale } = useSearchResults(query);
+	const { groups, isStale, text } = useSearchResults(query);
+	const coverage = useTextCoverage();
 	const covers = queryHooks.useBooks().data?.covers ?? NO_COVERS;
 	const isWide = useMediaQuery(WIDE_QUERY);
 	const [pickedId, setPickedId] = useState<string | null>(null);
@@ -51,16 +68,20 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 			replace: true,
 		});
 
-	const open = (result: SearchResult) => {
+	const open = async (result: SearchResult) => {
 		const target = resultTarget(result);
 		if (target.kind === "glossary-sheet") {
 			if (result.glossaryEntry) glossary.open(result.glossaryEntry);
 			return;
 		}
+		const at =
+			target.char === undefined
+				? target.at
+				: await wordOfChar(queryClient, target.bookId, target.char);
 		void navigate({
 			to: "/tabs/reader/$id",
 			params: { id: target.bookId },
-			search: target.at === undefined ? {} : { at: target.at },
+			search: at === undefined ? {} : { at },
 		});
 	};
 
@@ -69,6 +90,7 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 	const picked = isWide ? (results.find((r) => r.id === pickedId) ?? results[0] ?? null) : null;
 	const hasQuery = normalizeQuery(input) !== "";
 	const isTyping = normalizeQuery(input) !== normalizeQuery(query);
+	const textNote = <TextSearchNote coverage={coverage} failed={text.failed} onRetry={text.retry} />;
 	const isLoading = groups === null || normalizeQuery(query) === "";
 
 	return (
@@ -93,8 +115,8 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 			<PageBody width="grid">
 				{!hasQuery ? (
 					<EmptyState icon={Search} title="Search everywhere" page>
-						Find books by title or author, and words in your highlights, notes, bookmarks and
-						glossary.
+						Find books by title or author, words inside your books, and words in your highlights,
+						notes, bookmarks and glossary.
 					</EmptyState>
 				) : isLoading ? (
 					<div
@@ -108,8 +130,15 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 						/>
 					</div>
 				) : groups.length === 0 ? (
-					<EmptyState icon={Search} title="Nothing found" page>
-						Nothing in your library matches "{normalizeQuery(query)}".
+					<EmptyState
+						icon={Search}
+						title={text.failed ? "Search failed" : "Nothing found"}
+						page
+						action={textNote}
+					>
+						{text.failed
+							? "Nothing else in your library matches."
+							: `Nothing in your library matches "${normalizeQuery(query)}".`}
 					</EmptyState>
 				) : (
 					<div
@@ -124,14 +153,19 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 								covers={covers}
 								selectedId={picked?.id ?? null}
 								onKindChange={setKind}
-								onOpen={isWide ? (r) => setPickedId(r.id) : open}
+								onOpen={isWide ? (r) => setPickedId(r.id) : (r) => void open(r)}
 							/>
 							{isWide && (
 								<div className="sticky top-[calc(var(--safe-top)+4rem)] self-start">
-									<SearchPreview result={picked} query={normalizeQuery(query)} onOpen={open} />
+									<SearchPreview
+										result={picked}
+										query={normalizeQuery(query)}
+										onOpen={(r) => void open(r)}
+									/>
 								</div>
 							)}
 						</div>
+						{textNote}
 					</div>
 				)}
 			</PageBody>

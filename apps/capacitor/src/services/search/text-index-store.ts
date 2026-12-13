@@ -218,3 +218,29 @@ export async function indexSizeBytes(): Promise<number> {
 	// A passage row is four integers and a book id, about 64 bytes on disk.
 	return Number(fts?.[0] ?? 0) + Number(chunks?.[0] ?? 0) * 64;
 }
+
+export type PassageHit = { bookId: string; bookTitle: string; start: number; length: number };
+
+/**
+ * Passages matching an FTS5 expression, best first. Only books indexed at
+ * their current text count, so a passage's offsets always fit the text read
+ * back. `match` must come from `ftsMatch`, never from user input directly.
+ */
+export async function searchPassages(match: string, limit: number): Promise<PassageHit[]> {
+	const rows = await db.values<[string, string, number, number]>(sql`
+		SELECT c.book_id AS book_id, b.title AS title, c.start_char AS start_char, c.length AS length
+		FROM ${sql.raw(FTS_TABLE)}
+		JOIN book_text_chunks c ON c.id = ${sql.raw(FTS_TABLE)}.rowid
+		JOIN books b ON b.id = c.book_id
+		JOIN book_content bc ON bc.book_id = b.id
+		JOIN search_index_state s ON s.book_id = b.id AND s.content_sig = ${CONTENT_SIG}
+		WHERE ${sql.raw(FTS_TABLE)} MATCH ${match} AND ${ELIGIBLE}
+		ORDER BY bm25(${sql.raw(FTS_TABLE)})
+		LIMIT ${limit}`);
+	return rows.map(([bookId, bookTitle, start, length]) => ({
+		bookId,
+		bookTitle,
+		start: Number(start),
+		length: Number(length),
+	}));
+}

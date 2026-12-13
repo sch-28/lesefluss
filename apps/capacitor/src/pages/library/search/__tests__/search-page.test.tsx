@@ -24,6 +24,35 @@ vi.mock("@/services/search/library-search", async (importOriginal) => ({
 			? Promise.resolve(search.answer(query))
 			: new Promise<SearchGroup[]>((resolve) => search.pending.set(query, resolve)),
 }));
+const text = vi.hoisted(() => ({
+	answer: null as ((query: string) => SearchGroup | null) | null,
+	fail: false,
+	calls: 0,
+	coverage: {
+		available: true,
+		enabled: true,
+		building: false,
+		counts: { books: { searchable: 2, total: 2 }, chapters: { searchable: 0, total: 0 } },
+	},
+}));
+vi.mock("@/services/search/text-search", () => ({
+	searchText: async (query: string) => {
+		text.calls++;
+		if (text.fail) throw new Error("fts5: syntax error");
+		return text.answer?.(query) ?? null;
+	},
+}));
+vi.mock("@/services/search/text-index", () => ({
+	textIndex: { coverage: async () => text.coverage, subscribe: () => () => {} },
+}));
+vi.mock("@/services/search/text-place", () => ({
+	textPlaceKey: (bookId: string, char: number) => ["place", bookId, char],
+	textPlace: async (_bookId: string, char: number) => ({
+		word: char + 1000,
+		chapter: "Chapter Two",
+		percent: 37,
+	}),
+}));
 const wide = vi.hoisted(() => ({ on: false }));
 vi.mock("@/hooks/use-media-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-media-query")>()),
@@ -112,6 +141,15 @@ afterEach(() => {
 	search.pending.clear();
 	search.answer = null;
 	wide.on = false;
+	text.answer = null;
+	text.fail = false;
+	text.calls = 0;
+	text.coverage = {
+		available: true,
+		enabled: true,
+		building: false,
+		counts: { books: { searchable: 2, total: 2 }, chapters: { searchable: 0, total: 0 } },
+	};
 });
 
 async function open(url: string) {
@@ -278,5 +316,137 @@ describe("library search view (LESE-9.1)", () => {
 		await settleDebounce();
 		expect(view?.text()).toContain("Nothing found");
 		expect(view?.container.querySelector("[data-slot=filter-chip]")).toBeNull();
+	});
+});
+
+function textGroup(query: string): SearchGroup {
+	const hit = (id: string, bookId: string, char: number, more?: number): SearchResult => ({
+		...result("text", id, `…the ${query} passage ${id}`, query),
+		bookId,
+		bookTitle: bookId === "b1" ? "Dune" : "Emma",
+		char,
+		more,
+		passage: markMatches(`long passage with ${query} inside ${id}`, query),
+	});
+	const items = [
+		hit("t1", "b1", 10, 2),
+		hit("t2", "b1", 20),
+		hit("t3", "b1", 30),
+		hit("t4", "b1", 40),
+	];
+	return {
+		kind: "text",
+		count: 6,
+		items: [...items, hit("t5", "b1", 50), hit("t6", "b2", 5)],
+		overview: [...items.slice(0, 3), hit("t6", "b2", 5)],
+	};
+}
+
+describe("text inside books in the search view (LESE-9.3)", () => {
+	it("shows passages after books, at most three per book in All, with their place", async () => {
+		search.answer = groupsFor;
+		text.answer = textGroup;
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		await flush();
+		const groups = [
+			...(view?.container.querySelectorAll("[data-testid^=search-group-]") ?? []),
+		].map((g) => g.getAttribute("data-testid"));
+		expect(groups.slice(0, 2)).toEqual(["search-group-book", "search-group-text"]);
+		const passages = [
+			...(view?.container.querySelectorAll(
+				"[data-testid=search-group-text] [data-testid=search-result]",
+			) ?? []),
+		];
+		expect(passages.map((r) => r.textContent?.match(/passage (t\d)/)?.[1])).toEqual([
+			"t1",
+			"t2",
+			"t3",
+			"t6",
+		]);
+		expect(passages[0]?.textContent).toContain("Chapter Two · 37% · +2 in this book");
+		expect(passages[0]?.querySelector("mark")?.textContent).toBe("spice");
+		expect(view?.getButton("Show all 6")).toBeTruthy();
+	});
+
+	it("opens a passage at the word holding its first match", async () => {
+		search.answer = groupsFor;
+		text.answer = textGroup;
+		const router = await open("/tabs/library/search?q=spice");
+		await flush();
+		await click(rows().find((r) => r.textContent?.includes("passage t6")) as HTMLElement);
+		await flush();
+		expect(router.state.location.pathname).toBe("/tabs/reader/b2");
+		expect(router.state.location.search).toEqual({ at: 1005 });
+	});
+
+	it("previews the whole passage on a wide screen", async () => {
+		wide.on = true;
+		search.answer = groupsFor;
+		text.answer = textGroup;
+		const router = await open("/tabs/library/search?q=spice");
+		await flush();
+		await click(rows().find((r) => r.textContent?.includes("passage t2")) as HTMLElement);
+		await flush();
+		const preview = view?.container.querySelector("[data-testid=search-preview]");
+		expect(preview?.textContent).toContain("long passage with spice inside t2");
+		expect(preview?.textContent).toContain("Chapter Two · 37%");
+		await click(view?.getButton("Open here") as HTMLButtonElement);
+		await flush();
+		expect(router.state.location.search).toEqual({ at: 1020 });
+	});
+
+	it("keeps the other kinds when book text fails, and Try again searches it again", async () => {
+		search.answer = groupsFor;
+		text.fail = true;
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		expect(rows()[0]?.textContent).toContain("spice book");
+		expect(view?.text()).toContain("Search failed");
+		text.fail = false;
+		text.answer = textGroup;
+		const before = text.calls;
+		await click(view?.getButton("Try again") as HTMLButtonElement);
+		await flush();
+		expect(text.calls).toBe(before + 1);
+		expect(view?.text()).not.toContain("Search failed");
+		expect(view?.container.querySelector("[data-testid=search-group-text]")).not.toBeNull();
+	});
+
+	it("says Search failed, not Nothing found, when only book text could have matched", async () => {
+		search.answer = () => [];
+		text.fail = true;
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		expect(view?.text()).toContain("Search failed");
+		expect(view?.text()).not.toContain("Nothing found");
+		expect(view?.getButton("Try again")).toBeTruthy();
+	});
+
+	it("tells when book text is not searched, or only part of it yet", async () => {
+		search.answer = groupsFor;
+		text.coverage = { ...text.coverage, enabled: false };
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		expect(view?.text()).toContain("Book text search is off.");
+		expect(view?.container.querySelector("a[href='/tabs/settings/search']")).not.toBeNull();
+		view?.unmount();
+
+		text.coverage = {
+			...text.coverage,
+			enabled: true,
+			counts: { books: { searchable: 1, total: 3 }, chapters: { searchable: 0, total: 0 } },
+		};
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		expect(view?.text()).toContain("Text searched in 1 of 3 books so far.");
+		view?.unmount();
+
+		text.coverage = { ...text.coverage, available: false };
+		search.answer = () => [];
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		expect(view?.text()).toContain("Searching inside book text is not available");
+		expect(view?.text()).toContain("Nothing found");
 	});
 });

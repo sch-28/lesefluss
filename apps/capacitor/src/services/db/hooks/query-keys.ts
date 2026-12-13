@@ -275,6 +275,8 @@ export const serialPreviewKeys = {
 export const textIndexKeys = {
 	/** Whether book text is searchable here, how much of the library is indexed and its size. */
 	status: ["text-index", "status"] as const,
+	/** The library search's note: searchable here, switched on, how much is indexed. */
+	coverage: ["text-index", "coverage"] as const,
 };
 
 export const syncKeys = {

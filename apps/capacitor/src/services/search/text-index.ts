@@ -23,14 +23,15 @@ import {
 	writePassageBatch,
 } from "./text-index-store";
 
-export type TextIndexStatus = {
+export type TextIndexCoverage = {
 	/** False where this SQLite has no FTS5 (the legacy web store, a build without it). */
 	available: boolean;
 	enabled: boolean;
 	building: boolean;
 	counts: IndexCounts;
-	sizeBytes: number;
 };
+
+export type TextIndexStatus = TextIndexCoverage & { sizeBytes: number };
 
 export type TextIndexDeps = {
 	storageKind: () => DbDriverKind | null;
@@ -130,17 +131,25 @@ export class TextIndex {
 		while (this.running) await this.running;
 	}
 
-	async status(): Promise<TextIndexStatus> {
+	/** Whether book text is searchable here and how much of the library is; without the size, which reads the whole index. */
+	async coverage(): Promise<TextIndexCoverage> {
 		await this.readEnabled();
 		const available = this.available !== false && this.deps.storageKind() !== "legacy";
-		const usable = available && this.enabled;
 		return {
 			available,
 			enabled: this.enabled,
-			building: usable && (!this.started || this.running !== null || this.pending.size > 0),
+			building:
+				available &&
+				this.enabled &&
+				(!this.started || this.running !== null || this.pending.size > 0),
 			counts: await indexCounts(),
-			sizeBytes: usable ? await indexSizeBytes() : 0,
 		};
+	}
+
+	async status(): Promise<TextIndexStatus> {
+		const coverage = await this.coverage();
+		const usable = coverage.available && coverage.enabled;
+		return { ...coverage, sizeBytes: usable ? await indexSizeBytes() : 0 };
 	}
 
 	/** Called, at most once a second, while the index changes. */

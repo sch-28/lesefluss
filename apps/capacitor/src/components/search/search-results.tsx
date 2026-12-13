@@ -53,7 +53,9 @@ export function SearchResults({ groups, kind, covers, selectedId, onKindChange, 
 						)
 					}
 				>
-					<div className="-mx-2 flex flex-col">{g.items.slice(0, ALL_VIEW_ROWS).map(row)}</div>
+					<div className="-mx-2 flex flex-col">
+						{(g.overview ?? g.items).slice(0, ALL_VIEW_ROWS).map(row)}
+					</div>
 				</Section>
 			))}
 		</div>

@@ -1,0 +1,114 @@
+import { sql } from "drizzle-orm";
+import { db } from "../db";
+import { LONG_TEXT_CHUNK, readLongText } from "../db/long-text";
+import { longText } from "../db/queries/books";
+import { bookContent } from "../db/schema";
+import { ftsMatch, queryTokens } from "./fts-query";
+import type { SearchGroup, SearchResult } from "./library-search";
+import { PASSAGE_CHARS } from "./passages";
+import { ftsTableExists, type PassageHit, searchPassages } from "./text-index-store";
+import { markTokens, snippetAround } from "./text-marks";
+
+/** Passages read per query; a count at the cap means at least that many. */
+export const TEXT_LIMIT = 300;
+/** Passages per book in the All view. */
+export const OVERVIEW_PER_BOOK = 3;
+
+const ASTRAL = "*[\u{10000}-\u{10FFFF}]*";
+
+/**
+ * The text of each passage of one book. SQLite's `substr` counts code points
+ * and a passage's offsets are UTF-16, so the two agree only in a book without
+ * characters past the BMP; a book with any (emoji) is read whole, the rest in
+ * the long-text chunks the passages fall in.
+ */
+async function passageTexts(bookId: string, passages: readonly PassageHit[]): Promise<string[]> {
+	const [row] = await db.values<[number]>(
+		sql`SELECT (content GLOB ${ASTRAL}) AS astral FROM book_content WHERE book_id = ${bookId}`,
+	);
+	if (Number(row?.[0] ?? 0) === 1) {
+		const text =
+			(await readLongText(
+				longText,
+				bookContent,
+				bookContent.content,
+				bookContent.bookId,
+				bookId,
+			)) ?? "";
+		return passages.map((p) => text.slice(p.start, p.start + p.length));
+	}
+	const windows = new Map<number, string>();
+	const out: string[] = [];
+	for (const p of passages) {
+		const chunk = Math.floor(p.start / LONG_TEXT_CHUNK);
+		let window = windows.get(chunk);
+		if (window === undefined) {
+			// The overlap holds a passage that starts in this chunk and ends in the next.
+			const [read] = await db.values<[string | null]>(
+				sql`SELECT substr(content, ${chunk * LONG_TEXT_CHUNK + 1}, ${LONG_TEXT_CHUNK + 2 * PASSAGE_CHARS}) AS window FROM book_content WHERE book_id = ${bookId}`,
+			);
+			window = read?.[0] ?? "";
+			windows.set(chunk, window);
+		}
+		const from = p.start - chunk * LONG_TEXT_CHUNK;
+		out.push(window.slice(from, from + p.length));
+	}
+	return out;
+}
+
+function textResult(hit: PassageHit, passage: string, tokens: readonly string[]): SearchResult {
+	const marked = markTokens(passage, tokens);
+	return {
+		kind: "text",
+		id: `${hit.bookId}:${hit.start}`,
+		bookId: hit.bookId,
+		bookTitle: hit.bookTitle,
+		title: snippetAround(marked),
+		sub: null,
+		detail: passage,
+		word: null,
+		char: hit.start + (marked.matches[0]?.[0] ?? 0),
+		passage: marked,
+		date: null,
+	};
+}
+
+/** At most `OVERVIEW_PER_BOOK` hits per book in rank order; a book's first hit counts the rest. */
+export function overviewOf(items: readonly SearchResult[]): SearchResult[] {
+	const total = new Map<string | null, number>();
+	for (const item of items) total.set(item.bookId, (total.get(item.bookId) ?? 0) + 1);
+	const shown = new Map<string | null, number>();
+	const out: SearchResult[] = [];
+	for (const item of items) {
+		const n = (shown.get(item.bookId) ?? 0) + 1;
+		if (n > OVERVIEW_PER_BOOK) continue;
+		shown.set(item.bookId, n);
+		const rest = (total.get(item.bookId) ?? 0) - OVERVIEW_PER_BOOK;
+		out.push(n === 1 && rest > 0 ? { ...item, more: rest } : item);
+	}
+	return out;
+}
+
+/**
+ * Passages of book text that hold every word of `raw`, best first, as the
+ * Text group; null without a word to search or an index to search in. The
+ * query reaches MATCH only through `ftsMatch`. Throws when the search fails.
+ */
+export async function searchText(raw: string, signal?: AbortSignal): Promise<SearchGroup | null> {
+	const match = ftsMatch(raw);
+	if (match === null || !(await ftsTableExists())) return null;
+	const hits = await searchPassages(match, TEXT_LIMIT);
+	signal?.throwIfAborted();
+	if (hits.length === 0) return null;
+	const byBook = new Map<string, PassageHit[]>();
+	for (const hit of hits) byBook.set(hit.bookId, [...(byBook.get(hit.bookId) ?? []), hit]);
+	const texts = new Map<PassageHit, string>();
+	for (const [bookId, passages] of byBook) {
+		const read = await passageTexts(bookId, passages);
+		for (const [i, p] of passages.entries()) texts.set(p, read[i] ?? "");
+		signal?.throwIfAborted();
+	}
+	const tokens = queryTokens(raw);
+	const items = hits.map((hit) => textResult(hit, texts.get(hit) ?? "", tokens));
+	return { kind: "text", count: items.length, items, overview: overviewOf(items) };
+}
