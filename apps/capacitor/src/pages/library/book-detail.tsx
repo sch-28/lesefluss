@@ -70,12 +70,11 @@ import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
 import { pagesFact } from "./card-fields";
 import { CopyPlaceRow } from "./copy-place-row";
-import { FileLocationRow } from "./file-location-row";
-import { FileSyncRow } from "./file-sync-row";
 import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
 import { isReadFromStorage, StorageReadNote, useStorageReadBlocker } from "./storage-read-note";
+import { StoredInRow } from "./stored-in-row";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
 import { useAuthorSeriesSuggestion } from "./use-book-series";
@@ -450,10 +449,10 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				{canShare && <BookShares bookId={book.id} enabled={!book.seriesId} />}
 				{canBuddyRead && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
 				<BookJourney book={book} />
-				<BookFileCard book={book} />
+				<BookFileCard book={book}>
+					<StoredInRow book={book} isLoggedIn={isLoggedIn && SYNC_ENABLED} />
+				</BookFileCard>
 				<KeepOfflineRow book={book} />
-				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
-				<FileLocationRow book={book} isLoggedIn={isLoggedIn} />
 				<CopyPlaceRow book={book} />
 				<BookChapters
 					chapters={chapters}

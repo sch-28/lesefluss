@@ -16,7 +16,7 @@ export type FileSyncState =
 export type Space = { usedBytes: number; quotaBytes: number };
 
 /**
- * One state for the "Sync this file" row. The server's list is the truth for
+ * One state for the book's file against Lesefluss cloud. The server's list is the truth for
  * Synced; this device's open upload only adds what happens before that.
  */
 export function fileSyncState({

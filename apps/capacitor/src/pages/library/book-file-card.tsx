@@ -1,3 +1,4 @@
+import type React from "react";
 import { Card } from "@/components/card";
 import { useCopyPlaceNames } from "@/components/connectors/copy-access";
 import { hasCopyPlace } from "@/services/connectors/streamed-book";
@@ -17,7 +18,7 @@ import { useBookJourney } from "./book-journey";
  * sideloaded books have neither, which is most of a real library. This fills
  * that gap with what the import already recorded.
  */
-export function BookFileCard({ book }: { book: Book }) {
+export function BookFileCard({ book, children }: { book: Book; children?: React.ReactNode }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
 	const { data: connections } = connectorHooks.useConnections();
@@ -55,6 +56,7 @@ export function BookFileCard({ book }: { book: Book }) {
 					</div>
 				))}
 			</dl>
+			{children}
 		</Card>
 	);
 }
