@@ -4,20 +4,25 @@ import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Palette } from "lucide-react";
+import type React from "react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
+import {
+	CustomThemeCard,
+	customSwatchStyle,
+	ImportThemeButton,
+	NewThemeCard,
+	useCustomThemeActions,
+} from "@/components/settings/custom-themes";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
-import {
-	APPEARANCE_MODE_LABELS,
-	type AppearanceMode,
-	type AppTheme,
-	useTheme,
-} from "@/contexts/theme-context";
+import { APPEARANCE_MODE_LABELS, type AppearanceMode, useTheme } from "@/contexts/theme-context";
+import type { CustomTheme } from "@/theme/custom-theme";
 import {
 	DEFAULT_THEME_BY_MODE,
 	type ThemeDefinition,
+	type ThemeId,
 	themeDefinition,
 	themesFor,
 } from "@/theme/registry";
@@ -31,20 +36,48 @@ const MODE_OPTIONS = (["light", "dark", "system"] as const).map((value) => ({
 	label: APPEARANCE_MODE_LABELS[value],
 }));
 
-const SIDE_LABELS: Record<ThemeSide, string> = { light: "Light", dark: "Dark" };
+type GalleryFilter = ThemeSide | "custom";
+
+const FILTER_LABELS: Record<GalleryFilter, string> = {
+	light: "Light",
+	dark: "Dark",
+	custom: "Custom",
+};
 
 function AppearanceSettings() {
 	const {
 		activeSide,
 		themeLight,
 		themeDark,
+		customThemes,
 		appearanceMode,
 		isEinkMode,
 		setTheme,
 		setAppearanceMode,
 	} = useTheme();
-	const [shownSide, setShownSide] = useState<ThemeSide>(activeSide);
-	const chosen: Record<ThemeSide, AppTheme> = { light: themeLight, dark: themeDark };
+	const [filter, setFilter] = useState<GalleryFilter>(activeSide);
+	const chosen: Record<ThemeSide, string> = { light: themeLight, dark: themeDark };
+	const actions = useCustomThemeActions();
+	const customsFor = (side: ThemeSide) => customThemes.filter((t) => t.mode === side);
+	const countFor = (f: GalleryFilter) =>
+		f === "custom" ? customThemes.length : themesFor(f).length + customsFor(f).length;
+	const shownCustoms = filter === "custom" ? customThemes : customsFor(filter);
+	const sideCardFor = (side: ThemeSide) => {
+		const custom = customThemes.find((t) => t.id === chosen[side]);
+		if (custom) return { label: custom.name, style: customSwatchStyle(custom) };
+		const theme = themeDefinition(chosen[side] as ThemeId);
+		return { label: theme.label, swatch: theme.swatch };
+	};
+	const renderCustomCard = (theme: CustomTheme) => (
+		<CustomThemeCard
+			key={theme.id}
+			theme={theme}
+			isChosen={chosen[theme.mode] === theme.id}
+			disabled={isEinkMode}
+			onPick={() => setTheme(theme.id)}
+			actions={actions}
+		/>
+	);
 
 	return (
 		<div className="bg-background">
@@ -75,54 +108,75 @@ function AppearanceSettings() {
 								<SideCard
 									key={side}
 									side={side}
-									theme={themeDefinition(chosen[side])}
+									{...sideCardFor(side)}
 									isNow={!isEinkMode && side === activeSide}
-									isShown={side === shownSide}
-									onShow={() => setShownSide(side)}
+									isShown={side === filter}
+									onShow={() => setFilter(side)}
 								/>
 							))}
 						</div>
 						<div className="mt-3 flex gap-2">
-							{(["light", "dark"] as const).map((side) => (
+							{(["light", "dark", "custom"] as const).map((f) => (
 								<FilterChip
-									key={side}
-									selected={side === shownSide}
-									count={themesFor(side).length}
-									onClick={() => setShownSide(side)}
+									key={f}
+									selected={f === filter}
+									count={countFor(f)}
+									onClick={() => setFilter(f)}
+									data-testid={`theme-filter-${f}`}
 								>
-									{SIDE_LABELS[side]}
+									{FILTER_LABELS[f]}
 								</FilterChip>
 							))}
 						</div>
 						<div className="@container mt-3">
 							<div className="grid @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
-								{themesFor(shownSide).map((theme) => (
-									<ThemePreviewCard
-										key={theme.id}
-										theme={theme}
-										isChosen={chosen[shownSide] === theme.id}
-										disabled={isEinkMode}
-										onPick={() => setTheme(theme.id)}
-									/>
-								))}
+								{filter !== "custom" &&
+									themesFor(filter).map((theme) => (
+										<ThemePreviewCard
+											key={theme.id}
+											theme={theme}
+											isChosen={chosen[filter] === theme.id}
+											disabled={isEinkMode}
+											onPick={() => setTheme(theme.id)}
+										/>
+									))}
+								{shownCustoms.map(renderCustomCard)}
+								<NewThemeCard
+									onCreate={() => actions.create(filter === "custom" ? activeSide : filter)}
+								/>
 							</div>
 						</div>
+						{filter === "custom" && (
+							<div className="mt-3 flex flex-col gap-2">
+								<ImportThemeButton onFile={(file) => void actions.importFile(file)} />
+								<p className="m-0 text-muted-foreground text-xs">
+									A theme file someone shared, ending in .lesefluss-theme.json. Importing adds it
+									here without applying it.
+								</p>
+							</div>
+						)}
 					</SettingsRow>
 				</SettingsSection>
 			</PageBody>
+			{actions.editorElement}
 		</div>
 	);
 }
 
 function SideCard({
 	side,
-	theme,
+	label,
+	swatch,
+	style,
 	isNow,
 	isShown,
 	onShow,
 }: {
 	side: ThemeSide;
-	theme: ThemeDefinition;
+	label: string;
+	/** A built-in theme's swatch classes, or a custom theme's own colours as `style`. */
+	swatch?: string;
+	style?: React.CSSProperties;
 	isNow: boolean;
 	isShown: boolean;
 	onShow: () => void;
@@ -145,10 +199,11 @@ function SideCard({
 			<span
 				className={cn(
 					"flex min-h-9 items-center gap-2 rounded-md border px-2 font-serif text-sm",
-					theme.swatch,
+					swatch,
 				)}
+				style={style}
 			>
-				<span className="min-w-0 flex-1 truncate">{theme.label}</span>
+				<span className="min-w-0 flex-1 truncate">{label}</span>
 				<span aria-hidden>Aa</span>
 			</span>
 		</button>

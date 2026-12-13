@@ -45,7 +45,7 @@ const themeState = vi.hoisted(() => ({
 	setTheme: vi.fn(),
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 }));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));

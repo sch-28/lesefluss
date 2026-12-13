@@ -81,7 +81,7 @@ const AppearancePopover: React.FC<Props> = ({
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { theme, activeSide, setTheme } = useTheme();
+	const { selectedTheme, activeSide, setTheme } = useTheme();
 	const navigate = useNavigate();
 	const openAppearanceSettings = () => {
 		handleOpenChange(false);
@@ -230,7 +230,7 @@ const AppearancePopover: React.FC<Props> = ({
 							</span>
 							<ThemeCards
 								themes={themesFor(activeSide)}
-								value={theme}
+								value={selectedTheme}
 								onChange={setTheme}
 								disabled={isEinkMode}
 								compact

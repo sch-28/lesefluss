@@ -74,6 +74,8 @@ const FILE_ALLOW: Partial<Record<RuleName, Record<string, string>>> = {
 			"milestone badge artwork, the same in every theme",
 		"apps/capacitor/src/services/share-card/render.ts":
 			"a shared image drawn on a canvas, the same in every theme",
+		"apps/capacitor/src/theme/color.ts":
+			"black and white, the poles the contrast maths steps toward",
 	},
 };
 

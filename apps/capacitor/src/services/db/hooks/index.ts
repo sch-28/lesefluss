@@ -31,6 +31,7 @@ import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
 import { connectorHooks } from "./use-connectors";
+import { useCustomThemeMutations, useCustomThemes } from "./use-custom-themes";
 import { dangerZoneHooks } from "./use-danger-zone";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
@@ -113,6 +114,10 @@ export const queryHooks = {
 
 	/** Mutation: persist a settings patch to SQLite. */
 	useSaveSettings: settingsHooks.useSaveSettings,
+
+	/** The user's custom themes, without tombstones. */
+	useCustomThemes,
+	useCustomThemeMutations,
 
 	// ── Highlights ─────────────────────────────────────────────────────────
 	/** All highlights for a book, ordered by position. */

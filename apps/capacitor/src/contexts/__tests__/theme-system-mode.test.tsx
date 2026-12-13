@@ -4,12 +4,14 @@ import { type Rendered, render } from "../../test/render";
 
 const state = vi.hoisted(() => ({
 	settings: {} as Record<string, unknown>,
+	customThemes: [] as unknown[],
 	save: vi.fn(),
 }));
 vi.mock("../../services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: state.settings }),
 		useSaveSettings: () => ({ mutate: state.save }),
+		useCustomThemes: () => ({ data: state.customThemes }),
 	},
 }));
 vi.mock("@capacitor/core", () => ({
@@ -133,5 +135,65 @@ describe("System theme", () => {
 		await mount();
 		setDeviceDark(true);
 		expect(theme?.theme).toBe("light");
+	});
+});
+
+describe("Custom themes", () => {
+	const dusk = {
+		id: "custom:dusk",
+		name: "Dusk",
+		mode: "dark",
+		colors: { background: "#101418", foreground: "#e6e1d8", surface: "#1a2026", accent: "#7fb0d8" },
+	};
+	const html = () => document.documentElement;
+	afterEach(() => {
+		state.customThemes = [];
+	});
+
+	it("paints the chosen custom theme on its side and drops it on the other", async () => {
+		state.customThemes = [dusk];
+		state.settings = { ...state.settings, themeDark: dusk.id };
+		await mount();
+		expect(html().style.getPropertyValue("--background")).toBe("");
+		setDeviceDark(true);
+		expect(theme?.customTheme?.id).toBe(dusk.id);
+		expect(theme?.selectedTheme).toBe(dusk.id);
+		expect(theme?.themeLabel).toBe("Dusk");
+		expect(html().classList.contains("dark")).toBe(true);
+		expect(html().style.getPropertyValue("--background")).toBe("#101418");
+		expect(document.body.style.getPropertyValue("--primary")).toBe("#7fb0d8");
+		expect(document.body.style.backgroundColor).toBe("#101418");
+		setDeviceDark(false);
+		expect(theme?.customTheme).toBeNull();
+		expect(html().style.getPropertyValue("--background")).toBe("");
+		expect(document.body.style.getPropertyValue("--primary")).toBe("");
+		expect(document.body.style.backgroundColor).toBe("");
+	});
+
+	it("falls back to the side's default when the chosen theme is gone", async () => {
+		state.settings = { ...state.settings, themeDark: "custom:gone" };
+		await mount();
+		setDeviceDark(true);
+		expect(theme?.customTheme).toBeNull();
+		expect(theme?.themeDark).toBe(theme?.theme);
+		expect(html().style.getPropertyValue("--background")).toBe("");
+	});
+
+	it("saves a custom pick on its own side, and ignores an unknown id", async () => {
+		state.customThemes = [dusk];
+		await mount();
+		act(() => theme?.setTheme(dusk.id));
+		expect(state.save).toHaveBeenCalledWith({ themeDark: dusk.id, readerTheme: "dark" });
+		act(() => theme?.setTheme("custom:unknown"));
+		expect(state.save).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives way to e-ink mode", async () => {
+		state.customThemes = [dusk];
+		state.settings = { ...state.settings, themeDark: dusk.id, einkMode: true };
+		await mount();
+		setDeviceDark(true);
+		expect(theme?.customTheme).toBeNull();
+		expect(html().style.getPropertyValue("--background")).toBe("");
 	});
 });

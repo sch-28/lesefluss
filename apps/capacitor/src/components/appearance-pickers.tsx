@@ -22,8 +22,8 @@ export function ThemeCards({
 	trailing,
 }: {
 	themes: readonly ThemeDefinition[];
-	/** The theme in use, for the pressed state. */
-	value: AppTheme;
+	/** The chosen theme's id, for the pressed state; a custom theme's presses none of these. */
+	value: string;
 	onChange: (theme: AppTheme) => void;
 	disabled?: boolean;
 	/** The reader's Appearance popover: smaller cards, three across in its width. */

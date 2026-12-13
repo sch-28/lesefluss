@@ -7,6 +7,12 @@ import { createContext, useCallback, useContext, useEffect, useSyncExternalStore
 import { queryHooks } from "../services/db/hooks";
 import { getDesktopBridge } from "../services/desktop";
 import {
+	type CustomTheme,
+	DEFAULT_CUSTOM_COLORS,
+	deriveThemeTokens,
+	isCustomThemeId,
+} from "../theme/custom-theme";
+import {
 	DEFAULT_THEME_BY_MODE,
 	EINK_BACKGROUND,
 	legacyThemeFor,
@@ -23,6 +29,7 @@ const THEME_MODE_CACHE_KEY = "app-theme-mode";
 const THEME_LIGHT_CACHE_KEY = "app-theme-light";
 const THEME_DARK_CACHE_KEY = "app-theme-dark";
 const EINK_CACHE_KEY = "app-eink";
+const CUSTOM_CACHE_KEY = "app-theme-custom";
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 export function isAppTheme(raw: string | undefined): raw is AppTheme {
@@ -67,6 +74,28 @@ export function themeSideFor(raw: string | undefined): ThemeSide {
 /** A side's chosen theme; an unknown id (a newer version's theme) or one of the other side shows the side's default. */
 export function sideThemeFor(side: ThemeSide, raw: string | undefined): AppTheme {
 	return isAppTheme(raw) && themeDefinition(raw).mode === side ? raw : DEFAULT_THEME_BY_MODE[side];
+}
+
+/** A side's choice as the app shows it: a custom theme rides on its side's default built-in. */
+export type SideTheme = {
+	/** The id the settings hold: a built-in theme's or a custom theme's. */
+	id: string;
+	base: AppTheme;
+	custom: CustomTheme | null;
+};
+
+/** A custom id that is missing (deleted, not synced yet) or of the other side shows the side's default. */
+export function resolveSideTheme(
+	side: ThemeSide,
+	raw: string | undefined,
+	customThemes: readonly CustomTheme[],
+): SideTheme {
+	if (raw && isCustomThemeId(raw)) {
+		const custom = customThemes.find((t) => t.id === raw && t.mode === side);
+		if (custom) return { id: custom.id, base: DEFAULT_THEME_BY_MODE[side], custom };
+	}
+	const base = sideThemeFor(side, raw);
+	return { id: base, base, custom: null };
 }
 
 /** Which side shows: the device's while the mode follows it, else the one the user fixed. */
@@ -129,13 +158,46 @@ function readCachedEinkMode(): boolean {
 }
 
 /** What boot/theme.js needs to paint the right theme before the settings load. */
-export type ThemeCache = { mode: ThemeMode; light: AppTheme; dark: AppTheme };
+export type ThemeCache = {
+	mode: ThemeMode;
+	light: AppTheme;
+	dark: AppTheme;
+	/** Each side's custom theme, if one is chosen there. */
+	custom?: { light: CustomTheme | null; dark: CustomTheme | null };
+};
+
+/** Every property a custom theme sets inline, to clear when another theme takes over. */
+const CUSTOM_TOKEN_NAMES = Object.keys(deriveThemeTokens("light", DEFAULT_CUSTOM_COLORS.light));
+
+type CachedCustom = { background: string; tokens: Record<string, string> };
+
+function cachedCustom(theme: CustomTheme | null): CachedCustom | null {
+	return theme
+		? { background: theme.colors.background, tokens: deriveThemeTokens(theme.mode, theme.colors) }
+		: null;
+}
+
+/**
+ * Inline on <html> and <body> both: <body> carries the theme classes too, and a class
+ * rule on it would win over values it inherits from <html>.
+ */
+function applyCustomTokens(tokens: Record<string, string> | null) {
+	for (const el of [document.documentElement, document.body]) {
+		for (const name of CUSTOM_TOKEN_NAMES) el.style.removeProperty(name);
+		if (tokens)
+			for (const [name, value] of Object.entries(tokens)) el.style.setProperty(name, value);
+		// The boot CSS paints `html.dark, body.dark` in the built-in colour, which beats var(--background).
+		if (tokens) el.style.setProperty("background-color", tokens["--background"]);
+		else el.style.removeProperty("background-color");
+	}
+}
 
 export function applyAppearance(
 	theme: AppTheme,
 	appFontSize: number,
 	isEinkMode: boolean,
 	cache?: ThemeCache,
+	custom: CustomTheme | null = null,
 ) {
 	// Apply to both: <html> so shadcn portals inherit, <body> so legacy Ionic
 	// CSS (monochrome.css uses `body.dark` selectors) still fires during the
@@ -145,8 +207,11 @@ export function applyAppearance(
 		el.classList.add(...themeClasses(theme));
 		el.classList.toggle(EINK_CLASS, isEinkMode);
 	}
+	// E-ink keeps its own grey-safe palette, so a custom theme steps aside there.
+	const shownCustom = isEinkMode ? null : custom;
+	applyCustomTokens(shownCustom ? deriveThemeTokens(shownCustom.mode, shownCustom.colors) : null);
 	document.documentElement.style.fontSize = `${appFontSize}px`;
-	const background = themeColorFor(theme, isEinkMode);
+	const background = shownCustom?.colors.background ?? themeColorFor(theme, isEinkMode);
 	applyThemeColor(background);
 	// The desktop window starts in this colour next time, so it opens without a flash.
 	getDesktopBridge()
@@ -160,6 +225,13 @@ export function applyAppearance(
 		if (cache) {
 			localStorage.setItem(THEME_LIGHT_CACHE_KEY, cache.light);
 			localStorage.setItem(THEME_DARK_CACHE_KEY, cache.dark);
+			localStorage.setItem(
+				CUSTOM_CACHE_KEY,
+				JSON.stringify({
+					light: cachedCustom(cache.custom?.light ?? null),
+					dark: cachedCustom(cache.custom?.dark ?? null),
+				}),
+			);
 		}
 		localStorage.setItem(EINK_CACHE_KEY, isEinkMode ? "1" : "0");
 	} catch {}
@@ -171,52 +243,72 @@ export function systemBarsStyleFor(theme: AppTheme): SystemBarsStyle {
 }
 
 interface ThemeContextValue {
-	/** The theme in effect: `light` while e-ink mode overrides the chosen one. */
+	/**
+	 * The built-in theme in effect: `light` while e-ink mode overrides the chosen one, and a
+	 * custom theme's side default under it, so its light or dark branches still apply.
+	 */
 	theme: AppTheme;
+	/** The custom theme in effect, painted over `theme`; null under e-ink. */
+	customTheme: CustomTheme | null;
+	/** The chosen theme's id on the side showing now, for a picker's pressed state. */
+	selectedTheme: string;
+	/** The name of the theme in effect. */
+	themeLabel: string;
 	/** The side showing now, light or dark, as e-ink mode leaves it. */
 	activeSide: ThemeSide;
-	themeLight: AppTheme;
-	themeDark: AppTheme;
+	/** Each side's chosen theme id, a built-in's or a custom theme's. */
+	themeLight: string;
+	themeDark: string;
+	customThemes: readonly CustomTheme[];
 	/** On this device only: Light, Dark, or System (the device's light or dark). */
 	appearanceMode: AppearanceMode;
 	isEinkMode: boolean;
-	/** Makes `t` its side's theme; which side shows is the mode's alone. */
-	setTheme: (t: AppTheme) => void;
+	/** Makes `id` (built-in or custom) its side's theme; which side shows is the mode's alone. */
+	setTheme: (id: string) => void;
 	setAppearanceMode: (mode: AppearanceMode) => void;
 }
+
+const NO_CUSTOM_THEMES: readonly CustomTheme[] = [];
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 	const { data: settings } = queryHooks.useSettings();
+	const { data: loadedCustomThemes } = queryHooks.useCustomThemes();
+	const customThemes = loadedCustomThemes ?? NO_CUSTOM_THEMES;
 	const saveMutation = queryHooks.useSaveSettings();
 
 	// Until settings load, trust what index.html already painted from the cache.
 	const isEinkMode = settings ? settings.einkMode : readCachedEinkMode();
-	const isLoaded = settings !== undefined;
+	// A custom theme chosen before the list loads would otherwise flash its side's default.
+	const isLoaded = settings !== undefined && loadedCustomThemes !== undefined;
 	const themeMode = themeModeFor(settings?.themeMode);
 	const manualSide = themeSideFor(settings?.themeManual);
-	const themeLight = sideThemeFor("light", settings?.themeLight);
-	const themeDark = sideThemeFor("dark", settings?.themeDark);
+	const lightSide = resolveSideTheme("light", settings?.themeLight, customThemes);
+	const darkSide = resolveSideTheme("dark", settings?.themeDark, customThemes);
 	const prefersDark = useSyncExternalStore(subscribeColorScheme, prefersDarkScheme);
 	const activeSide = activeSideFor(themeMode, manualSide, prefersDark);
-	const chosen = activeSide === "dark" ? themeDark : themeLight;
-	const theme: AppTheme = isEinkMode ? "light" : chosen;
+	const chosen = activeSide === "dark" ? darkSide : lightSide;
+	const theme: AppTheme = isEinkMode ? "light" : chosen.base;
+	const customTheme = isEinkMode ? null : chosen.custom;
+	const themeLabel = customTheme?.name ?? themeDefinition(theme).label;
 	const appearanceMode = appearanceModeFor(themeMode, manualSide);
 	const appFontSize = settings?.appFontSize ?? DEFAULT_SETTINGS.APP_FONT_SIZE;
 
 	const rawReaderTheme = settings?.readerTheme;
 	const setTheme = useCallback(
-		(t: AppTheme) => {
-			const side = themeDefinition(t).mode;
-			const legacy = legacyThemeFor(t);
+		(id: string) => {
+			const custom = customThemes.find((t) => t.id === id);
+			if (!custom && !isAppTheme(id)) return;
+			const side = custom ? custom.mode : themeDefinition(id as AppTheme).mode;
+			const legacy = custom ? custom.mode : legacyThemeFor(id as AppTheme);
 			const patch = {
-				...(side === "light" ? { themeLight: t } : { themeDark: t }),
+				...(side === "light" ? { themeLight: id } : { themeDark: id }),
 				...(legacy !== rawReaderTheme ? { readerTheme: legacy } : {}),
 			};
 			saveMutation.mutate(patch);
 		},
-		[saveMutation, rawReaderTheme],
+		[saveMutation, rawReaderTheme, customThemes],
 	);
 	const setAppearanceMode = useCallback(
 		(mode: AppearanceMode) => {
@@ -232,12 +324,30 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	// the cached classes and flash a dark frame, a full panel refresh on e-ink.
 	useEffect(() => {
 		if (!isLoaded) return;
-		applyAppearance(theme, appFontSize, isEinkMode, {
-			mode: themeMode,
-			light: themeLight,
-			dark: themeDark,
-		});
-	}, [isLoaded, theme, appFontSize, isEinkMode, themeMode, themeLight, themeDark]);
+		applyAppearance(
+			theme,
+			appFontSize,
+			isEinkMode,
+			{
+				mode: themeMode,
+				light: lightSide.base,
+				dark: darkSide.base,
+				custom: { light: lightSide.custom, dark: darkSide.custom },
+			},
+			customTheme,
+		);
+	}, [
+		isLoaded,
+		theme,
+		appFontSize,
+		isEinkMode,
+		themeMode,
+		lightSide.base,
+		darkSide.base,
+		lightSide.custom,
+		darkSide.custom,
+		customTheme,
+	]);
 
 	useEffect(() => {
 		if (!isLoaded || !Capacitor.isNativePlatform()) return;
@@ -250,9 +360,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 		<ThemeContext.Provider
 			value={{
 				theme,
+				customTheme,
+				selectedTheme: isEinkMode ? theme : chosen.id,
+				themeLabel,
 				activeSide,
-				themeLight,
-				themeDark,
+				themeLight: lightSide.id,
+				themeDark: darkSide.id,
+				customThemes,
 				appearanceMode,
 				isEinkMode,
 				setTheme,

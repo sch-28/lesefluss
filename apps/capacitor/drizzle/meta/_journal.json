@@ -659,6 +659,13 @@
       "when": 1788652800000,
       "tag": "0108_theme_per_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "6",
+      "when": 1788825600000,
+      "tag": "0110_custom_themes",
+      "breakpoints": true
     }
   ]
 }

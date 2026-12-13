@@ -49,6 +49,8 @@ vi.mock("@/contexts/sync-context", () => ({
 }));
 const themeState = vi.hoisted(() => ({
 	theme: "dark",
+	themeLabel: "Dark",
+	customThemes: [],
 	activeSide: "dark",
 	themeLight: "light",
 	themeDark: "dark",
@@ -63,12 +65,12 @@ const APPEARANCE_MODE_LABELS = vi.hoisted(() => ({
 	system: "System",
 }));
 vi.mock("@/contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 	focalLetterColorFor: () => "#ff0000",
 	APPEARANCE_MODE_LABELS,
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 	focalLetterColorFor: () => "#ff0000",
 	APPEARANCE_MODE_LABELS,
 }));
@@ -138,6 +140,7 @@ vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: state.settings, isPending: false }),
 		useSaveSettings: () => ({ mutate, ...state.saving }),
+		useCustomThemeMutations: () => ({ add: {}, update: {}, setDeleted: {} }),
 		useStatsSpeedModel: () => ({ data: state.model }),
 		useBooks: () => ({ data: { books: state.books, covers: new Map() } }),
 		useActiveGoalPlans: () => ({ data: state.plans }),
@@ -230,6 +233,8 @@ beforeEach(() => {
 	platform.installGuide = null;
 	Object.assign(themeState, {
 		theme: "dark",
+		themeLabel: "Dark",
+		customThemes: [],
 		activeSide: "dark",
 		themeLight: "light",
 		themeDark: "dark",
@@ -332,7 +337,11 @@ describe("Appearance page", () => {
 		);
 
 	it("opens from the Settings root, which names the theme and the mode", async () => {
-		Object.assign(themeState, { theme: "polar-night", appearanceMode: "system" });
+		Object.assign(themeState, {
+			theme: "polar-night",
+			themeLabel: "Polar Night",
+			appearanceMode: "system",
+		});
 		view = await renderPage(settingsRoot);
 		expect(link("/tabs/settings/appearance")?.textContent).toContain("Polar Night · System");
 	});
@@ -366,6 +375,38 @@ describe("Appearance page", () => {
 		expect(
 			view.container.querySelector("[data-theme-card=ivory]")?.getAttribute("aria-pressed"),
 		).toBe("true");
+	});
+
+	it("lists custom themes on their side and under Custom, with New theme and Import", async () => {
+		const dusk = {
+			id: "custom:dusk",
+			name: "Dusk",
+			mode: "dark",
+			colors: {
+				background: "#101418",
+				foreground: "#e6e1d8",
+				surface: "#1a2026",
+				accent: "#7fb0d8",
+			},
+		};
+		Object.assign(themeState, { customThemes: [dusk], themeDark: dusk.id });
+		view = await renderPage(appearancePage);
+		const card = () =>
+			view?.container.querySelector<HTMLElement>("[data-custom-theme-card='custom:dusk'] button");
+		expect(card()?.getAttribute("aria-pressed")).toBe("true");
+		expect(
+			view.container.querySelector("[data-testid=appearance-side-dark]")?.textContent,
+		).toContain("Dusk");
+		expect(view.container.querySelector("[data-testid=new-theme-card]")).not.toBeNull();
+		await click(
+			view.container.querySelector<HTMLElement>("[data-testid=theme-filter-custom]") as HTMLElement,
+		);
+		expect(view.container.querySelectorAll("[data-theme-card]")).toHaveLength(0);
+		expect(card()).not.toBeNull();
+		expect(view.container.querySelector("[data-testid=new-theme-card]")).not.toBeNull();
+		expect(view.text()).toContain("Import theme");
+		await click(card() as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith(dusk.id);
 	});
 
 	it("sets the mode from the segmented control", async () => {

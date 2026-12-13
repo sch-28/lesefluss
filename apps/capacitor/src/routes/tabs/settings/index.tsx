@@ -52,7 +52,6 @@ import {
 } from "@/services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { READ_ALOUD_MISSING_NOTE, useIsReadAloudMissing } from "@/services/tts/availability";
-import { themeDefinition } from "@/theme/registry";
 import { openLink } from "@/utils/open-link";
 import { IS_BROWSER, IS_DESKTOP, IS_WEB, installGuideKind } from "@/utils/platform";
 
@@ -71,7 +70,7 @@ function SettingsLanding() {
 	const { data: settings, isPending } = queryHooks.useSettings();
 	const isReadAloudMissing = useIsReadAloudMissing();
 	const { connectionState, connectedDevice } = useBLE();
-	const { theme, appearanceMode, isEinkMode } = useTheme();
+	const { themeLabel, appearanceMode, isEinkMode } = useTheme();
 	const { isLoggedIn, userEmail } = useSyncContext();
 	const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
 
@@ -93,7 +92,7 @@ function SettingsLanding() {
 		: "Loading...";
 	const appearanceSubtitle = isEinkMode
 		? "E-ink display"
-		: `${themeDefinition(theme).label} · ${APPEARANCE_MODE_LABELS[appearanceMode]}`;
+		: `${themeLabel} · ${APPEARANCE_MODE_LABELS[appearanceMode]}`;
 	const readerSubtitle = settings
 		? `${FONT_FAMILIES.find((f) => f.value === settings.readerFontFamily)?.label ?? "Sans"} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
 		: "Loading...";

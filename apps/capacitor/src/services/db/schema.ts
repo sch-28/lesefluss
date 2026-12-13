@@ -687,6 +687,26 @@ export const pageMarks = sqliteTable(
 export type PageMarkRow = typeof pageMarks.$inferSelect;
 
 /**
+ * A theme the user made or imported: four colours, the rest derived. `id` carries the
+ * `custom:` prefix the settings' theme columns name it by. Delete tombstones it (`deleted`),
+ * so Undo can lift the tombstone and a later sync can carry the delete.
+ */
+export const customThemes = sqliteTable("custom_themes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mode: text("mode").$type<ThemeSide>().notNull(),
+	background: text("background").notNull(),
+	foreground: text("foreground").notNull(),
+	surface: text("surface").notNull(),
+	accent: text("accent").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type CustomThemeRow = typeof customThemes.$inferSelect;
+
+/**
  * A title saved from Explore without importing it. `ref` is what the import
  * takes: a catalog id or a series URL. Tombstoned on delete (`deleted`) so the
  * delete syncs; the pull hard-deletes the row once the server holds the tombstone.

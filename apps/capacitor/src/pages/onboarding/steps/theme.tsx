@@ -7,7 +7,7 @@ import { themesFor } from "../../../theme/registry";
 import { StepHeader } from "../step-header";
 
 const ThemeStep: React.FC = () => {
-	const { theme, activeSide, isEinkMode, setTheme } = useTheme();
+	const { selectedTheme, activeSide, isEinkMode, setTheme } = useTheme();
 	const { setEinkMode } = useAppearanceSettings();
 
 	return (
@@ -20,7 +20,7 @@ const ThemeStep: React.FC = () => {
 			<div className="mt-6">
 				<ThemeCards
 					themes={themesFor(activeSide)}
-					value={theme}
+					value={selectedTheme}
 					onChange={setTheme}
 					disabled={isEinkMode}
 				/>

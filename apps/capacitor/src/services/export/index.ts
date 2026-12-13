@@ -51,7 +51,7 @@ export async function exportHighlights(options: ExportOptions): Promise<boolean>
 		downloadBlob(content, filename, format === "markdown" ? "text/markdown" : "text/csv");
 		return true;
 	}
-	return shareFile(content, filename);
+	return shareFile(content, filename, "Export Highlights");
 }
 
 function collectionTitle(scope: ExportScope, seriesMap: Map<string, Series>): string {
@@ -117,7 +117,21 @@ export function downloadBlob(content: string | Blob, filename: string, mimeType:
 	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function shareFile(content: string, filename: string): Promise<boolean> {
+/** Saves a text file: a download on the web and desktop, the share sheet on a phone. False when cancelled. */
+export async function exportTextFile(
+	content: string,
+	filename: string,
+	mimeType: string,
+	dialogTitle: string,
+): Promise<boolean> {
+	if (IS_WEB) {
+		downloadBlob(content, filename, mimeType);
+		return true;
+	}
+	return shareFile(content, filename, dialogTitle);
+}
+
+async function shareFile(content: string, filename: string, dialogTitle: string): Promise<boolean> {
 	await Filesystem.writeFile({
 		path: filename,
 		data: content,
@@ -126,7 +140,7 @@ async function shareFile(content: string, filename: string): Promise<boolean> {
 	});
 	const { uri } = await Filesystem.getUri({ path: filename, directory: Directory.Cache });
 	try {
-		await Share.share({ files: [uri], dialogTitle: "Export Highlights" });
+		await Share.share({ files: [uri], dialogTitle });
 		return true;
 	} catch (err) {
 		if (err instanceof Error && /cancel/i.test(err.message)) return false;
