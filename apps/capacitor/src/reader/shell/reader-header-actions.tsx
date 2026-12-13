@@ -5,6 +5,7 @@ import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import { usePageLayout } from "@/services/page-layout";
 import { FitRow } from "./fit-row";
 import { PageCommentButton } from "./page-comment-button";
+import { DrawStartButton } from "./page-drawing-controls";
 import { usePageLookEntry } from "./page-look-rows";
 import { DirectionRow, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
@@ -20,6 +21,7 @@ export function ReaderHeaderActions({
 	words,
 	pageBookmark,
 	pageComment,
+	drawing,
 	appearance,
 	fold,
 	isWide = false,
@@ -76,6 +78,7 @@ export function ReaderHeaderActions({
 			/>
 			{words && <WordActions words={words} isReady={isReady} fold={fold} />}
 			{!words && pageComment && <PageCommentButton control={pageComment} disabled={!isReady} />}
+			{!words && drawing && <DrawStartButton drawing={drawing} disabled={!isReady} />}
 			{!words && pageBookmark && (
 				<BookmarkRibbon
 					isOnScreen={pageBookmark.isOnScreen}

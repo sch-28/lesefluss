@@ -3,6 +3,7 @@ import type { PageFit } from "@/services/page-fit";
 import { fitPage } from "./layout/fit";
 import { shownParts } from "./layout/shown-parts";
 import { spreadSize } from "./layout/spread-plan";
+import { PageMarksLayer } from "./marks/page-marks-layer";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
 import type { PageLook } from "./page-look";
@@ -61,6 +62,7 @@ export function PageDragLayer({
 						onRetry={() => {}}
 						onReadAsText={null}
 						isTurnCopy
+						overlay={<PageMarksLayer index={part.index} size={part} isCopy />}
 					/>
 				))}
 			</div>

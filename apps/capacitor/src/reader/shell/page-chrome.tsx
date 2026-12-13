@@ -7,6 +7,7 @@ import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
 import type { Spread } from "../pages/layout/spread-plan";
+import { PageDrawingContext } from "../pages/marks/page-drawing";
 import type { PageRenderer } from "../pages/page-renderer";
 import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
@@ -18,6 +19,7 @@ import type { BookOutline } from "./outline";
 import { PageBar } from "./page-bar";
 import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
+import { DrawDock, DrawRail } from "./page-drawing-controls";
 import { usePageReaderBack } from "./page-reader-back";
 import { PageThumbnails } from "./page-thumbnails";
 import { PausableView, type ShownPause } from "./pausable-view";
@@ -26,6 +28,7 @@ import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
 import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
+import { usePageDrawing } from "./use-page-drawing";
 import { usePageTurnKeys } from "./use-page-turn-keys";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
@@ -93,12 +96,16 @@ export function PageChrome({
 	const column = Math.max(textColumn, spreadWidthPx ?? 0);
 	// From WIDE_MIN_PX the header spans the window, as the text reader's does (chromeColumn).
 	const windowWidth = useElementWidth(DOCUMENT);
-	const headerColumn = windowWidth >= WIDE_MIN_PX ? windowWidth : column;
+	const isWindowWide = windowWidth >= WIDE_MIN_PX;
+	const headerColumn = isWindowWide ? windowWidth : column;
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, (word) =>
 		pageLabel(pageOf(word), pageCount),
 	);
-	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
-	usePageTurnKeys(view, pageCount, direction, zoom);
+	const drawing = usePageDrawing(book, fullscreen, pageComment);
+	// While drawing nothing turns a page: the place it saves stays where drawing began.
+	const turnable = drawing.isOn ? null : view;
+	useVolumeKeys(appearance.volumeKeys, turnable, NO_PLAYBACK);
+	usePageTurnKeys(turnable, pageCount, direction, zoom);
 	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet =
@@ -107,7 +114,7 @@ export function PageChrome({
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });
 	return (
-		<>
+		<PageDrawingContext.Provider value={drawing}>
 			<ChromeFrame
 				fullscreen={fullscreen}
 				canRest
@@ -122,6 +129,7 @@ export function PageChrome({
 						onContents={hasSheet ? () => sheets.open("annotations") : null}
 						pageBookmark={bookmarks}
 						pageComment={pageComment}
+						drawing={drawing}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						seriesNav={null}
@@ -130,26 +138,29 @@ export function PageChrome({
 				}
 				strip={browse.chrome}
 				bars={
-					view && (
-						<PageBar
-							view={view}
-							page={page}
-							pageCount={pageCount}
-							anchorPage={anchor === undefined ? null : pageOf(anchor)}
-							zoom={zoom}
-							isRtl={direction === "rtl"}
-							spread={spread}
-							isHeldOpen={!!browse.barRow}
-							overlay={browse.barRow}
-						>
-							{pages && <PageThumbnails renderer={pages} page={page} onJump={view.jumpTo} />}
-						</PageBar>
-					)
+					drawing.isOn
+						? !isWindowWide && <DrawDock drawing={drawing} />
+						: view && (
+								<PageBar
+									view={view}
+									page={page}
+									pageCount={pageCount}
+									anchorPage={anchor === undefined ? null : pageOf(anchor)}
+									zoom={zoom}
+									isRtl={direction === "rtl"}
+									spread={spread}
+									isHeldOpen={!!browse.barRow}
+									overlay={browse.barRow}
+								>
+									{pages && <PageThumbnails renderer={pages} page={page} onJump={view.jumpTo} />}
+								</PageBar>
+							)
 				}
 			>
-				<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen}>
+				<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
 					{children}
 				</PausableView>
+				{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} />}
 				{status}
 			</ChromeFrame>
 			{hasSheet && view && (
@@ -164,6 +175,6 @@ export function PageChrome({
 					onJump={view.api.goToWord}
 				/>
 			)}
-		</>
+		</PageDrawingContext.Provider>
 	);
 }

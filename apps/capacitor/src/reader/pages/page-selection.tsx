@@ -16,6 +16,10 @@ export type PageSelectInput = {
 };
 
 /** A long press is the page's own: the system's menu for it would cover the selection. */
+export function dropAnyMenu(event: MouseEvent<HTMLElement>) {
+	event.preventDefault();
+}
+
 export function dropTouchMenu(event: MouseEvent<HTMLElement>) {
 	if ((event.nativeEvent as Partial<globalThis.PointerEvent>).pointerType !== "mouse")
 		event.preventDefault();
@@ -28,7 +32,8 @@ export function dropTouchMenu(event: MouseEvent<HTMLElement>) {
 export function usePageSelect(
 	text: PageText | null,
 	host: RefObject<HTMLElement | null>,
-	isPlacingPin: boolean,
+	/** A pin being placed or the pages drawn on: the words select nothing. */
+	isOff: boolean,
 ) {
 	const [selection, setSelection] = useState<PageSelection | null>(null);
 	const current = useRef(selection);
@@ -39,7 +44,7 @@ export function usePageSelect(
 	const setRef = useRef(set);
 	setRef.current = set;
 	const input = useMemo<PageSelectInput | null>(() => {
-		if (!text || isPlacingPin) return null;
+		if (!text || isOff) return null;
 		const select = (next: PageSelection | null) => setRef.current(next);
 		return {
 			isOpen: () => current.current !== null,
@@ -57,8 +62,8 @@ export function usePageSelect(
 			},
 			close: () => select(null),
 		};
-	}, [text, isPlacingPin, host]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: new page text (the book's words loaded) or a pin to place ends the selection
+	}, [text, isOff, host]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new page text (the book's words loaded) a pin to place or drawing ends the selection
 	useEffect(() => () => setRef.current(null), [input]);
 	const bar =
 		selection && text && input ? (

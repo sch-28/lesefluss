@@ -60,6 +60,7 @@ import {
 	type NewBookImage,
 	originalUploads,
 	ownPositionRevisions,
+	pageMarks,
 	readingGoals,
 	readingSessions,
 } from "../schema";
@@ -1352,6 +1353,7 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await db.delete(pageMarks).where(eq(pageMarks.bookId, id));
 	await handOverOriginalUpload(id, mergedInto);
 	// Tombstoned rather than deleted so the removal reaches the server.
 	await db
@@ -1411,6 +1413,7 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await db.delete(pageMarks).where(eq(pageMarks.bookId, id));
 	await db.delete(originalUploads).where(eq(originalUploads.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
 	clearPendingPosition(id);

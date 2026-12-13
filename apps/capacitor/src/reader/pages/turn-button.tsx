@@ -7,11 +7,13 @@ export function TurnButton({
 	isLeft,
 	disabled,
 	onClick,
+	isHidden = false,
 }: {
 	side: "previous" | "next";
 	isLeft: boolean;
 	disabled: boolean;
 	onClick: () => void;
+	isHidden?: boolean;
 }) {
 	const Icon = isLeft ? ChevronLeft : ChevronRight;
 	return (
@@ -20,7 +22,7 @@ export function TurnButton({
 			title={side === "previous" ? "Previous page" : "Next page"}
 			disabled={disabled}
 			onClick={onClick}
-			className={`absolute top-1/2 z-3 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only`}
+			className={`absolute top-1/2 z-3 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only ${isHidden ? "hidden" : ""}`}
 		>
 			<Icon />
 		</IconButton>

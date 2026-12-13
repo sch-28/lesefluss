@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { strokeOnlyPointers } from "./marks/use-draw-input";
 import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
@@ -62,6 +63,7 @@ export function PageStrip(props: Props) {
 	const look = props.look ?? ORIGINAL_LOOK;
 	const host = useRef<HTMLDivElement>(null);
 	const layers = usePageLayers(host, renderer, props);
+	const { draw } = layers;
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
 	const box = useBox(host);
@@ -113,6 +115,7 @@ export function PageStrip(props: Props) {
 	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
 	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
 	const taps = withWordPress(useStripTaps(isEink, middleTap, onStep, layers.tapAt), layers.press);
+	const pointers = draw ? strokeOnlyPointers(draw) : taps;
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -127,18 +130,19 @@ export function PageStrip(props: Props) {
 				readRange();
 			}}
 			// Zoomed, a diagonal drag pans both ways instead of snapping to one axis (Chromium only).
-			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
+			// Drawing holds the strip still: a scroll there would move the reading place.
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink || draw ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
 			style={{
 				overflowAnchor: "none",
-				overflowX: level > ZOOM_FIT ? "auto" : "hidden",
-				touchAction: "pan-x pan-y",
+				overflowX: level > ZOOM_FIT && !draw ? "auto" : "hidden",
+				touchAction: draw ? "none" : "pan-x pan-y",
 			}}
 			data-zoom={Math.round(level * 100)}
 			data-testid="reader-strip"
 			data-page={range.first + 1}
 			onDragStart={(event) => event.preventDefault()}
 			onContextMenu={layers.onContextMenu}
-			{...taps}
+			{...pointers}
 		>
 			{isMeasuring && <PageLoading />}
 			{geometry && (

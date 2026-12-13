@@ -9,7 +9,9 @@ import {
 import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
 import { bookTitle } from "@/utils/entry-title";
+import type { PageDrawing } from "../pages/marks/page-drawing";
 import type { PageCommentControl } from "./page-comment-button";
+import { DrawHeaderActions } from "./page-drawing-controls";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
 import type { WordControls } from "./word-actions";
@@ -26,6 +28,7 @@ export type HeaderProps = {
 	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
 	/** A page book in a buddy read: picks a spot on the shown page to comment on. */
 	pageComment?: PageCommentControl | null;
+	drawing?: PageDrawing | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
 	isWide?: boolean;
@@ -57,15 +60,19 @@ export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: P
 			title={title ?? bookTitle(props.book)}
 			isTitleHidden={fold.isTight}
 			isPacked
-			onBack={onBack}
+			onBack={props.drawing?.isOn ? props.drawing.done : onBack}
 			left={seriesNav}
 			isWindowBar
 			right={
-				<>
-					<ReaderHeaderActions {...props} fold={fold} />
-					{props.fullscreen?.isOn && <LeaveFullscreenButton onLeave={props.fullscreen.toggle} />}
-					<ReaderMenu {...props} fold={fold} />
-				</>
+				props.drawing?.isOn ? (
+					<DrawHeaderActions drawing={props.drawing} />
+				) : (
+					<>
+						<ReaderHeaderActions {...props} fold={fold} />
+						{props.fullscreen?.isOn && <LeaveFullscreenButton onLeave={props.fullscreen.toggle} />}
+						<ReaderMenu {...props} fold={fold} />
+					</>
+				)
 			}
 		/>
 	);

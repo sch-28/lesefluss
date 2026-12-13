@@ -653,6 +653,35 @@ export const bookmarks = sqliteTable("bookmarks", {
 
 export type Bookmark = typeof bookmarks.$inferSelect;
 
+export type PageMarkKind = "pen" | "highlighter" | "rect" | "ellipse" | "arrow" | "text";
+export type PageMarkColor = "yellow" | "green" | "blue" | "pink";
+export type PageMarkWidth = "thin" | "medium" | "thick";
+
+/**
+ * A mark drawn on a page of a page book or PDF, on this device only. `geom` is JSON in the
+ * unturned page's units, 0..10000 both ways, so it stays put at any zoom, fit or rotation.
+ * Undo tombstones it (`deleted`) and redo lifts the tombstone.
+ */
+export const pageMarks = sqliteTable(
+	"page_marks",
+	{
+		id: text("id").primaryKey(),
+		bookId: text("book_id").notNull(),
+		page: integer("page").notNull(),
+		kind: text("kind").$type<PageMarkKind>().notNull(),
+		color: text("color").$type<PageMarkColor>().notNull(),
+		width: text("width").$type<PageMarkWidth>().notNull(),
+		geom: text("geom").notNull(),
+		text: text("text"),
+		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [index("page_marks_book_page_idx").on(t.bookId, t.page)],
+);
+
+export type PageMarkRow = typeof pageMarks.$inferSelect;
+
 /**
  * A title saved from Explore without importing it. `ref` is what the import
  * takes: a catalog id or a series URL. Tombstoned on delete (`deleted`) so the

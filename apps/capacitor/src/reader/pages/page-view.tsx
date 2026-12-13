@@ -129,8 +129,9 @@ export function PageView(props: Props) {
 			isEink,
 			onAction,
 			onTapAt: layers.tapAt,
-			drag: drag.input,
+			drag: layers.draw ? undefined : drag.input,
 			words: layers.press,
+			draw: layers.draw,
 		}),
 	);
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
@@ -203,12 +204,14 @@ export function PageView(props: Props) {
 				isLeft={ltr}
 				disabled={stepTo(-1) === index}
 				onClick={() => turn(-1)}
+				isHidden={!!layers.draw}
 			/>
 			<TurnButton
 				side="next"
 				isLeft={!ltr}
 				disabled={stepTo(1) === index && !onPastEnd}
 				onClick={() => turn(1)}
+				isHidden={!!layers.draw}
 			/>
 			{layers.bar}
 		</div>

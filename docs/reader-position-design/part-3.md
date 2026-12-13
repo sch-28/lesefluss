@@ -390,6 +390,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C10f | Scroll (the webtoon strip): zoomed in by a pinch, a double tap, Ctrl + wheel, Ctrl/Cmd + or − or the bar, panned sideways, then back to fit, with no vertical scroll | the place at the top is kept: no position write, no settle and no reading session; back at fit by the bar, the keys or a double tap the kept place is on top, by a pinch or Ctrl + wheel the point under the fingers or the pointer stays where it is (LESE-344); the zoom is view state only, never saved or synced, and opens at fit; a pan while zoomed is never a strip scroll | U, ET | green | 319, 344 |
 | C10g | Scroll, zoomed in: the reader scrolls vertically, with or without a sideways part | it saves the top place at rest as C9x does; the sideways part is no scroll | U | green | 319 |
 | C11 | Scroll mode: a seek with an offset kept for a taller view than this one (the word would land below the view) | the word goes to the top; an offset inside the view is kept | U | seen | LESE-312 |
+| C12 | Drawing on a page view's pages (the pen, then Done): strokes, taps and swipes in the turn zones, keys, Back, undo and redo | no page turns, no link or pin opens, no bars toggle and nothing saves a position; the turn buttons are gone and a drag never starts; two fingers still zoom; in Scroll the strip holds still; after Done turns work again | U | green | LESE-297.1 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |
