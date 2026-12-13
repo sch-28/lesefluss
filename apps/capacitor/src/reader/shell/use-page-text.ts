@@ -56,11 +56,12 @@ function usePageText(
 	return useMemo(
 		() =>
 			createPageText(file, {
+				bookId: id,
 				rotation,
 				lang: language,
 				version: tokenizerVersionOf(tokenizerVersion),
 				book: index && map ? { index, map } : null,
 			}),
-		[file, rotation, language, tokenizerVersion, index, map],
+		[file, id, rotation, language, tokenizerVersion, index, map],
 	);
 }

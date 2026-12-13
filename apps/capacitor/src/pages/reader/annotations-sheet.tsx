@@ -62,6 +62,8 @@ interface AnnotationsSheetProps {
 	onAddEntry: () => void;
 	/** False for a page book: it has no highlights and no glossary. */
 	hasWords?: boolean;
+	/** False for a PDF's pages: their words take highlights, not glossary entries. */
+	hasGlossary?: boolean;
 	/** A text book's percent field over the tabs; a jump like a chapter's. */
 	goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
 	/** A PDF can have an outline, so it keeps the Contents tab, empty, like its text view; a comic has none. */
@@ -97,6 +99,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	onOpenEntry,
 	onAddEntry,
 	hasWords = true,
+	hasGlossary = hasWords,
 	goToPercent,
 	keepsContentsTab = false,
 	drawings,
@@ -128,7 +131,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							? "highlights"
 							: hasContentsTab
 								? "contents"
-								: "glossary";
+								: hasGlossary
+									? "glossary"
+									: "highlights";
 	const wordTabs = [
 		{
 			value: "highlights" as const,
@@ -142,7 +147,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				</>
 			),
 		},
-		{ value: "glossary" as const, label: "Glossary" },
+		...(hasGlossary ? [{ value: "glossary" as const, label: "Glossary" }] : []),
 	];
 	const [tab, setTab] = useState<Tab>(initialTab);
 	const [snap, setSnap] = useState<number | string | null>(SNAP_POINTS[0]);

@@ -1,15 +1,8 @@
-import { Button } from "@lesefluss/ui/button";
-import {
-	Drawer,
-	DrawerContent,
-	DrawerDescription,
-	DrawerHeader,
-	DrawerTitle,
-} from "@lesefluss/ui/drawer";
 import { cn } from "@lesefluss/ui/utils";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { copySelection } from "@/pages/reader/copy-selection";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
+import { HighlightNoteDrawer } from "@/pages/reader/highlight-note-drawer";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
 import type { Book } from "@/services/db/schema";
 import type { ShownSelection } from "../input/selection";
@@ -116,29 +109,7 @@ export function SelectionBar({
 				onAddToGlossary={addToGlossary}
 				onSearch={search}
 			/>
-			<Drawer open={note !== null} onOpenChange={(open) => !open && saveNote()}>
-				<DrawerContent>
-					<DrawerHeader className="flex flex-row items-center justify-between gap-2">
-						<DrawerTitle className="flex-1">Note</DrawerTitle>
-						<DrawerDescription className="sr-only">A note on the selected text</DrawerDescription>
-						<Button variant="ghost" size="sm" onClick={saveNote}>
-							Done
-						</Button>
-					</DrawerHeader>
-					<div className="px-5 pb-6">
-						<textarea
-							// biome-ignore lint/a11y/noAutofocus: the note sheet opens to type the note
-							autoFocus
-							value={note ?? ""}
-							onChange={(e) => setNote(e.target.value)}
-							placeholder="Add a note to this highlight…"
-							aria-label="Note"
-							rows={4}
-							className="min-h-24 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/50"
-						/>
-					</div>
-				</DrawerContent>
-			</Drawer>
+			<HighlightNoteDrawer note={note} onChange={setNote} onSave={saveNote} />
 		</>
 	);
 }

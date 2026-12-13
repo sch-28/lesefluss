@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
 import type { PageRect } from "./page-content";
+import type { OpenedHighlight } from "./page-highlights";
 import { keptSpot } from "./page-pins";
 import type { PageText } from "./page-text";
+import type { Point } from "./page-zoom";
 import { rotatedRect } from "./rotated-renderer";
 
-type Point = { x: number; y: number };
-
-/** A run of a page's words, from `anchor` (where it began) to `focus` (where it was dragged to). */
-export type PageSelection = { page: number; anchor: number; focus: number };
+/** A run of a page's words from `anchor` to `focus`, `moving` while an end is dragged; `opened` is a tapped highlight. */
+export type PageSelection = {
+	page: number;
+	anchor: number;
+	focus: number;
+	moving?: boolean;
+	opened?: OpenedHighlight;
+};
 
 export const spanOf = ({ anchor, focus }: PageSelection) => ({
 	start: Math.min(anchor, focus),
@@ -60,14 +66,14 @@ export function PageTextLayer({
 	);
 }
 
-const percentOf = (rect: PageRect) => ({
+export const percentOf = (rect: PageRect) => ({
 	left: `${rect.x * 100}%`,
 	top: `${rect.y * 100}%`,
 	width: `${rect.width * 100}%`,
 	height: `${rect.height * 100}%`,
 });
 
-function usePageWords(text: PageText, index: number) {
+export function usePageWords(text: PageText, index: number) {
 	const [words, setWords] = useState(() => text.words(index));
 	useEffect(() => {
 		const known = text.words(index);

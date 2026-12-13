@@ -3,8 +3,8 @@ import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { pagePressesOnly } from "./bar-presses";
 import type { PageSelectInput } from "./page-selection";
 import { isOnButton, TAP_SLOP_PX } from "./page-zones";
+import type { Point } from "./page-zoom";
 
-type Point = { x: number; y: number };
 type Held = {
 	from: Point;
 	/** A mouse press on a word: dragged, it selects instead of panning or scrolling. */
@@ -38,6 +38,7 @@ export function useWordPress(select: PageSelectInput | null | undefined): WordPr
 			const press = held.current;
 			clearTimeout(press?.timer);
 			if (press) press.isOnWord = false;
+			if (press?.isSelecting) selectRef.current?.settle();
 		};
 		return {
 			down(at, pointerType) {
@@ -76,6 +77,7 @@ export function useWordPress(select: PageSelectInput | null | undefined): WordPr
 				clearTimeout(press?.timer);
 				held.current = null;
 				const words = selectRef.current;
+				if (press?.isSelecting) words?.settle();
 				if (press?.isSelecting) return true;
 				if (!words?.isOpen()) return false;
 				const from = press?.from ?? at;

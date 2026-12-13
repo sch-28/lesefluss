@@ -192,6 +192,7 @@ afterEach(() => {
 	view = undefined;
 	vi.clearAllMocks();
 	db.getBookChapters.mockResolvedValue([]);
+	db.getHighlightsByBook.mockResolvedValue([]);
 	pdf.drawn.length = 0;
 	resizeCallbacks.length = 0;
 	maps.unlinked.clear();
@@ -730,7 +731,13 @@ describe("a PDF's pages in the reader", () => {
 			await press(area, "pointerup", atPage(0.2, 0.12), "touch");
 			expect(view.container.querySelectorAll("[data-testid=page-text-selected]")).toHaveLength(2);
 			expect(view.queryButton("Look up")).not.toBeNull();
-			expect(view.queryButton(/Highlight|Note/)).toBeNull();
+			// No book words loaded: the words link to nothing a highlight could keep.
+			for (const name of ["Highlight", "Note"]) {
+				expect(view.getButton(name).getAttribute("aria-disabled")).toBe("true");
+				expect(view.getButton(name).title).toBe(
+					"This part of the page isn't linked to the book's text",
+				);
+			}
 			expect(area.dataset.page).toBe("2");
 			await click(view.getButton("Copy"));
 			expect(copied).toHaveBeenCalledWith("sentence");
@@ -931,6 +938,27 @@ describe("going to a page, the page slider and zoom", () => {
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE + 40);
 		expect(db.getBookContent).not.toHaveBeenCalled();
+	});
+
+	it("LESE-289.3: the notes list shows the book's highlights; one browses to its page and saves only on Read here", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		const highlight = { id: "h1", bookId: "pdf-notes", startWord: 3 * WORDS_PER_PAGE + 40 };
+		db.getHighlightsByBook.mockResolvedValue([
+			{ ...highlight, endWord: highlight.startWord + 2, color: "blue", text: "a marked line" },
+		] as never);
+		view = await openPdf("pdf-notes", { wordPosition: WORDS_PER_PAGE });
+		await click(view.getButton("More actions"));
+		await click(buttonWith("Contents and annotations") as HTMLElement);
+		expect(buttonWith("Glossary")).toBeUndefined();
+		await click(buttonWith("Highlights") as HTMLElement);
+		await click(buttonWith("a marked line") as HTMLElement);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await click(view.getButton("Read here, save this place"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(highlight.startWord);
 	});
 
 	it("C9o: without a page map Contents lists no chapters", async () => {

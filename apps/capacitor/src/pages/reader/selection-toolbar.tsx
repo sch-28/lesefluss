@@ -39,8 +39,9 @@ interface SelectionToolbarProps {
 	selectedColor: HighlightColor | null;
 	/** Look up takes one word, so it is disabled (not hidden, to keep the bar steady) for phrases. */
 	isSingleWord: boolean;
-	/** Absent where the selection cannot be saved (a PDF page's words): not offered. */
 	onHighlight?: () => void;
+	/** Why this selection cannot be saved: Highlight and Note stay in place, disabled with it. */
+	unsavableHint?: string;
 	onCopy: () => void;
 	onColorChange: (color: HighlightColor) => void;
 	onNote?: () => void;
@@ -90,6 +91,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 			selectedColor,
 			isSingleWord,
 			onHighlight,
+			unsavableHint,
 			onCopy,
 			onColorChange,
 			onNote,
@@ -104,8 +106,24 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 		if (step === "actions") {
 			return (
 				<div ref={ref} className="selection-toolbar" role="toolbar" aria-label="Selection">
-					{onHighlight && <Action icon={Highlighter} label="Highlight" onClick={onHighlight} />}
-					{onNote && <Action icon={StickyNote} label="Note" onClick={onNote} />}
+					{onHighlight && (
+						<Action
+							icon={Highlighter}
+							label="Highlight"
+							onClick={onHighlight}
+							disabled={!!unsavableHint}
+							disabledHint={unsavableHint}
+						/>
+					)}
+					{onNote && (
+						<Action
+							icon={StickyNote}
+							label="Note"
+							onClick={onNote}
+							disabled={!!unsavableHint}
+							disabledHint={unsavableHint}
+						/>
+					)}
 					<Action icon={Copy} label="Copy" onClick={onCopy} />
 					<Action
 						icon={Search}

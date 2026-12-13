@@ -1,17 +1,11 @@
-import { type PageRotation, type TokenizerVersion, type WordIndex, wordPos } from "@lesefluss/core";
-import type { PageMap } from "@/services/page-maps/build";
+import type { PageRotation, TokenizerVersion } from "@lesefluss/core";
 import { log } from "@/utils/log";
+import { type BookText, bookTextOf, sliceOf } from "./book-text";
 import type { PageRenderer } from "./page-renderer";
-import { type BookSlice, type PageWord, pageWordsOf } from "./page-words";
+import { type PageWord, pageWordsOf } from "./page-words";
 
 /** Enough for every page a view keeps mounted (a spread and its neighbours, the strip's range). */
 const KEPT_PAGES = 12;
-/** A page past the map's last link is matched against this many of the book's words at most. */
-const LAST_PAGE_WORDS = 4000;
-
-/** The book's own words, there once the text has loaded: what a page's words are linked to. */
-export type BookText = { index: WordIndex; map: PageMap };
-
 /**
  * The words of an open PDF's pages, read from the file (unturned) and kept for the few pages
  * shown; `rotation` is how the view turns them. `words` answers at once, null until `load` read it.
@@ -20,6 +14,9 @@ export type PageText = {
 	readonly rotation: PageRotation;
 	/** The book's language, for looking a word up. */
 	readonly lang: string | null;
+	readonly bookId: string;
+	/** The book's words `start` to `end` as saved text, empty until the book's words loaded. */
+	bookText(start: number, end: number): string;
 	words(index: number): readonly PageWord[] | null;
 	load(index: number): Promise<readonly PageWord[]>;
 };
@@ -27,6 +24,7 @@ export type PageText = {
 export function createPageText(
 	file: PageRenderer,
 	options: {
+		bookId: string;
 		rotation: PageRotation;
 		lang: string | null;
 		version: TokenizerVersion;
@@ -49,6 +47,8 @@ export function createPageText(
 	return {
 		rotation: options.rotation,
 		lang: options.lang,
+		bookId: options.bookId,
+		bookText: (start, end) => (book ? bookTextOf(book.index, start, end) : ""),
 		words(index) {
 			const words = kept.get(index);
 			if (words) keep(index, words);
@@ -76,20 +76,4 @@ export function createPageText(
 			return read;
 		},
 	};
-}
-
-/** The book's words from the page's linked start to the next linked page's; null on an unlinked page. */
-function sliceOf({ index, map }: BookText, page: number): BookSlice | null {
-	const start = map.starts[page];
-	if (start === null || start === undefined) return null;
-	let end = Math.min(index.wordCount, start + LAST_PAGE_WORDS);
-	for (let next = page + 1; next < map.starts.length; next++) {
-		const at = map.starts[next];
-		if (at === null || at === undefined) continue;
-		end = Math.min(end, at);
-		break;
-	}
-	const words: string[] = [];
-	for (let at = start; at < end; at++) words.push(index.wordAt(wordPos(at)).word);
-	return { start, words };
 }
