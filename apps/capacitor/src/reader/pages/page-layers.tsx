@@ -13,9 +13,9 @@ import { PageTextLayer } from "./page-text-layer";
 import { useWordPress } from "./use-word-press";
 
 /**
- * What a view lays over its window-mounted pages, bottom to top: highlights, marks, words (their
- * selection, the saved word's mark), links, comment pins. Pointer modes take turns: drawing takes
- * every press, a pin being placed stops selecting, an open selection's press is no tap or turn.
+ * What a view lays over its window-mounted pages, bottom to top: highlights and search hits, marks,
+ * words (their selection, the saved word's mark), links, comment pins. Pointer modes take turns:
+ * drawing takes every press, a pin being placed stops selecting, an open selection's is no tap or turn.
  */
 export function usePageLayers(
 	host: RefObject<HTMLElement | null>,

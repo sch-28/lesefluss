@@ -332,6 +332,20 @@ describe("RSVP on the reader", () => {
 		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
 	});
 
+	it("opened at a search result with the default mode RSVP, it browses there and saves nothing", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			defaultReaderMode: "rsvp",
+		});
+		view = await settle(await render(<ReaderShell id={bookId} at={2} />));
+		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.kept().word).toBe(2);
+		expect(controller()?.browseAnchor()?.word).toBe(5);
+		expect(savedWords()).toEqual([]);
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("opens in RSVP from ?mode=rsvp with the default mode standard", async () => {
 		view = await settle(await render(<ReaderShell id={bookId} isRsvpStart />));
 		expect(controller()?.playback()).toBe("rsvp");

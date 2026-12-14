@@ -97,7 +97,7 @@ export function RenderedBook({
 	});
 	wordTapRef.current = wordTaps.wordTap;
 	useJumpStart(jumpRequest, api?.goToWord ?? null);
-	useRsvpStart(rsvpRequest, playback, !!view);
+	useRsvpStart(rsvpRequest, playback, !!view, jumpRequest?.word != null);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
 	const zoom = useBookTaps(hostRef, anchors.onAnchor, !!playback.rsvp);

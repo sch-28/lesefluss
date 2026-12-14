@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useBackHandler } from "@/hooks/use-back-handler";
 import { usePageHighlights } from "./page-highlights";
 import { PageSelectionBar } from "./page-selection-bar";
 import type { PageText } from "./page-text";
@@ -62,6 +63,7 @@ export function usePageSelect(
 	}, [text, isOff, host]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: new page text (the book's words loaded) a pin to place or drawing ends the selection
 	useEffect(() => () => setRef.current(null), [input]);
+	useBackHandler(selection !== null, () => setRef.current(null));
 	const bar =
 		selection && text && input ? (
 			<PageSelectionBar
@@ -73,7 +75,6 @@ export function usePageSelect(
 				onClose={input.close}
 			/>
 		) : null;
-	const open = (next: PageSelection) => set(next, true);
-	const highlights = usePageHighlights(text, host, input && open);
+	const highlights = usePageHighlights(text, host, input && ((next) => set(next, true)));
 	return { selection, input, bar, highlights };
 }

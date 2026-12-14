@@ -6,6 +6,7 @@ import {
 	ListTree,
 	Maximize,
 	Minimize,
+	Search,
 	Settings2,
 } from "lucide-react";
 import { useContext } from "react";
@@ -41,6 +42,13 @@ export function ReaderMenu(props: HeaderProps) {
 			disabled,
 		}),
 		...(words ? wordMenuItems(words, fold, disabled) : []),
+		...when(!words && !!props.onSearch, {
+			label: "Search in book",
+			icon: Search,
+			commandId: "reader.search",
+			onSelect: () => props.onSearch?.(),
+			disabled,
+		}),
 		...when(!!fullscreen, {
 			label: fullscreen?.isOn ? "Leave fullscreen" : "Fullscreen",
 			icon: fullscreen?.isOn ? Minimize : Maximize,

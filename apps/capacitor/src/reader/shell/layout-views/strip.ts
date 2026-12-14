@@ -168,8 +168,12 @@ export function attachStripView(
 		const to = clamp(index);
 		if (to === current) return;
 		const start = positions.startOf(to);
-		if (start !== null) controller.jump(start);
-		else turnTo(to);
+		if (start !== null) return controller.jump(start);
+		// An unlinked page has no word to browse to: it browses with the kept word, as Pages does.
+		if (!strip || !controller.jumpAside()) return turnTo(to);
+		turned = { page: to, top: strip.scrollTo(strip.yOf({ page: to, fraction: 0 })) };
+		show(to, null);
+		cues.cue("hide");
 	};
 	return {
 		api: pagesApi(controller, positions, jumpTo, () => view.sample()?.word ?? controller.word()),

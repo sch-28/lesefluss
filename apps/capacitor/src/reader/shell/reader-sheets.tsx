@@ -42,6 +42,9 @@ export function ReaderSheets(props: Props) {
 				onClose={close}
 				content={props.text}
 				onJump={props.onSearchJump}
+				highlights={highlights}
+				wordCount={props.wordCount}
+				onJumpWord={goToWord}
 				initialQuery={sheets.query}
 				onCloseAutoFocus={refocus}
 			/>

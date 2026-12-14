@@ -3,12 +3,13 @@ import { HIGHLIGHT_COLOR_STYLE, type HighlightColor } from "@/pages/reader/selec
 import type { BookWords } from "@/pages/reader/use-saved-highlight";
 import { queryHooks } from "@/services/db/hooks";
 import type { Highlight } from "@/services/db/schema";
-import type { PageRect } from "./page-content";
+import { PageSearchHitsLayer } from "./page-search-hits";
 import type { PageText } from "./page-text";
 import { type PageSelection, percentOf, usePageWords, wordAt } from "./page-text-layer";
 import type { PageWord } from "./page-words";
 import type { Point } from "./page-zoom";
 import { rotatedRect } from "./rotated-renderer";
+import { bookSpanOf, lineBoxes } from "./word-boxes";
 
 /** A saved highlight a tap opened: its book words, and whether all of them are on the page. */
 export type OpenedHighlight = { id: string; words: BookWords; isWhole: boolean };
@@ -21,12 +22,6 @@ const CUE: Record<HighlightColor, string> = {
 	pink: "dotted",
 };
 const NONE: Highlight[] = [];
-
-/** The book words a page word holds, both ends included; null where it is not linked to the book's text. */
-function bookSpanOf(word: PageWord | undefined): BookWords | null {
-	if (word?.book == null) return null;
-	return { start: word.book, end: word.book + Math.max(1, word.nth.end - word.nth.start) - 1 };
-}
 
 const overlaps = (word: PageWord | undefined, start: number, end: number) => {
 	const span = bookSpanOf(word);
@@ -64,35 +59,13 @@ export function openedAt(
 	return { page, anchor, focus, opened };
 }
 
-/** One box per line run of a highlight's words, so the gaps between them are filled as in text. */
+const colorOf = (row: Highlight | undefined) =>
+	(row && row.color in CUE ? row.color : "yellow") as HighlightColor;
+
 function boxesOf(words: readonly PageWord[], rows: readonly Highlight[]) {
-	const boxes: { rect: PageRect; color: HighlightColor }[] = [];
-	let runOf: string | null = null;
-	for (const word of words) {
-		const row = rows.find((h) => covers(word, h));
-		const isRun = !!row && row.id === runOf;
-		runOf = row?.id ?? null;
-		if (!row) continue;
-		const color = (row.color in CUE ? row.color : "yellow") as HighlightColor;
-		for (const rect of word.rects) {
-			const last = boxes.at(-1);
-			const isSameLine =
-				isRun &&
-				!!last &&
-				Math.abs(last.rect.y - rect.y) < rect.height / 2 &&
-				rect.x >= last.rect.x;
-			if (!last || !isSameLine) {
-				boxes.push({ rect: { ...rect }, color });
-				continue;
-			}
-			const right = Math.max(last.rect.x + last.rect.width, rect.x + rect.width);
-			const bottom = Math.max(last.rect.y + last.rect.height, rect.y + rect.height);
-			last.rect.y = Math.min(last.rect.y, rect.y);
-			last.rect.width = right - last.rect.x;
-			last.rect.height = bottom - last.rect.y;
-		}
-	}
-	return boxes;
+	return lineBoxes(words, (word) => rows.find((h) => covers(word, h))?.id ?? null).map(
+		({ rect, key }) => ({ rect, color: colorOf(rows.find((h) => h.id === key)) }),
+	);
 }
 
 function PageHighlightsLayer({
@@ -130,8 +103,8 @@ function PageHighlightsLayer({
 }
 
 /**
- * The book's highlights on a PDF's pages, made here or in the text view: drawn over their words,
- * and a tap on one opens it as a selection. Null without page text (a comic, a scan).
+ * The book's highlights on a PDF's pages, made here or in the text view, and the search's hits:
+ * drawn over their words; a tap on a highlight opens it as a selection. Null without page text.
  */
 export function usePageHighlights(
 	text: PageText | null,
@@ -148,7 +121,11 @@ export function usePageHighlights(
 			if (selection) open?.(selection);
 			return !!selection;
 		},
-		over: (index: number) =>
-			rows.length > 0 && <PageHighlightsLayer text={text} index={index} rows={rows} />,
+		over: (index: number) => (
+			<>
+				{rows.length > 0 && <PageHighlightsLayer text={text} index={index} rows={rows} />}
+				<PageSearchHitsLayer text={text} index={index} />
+			</>
+		),
 	};
 }

@@ -1,11 +1,7 @@
 import { type ReactNode, useRef } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useElementWidth } from "@/hooks/use-element-width";
-import {
-	headerRowWidthPx,
-	isReaderHeaderNarrow,
-	isReaderTitleHidden,
-} from "@/pages/reader/header-width";
+import { headerRowWidthPx, readerHeaderFold } from "@/pages/reader/header-width";
 import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
 import { bookTitle } from "@/utils/entry-title";
@@ -20,6 +16,8 @@ export type HeaderProps = {
 	book: Book;
 	isReady: boolean;
 	words: WordControls | null;
+	/** A PDF shown as pages: its text search. A view of words has its own in `words`. */
+	onSearch?: (() => void) | null;
 	fullscreen: { isOn: boolean; toggle: () => void } | null;
 	appearance: { isOpen: boolean; setOpen: (open: boolean) => void };
 	/** Null for a book with nothing to list. */
@@ -51,7 +49,7 @@ export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: P
 		remPx: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
 		hasSeriesNav: seriesNav != null,
 	};
-	const fold = { isNarrow: isReaderHeaderNarrow(size), isTight: isReaderTitleHidden(size) };
+	const fold = readerHeaderFold(size);
 	return (
 		<PageHeader
 			ref={ref}

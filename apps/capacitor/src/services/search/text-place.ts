@@ -7,7 +7,7 @@ import { queries } from "../db/queries";
 import { books } from "../db/schema";
 import { queryClient } from "../query-client";
 
-export type TextPlace = { word: number; chapter: string | null; percent: number };
+export type TextPlace = { word: number; chapter: string | null; share: number };
 
 /**
  * The word holding UTF-16 offset `char`, by the word index's own UTF-16 word
@@ -77,7 +77,7 @@ export async function textPlace(bookId: string, char: number): Promise<TextPlace
 	const chapter = hasWordAlignedChapters(chapters, wordIndex.wordCount)
 		? (chapters[currentChapterIndex(chapters, word)]?.title ?? null)
 		: null;
-	return { word, chapter, percent: Math.floor((word / wordIndex.wordCount) * 100) };
+	return { word, chapter, share: (word / wordIndex.wordCount) * 100 };
 }
 
 export const textPlaceKey = (bookId: string, char: number) =>

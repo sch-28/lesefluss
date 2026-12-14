@@ -33,6 +33,8 @@ export type SearchResult = {
 	char?: number;
 	/** A text hit's whole passage with its matches, for the preview. */
 	passage?: Marked;
+	/** Where in its book the hit is, when the scope already knows; shown in place of the book. */
+	place?: string;
 	/** In the All view, the book's further text hits not shown there. */
 	more?: number;
 	date: number | null;
@@ -43,6 +45,8 @@ export type SearchResult = {
 export type SearchGroup = {
 	kind: SearchKind;
 	count: number;
+	/** The count hit the cap: there are at least that many. */
+	isCapped?: boolean;
 	items: SearchResult[];
 	/** The rows the All view takes from, when not the first `items`. */
 	overview?: SearchResult[];
@@ -200,6 +204,8 @@ export async function searchLibrary(raw: string, signal?: AbortSignal): Promise<
 	signal?.throwIfAborted();
 	return LIKE_KINDS.flatMap((kind, i) => {
 		const items = found[i] ?? [];
-		return items.length > 0 ? [{ kind, count: items.length, items }] : [];
+		return items.length > 0
+			? [{ kind, count: items.length, isCapped: items.length === KIND_LIMIT, items }]
+			: [];
 	});
 }

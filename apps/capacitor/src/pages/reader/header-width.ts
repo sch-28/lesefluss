@@ -22,6 +22,11 @@ export function isReaderTitleHidden(size: HeaderSize): boolean {
 	return isBelow(TITLE_HEADER_REM, size);
 }
 
+/** What the header folds into ⋮ at its row's size. */
+export function readerHeaderFold(size: HeaderSize): { isNarrow: boolean; isTight: boolean } {
+	return { isNarrow: isReaderHeaderNarrow(size), isTight: isReaderTitleHidden(size) };
+}
+
 /** The icon row is capped to the text column, so the fold measures the row, not the full-width bar. */
 export function headerRowWidthPx(headerPx: number, columnPx: number | null): number {
 	return columnPx === null ? headerPx : Math.min(headerPx, columnPx);

@@ -19,9 +19,16 @@ type Props = {
 export function SearchResultRow({ result, cover, isSelected = false, onOpen }: Props) {
 	const Icon = KIND_ICON[result.kind];
 	const isBook = result.kind === "book";
-	const place = isBook
-		? null
-		: (result.bookTitle ?? (result.kind === "glossary" ? "All books" : null));
+	const lookup =
+		result.place === undefined && result.char !== undefined && result.bookId !== null
+			? { bookId: result.bookId, char: result.char }
+			: null;
+	// A library text hit names its book on the sub line, so the snippet gets the row's whole width
+	// and its match stays visible on a phone.
+	const place =
+		isBook || lookup
+			? null
+			: (result.place ?? result.bookTitle ?? (result.kind === "glossary" ? "All books" : null));
 	return (
 		<button
 			type="button"
@@ -47,12 +54,17 @@ export function SearchResultRow({ result, cover, isSelected = false, onOpen }: P
 				<Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
 			)}
 			<span className="flex min-w-0 flex-1 flex-col">
-				<span className={cn(LIST_ROW_LABEL, "truncate")}>
+				<span className={cn(LIST_ROW_LABEL, result.kind === "text" ? "line-clamp-2" : "truncate")}>
 					<MarkedText value={result.title} />
 				</span>
-				{result.char !== undefined && result.bookId !== null ? (
+				{lookup ? (
 					<span className={cn(LIST_ROW_SUB, "truncate")}>
-						<TextHitPlace bookId={result.bookId} char={result.char} more={result.more} />
+						<TextHitPlace
+							bookId={lookup.bookId}
+							char={lookup.char}
+							more={result.more}
+							book={result.bookTitle}
+						/>
 					</span>
 				) : (
 					result.sub && (

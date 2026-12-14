@@ -128,7 +128,7 @@ async function searchAndJump(page: Page, phrase: string): Promise<void> {
 	const input = page.getByPlaceholder("Search in book\u2026");
 	await expect(input).toBeVisible();
 	await input.fill(phrase);
-	await page.locator("ul li button", { hasText: phrase }).first().click();
+	await page.getByTestId("search-result").filter({ hasText: phrase }).first().click();
 	const savePending = reader.waitForNextSave(page);
 	await reader.readFromHere(page);
 	await savePending;
