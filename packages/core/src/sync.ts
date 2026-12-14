@@ -977,8 +977,7 @@ export type SyncResponse = {
  * Server-side storage an account's live synced books take up, against its cap.
  * Measured by the server from what it stores; the client-supplied `fileSize`
  * plays no part.
- */
-/**
+ *
  * `yieldingBytes`: the part of `usedBytes` that originals sent unasked hold.
  * They give way to anything else, so a write the user wants has that much more room.
  */

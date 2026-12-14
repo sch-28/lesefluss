@@ -135,6 +135,7 @@ describe("who shared a received connection (LESE-368.4)", () => {
 		});
 		expect(account.saveConfig).toHaveBeenCalledWith("0123456789abcdef", expect.anything(), {
 			remember: false,
+			shared: true,
 		});
 
 		const bad = await receiverWithPeer("account");

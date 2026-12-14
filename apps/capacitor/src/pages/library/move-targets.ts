@@ -69,6 +69,8 @@ export type MoveTargetsInput = {
 };
 
 const NOT_YET = "Moving here isn't possible yet.";
+const SIGN_IN_TO_STORE = "Sign in to store books in your own storage.";
+const notYet = (input: MoveTargetsInput) => (input.isSignedIn ? NOT_YET : SIGN_IN_TO_STORE);
 const OFFLINE = "You're offline.";
 
 export function joinNames(names: readonly string[]): string {
@@ -93,7 +95,7 @@ const NOT_FETCHABLE =
 
 /** Out of a connection: the file is here, or comes here first. */
 function fetchBlock(input: MoveTargetsInput, id: string, title: string): MoveTarget | null {
-	if (!input.serverMovesPlaces) return target(id, title, NOT_YET);
+	if (!input.serverMovesPlaces) return target(id, title, notYet(input));
 	if (!input.hasFileHere && !input.canFetchHere) return target(id, title, NOT_FETCHABLE);
 	if (input.isUnreadable) return target(id, title, UPLOAD_REASONS.unreadable);
 	if (!input.isOnline) return target(id, title, OFFLINE);
@@ -236,13 +238,13 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 			move: "to-place",
 		});
 	}
-	if (c.kind !== "s3") return target(id, c.label, "Catalogues can't store books.");
+	if (c.kind !== "s3") return target(id, c.label, "Catalogs can't store books.");
 	if (c.sharedBy) return target(id, c.label, "Shared with you, read only.");
 	if (!c.connectedHere) return target(id, c.label, "Not set up on this device.");
 	if (c.access === "read-only") return target(id, c.label, "Read only: its key can't store books.");
 	if (c.access === "untested")
 		return target(id, c.label, "Run the storing test in Your storage first.");
-	if (!input.serverMovesPlaces) return target(id, c.label, NOT_YET);
+	if (!input.serverMovesPlaces) return target(id, c.label, notYet(input));
 	if (current.kind === "storage") {
 		const blocked = fetchBlock(input, id, c.label) ?? readersBlock(input, c);
 		if (blocked) return blocked;

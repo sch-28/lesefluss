@@ -512,6 +512,42 @@ the connection's folder and deletes it again. The result is one of can store boo
 but not remove, or read only, and is kept on this device only; saving or forgetting the connection
 resets it to untested.
 
+### Place
+
+Where a book's own file is stored: this device, Lesefluss cloud, or an S3 connection and a path
+in it (`sourceConnectorId` + `sourcePath`), shown as **Stored in** in Book details (`storedPlaceOf`).
+A friend's copy and a text without a file have none. **Move** writes the file to the new place,
+checks its fingerprint there, re-points the book and only then frees the old copy, so a failed or
+cut-off move leaves the old place as the truth. A move is refused before it starts when a friend
+who reads the book's file could not reach the new place.
+
+### Place revision
+
+`placeUpdatedAt` (server `place_updated_at`): the time a book's place last moved. The server takes
+a pushed place, a cleared one included, only with a newer revision; a push without one keeps the
+stored place. A client sends the revision only to a server that has the `place-moves` capability.
+
+### Pending removal
+
+An old copy a move frees later, kept on this device: the Lesefluss cloud copy always, the device
+file only when not kept, a file in a connection only when the user ticked it. It runs only after a
+push carried the book at its new place, and a file another live book still reads stays. A
+**pending leave** is the same for a move out of a connection into Lesefluss cloud: the place is
+cleared once the cloud holds the file.
+
+### Original files
+
+A text book's kept original (EPUB, TXT, Markdown, HTML) sent to Lesefluss cloud unasked on import.
+It is a lower tier inside the content quota (`yields`): it never takes space text, images or a page
+book's file need, and is freed first when they need room. Settings shows its total with Remove all.
+Moving it to the cloud on purpose makes it full tier.
+
+### Default place
+
+**New books go to** (Settings → Your storage): where a book imported from a file on this device is
+moved after import, on this device only. A refused move leaves the book on this device with the
+reason on its row; a removed or read-only connection falls back to this device.
+
 ### Connect another device
 
 Handing connections, keys included, from one signed-in device to another of the same account
@@ -544,8 +580,8 @@ here".
 
 ### Keep offline
 
-A streamed book's whole file downloaded once and attached to the book like a picked file, on
-this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
+A streamed book's whole file, or a text book's original from a connection, downloaded once and
+kept on this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
 pages for a book without one. Turning it off drops the device copy; the file in the user's
 storage is never touched either way.
 

@@ -28,7 +28,7 @@ function connectionReason(c: Connection, access: WriteAccess): string | null {
 	if (c.sharedBy) return "Shared with you, read only.";
 	if (!c.connectedHere) return "Not set up on this device.";
 	if (access === "read-only") return "Read only: its key can't store books.";
-	if (access === "untested") return "Run the storing test in Connections first.";
+	if (access === "untested") return "Run the storing test on this connection first.";
 	return null;
 }
 

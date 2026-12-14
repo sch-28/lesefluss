@@ -207,6 +207,7 @@ const PAGE_OPTIONS_NEWER =
 /** A client that pre-dates place moves sends no revision, so it can only fill a missing place. */
 const PLACE_NEWER =
 	"excluded.place_updated_at IS NOT NULL AND (sync_books.place_updated_at IS NULL OR excluded.place_updated_at > sync_books.place_updated_at)";
+const NEVER_MOVED = "sync_books.place_updated_at IS NULL";
 const IS_COPY_ROW = "sync_books.origin_user_id <> sync_books.user_id";
 
 const FINISH_REVISION_NEWER =
@@ -396,12 +397,13 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
 	// A pair: a newer place revision re-points or clears it, else it is only filled
-	// when missing. A copy holds none: the pull sends it its origin owner's place.
+	// when missing and never moved: a pair a move cleared stays cleared against an
+	// older push. A copy holds none: the pull sends it its origin owner's place.
 	sourceConnectorId: sql.raw(
-		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_connector_id ELSE COALESCE(sync_books.source_connector_id, excluded.source_connector_id) END`,
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_connector_id WHEN ${NEVER_MOVED} THEN COALESCE(sync_books.source_connector_id, excluded.source_connector_id) ELSE sync_books.source_connector_id END`,
 	),
 	sourcePath: sql.raw(
-		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_path WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_path WHEN ${NEVER_MOVED} AND sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
 	),
 	placeUpdatedAt: sql.raw(
 		`CASE WHEN ${IS_COPY_ROW} THEN NULL ELSE GREATEST(excluded.place_updated_at, sync_books.place_updated_at) END`,

@@ -96,7 +96,8 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 		update.originalFormat = serverBook.originalFormat;
 	}
 	// A pair: a path means nothing under another connection. A newer move
-	// re-points or clears it; otherwise it is set once, at import. A copy's
+	// re-points or clears it; otherwise it is set once, at import, and never
+	// after a move (a cleared pair stays cleared). A copy's
 	// place is its owner's and lives in the copy fields (`copyPlaceOf`).
 	if (
 		!local.isCopy &&
@@ -112,6 +113,7 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 		!local.isCopy &&
 		!serverBook.isCopy &&
 		!local.sourceConnectorId &&
+		local.placeUpdatedAt === 0 &&
 		serverBook.sourceConnectorId &&
 		serverBook.sourcePath
 	) {

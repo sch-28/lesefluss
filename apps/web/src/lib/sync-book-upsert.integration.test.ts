@@ -320,6 +320,25 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
 	});
 
+	test("a pair a move cleared stays cleared against an older or unversioned push", async () => {
+		const bookId = "5007ce06";
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(
+			makeBook({ bookId, sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 5_000 }),
+		);
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee01",
+				sourcePath: "comics/1.cbz",
+				placeUpdatedAt: 4_000,
+			}),
+		);
+		expect(await read(bookId)).toMatchObject({ sourceConnectorId: null, sourcePath: null });
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
+	});
+
 	test("a place revision from a clock ahead is clamped to now", async () => {
 		const bookId = "5007ce03";
 		const before = Date.now();

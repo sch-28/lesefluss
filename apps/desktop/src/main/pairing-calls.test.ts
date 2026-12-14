@@ -33,18 +33,18 @@ function side(held: Record<string, ConnectorConfig>, answer = true) {
 	const shared: string[] = [];
 	const confirmSend = vi.fn(async (_q: PairSendQuestion) => answer);
 	const handler = createPairCallHandler(
-		markingSharedSaves(
-			createPairEngine({
-				loadConfig: async (id) => held[id] ?? null,
-				saveConfig: async (id, config) => {
+		createPairEngine({
+			loadConfig: async (id) => held[id] ?? null,
+			saveConfig: markingSharedSaves(
+				async (id, config) => {
 					saved.push({ id, config });
 				},
-				confirmSend,
-			}),
-			async (id) => {
-				shared.push(id);
-			},
-		),
+				async (id) => {
+					shared.push(id);
+				},
+			),
+			confirmSend,
+		}),
 	);
 	// Every answer crosses IPC as structured clone; the test keeps what the page would see.
 	const seen: unknown[] = [];
@@ -118,6 +118,8 @@ describe("pair:call (LESE-364)", () => {
 		});
 		const opened: { items: unknown[] } = await p.b.call("open", p.hb, blob);
 		expect(opened.items).toMatchObject([{ ok: true, connection: { sharedFrom } }]);
+		await p.b.call("saveReceived", p.hb, ID, { plainHttpConfirmed: false, remember: false });
+		expect(p.b.shared).toEqual([ID]);
 	});
 
 	it("the native dialog shows each label on one line, with main's own host", async () => {

@@ -64,18 +64,6 @@ export default function StorageSettings() {
 					/>
 				</SettingsSection>
 
-				<SettingsSection title="New books">
-					<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
-						{connections && (
-							<NewBooksPlaceRow
-								connections={enabled ? connections : []}
-								isSignedIn={isLoggedIn}
-								serverMovesPlaces={serverMovesPlaces}
-							/>
-						)}
-					</ReservedCard>
-				</SettingsSection>
-
 				{IN_BROWSER && (
 					<p className="m-0 px-4 text-muted-foreground text-sm">
 						In the browser, you can connect S3 storage at {WEB_PROVIDERS_IN_WORDS}. OPDS catalogs
@@ -89,6 +77,18 @@ export default function StorageSettings() {
 						here they show as not connected.
 					</p>
 				)}
+
+				<SettingsSection title="New books">
+					<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
+						{connections && (
+							<NewBooksPlaceRow
+								connections={enabled ? connections : []}
+								isSignedIn={isLoggedIn}
+								serverMovesPlaces={serverMovesPlaces}
+							/>
+						)}
+					</ReservedCard>
+				</SettingsSection>
 
 				{enabled && (
 					<SettingsSection title="Connections">
@@ -145,8 +145,9 @@ export default function StorageSettings() {
 							</div>
 						)}
 						<p className="m-0 px-4 py-3 text-muted-foreground text-xs">
-							Lesefluss only reads your storage. Test storing books puts one small test file in the
-							connection&apos;s folder and removes it again; nothing else is changed or deleted.
+							Lesefluss writes to your storage only the books you move or send there, and removes a
+							file there only when you ask. Test storing books puts one small test file in the
+							connection&apos;s folder and removes it again.
 						</p>
 					</SettingsSection>
 				)}

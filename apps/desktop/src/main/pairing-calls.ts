@@ -3,6 +3,7 @@ import type {
 	PairBinding,
 	PairCredentials,
 	PairEngine,
+	PairEngineDeps,
 	PairSendItem,
 	PairSharedFrom,
 } from "../../../../packages/core/src/pairing";
@@ -35,20 +36,14 @@ const MAX_BLOB = 96 * 1024;
 
 export const E_PAIR_CALL = "E_PAIR_CALL";
 
-/**
- * The engine takes `saveAs` only for keys from another account: those are
- * marked as shared before they are saved, so a failed save stays unwritable.
- */
+/** Marks shared keys before they are saved, so a failed save stays unwritable. */
 export function markingSharedSaves(
-	engine: PairEngine,
+	save: PairEngineDeps["saveConfig"],
 	markShared: (id: string) => Promise<void>,
-): PairEngine {
-	return {
-		...engine,
-		async saveReceived(handle, id, input) {
-			if (input.saveAs !== undefined) await markShared(input.saveAs);
-			return engine.saveReceived(handle, id, input);
-		},
+): PairEngineDeps["saveConfig"] {
+	return async (id, config, options) => {
+		if (options.shared) await markShared(id);
+		return save(id, config, options);
 	};
 }
 

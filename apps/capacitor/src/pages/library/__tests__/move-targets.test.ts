@@ -113,13 +113,20 @@ describe("Move sheet places (LESE-397.2)", () => {
 			}),
 		);
 		const sub = (id: string) => byId(targets, `connection:${id}`).sub;
-		expect(sub("opds")).toBe("Catalogues can't store books.");
+		expect(sub("opds")).toBe("Catalogs can't store books.");
 		expect(sub("anna")).toBe("Shared with you, read only.");
 		expect(sub("ro")).toBe("Read only: its key can't store books.");
 		expect(sub("new")).toBe("Run the storing test in Your storage first.");
 		expect(sub("far")).toBe("Not set up on this device.");
 		expect(sub("ok")).toBe("Moving here isn't possible yet.");
 		expect(targets.filter((t) => t.id.startsWith("connection:")).every((t) => !t.move)).toBe(true);
+	});
+
+	it("asks to sign in, not to wait, for a connection that could store books", () => {
+		const targets = moveTargets(
+			input({ isSignedIn: false, serverMovesPlaces: false, connections: [s3({ id: "ok" })] }),
+		);
+		expect(byId(targets, "connection:ok").sub).toBe("Sign in to store books in your own storage.");
 	});
 
 	it("offers this device from Lesefluss cloud, blocked while friends read the book from it, naming them", () => {

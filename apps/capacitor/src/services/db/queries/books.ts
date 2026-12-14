@@ -1001,7 +1001,10 @@ export async function applyBookMerge(
 	return { unrouted: skipped, skippedPosition };
 }
 
-/** A book found by its contents takes the storage place it was found at, unless it already has one. */
+/**
+ * A book found by its contents takes the storage place it was found at, unless
+ * it has one or was ever moved: a file left behind by a move out is no new place.
+ */
 export async function adoptBookSource(
 	id: string,
 	sourceConnectorId: string,
@@ -1009,7 +1012,7 @@ export async function adoptBookSource(
 ): Promise<void> {
 	await updateBook(id, { sourceConnectorId, sourcePath }, undefined, {
 		isDeviceLocal: true,
-		onlyIf: isNull(books.sourceConnectorId),
+		onlyIf: and(isNull(books.sourceConnectorId), eq(books.placeUpdatedAt, 0)),
 	});
 }
 
@@ -1048,7 +1051,10 @@ async function applyPageBookMerge(
 			id,
 			{ sourceConnectorId: update.sourceConnectorId, sourcePath: update.sourcePath },
 			undefined,
-			{ ...local, onlyIf: isNull(books.sourceConnectorId) },
+			{
+				...local,
+				onlyIf: and(isNull(books.sourceConnectorId), eq(books.placeUpdatedAt, 0)),
+			},
 		);
 	}
 	if (update.positionUnit === "page") {

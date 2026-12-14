@@ -31,14 +31,16 @@ export async function confirmSendDialog(
 /** Pairing runs here, so the page never holds a key (LESE-364). */
 export function registerPairingHandlers(): void {
 	let caller: BrowserWindow | null = null;
-	const base = createPairEngine({
+	const engine = createPairEngine({
 		loadConfig: (id) => connectorStore().get(id),
 		// `remember` is the browser's choice; here keys always go to the keyring.
-		saveConfig: (id, config) => connectorStore().save(id, config),
+		saveConfig: markingSharedSaves(
+			(id, config) => connectorStore().save(id, config),
+			(id) => connectorStore().markShared(id),
+		),
 		confirmSend: (question) => confirmSendDialog(caller, question),
 		testConfig: createPairKeyTest(newConnectorHttp()),
 	});
-	const engine = markingSharedSaves(base, (id) => connectorStore().markShared(id));
 	const call = createPairCallHandler(engine, { keyTests: pageKeyTests });
 	ipcMain.handle(CHANNELS.pairCall, (event, payload: unknown) => {
 		caller = senderWindow(event);

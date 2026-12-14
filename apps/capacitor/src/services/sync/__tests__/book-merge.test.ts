@@ -467,6 +467,13 @@ describe("the storage place a book came from, on merge", () => {
 			),
 		).toBeNull();
 	});
+
+	it("keeps a pair a move cleared against an older or unversioned server pair", () => {
+		const cleared = makeLocal({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 300 });
+		expect(buildBookMergeUpdate(cleared, makeServer(pair))).toBeNull();
+		expect(buildBookMergeUpdate(cleared, makeServer({ ...pair, placeUpdatedAt: 200 }))).toBeNull();
+		expect(buildBookMergeUpdate(cleared, makeServer({ ...pair, placeUpdatedAt: 300 }))).toBeNull();
+	});
 });
 
 describe("finishToAdopt (LESE-327)", () => {

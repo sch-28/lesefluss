@@ -10,7 +10,7 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { applyBookMerge } = await import("../queries/books");
+const { adoptBookSource, applyBookMerge } = await import("../queries/books");
 
 type PageRow = {
 	position_unit: string;
@@ -154,5 +154,39 @@ describe("applyBookMerge on a book's place, guarded by its revision (LESE-397.3)
 			2000,
 		);
 		expect(place().source_connector_id).toBe("old-conn");
+	});
+
+	it("fills a missing pair only on a book never moved", async () => {
+		insertPlace({ at: 0 });
+		raw.exec("UPDATE books SET source_connector_id = NULL, source_path = NULL");
+		await applyBookMerge("b1", { sourceConnectorId: "new-conn", sourcePath: "books/a.pdf" }, 2000);
+		expect(place().source_connector_id).toBe("new-conn");
+
+		raw.exec(
+			"UPDATE books SET source_connector_id = NULL, source_path = NULL, place_updated_at = 3000",
+		);
+		await applyBookMerge("b1", { sourceConnectorId: "old-conn", sourcePath: "old/a.pdf" }, 4000);
+		expect(place()).toEqual({
+			source_connector_id: null,
+			source_path: null,
+			place_updated_at: 3000,
+		});
+	});
+
+	it("adopts a found place only on a book never moved", async () => {
+		insertPlace({ at: 0 });
+		raw.exec("UPDATE books SET source_connector_id = NULL, source_path = NULL");
+		await adoptBookSource("b1", "new-conn", "books/a.pdf");
+		expect(place().source_connector_id).toBe("new-conn");
+
+		raw.exec(
+			"UPDATE books SET source_connector_id = NULL, source_path = NULL, place_updated_at = 3000",
+		);
+		await adoptBookSource("b1", "old-conn", "old/a.pdf");
+		expect(place()).toEqual({
+			source_connector_id: null,
+			source_path: null,
+			place_updated_at: 3000,
+		});
 	});
 });
