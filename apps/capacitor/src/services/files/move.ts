@@ -11,7 +11,7 @@ import { books } from "../db/schema";
 import { getDesktopBridge } from "../desktop";
 import { nameOfPath, openOriginal } from "../originals";
 import { serverNow } from "../sync/server-clock";
-import { addPendingRemoval } from "./pending-removals";
+import { addPendingRemoval, type StoredObject } from "./pending-removals";
 
 /** One part of a multipart upload; a smaller file goes in one request. S3 wants parts of 5 MB or more. */
 export const MOVE_PART_BYTES = 16 * 1024 * 1024;
@@ -25,6 +25,8 @@ export type MoveProgress = { step: MoveStep; done: number; total: number };
 export type ConnectionMoveOptions = {
 	/** False also removes this device's file once a push carried the move. */
 	keepDeviceCopy: boolean;
+	/** The file at the book's old place in another connection, which the user asked to remove. */
+	oldFile?: StoredObject;
 	signal?: AbortSignal;
 	onProgress?: (progress: MoveProgress) => void;
 };
@@ -214,7 +216,7 @@ async function writeFile(
 export async function moveToConnection(
 	bookId: string,
 	connectionId: string,
-	{ keepDeviceCopy, signal, onProgress }: ConnectionMoveOptions,
+	{ keepDeviceCopy, oldFile, signal, onProgress }: ConnectionMoveOptions,
 	deps: MoveDeps = defaultDeps,
 ): Promise<"moved"> {
 	const book = await getBook(bookId);
@@ -250,7 +252,13 @@ export async function moveToConnection(
 	if (signal?.aborted) throw failed("CANCELLED");
 
 	await deps.rePoint(bookId, connectionId, key);
-	addPendingRemoval({ bookId, connectionId, sha256, device: !keepDeviceCopy });
+	addPendingRemoval({
+		bookId,
+		connectionId,
+		sha256,
+		device: !keepDeviceCopy,
+		...(oldFile ? { oldFile } : {}),
+	});
 	// The old copy goes once a push carried the new place (`runPendingRemovals`); a failed one leaves it for the next.
 	await deps.pushSync().catch(() => {});
 	return "moved";

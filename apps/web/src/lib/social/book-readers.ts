@@ -6,7 +6,14 @@ import {
 } from "@lesefluss/core";
 import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { socialCollectionShare, syncBooks, syncConnectors } from "~/db/schema";
+import {
+	buddyRead,
+	buddyReadMember,
+	socialCollectionShare,
+	syncBookCopy,
+	syncBooks,
+	syncConnectors,
+} from "~/db/schema";
 import { blockedEitherWayAmong, isBanned, loadSocialUsers } from "./relationship";
 
 /** Recipients of the owner's lists that name this file with a place in her storage. */
@@ -83,13 +90,14 @@ export async function bookReaders(
 				eq(syncBooks.sourceSha256, book.sourceSha256),
 			),
 		);
+	const originBookIds = [bookId, ...merged.map((m) => m.bookId)];
 	const copies = await exec
 		.select({ userId: syncBooks.userId })
 		.from(syncBooks)
 		.where(
 			and(
 				eq(syncBooks.originUserId, ownerId),
-				inArray(syncBooks.originBookId, [bookId, ...merged.map((m) => m.bookId)]),
+				inArray(syncBooks.originBookId, originBookIds),
 				ne(syncBooks.userId, ownerId),
 				eq(syncBooks.deleted, false),
 				eq(syncBooks.positionUnit, "page"),
@@ -128,10 +136,61 @@ export async function bookReaders(
 		if (!row.connectorId) continue;
 		reaches.set(row.userId, [...(reaches.get(row.userId) ?? []), row.connectorId]);
 	}
+	const cloudReaders = await readersOfCloudFile(exec, ownerId, originBookIds, readerIds);
 	return readerIds.map((id) => ({
 		userId: id,
 		// biome-ignore lint/style/noNonNullAssertion: readerIds come from `users`.
 		name: users.get(id)!.name.slice(0, 200),
 		reaches: (reaches.get(id) ?? []).sort(),
+		readsCloud: cloudReaders.has(id),
 	}));
+}
+
+/**
+ * Readers whose live copy came from a buddy read they are still in: the copies
+ * `originalReadableByCopy` lets read the owner's file in Lesefluss cloud.
+ */
+async function readersOfCloudFile(
+	exec: DbExecutor,
+	ownerId: string,
+	originBookIds: string[],
+	readerIds: string[],
+): Promise<Set<string>> {
+	const rows = await exec
+		.selectDistinct({ userId: syncBookCopy.userId })
+		.from(syncBookCopy)
+		.innerJoin(
+			syncBooks,
+			and(
+				eq(syncBooks.userId, syncBookCopy.userId),
+				eq(syncBooks.bookId, syncBookCopy.bookId),
+				eq(syncBooks.deleted, false),
+				eq(syncBooks.positionUnit, "page"),
+			),
+		)
+		.innerJoin(
+			buddyReadMember,
+			and(
+				eq(buddyReadMember.userId, syncBookCopy.userId),
+				eq(buddyReadMember.bookId, syncBookCopy.bookId),
+				eq(buddyReadMember.state, "active"),
+			),
+		)
+		.innerJoin(
+			buddyRead,
+			and(
+				eq(buddyRead.id, buddyReadMember.buddyReadId),
+				eq(buddyRead.originUserId, ownerId),
+				eq(buddyRead.originBookId, syncBookCopy.originBookId),
+			),
+		)
+		.where(
+			and(
+				eq(syncBookCopy.originUserId, ownerId),
+				inArray(syncBookCopy.originBookId, originBookIds),
+				eq(syncBookCopy.via, "buddy_read"),
+				inArray(syncBookCopy.userId, readerIds),
+			),
+		);
+	return new Set(rows.map((r) => r.userId));
 }

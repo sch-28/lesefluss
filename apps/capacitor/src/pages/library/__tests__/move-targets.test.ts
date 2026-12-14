@@ -27,6 +27,7 @@ const input = (over: Partial<MoveTargetsInput> = {}): MoveTargetsInput => ({
 	serverMovesPlaces: false,
 	isOnline: true,
 	hasFileHere: true,
+	canFetchHere: true,
 	isUnreadable: false,
 	fileBytes: 184 * MB,
 	cloudSpace: { usedBytes: 288 * MB, quotaBytes: 500 * MB },
@@ -94,7 +95,7 @@ describe("Move sheet places (LESE-397.2)", () => {
 			"cloud",
 		);
 		expect(streamed.move).toBeNull();
-		expect(streamed.sub).toContain("Keep offline");
+		expect(streamed.sub).toBe("Moving here isn't possible yet.");
 	});
 
 	it("gives every connection that can't take the book its reason", () => {
@@ -211,6 +212,69 @@ describe("moving into the user's own storage (LESE-397.3)", () => {
 		expect(
 			byId(moveTargets({ ...cloud, readers: [reader("Ben")] }), "connection:ok").move,
 		).toBeNull();
+	});
+});
+
+describe("moving out of the user's own storage (LESE-397.4)", () => {
+	const fromStorage = (over: Partial<MoveTargetsInput> = {}) =>
+		moveTargets(
+			input({
+				serverMovesPlaces: true,
+				current: { kind: "storage", connectionId: "old" },
+				placeConnectionId: "old",
+				connections: [s3({ id: "old", label: "Old" }), s3({ id: "new", label: "New" })],
+				...over,
+			}),
+		);
+
+	it("offers this device, Lesefluss cloud and another connection, the place staying current", () => {
+		const targets = fromStorage();
+		expect(byId(targets, "device")).toMatchObject({ move: "leave-to-device" });
+		expect(byId(targets, "device").sub).toContain("other devices can't open the file");
+		expect(byId(targets, "cloud")).toMatchObject({ move: "leave-to-cloud" });
+		expect(byId(targets, "cloud").sub).toContain("Leaves your storage once stored.");
+		expect(byId(targets, "connection:new").move).toBe("to-connection");
+		expect(byId(targets, "connection:old").isCurrent).toBe(true);
+	});
+
+	it("downloads the file first when it isn't here, and only from a connection set up here", () => {
+		const streamed = fromStorage({ hasFileHere: false });
+		for (const id of ["device", "cloud", "connection:new"]) {
+			expect(byId(streamed, id).move).not.toBeNull();
+			expect(byId(streamed, id).sub).toContain("The file is downloaded here first.");
+		}
+		const unreachable = fromStorage({ hasFileHere: false, canFetchHere: false });
+		for (const id of ["device", "cloud", "connection:new"]) {
+			expect(byId(unreachable, id).move).toBeNull();
+			expect(byId(unreachable, id).sub).toContain("can't be fetched here");
+		}
+		expect(byId(fromStorage({ canFetchHere: false }), "device").move).toBe("leave-to-device");
+	});
+
+	it("needs the server to keep moves, and to be online", () => {
+		expect(byId(fromStorage({ serverMovesPlaces: false }), "device").move).toBeNull();
+		expect(byId(fromStorage({ serverMovesPlaces: false }), "cloud").move).toBeNull();
+		expect(byId(fromStorage({ isOnline: false }), "cloud").sub).toBe("You're offline.");
+		expect(byId(fromStorage({ isSignedIn: false }), "cloud").move).toBeNull();
+	});
+
+	it("cuts off friends: every one for this device, those outside a buddy read for the cloud", () => {
+		const ben = { ...reader("Ben", ["old", "new"]), readsCloud: true };
+		const mia = { ...reader("Mia", ["old"]), readsCloud: false };
+		const targets = fromStorage({ readers: [ben, mia] });
+		expect(byId(targets, "device")).toMatchObject({ move: null, isWarning: true });
+		expect(byId(targets, "device").sub).toContain("Ben and Mia read");
+		expect(byId(targets, "cloud").sub).toBe(
+			"Mia reads this book from you and could not open it after the move.",
+		);
+		expect(byId(targets, "connection:new").sub).toContain("Mia reads");
+		expect(byId(fromStorage({ readers: [ben] }), "cloud").move).toBe("leave-to-cloud");
+		expect(byId(fromStorage({ readers: null }), "cloud").move).toBeNull();
+	});
+
+	it("still refuses a full Lesefluss cloud", () => {
+		const full = fromStorage({ cloudSpace: { usedBytes: 490 * MB, quotaBytes: 500 * MB } });
+		expect(byId(full, "cloud")).toMatchObject({ move: null, isWarning: true });
 	});
 });
 

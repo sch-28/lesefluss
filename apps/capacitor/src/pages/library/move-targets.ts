@@ -7,9 +7,16 @@ import { formatBytes } from "@/utils/format-bytes";
 
 /**
  * Device to cloud, cloud back to this device only, cloud to the connection
- * that already holds the file, this device's file into a connection.
+ * that already holds the file, the file into a connection, and out of a
+ * connection to this device only or to cloud.
  */
-export type MoveKind = "upload" | "stop-syncing" | "to-place" | "to-connection";
+export type MoveKind =
+	| "upload"
+	| "stop-syncing"
+	| "to-place"
+	| "to-connection"
+	| "leave-to-device"
+	| "leave-to-cloud";
 
 export type MoveTarget = {
 	id: string;
@@ -31,8 +38,12 @@ export type TargetConnection = {
 	access: WriteAccess;
 };
 
-/** A friend who reads this book from the user, and the user's connections shared with them. */
-export type FileReader = { name: string; reaches: readonly string[] };
+/**
+ * A friend who reads this book from the user, and the user's connections
+ * shared with them; `readsCloud` when her copy may read the file from
+ * Lesefluss cloud too (an active buddy read).
+ */
+export type FileReader = { name: string; reaches: readonly string[]; readsCloud?: boolean };
 
 export type MoveTargetsInput = {
 	current: StoredPlace;
@@ -41,6 +52,8 @@ export type MoveTargetsInput = {
 	serverMovesPlaces: boolean;
 	isOnline: boolean;
 	hasFileHere: boolean;
+	/** The file can be downloaded here from the connection it is in: set up here, and this device keeps files. */
+	canFetchHere: boolean;
 	isUnreadable: boolean;
 	fileBytes: number | null;
 	cloudSpace: { usedBytes: number; quotaBytes: number } | null;
@@ -66,12 +79,33 @@ export function readersCutOffText(readers: readonly string[]): string {
 	return `${joinNames(readers)} ${verb} this book from you and could not open it after the move.`;
 }
 
-/** The readers a move to `connectionId` would cut off; to this device only, every one. */
-function cutOff(readers: readonly FileReader[], connectionId: string | null): string[] {
+/** The readers a move to `connectionId` would cut off; to this device only, every one; to Lesefluss cloud, those who can't read it there. */
+function cutOff(readers: readonly FileReader[], to: string | "cloud" | null): string[] {
 	return readers
-		.filter((r) => !connectionId || !r.reaches.includes(connectionId))
+		.filter((r) => (to === "cloud" ? !r.readsCloud : !to || !r.reaches.includes(to)))
 		.map((r) => r.name);
 }
+
+const NOT_FETCHABLE =
+	"Its connection isn't set up on this device, so the file can't be fetched here.";
+
+/** Out of a connection: the file is here, or comes here first. */
+function fetchBlock(input: MoveTargetsInput, id: string, title: string): MoveTarget | null {
+	if (!input.serverMovesPlaces) return target(id, title, NOT_YET);
+	if (!input.hasFileHere && !input.canFetchHere) return target(id, title, NOT_FETCHABLE);
+	if (input.isUnreadable) return target(id, title, UPLOAD_REASONS.unreadable);
+	if (!input.isOnline) return target(id, title, OFFLINE);
+	return null;
+}
+
+function readersCheck(input: MoveTargetsInput, id: string, title: string, to: string | null) {
+	if (input.readers === null)
+		return target(id, title, input.readersFailed ? READERS_FAILED : CHECKING_READERS);
+	const lost = cutOff(input.readers, to);
+	return lost.length > 0 ? target(id, title, readersCutOffText(lost), { isWarning: true }) : null;
+}
+
+const FETCHES_FIRST = " The file is downloaded here first.";
 
 const CHECKING_READERS = "Checking who reads this book from you…";
 const READERS_FAILED = "Couldn't check who reads this book from you. Close and try again.";
@@ -92,6 +126,17 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 		return target("device", title, "Where it is now. Other devices can't open the file.", {
 			isCurrent: true,
 		});
+	if (current.kind === "storage") {
+		const blocked =
+			fetchBlock(input, "device", title) ?? readersCheck(input, "device", title, null);
+		if (blocked) return blocked;
+		return target(
+			"device",
+			title,
+			`Kept on this device only: your other devices can't open the file any more.${input.hasFileHere ? "" : FETCHES_FIRST}`,
+			{ move: "leave-to-device" },
+		);
+	}
 	if (current.kind !== "cloud" || !input.hasFileHere)
 		return target(
 			"device",
@@ -122,14 +167,11 @@ function cloudTarget(input: MoveTargetsInput): MoveTarget {
 			isCurrent: true,
 		});
 	if (!input.isSignedIn) return target("cloud", title, "Sign in to keep files in Lesefluss cloud.");
-	if (!input.hasFileHere)
-		return target(
-			"cloud",
-			title,
-			current.kind === "storage"
-				? "Turn on Keep offline first: the copy is uploaded from this device."
-				: "The file isn't on this device.",
-		);
+	if (current.kind === "storage") {
+		const blocked =
+			fetchBlock(input, "cloud", title) ?? readersCheck(input, "cloud", title, "cloud");
+		if (blocked) return blocked;
+	} else if (!input.hasFileHere) return target("cloud", title, "The file isn't on this device.");
 	if (input.isUnreadable) return target("cloud", title, UPLOAD_REASONS.unreadable);
 	if (!input.isOnline) return target("cloud", title, OFFLINE);
 	const free = input.cloudSpace
@@ -151,16 +193,19 @@ function cloudTarget(input: MoveTargetsInput): MoveTarget {
 			: free === null
 				? `Needs ${formatBytes(needed)}.`
 				: `Needs ${formatBytes(needed)}, ${formatBytes(free)} left.`;
+	if (current.kind === "storage")
+		return target(
+			"cloud",
+			title,
+			`${sub} Leaves your storage once stored.${input.hasFileHere ? "" : FETCHES_FIRST}`,
+			{ move: "leave-to-cloud" },
+		);
 	return target("cloud", title, sub, { move: "upload" });
 }
 
 /** Friends reading the book from the user keep it only through a connection shared with them. */
 function readersBlock(input: MoveTargetsInput, c: TargetConnection): MoveTarget | null {
-	const id = `connection:${c.id}`;
-	if (input.readers === null)
-		return target(id, c.label, input.readersFailed ? READERS_FAILED : CHECKING_READERS);
-	const lost = cutOff(input.readers, c.id);
-	return lost.length > 0 ? target(id, c.label, readersCutOffText(lost), { isWarning: true }) : null;
+	return readersCheck(input, `connection:${c.id}`, c.label, c.id);
 }
 
 function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTarget {
@@ -190,15 +235,24 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 	if (c.access === "untested")
 		return target(id, c.label, "Run the storing test in Your storage first.");
 	if (!input.serverMovesPlaces) return target(id, c.label, NOT_YET);
+	if (current.kind === "storage") {
+		const blocked = fetchBlock(input, id, c.label) ?? readersBlock(input, c);
+		if (blocked) return blocked;
+		const fetches = input.hasFileHere ? "" : FETCHES_FIRST;
+		return target(
+			id,
+			c.label,
+			`Your devices with this connection can open it from here. Leaves its old connection once checked.${fetches}`,
+			{ move: "to-connection" },
+		);
+	}
 	if (!input.hasFileHere)
 		return target(
 			id,
 			c.label,
-			current.kind === "storage"
-				? "Turn on Keep offline first: the file is stored from this device."
-				: current.kind === "cloud"
-					? "Open the book here first to download its file: the file is stored from this device."
-					: "The file isn't on this device.",
+			current.kind === "cloud"
+				? "Open the book here first to download its file: the file is stored from this device."
+				: "The file isn't on this device.",
 		);
 	if (input.isUnreadable) return target(id, c.label, UPLOAD_REASONS.unreadable);
 	if (!input.isOnline) return target(id, c.label, OFFLINE);

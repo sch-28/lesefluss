@@ -3,9 +3,19 @@ import { drawerSnapPoints } from "@lesefluss/ui/drawer";
 import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { cn } from "@lesefluss/ui/utils";
 import { useId, useState } from "react";
+import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
 import type { MoveTarget } from "./move-targets";
+
+/**
+ * The connection the book's file is in now, when a move can take the old file
+ * out of it: `canRemove` when its key may delete files there and it is set up
+ * here; `why` says otherwise.
+ */
+export type OldPlace = { label: string; canRemove: boolean; why: string };
+
+export type MoveChoiceOptions = { removeOld: boolean };
 
 const SNAP_POINTS = drawerSnapPoints([1]);
 
@@ -14,13 +24,15 @@ export function MoveSheet({
 	onClose,
 	title,
 	targets,
+	oldPlace = null,
 	onMove,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
 	title: string;
 	targets: readonly MoveTarget[];
-	onMove: (target: MoveTarget) => void;
+	oldPlace?: OldPlace | null;
+	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
 	return (
 		<SheetOrDialog
@@ -33,22 +45,27 @@ export function MoveSheet({
 			title={`Move "${title}"`}
 		>
 			{/* Mounted per opening, so the choice starts on the current place each time. */}
-			{isOpen && <MoveChoice targets={targets} onClose={onClose} onMove={onMove} />}
+			{isOpen && (
+				<MoveChoice targets={targets} oldPlace={oldPlace} onClose={onClose} onMove={onMove} />
+			)}
 		</SheetOrDialog>
 	);
 }
 
 function MoveChoice({
 	targets,
+	oldPlace,
 	onClose,
 	onMove,
 }: {
 	targets: readonly MoveTarget[];
+	oldPlace: OldPlace | null;
 	onClose: () => void;
-	onMove: (target: MoveTarget) => void;
+	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
 	const groupId = useId();
 	const [chosenId, setChosenId] = useState(() => targets.find((t) => t.isCurrent)?.id ?? "");
+	const [removeOld, setRemoveOld] = useState(false);
 	const chosen = targets.find((t) => t.id === chosenId && t.move !== null);
 	return (
 		<div className="flex min-h-0 flex-col">
@@ -66,12 +83,32 @@ function MoveChoice({
 						<MoveOption key={target.id} target={target} />
 					))}
 				</RadioGroup>
+				{oldPlace && chosen && !chosen.isCurrent && (
+					<div className="border-border border-t">
+						<ToggleRow
+							title={`Remove it from ${oldPlace.label}`}
+							subtitle={
+								oldPlace.canRemove
+									? "Only once the move is done. Off: the old file stays there."
+									: oldPlace.why
+							}
+							checked={oldPlace.canRemove && removeOld}
+							disabled={!oldPlace.canRemove}
+							onCheckedChange={setRemoveOld}
+						/>
+					</div>
+				)}
 			</div>
 			<div className="flex flex-col-reverse gap-2 border-border border-t px-4 pt-3 pb-4 sm:flex-row sm:justify-end">
 				<Button variant="outline" onClick={onClose}>
 					Cancel
 				</Button>
-				<Button disabled={!chosen} onClick={() => chosen && onMove(chosen)}>
+				<Button
+					disabled={!chosen}
+					onClick={() =>
+						chosen && onMove(chosen, { removeOld: !!oldPlace?.canRemove && removeOld })
+					}
+				>
 					Move
 				</Button>
 			</div>

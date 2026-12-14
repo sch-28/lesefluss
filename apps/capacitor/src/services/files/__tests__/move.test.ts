@@ -107,6 +107,14 @@ describe("moving a book's file into the user's storage", () => {
 		]);
 	});
 
+	it("lists the old connection's file too, when the user asked to remove it", async () => {
+		const oldFile = { connectionId: "c0", key: "old/Saga One.cbz" };
+		await moveToConnection("b1", "c1", { keepDeviceCopy: true, oldFile }, deps(1000));
+		expect(state.removals).toEqual([
+			{ bookId: "b1", connectionId: "c1", sha256: SHA, device: false, oldFile },
+		]);
+	});
+
 	it("reuses a same-named file with the book's fingerprint without writing", async () => {
 		state.objects.set("books/Saga One.cbz", { size: 1000, sha256: SHA });
 		const d = deps(1000);

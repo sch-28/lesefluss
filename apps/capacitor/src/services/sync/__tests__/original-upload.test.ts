@@ -171,6 +171,9 @@ vi.mock("../../originals", () => ({
 	}),
 }));
 
+const finishPendingLeaves = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../files/move-out", () => ({ finishPendingLeaves }));
+
 const logged = vi.hoisted(() => [] as string[]);
 vi.mock("../../../utils/log", () => {
 	const record = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
@@ -277,6 +280,15 @@ describe("Sync this file: the upload", () => {
 			expect(part).toBe(hex(file.bytes.slice(from, from + originalPartBytes(FILE_BYTES, i + 1))));
 		});
 		expect(await getBook(book.id)).toEqual(book);
+	});
+
+	it("finishes a move out of the user's storage once stored, not before", async () => {
+		finishPendingLeaves.mockClear();
+		const book = await addPageBook();
+		server.beforePut = async () => expect(finishPendingLeaves).not.toHaveBeenCalled();
+		await upload.startOriginalUpload(book);
+		await upload._settledForTests();
+		await vi.waitFor(() => expect(finishPendingLeaves).toHaveBeenCalledTimes(1));
 	});
 
 	it("reads the file in part-sized ranges, never whole", async () => {

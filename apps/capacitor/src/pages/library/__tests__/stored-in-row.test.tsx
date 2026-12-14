@@ -26,9 +26,18 @@ const env = vi.hoisted(() => ({
 	moveToYourStorage: vi.fn(async (_id: string, _o: unknown) => "moved" as string),
 	stopBeforeStored: vi.fn(async (_id: string, _sha: string) => "stopped" as string),
 	movesPlaces: false,
-	readers: [] as { name: string; reaches: string[] }[] | undefined,
+	readers: [] as
+		| { userId?: string; name: string; reaches: string[]; readsCloud?: boolean }[]
+		| undefined,
 	readersError: false,
 	moveToConnection: vi.fn(async (_id: string, _c: string, _o: unknown) => "moved" as string),
+	moveOutToDevice: vi.fn(async (_id: string, _o: unknown) => "moved" as string),
+	moveOutToCloud: vi.fn(async (_id: string, _o: unknown) => "uploading" as string),
+	moveBetweenConnections: vi.fn(
+		async (_id: string, _c: string, _o: unknown, _p: unknown) => "moved" as string,
+	),
+	dropPendingLeave: vi.fn((_id: string) => {}),
+	access: "store-and-remove" as string,
 }));
 
 vi.mock("../../../services/db/hooks/use-server-moves-places", () => ({
@@ -41,9 +50,16 @@ vi.mock("../../../services/files/book-readers", () => ({
 	}),
 }));
 vi.mock("../../../services/files/move", () => ({ moveToConnection: env.moveToConnection }));
+vi.mock("../../../services/files/move-out", () => ({
+	moveOutToDevice: env.moveOutToDevice,
+	moveOutToCloud: env.moveOutToCloud,
+	moveBetweenConnections: env.moveBetweenConnections,
+	dropPendingLeave: env.dropPendingLeave,
+}));
+vi.mock("../../../services/originals", () => ({ canKeepOriginals: () => true }));
 vi.mock("../../../services/connectors/write-access", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/connectors/write-access")>()),
-	writeAccess: { of: () => "store-and-remove" },
+	writeAccess: { of: () => env.access },
 }));
 
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
@@ -101,6 +117,7 @@ vi.mock("../../../services/connectors/file-location", async (importOriginal) => 
 }));
 
 const { StoredInRow } = await import("../stored-in-row");
+const { keepOldFileNotice } = await import("../../../services/files/old-file-notices");
 
 const pageBook = makeBook({
 	id: "b1",
@@ -138,6 +155,7 @@ beforeEach(() => {
 	env.readers = [];
 	env.moveToYourStorage.mockResolvedValue("moved");
 	env.moveToConnection.mockResolvedValue("moved");
+	localStorage.clear();
 });
 afterEach(() => {
 	view?.unmount();
@@ -326,5 +344,105 @@ describe("Move into your own storage (LESE-397.3)", () => {
 		await click(view?.getButton("Move") as HTMLElement);
 		expect(view?.text()).toContain("Couldn't check who reads this book from you.");
 		expect(radio("connection:c2").disabled).toBe(true);
+	});
+});
+
+describe("Move out of your own storage (LESE-397.4)", () => {
+	const other = { ...bucket, id: "c2", label: "Office bucket" };
+	const sheetSwitch = () => view?.container.querySelector('[role="switch"]') as HTMLButtonElement;
+	async function choose(id: string) {
+		await click(view?.getButton("Move") as HTMLElement);
+		await act(async () => radio(id).click());
+	}
+	async function confirm() {
+		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
+		await click(
+			[...sheet.querySelectorAll("button")].find((b) => b.textContent === "Move") as HTMLElement,
+		);
+	}
+
+	beforeEach(() => {
+		env.movesPlaces = true;
+		env.connections = [bucket, other];
+		env.access = "store-and-remove";
+	});
+
+	it("moves to this device, removing the old file only when ticked", async () => {
+		await show(storageBook);
+		await choose("device");
+		expect(view?.text()).toContain("Remove it from My bucket");
+		await act(async () => sheetSwitch().click());
+		await confirm();
+		expect(env.moveOutToDevice).toHaveBeenCalledWith(
+			"b1",
+			expect.objectContaining({ removeOld: true }),
+		);
+	});
+
+	it("offers no removal while the current place is chosen, and moves to the cloud with the old file kept", async () => {
+		await show(storageBook);
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(sheetSwitch()).toBeNull();
+		await act(async () => radio("cloud").click());
+		await confirm();
+		expect(env.moveOutToCloud).toHaveBeenCalledWith(
+			"b1",
+			expect.objectContaining({ removeOld: false }),
+		);
+	});
+
+	it("keeps the old file, saying why, when its key can't remove it", async () => {
+		env.access = "store-only";
+		await show(storageBook);
+		await choose("device");
+		expect(sheetSwitch().disabled).toBe(true);
+		expect(view?.text()).toContain("Its key can't remove files, so the old file stays there.");
+		await confirm();
+		expect(env.moveOutToDevice).toHaveBeenCalledWith(
+			"b1",
+			expect.objectContaining({ removeOld: false }),
+		);
+	});
+
+	it("moves into another connection through the download", async () => {
+		await show(storageBook);
+		await choose("connection:c2");
+		await confirm();
+		expect(env.moveBetweenConnections).toHaveBeenCalledWith(
+			"b1",
+			"c2",
+			expect.objectContaining({ removeOld: false }),
+			expect.any(Function),
+		);
+		expect(env.moveToConnection).not.toHaveBeenCalled();
+	});
+
+	it("blocks the cloud for a friend whose copy can't read it there, not one the server says can", async () => {
+		env.readers = [{ userId: "ben", name: "Ben", reaches: ["c1", "c2"] }];
+		await show(storageBook);
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(radio("cloud").disabled).toBe(true);
+		expect(radio("device").disabled).toBe(true);
+		expect(radio("connection:c2").disabled).toBe(false);
+		view?.unmount();
+		env.readers = [{ userId: "ben", name: "Ben", reaches: ["c1", "c2"], readsCloud: true }];
+		await show(storageBook);
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(radio("cloud").disabled).toBe(false);
+	});
+
+	it("says when the old file stayed, until dismissed", async () => {
+		keepOldFileNotice({
+			bookId: "b1",
+			connectionId: "c1",
+			key: "comics/old.pdf",
+			reason: "refused",
+		});
+		await show(pageBook);
+		expect(row()).toContain(
+			"The old file stays in My bucket at comics/old.pdf: your key may not remove files there.",
+		);
+		await click(view?.getButton("Dismiss") as HTMLElement);
+		expect(row()).not.toContain("The old file stays");
 	});
 });

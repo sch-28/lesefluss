@@ -23,6 +23,15 @@ import { useServerMovesPlaces } from "@/services/db/hooks/use-server-moves-place
 import type { Book } from "@/services/db/schema";
 import { useBookReaders } from "@/services/files/book-readers";
 import { type MoveProgress, moveToConnection } from "@/services/files/move";
+import {
+	dropPendingLeave,
+	type MoveOutOptions,
+	moveBetweenConnections,
+	moveOutToCloud,
+	moveOutToDevice,
+} from "@/services/files/move-out";
+import { dismissOldFileNotice, useKeptOldFile } from "@/services/files/old-file-notices";
+import { canKeepOriginals } from "@/services/originals";
 import { useBuddyReads } from "@/services/social/buddy-reads";
 import {
 	forgetOriginalUpload,
@@ -33,7 +42,7 @@ import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
 import type { FileSyncState } from "./file-sync-state";
 import { importErrorReason } from "./import-errors";
-import { MoveSheet } from "./move-sheet";
+import { type MoveChoiceOptions, MoveSheet, type OldPlace } from "./move-sheet";
 import { type FileReader, type MoveTarget, moveTargets, readersOf } from "./move-targets";
 import { useFileSyncState } from "./use-file-sync-state";
 
@@ -41,8 +50,9 @@ type MoveState =
 	| { kind: "idle" }
 	| { kind: "busy"; title: string }
 	| { kind: "checking"; read: number; total: number }
+	| { kind: "fetching"; title: string; received: number; total: number }
 	| { kind: "storing"; label: string; progress: MoveProgress }
-	| { kind: "failed"; message: string; retry?: MoveTarget };
+	| { kind: "failed"; message: string; retry?: MoveTarget; retryOptions?: MoveChoiceOptions };
 
 const MOVE_REFUSED = {
 	different:
@@ -59,9 +69,10 @@ const STORE_FAILED: Record<string, string> = {
 	MOVE_NO_FREE_NAME: "Too many other files in that folder have this book's name.",
 	MOVE_NO_FILE: "The file isn't on this device.",
 	MOVE_GONE: "This book is no longer in your library.",
+	MOVE_FETCHED_DIFFERENT: "The file in your storage isn't this book's file any more.",
 };
 
-/** Every failure of a move into a connection leaves the book where it was. */
+/** Every failure of a move leaves the book where it was. */
 function storeFailedMessage(code: string): string {
 	const reason =
 		STORE_FAILED[code] ??
@@ -70,6 +81,11 @@ function storeFailedMessage(code: string): string {
 			: "The move stopped.");
 	return `${reason} The book still opens from where it was; nothing was removed there.`;
 }
+
+const OLD_FILE_KEPT = {
+	refused: "your key may not remove files there",
+	failed: "it couldn't be removed",
+} as const;
 
 function moveFailedMessage(code: string): string {
 	if (code === "SOURCE_NO_RANGES")
@@ -121,7 +137,11 @@ function StoredInBody({
 	const isPlaceKnown = !asksServer || sync.isListed || current.kind === "cloud";
 	const isUploading = UPLOADING.has(state.kind);
 	const isMoving =
-		isUploading || move.kind === "checking" || move.kind === "busy" || move.kind === "storing";
+		isUploading ||
+		move.kind === "checking" ||
+		move.kind === "busy" ||
+		move.kind === "storing" ||
+		move.kind === "fetching";
 	const serverMovesPlaces = useServerMovesPlaces();
 	const movesPlaces = isLoggedIn && serverMovesPlaces;
 	const readers = useBookReaders(book.id, isSheetOpen && movesPlaces);
@@ -130,10 +150,12 @@ function StoredInBody({
 	const reads = useBuddyReads(
 		isLoggedIn && isSheetOpen && !movesPlaces && current.kind === "cloud",
 	);
+	const keptOldFile = useKeptOldFile(book.id);
 	// biome-ignore lint/style/noNonNullAssertion: an own page book always carries its fingerprint.
 	const sha256 = book.sourceSha256!;
 
-	const fail = (message: string, retry?: MoveTarget) => setMove({ kind: "failed", message, retry });
+	const fail = (message: string, retry?: MoveTarget, retryOptions?: MoveChoiceOptions) =>
+		setMove({ kind: "failed", message, retry, retryOptions });
 	const refreshCloud = () => {
 		void queryClient.invalidateQueries({ queryKey: syncKeys.syncedFiles });
 		void queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
@@ -204,20 +226,65 @@ function StoredInBody({
 		}
 	};
 
-	const toConnection = async (target: MoveTarget) => {
+	const fetchOptions = (
+		controller: AbortController,
+		title: string,
+		removeOld: boolean,
+	): MoveOutOptions => ({
+		removeOld,
+		signal: controller.signal,
+		onProgress: ({ received, total }) => {
+			if (!controller.signal.aborted) setMove({ kind: "fetching", title, received, total });
+		},
+	});
+
+	const leave = async (to: "device" | "cloud", { removeOld }: MoveChoiceOptions) => {
+		const title = to === "device" ? "Moving to This device" : "Moving to Lesefluss cloud";
+		const controller = new AbortController();
+		abort.current = controller;
+		setMove({ kind: "fetching", title, received: 0, total: 0 });
+		try {
+			const options = fetchOptions(controller, title, removeOld);
+			if (to === "device") await moveOutToDevice(book.id, options);
+			else await moveOutToCloud(book.id, options);
+			void queryClient.invalidateQueries({ queryKey: bookKeys.all });
+			if (controller.signal.aborted) return;
+			setMove({ kind: "idle" });
+		} catch (err) {
+			if (controller.signal.aborted) return;
+			const code = err instanceof Error ? err.message : "";
+			if (code === "CANCELLED") setMove({ kind: "idle" });
+			else fail(storeFailedMessage(code));
+		} finally {
+			refreshCloud();
+		}
+	};
+
+	const toConnection = async (target: MoveTarget, { removeOld }: MoveChoiceOptions) => {
 		const connectionId = target.id.slice("connection:".length);
 		const label = target.title;
 		const controller = new AbortController();
 		abort.current = controller;
-		setMove({ kind: "storing", label, progress: { step: "writing", done: 0, total: 0 } });
+		const storing = (progress: MoveProgress) => {
+			if (!controller.signal.aborted) setMove({ kind: "storing", label, progress });
+		};
 		try {
-			await moveToConnection(book.id, connectionId, {
-				keepDeviceCopy: true,
-				signal: controller.signal,
-				onProgress: (progress) => {
-					if (!controller.signal.aborted) setMove({ kind: "storing", label, progress });
-				},
-			});
+			if (current.kind === "storage") {
+				setMove({ kind: "fetching", title: `Moving to ${label}`, received: 0, total: 0 });
+				await moveBetweenConnections(
+					book.id,
+					connectionId,
+					fetchOptions(controller, `Moving to ${label}`, removeOld),
+					storing,
+				);
+			} else {
+				storing({ step: "writing", done: 0, total: 0 });
+				await moveToConnection(book.id, connectionId, {
+					keepDeviceCopy: true,
+					signal: controller.signal,
+					onProgress: storing,
+				});
+			}
 			// The re-point wrote the row behind React Query's back.
 			void queryClient.invalidateQueries({ queryKey: bookKeys.all });
 			if (controller.signal.aborted) return;
@@ -226,29 +293,33 @@ function StoredInBody({
 			if (controller.signal.aborted) return;
 			const code = err instanceof Error ? err.message : "";
 			if (code === "CANCELLED") setMove({ kind: "idle" });
-			else fail(storeFailedMessage(code), target);
+			else fail(storeFailedMessage(code), target, { removeOld });
 		} finally {
 			refreshCloud();
 		}
 	};
 
-	const runMove = (target: MoveTarget) => {
+	const runMove = (target: MoveTarget, options: MoveChoiceOptions) => {
 		setIsSheetOpen(false);
 		focus.arm();
+		dismissOldFileNotice(book.id);
 		if (target.move === "upload") void toCloud();
 		else if (target.move === "stop-syncing") void toDevice();
 		else if (target.move === "to-place") void toPlace();
-		else if (target.move === "to-connection") void toConnection(target);
+		else if (target.move === "to-connection") void toConnection(target, options);
+		else if (target.move === "leave-to-device") void leave("device", options);
+		else if (target.move === "leave-to-cloud") void leave("cloud", options);
 	};
 
 	const cancel = () => {
 		focus.arm();
-		if (move.kind === "checking" || move.kind === "storing") {
+		if (move.kind === "checking" || move.kind === "storing" || move.kind === "fetching") {
 			abort.current?.abort();
 			setMove({ kind: "idle" });
 			return;
 		}
 		setMove({ kind: "busy", title: "Stopping the move" });
+		dropPendingLeave(book.id);
 		// A copy that finished storing meanwhile stays; only an unfinished one is dropped.
 		stopBeforeStored(book.id, sha256)
 			.then(() => setMove({ kind: "idle" }))
@@ -263,6 +334,7 @@ function StoredInBody({
 				isSignedIn: isLoggedIn,
 				isOnline,
 				hasFileHere: sync.hasFileHere,
+				canFetchHere: !!placeConnection?.connectedHere && canKeepOriginals(),
 				isUnreadable: state.kind === "unreadable",
 				fileBytes:
 					"bytes" in state && typeof state.bytes === "number" ? state.bytes : sync.storedBytes,
@@ -275,7 +347,7 @@ function StoredInBody({
 				})),
 				serverMovesPlaces: movesPlaces,
 				readers: movesPlaces
-					? freshReaders
+					? (freshReaders?.map((r) => ({ ...r, readsCloud: r.readsCloud ?? false })) ?? null)
 					: current.kind !== "cloud"
 						? []
 						: reads.data
@@ -287,6 +359,10 @@ function StoredInBody({
 
 	const label = placeConnection?.label ?? "Your storage";
 	const progress = progressOf(state, move);
+	const oldPlace: OldPlace | null =
+		current.kind === "storage" && placeConnectionId
+			? oldPlaceOf(label, !!placeConnection?.connectedHere, writeAccess.of(placeConnectionId))
+			: null;
 	return (
 		<div
 			ref={focus.box}
@@ -363,23 +439,65 @@ function StoredInBody({
 					void retryOriginalUpload(book.id);
 				}}
 				onCancelUpload={cancel}
-				onRetryMove={(target) => {
+				onRetryMove={(target, options) => {
 					focus.arm();
-					void toConnection(target);
+					void toConnection(target, options);
 				}}
 			/>
+			{keptOldFile && (
+				<div className="flex items-start justify-between gap-3">
+					<p className="m-0 break-words text-muted-foreground text-sm">
+						The old file stays in{" "}
+						{connections?.find((c) => c.id === keptOldFile.connectionId)?.label ?? "your storage"}{" "}
+						at {keptOldFile.key}: {OLD_FILE_KEPT[keptOldFile.reason]}.
+					</p>
+					<Button
+						variant="outline"
+						size="sm"
+						className="shrink-0"
+						onClick={() => dismissOldFileNotice(book.id)}
+					>
+						Dismiss
+					</Button>
+				</div>
+			)}
 			<MoveSheet
 				isOpen={isSheetOpen}
 				onClose={() => setIsSheetOpen(false)}
 				title={book.title}
 				targets={targets}
+				oldPlace={oldPlace}
 				onMove={runMove}
 			/>
 		</div>
 	);
 }
 
+function oldPlaceOf(
+	label: string,
+	isConnectedHere: boolean,
+	access: ReturnType<typeof writeAccess.of>,
+): OldPlace {
+	if (!isConnectedHere)
+		return {
+			label,
+			canRemove: false,
+			why: "It isn't set up on this device, so the old file stays there.",
+		};
+	if (access !== "store-and-remove")
+		return {
+			label,
+			canRemove: false,
+			why:
+				access === "untested"
+					? "Run the storing test in Your storage first. Until then the old file stays there."
+					: "Its key can't remove files, so the old file stays there.",
+		};
+	return { label, canRemove: true, why: "" };
+}
+
 function progressOf(state: FileSyncState, move: MoveState): number | null {
+	if (move.kind === "fetching") return (move.received / Math.max(1, move.total)) * 100;
 	if (move.kind === "checking") return (move.read / Math.max(1, move.total)) * 100;
 	// Writing is the first half, reading it back to check it the second.
 	if (move.kind === "storing")
@@ -394,12 +512,16 @@ function progressOf(state: FileSyncState, move: MoveState): number | null {
 }
 
 function movingTitle(move: MoveState, label: string): string {
-	if (move.kind === "busy") return move.title;
+	if (move.kind === "busy" || move.kind === "fetching") return move.title;
 	if (move.kind === "storing") return `Moving to ${move.label}`;
 	return move.kind === "checking" ? `Moving to ${label}` : "Moving to Lesefluss cloud";
 }
 
 function movingText(state: FileSyncState, move: MoveState): string {
+	if (move.kind === "fetching")
+		return move.total > 0
+			? `Downloading the file here, ${formatBytePair(move.received, move.total)}`
+			: "Downloading the file here…";
 	if (move.kind === "storing") {
 		const { step, done, total } = move.progress;
 		const amount = total > 0 ? `, ${formatBytePair(done, total)}` : "…";
@@ -484,10 +606,10 @@ function RowNotice({
 	onRetryList: () => void;
 	onRetryUpload: () => void;
 	onCancelUpload: () => void;
-	onRetryMove: (target: MoveTarget) => void;
+	onRetryMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
 	if (move.kind === "failed") {
-		const { retry } = move;
+		const { retry, retryOptions = { removeOld: false } } = move;
 		return (
 			<div className="flex flex-col gap-2">
 				<p role="alert" className="m-0 text-destructive text-sm">
@@ -498,7 +620,7 @@ function RowNotice({
 						variant="outline"
 						size="sm"
 						className="self-start"
-						onClick={() => onRetryMove(retry)}
+						onClick={() => onRetryMove(retry, retryOptions)}
 					>
 						Try again
 					</Button>

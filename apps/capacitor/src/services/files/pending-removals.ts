@@ -1,22 +1,40 @@
 import { log } from "../../utils/log";
+import { ConnectorHttpError } from "../connectors/connector-http";
+import { connectorWrite } from "../connectors/connector-write";
+import { loadConnectorConfig } from "../connectors/secrets";
 import { stopKeepingOffline } from "../connectors/streamed-book";
 import { syncKeys } from "../db/hooks/query-keys";
-import { getBook } from "../db/queries/books";
+import { queries } from "../db/queries";
+import { getBook, getBookIdsBySource } from "../db/queries/books";
 import { queryClient } from "../query-client";
 import { forgetOriginalUpload } from "../sync/original-upload";
 import { stopSyncingFile } from "../sync/synced-files";
+import { keepOldFileNotice } from "./old-file-notices";
+
+/** A file in one of the user's connections. */
+export type StoredObject = { connectionId: string; key: string };
 
 /**
- * A moved book's old copies, still to go: Lesefluss cloud's always, this
- * device's when the user did not keep it. Kept on this device until removed,
- * so a move whose push failed frees them after a later sync.
+ * A moved book's old copies, still to go: Lesefluss cloud's unless the book
+ * moved there, this device's when the user did not keep it, the old
+ * connection's file when the user ticked it. Kept on this device until
+ * removed, so a move whose push failed frees them after a later sync.
  */
 export type PendingRemoval = {
 	bookId: string;
-	connectionId: string;
+	/** The place a push must carry first; null when the book left the user's storage. */
+	connectionId: string | null;
 	sha256: string;
 	device: boolean;
+	/** Absent counts as true: entries written before LESE-397.4 always freed it. */
+	cloud?: boolean;
+	oldFile?: StoredObject;
 };
+
+function isStoredObject(value: unknown): value is StoredObject {
+	const v = value as StoredObject | null;
+	return !!v && typeof v.connectionId === "string" && typeof v.key === "string";
+}
 
 const KEY = "lesefluss:pending-removals";
 const MAX_ENTRIES = 500;
@@ -26,9 +44,11 @@ function isRemoval(value: unknown): value is PendingRemoval {
 	return (
 		!!v &&
 		typeof v.bookId === "string" &&
-		typeof v.connectionId === "string" &&
+		(typeof v.connectionId === "string" || v.connectionId === null) &&
 		typeof v.sha256 === "string" &&
-		typeof v.device === "boolean"
+		typeof v.device === "boolean" &&
+		(v.cloud === undefined || typeof v.cloud === "boolean") &&
+		(v.oldFile === undefined || isStoredObject(v.oldFile))
 	);
 }
 
@@ -57,9 +77,10 @@ export function addPendingRemoval(entry: PendingRemoval): void {
 let running: Promise<void> | null = null;
 
 /**
- * Call after a push succeeded, with each book it carried and the connection it
- * carried it at: only a push that carried the new place lets the old go, so
- * other devices find it first. A push already under way at the move does not.
+ * Call after a push succeeded, with each book whose place it carried with its
+ * revision, and the connection it carried (null for a cleared place): only a
+ * push that carried the new place lets the old go, so other devices find it
+ * first. A push already under way at the move does not.
  */
 export function runPendingRemovals(pushed: ReadonlyMap<string, string | null>): Promise<void> {
 	const run = (running ?? Promise.resolve()).catch(() => {}).then(() => removeAll(pushed));
@@ -71,15 +92,20 @@ export function runPendingRemovals(pushed: ReadonlyMap<string, string | null>): 
 }
 
 async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<void> {
-	const due = pendingRemovals().filter((entry) => pushed.get(entry.bookId) === entry.connectionId);
+	const due = pendingRemovals().filter(
+		(entry) => pushed.has(entry.bookId) && pushed.get(entry.bookId) === entry.connectionId,
+	);
 	for (const entry of due) {
 		try {
 			const book = await getBook(entry.bookId);
 			// Moved again or gone meanwhile: what this entry would free may be the book's place now.
-			if (book && !book.deleted && book.sourceConnectorId === entry.connectionId) {
-				await forgetOriginalUpload(entry.bookId);
-				await stopSyncingFile(entry.sha256);
+			if (book && !book.deleted && (book.sourceConnectorId ?? null) === entry.connectionId) {
+				if (entry.cloud !== false) {
+					await forgetOriginalUpload(entry.bookId);
+					await stopSyncingFile(entry.sha256);
+				}
 				if (entry.device) await stopKeepingOffline(entry.bookId);
+				if (entry.oldFile) await removeOldFile(entry.bookId, entry.oldFile);
 			}
 			save(pendingRemovals().filter((e) => e.bookId !== entry.bookId || e.sha256 !== entry.sha256));
 		} catch (err) {
@@ -90,4 +116,56 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 		void queryClient.invalidateQueries({ queryKey: syncKeys.syncedFiles });
 		void queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 	}
+}
+
+const succeeded = (status: number) => (status >= 200 && status <= 299) || status === 404;
+
+/**
+ * The file the book left, removed as the user asked. It stays while another
+ * book of hers is still read from it; any refusal or failure keeps it and
+ * tells her so on the book, never retried behind her back.
+ */
+async function removeOldFile(bookId: string, old: StoredObject): Promise<void> {
+	const use = await stillReadFrom(old);
+	if (use === "in-use") return;
+	const reason = use === "unknown" ? "failed" : await deleteObject(old);
+	if (reason) keepOldFileNotice({ bookId, ...old, reason });
+}
+
+async function deleteObject(old: StoredObject): Promise<"refused" | "failed" | null> {
+	try {
+		const answer = await connectorWrite(
+			old.connectionId,
+			{ op: "deleteObject", key: old.key },
+			null,
+		);
+		if (succeeded(answer.status)) return null;
+		return answer.status === 403 ? "refused" : "failed";
+	} catch (err) {
+		return err instanceof ConnectorHttpError && err.kind === "refused" ? "refused" : "failed";
+	}
+}
+
+const bucketOf = async (connectionId: string): Promise<string | null> => {
+	const config = await loadConnectorConfig(connectionId).catch(() => null);
+	return config?.kind === "s3" ? config.bucket : null;
+};
+
+/**
+ * Two connections may name the same bucket, so the key counts as read from
+ * wherever any book's place is that key in a bucket of that name: the moved
+ * book's new place among them. Matching the name alone, whatever the
+ * endpoint, errs on keeping the file.
+ */
+async function stillReadFrom(old: StoredObject): Promise<"in-use" | "free" | "unknown"> {
+	const bucket = await bucketOf(old.connectionId);
+	if (!bucket) return "unknown";
+	for (const connection of await queries.getConnectors()) {
+		if (connection.kind !== "s3" || !(await getBookIdsBySource(connection.id)).has(old.key))
+			continue;
+		const other: string | null =
+			connection.id === old.connectionId ? bucket : await bucketOf(connection.id);
+		if (other === null || other === bucket) return "in-use";
+	}
+	return "free";
 }

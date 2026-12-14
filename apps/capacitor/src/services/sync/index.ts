@@ -698,7 +698,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 	};
 }
 
-/** Each pushed book's connection, as the push read it. */
+/** Each book whose place the push carried with its revision, and that place's connection (null: cleared). */
 type PushedPlaces = ReadonlyMap<string, string | null>;
 
 /** Lazily: the removals reach into connectors and originals, which import sync. */
@@ -706,6 +706,9 @@ function freeMovedBooksOldCopies(pushed: PushedPlaces): void {
 	void import("../files/pending-removals")
 		.then((removals) => removals.runPendingRemovals(pushed))
 		.catch((err) => log.warn("sync", "freeing moved books' old copies failed:", err));
+	void import("../files/move-out")
+		.then((moves) => moves.finishPendingLeaves())
+		.catch((err) => log.warn("sync", "finishing moves into Lesefluss cloud failed:", err));
 }
 
 /** A moved place travels with its revision, a cleared one as a null pair, only to a server that takes them. */
@@ -1634,7 +1637,12 @@ async function push(
 
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
-		reachedServer = new Map(booksForPush.map((b) => [b.id, b.sourceConnectorId ?? null]));
+		// Only a place sent with its revision re-points the server; an older one's push leaves it as it was.
+		reachedServer = new Map(
+			booksWithContent
+				.filter((b) => b.placeUpdatedAt != null)
+				.map((b) => [b.bookId, b.sourceConnectorId ?? null]),
+		);
 	});
 	scheduleBlobUpload(blobBackend());
 	if (reachedServer) freeMovedBooksOldCopies(reachedServer);

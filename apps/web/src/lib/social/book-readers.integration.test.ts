@@ -8,7 +8,15 @@ import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { socialBlock, socialCollectionShare, syncBooks, syncConnectors } from "~/db/schema";
+import {
+	buddyRead,
+	buddyReadMember,
+	socialBlock,
+	socialCollectionShare,
+	syncBookCopy,
+	syncBooks,
+	syncConnectors,
+} from "~/db/schema";
 import { bookReaders } from "./book-readers";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
@@ -27,7 +35,11 @@ describe.skipIf(!hasDb)("bookReaders (integration)", () => {
 	const stranger = uid("stranger");
 	const pendingReader = uid("pending");
 	const mergedHolder = uid("merged");
+	const buddy = uid("buddy");
+	const sharedInRead = uid("sharedread");
 	const users = [
+		buddy,
+		sharedInRead,
 		owner,
 		copyHolder,
 		listReader,
@@ -104,6 +116,32 @@ describe.skipIf(!hasDb)("bookReaders (integration)", () => {
 			row(blocked, "c0000002"),
 			row(formerCopy, "c0000003", { deleted: true }),
 			row(stranger, "b0000001", { originUserId: stranger, originBookId: "b0000001" }),
+			row(buddy, "c0000005"),
+			row(sharedInRead, "c0000006"),
+		]);
+		await db.insert(syncBookCopy).values([
+			{
+				userId: buddy,
+				bookId: "c0000005",
+				originUserId: owner,
+				originBookId: "b0000001",
+				via: "buddy_read",
+			},
+			{
+				userId: sharedInRead,
+				bookId: "c0000006",
+				originUserId: owner,
+				originBookId: "b0000001",
+				via: "share",
+			},
+		]);
+		const [read] = await db
+			.insert(buddyRead)
+			.values({ originUserId: owner, originBookId: "b0000001", hostId: owner, title: "Comic" })
+			.returning({ id: buddyRead.id });
+		await db.insert(buddyReadMember).values([
+			{ buddyReadId: read.id, userId: buddy, bookId: "c0000005" },
+			{ buddyReadId: read.id, userId: sharedInRead, bookId: "c0000006" },
 		]);
 		await shareWith(listReader, SHA, true);
 		await shareWith(otherListReader, OTHER_SHA, true);
@@ -133,6 +171,8 @@ describe.skipIf(!hasDb)("bookReaders (integration)", () => {
 	});
 
 	afterAll(async () => {
+		await db.delete(buddyRead).where(inArray(buddyRead.originUserId, users));
+		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, users));
 		await db.delete(socialBlock).where(inArray(socialBlock.blockerId, users));
 		await db.delete(socialCollectionShare).where(inArray(socialCollectionShare.senderId, users));
 		await db.delete(syncConnectors).where(inArray(syncConnectors.userId, users));
@@ -144,9 +184,17 @@ describe.skipIf(!hasDb)("bookReaders (integration)", () => {
 		const readers = await bookReaders(db, owner, "b0000001", now);
 		expect(readers?.sort((a, b) => a.userId.localeCompare(b.userId))).toEqual(
 			[
-				{ userId: copyHolder, name: `Name ${copyHolder}`, reaches: ["c0ffee01", "c0ffee03"] },
-				{ userId: listReader, name: `Name ${listReader}`, reaches: [] },
-				{ userId: mergedHolder, name: `Name ${mergedHolder}`, reaches: [] },
+				{
+					userId: copyHolder,
+					name: `Name ${copyHolder}`,
+					reaches: ["c0ffee01", "c0ffee03"],
+					readsCloud: false,
+				},
+				{ userId: listReader, name: `Name ${listReader}`, reaches: [], readsCloud: false },
+				{ userId: mergedHolder, name: `Name ${mergedHolder}`, reaches: [], readsCloud: false },
+				{ userId: buddy, name: `Name ${buddy}`, reaches: [], readsCloud: true },
+				// In the read, but her copy came from a share: the owner's cloud file stays closed to her.
+				{ userId: sharedInRead, name: `Name ${sharedInRead}`, reaches: [], readsCloud: false },
 			].sort((a, b) => a.userId.localeCompare(b.userId)),
 		);
 	});
