@@ -42,6 +42,7 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverMovesPlaces,
 	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
@@ -118,6 +119,7 @@ import {
 	setServerContentIds,
 } from "./server-content-cache";
 import { ServerOlderError, setServerOlder } from "./server-older";
+import { setServerMovesPlaces } from "./server-place-moves";
 import { setServerSharesConnectors } from "./server-shares";
 import {
 	clearToken,
@@ -636,9 +638,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		source: book.source,
 		catalogId: book.catalogId,
 		sourceUrl: book.sourceUrl,
-		...(book.sourceConnectorId && book.sourcePath
-			? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath }
-			: {}),
+		...storagePlaceToSync(book),
 		seriesId: book.seriesId,
 		chapterIndex: book.chapterIndex,
 		chapterSourceUrl: book.chapterSourceUrl,
@@ -696,6 +696,34 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 			: {}),
 		updatedAt: book.updatedAt,
 	};
+}
+
+/** Each book whose place the push carried with its revision, and that place's connection (null: cleared). */
+type PushedPlaces = ReadonlyMap<string, string | null>;
+
+/** Lazily: the removals reach into connectors and originals, which import sync. */
+function freeMovedBooksOldCopies(pushed: PushedPlaces): void {
+	void import("../files/pending-removals")
+		.then((removals) => removals.runPendingRemovals(pushed))
+		.catch((err) => log.warn("sync", "freeing moved books' old copies failed:", err));
+	void import("../files/move-out")
+		.then((moves) => moves.finishPendingLeaves())
+		.catch((err) => log.warn("sync", "finishing moves into Lesefluss cloud failed:", err));
+}
+
+/** A moved place travels with its revision, a cleared one as a null pair, only to a server that takes them. */
+function storagePlaceToSync(
+	book: Book,
+): Pick<SyncBook, "sourceConnectorId" | "sourcePath" | "placeUpdatedAt"> {
+	const placed = !!book.sourceConnectorId && !!book.sourcePath;
+	if (_serverMovesPlaces && book.placeUpdatedAt > 0 && !book.isCopy) {
+		return {
+			sourceConnectorId: placed ? book.sourceConnectorId : null,
+			sourcePath: placed ? book.sourcePath : null,
+			placeUpdatedAt: book.placeUpdatedAt,
+		};
+	}
+	return placed ? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath } : {};
 }
 
 /** The page-book fields, each only when the server would take it: one bad field refuses the whole push. */
@@ -760,6 +788,13 @@ let _serverTakesConnectors = false;
 
 export function _setServerTakesConnectorsForTests(value: boolean): void {
 	_serverTakesConnectors = value;
+}
+
+/** As `_serverTakesCollectionEntries`: an older server keeps the first place, whatever revision it gets. */
+let _serverMovesPlaces = false;
+
+export function _setServerMovesPlacesForTests(value: boolean): void {
+	_serverMovesPlaces = value;
 }
 
 /** As `_serverTakesCollectionEntries`. */
@@ -963,6 +998,7 @@ export async function pullSync(): Promise<Set<string>> {
 		_serverTakesPageMarks = takesPageMarks(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
+		_serverMovesPlaces = serverMovesPlaces(data.serverCapabilities);
 		_serverReadsAllOriginalFormats = serverReadsAllOriginalFormats(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
@@ -980,6 +1016,8 @@ export async function pullSync(): Promise<Set<string>> {
 			() => {},
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
+		await setServerMovesPlaces(_serverMovesPlaces).catch(() => {});
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverMovesPlaces });
 
 		// The server tells us outright which books it stores content for. Older
 		// servers omit the field; fall back to inferring it per book below.
@@ -1300,6 +1338,7 @@ async function push(
 	heldPushRetryMs = HELD_PUSH_RETRY_MS;
 
 	let notBackedUp: NotBackedUpBook[] = [];
+	let reachedServer: PushedPlaces | null = null;
 	await withSyncLock(async () => {
 		log("sync", "pushing...");
 
@@ -1598,8 +1637,15 @@ async function push(
 
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
+		// Only a place sent with its revision re-points the server; an older one's push leaves it as it was.
+		reachedServer = new Map(
+			booksWithContent
+				.filter((b) => b.placeUpdatedAt != null)
+				.map((b) => [b.bookId, b.sourceConnectorId ?? null]),
+		);
 	});
 	scheduleBlobUpload(blobBackend());
+	if (reachedServer) freeMovedBooksOldCopies(reachedServer);
 	return notBackedUp;
 }
 

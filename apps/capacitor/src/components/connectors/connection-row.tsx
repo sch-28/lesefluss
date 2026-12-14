@@ -1,6 +1,14 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
-import { HardDrive, KeyRound, MoreHorizontal, Pencil, Share2, Trash2 } from "lucide-react";
+import {
+	HardDrive,
+	HardDriveUpload,
+	KeyRound,
+	MoreHorizontal,
+	Pencil,
+	Share2,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { CONNECTOR_KIND_LABEL, type Connection } from "../../services/connectors/connections";
 import {
@@ -9,8 +17,15 @@ import {
 	SECURE_STORE_AVAILABLE,
 } from "../../services/connectors/secure-store";
 import { IN_BROWSER } from "../../services/connectors/web-connections";
+import { type WriteAccess, writeAccess } from "../../services/connectors/write-access";
 import { ActionSheet, type ActionSheetItem } from "../action-sheet";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../list-row";
+
+const STORING_ROW_TEXT: Record<Exclude<WriteAccess, "untested">, string> = {
+	"store-and-remove": "can store books",
+	"store-only": "can store, can't remove",
+	"read-only": "read only",
+};
 
 /** A connection row's height: its label and two lines under it. */
 export const CONNECTION_ROW_HEIGHT = "4.25rem";
@@ -29,6 +44,7 @@ export function ConnectionRow({
 	onRemove,
 	onForget,
 	onShare,
+	onTestStoring,
 }: {
 	connection: Connection;
 	onSetUp: () => void;
@@ -38,8 +54,11 @@ export function ConnectionRow({
 	onForget: () => void;
 	/** Only for her own connection, set up here, against a server that shares. */
 	onShare?: () => void;
+	onTestStoring: () => void;
 }) {
 	const sharedBy = sharedByText(c);
+	const access = writeAccess.use(c.id);
+	const canTestStoring = c.kind === "s3" && !sharedBy && c.connectedHere;
 	const [menuOpen, setMenuOpen] = useState(false);
 	const canSetUpHere = SECURE_STORE_AVAILABLE && (!IN_BROWSER || c.kind === "s3");
 	const canSetUp = !c.connectedHere && canSetUpHere;
@@ -55,6 +74,9 @@ export function ConnectionRow({
 			: []),
 		...(onShare && !sharedBy && c.connectedHere
 			? [{ label: "Share with someone", icon: Share2, onSelect: onShare }]
+			: []),
+		...(canTestStoring
+			? [{ label: "Test storing books", icon: HardDriveUpload, onSelect: onTestStoring }]
 			: []),
 		...(KEYS_STAY_IN_TAB && c.connectedHere
 			? [{ label: "Forget keys", icon: KeyRound, onSelect: onForget }]
@@ -72,8 +94,9 @@ export function ConnectionRow({
 					{CONNECTOR_KIND_LABEL[c.kind]} · {c.displayHost}
 					{c.plainHttp && " · unencrypted"}
 				</div>
-				<div className={cn(LIST_ROW_SUB, c.connectedHere ? "text-success" : undefined)}>
-					{connectedText(c)}
+				<div className={LIST_ROW_SUB}>
+					<span className={c.connectedHere ? "text-success" : undefined}>{connectedText(c)}</span>
+					{canTestStoring && access !== "untested" && ` · ${STORING_ROW_TEXT[access]}`}
 				</div>
 			</div>
 			<div className="ml-auto flex shrink-0 items-center">

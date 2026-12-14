@@ -46,15 +46,22 @@ export function browserProblem(config: ConnectorConfig): DraftProblem | null {
 /**
  * The CORS rule a bucket needs before this site may read it: GET and HEAD
  * only, the signed request's headers and Range, and the answer headers a
- * ranged read is checked by.
+ * ranged read is checked by. `write` adds what storing books needs, for a
+ * bucket whose storing the user tests.
  */
-export function corsRuleFor(origin: string): string {
+export function corsRuleFor(origin: string, { write = false }: { write?: boolean } = {}): string {
 	return JSON.stringify(
 		[
 			{
 				AllowedOrigins: [origin],
-				AllowedMethods: ["GET", "HEAD"],
-				AllowedHeaders: ["authorization", "range", "x-amz-content-sha256", "x-amz-date"],
+				AllowedMethods: write ? ["GET", "HEAD", "PUT", "POST", "DELETE"] : ["GET", "HEAD"],
+				AllowedHeaders: [
+					"authorization",
+					"range",
+					"x-amz-content-sha256",
+					"x-amz-date",
+					...(write ? ["content-type"] : []),
+				],
 				ExposeHeaders: ["Content-Length", "Content-Range", "Content-Type", "ETag"],
 				MaxAgeSeconds: 3600,
 			},

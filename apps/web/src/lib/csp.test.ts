@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { appCsp, cspOriginsFromEnv, siteCsp } from "./csp";
 import { storageOriginFromEnv } from "./storage/s3-config";
@@ -26,6 +27,7 @@ describe("content security policy", () => {
 			"https://catalog.lesefluss.app",
 			"https://o1.ingest.sentry.io",
 			...WEB_S3_CONNECT_SRC,
+			EXPORT_FONT_SOURCE,
 		]);
 		expect(connectSrcOf(appCsp(ORIGINS))).toEqual(
 			expect.arrayContaining([
@@ -70,6 +72,7 @@ describe("content security policy", () => {
 				...(connectSrcOf(appCsp(ORIGINS)) ?? []).slice(0, 4),
 				origin,
 				...WEB_S3_CONNECT_SRC,
+				EXPORT_FONT_SOURCE,
 			]);
 			expect(sources.filter((source) => source.includes("your-objectstorage.com"))).toEqual(
 				origin.includes("your-objectstorage.com") ? [origin] : [],
@@ -121,6 +124,12 @@ describe("content security policy", () => {
 				expect(source).not.toMatch(/^http:/);
 			}
 		}
+	});
+
+	it("lets /app fetch export fonts from jsDelivr only, never the website (LESE-297.5)", () => {
+		expect(EXPORT_FONT_SOURCE).toBe("https://cdn.jsdelivr.net/fontsource/fonts/");
+		expect(connectSrcOf(appCsp(ORIGINS))).toContain(EXPORT_FONT_SOURCE);
+		expect(connectSrcOf(siteCsp(ORIGINS))).not.toContain(EXPORT_FONT_SOURCE);
 	});
 
 	it("keeps the website's connect-src free of the S3 providers", () => {

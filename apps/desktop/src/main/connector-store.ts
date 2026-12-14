@@ -10,7 +10,7 @@ export const E_CONNECTOR_REFUSED = "E_CONNECTOR_REFUSED";
 export const E_CONNECTOR_CONFIG = "E_CONNECTOR_CONFIG";
 
 const CONNECTOR_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const CONNECTOR_KEY = /^connector-config:[A-Za-z0-9_-]{1,64}$/;
+const CONNECTOR_KEY = /^connector-(config|shared):[A-Za-z0-9_-]{1,64}$/;
 
 /** The keys of the connectors' own store; the page's secrets channels never accept them. */
 export function isConnectorKey(key: unknown): key is string {
@@ -50,6 +50,9 @@ export type ConnectorStore = {
 	 */
 	save(id: unknown, config: unknown): Promise<void>;
 	get(id: unknown): Promise<ConnectorConfig | null>;
+	/** Keys another account shared: never written to, whatever the page asks. */
+	markShared(id: unknown): Promise<void>;
+	isShared(id: unknown): Promise<boolean>;
 	remove(id: unknown): Promise<void>;
 	clear(): Promise<void>;
 };
@@ -58,6 +61,10 @@ export function createConnectorStore(secrets: SecretStore): ConnectorStore {
 	const keyOf = (id: unknown) => {
 		if (!isConnectorId(id)) throw new Error(E_CONNECTOR_REFUSED);
 		return `connector-config:${id}`;
+	};
+	const sharedKeyOf = (id: unknown) => {
+		if (!isConnectorId(id)) throw new Error(E_CONNECTOR_REFUSED);
+		return `connector-shared:${id}`;
 	};
 	return {
 		async save(id, value) {
@@ -84,7 +91,12 @@ export function createConnectorStore(secrets: SecretStore): ConnectorStore {
 				return null;
 			}
 		},
-		remove: (id) => secrets.remove(keyOf(id)),
+		markShared: async (id) => secrets.set(sharedKeyOf(id), "1"),
+		isShared: async (id) => (await secrets.get(sharedKeyOf(id))) !== null,
+		async remove(id) {
+			await secrets.remove(keyOf(id));
+			await secrets.remove(sharedKeyOf(id));
+		},
 		clear: () => secrets.clear(),
 	};
 }

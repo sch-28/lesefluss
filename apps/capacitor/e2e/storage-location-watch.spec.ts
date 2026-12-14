@@ -5,7 +5,7 @@ import { importAndOpen } from "./helpers/page-view-perf";
 import { resetStorage } from "./helpers/seed";
 
 /**
- * LESE-270.5 / 270.6: Book details names a storage book's file location, and a
+ * LESE-270.5 / 270.6: Book details names where a storage book's file is stored, and a
  * watched folder adds its new files. The bucket is a route in the page; the
  * connection lives in the dev build's in-memory secure store, so nothing reloads.
  */
@@ -107,7 +107,7 @@ for (const viewport of [
 	test.describe(`the user's storage at ${viewport.width}px`, () => {
 		test.use({ viewport });
 
-		test("Book details names a storage book's file location", async ({ page }) => {
+		test("Book details names where a storage book's file is stored", async ({ page }) => {
 			const comic = smallComic();
 			const path = `${FOLDER}small-comic.cbz`;
 			const bucket = await serveBucket(page, new Map([[path, readFileSync(comic.path)]]));
@@ -123,11 +123,9 @@ for (const viewport of [
 				{ bookId, connectionId, path },
 			);
 			await goTo(page, "/tabs/library/book/$id", { id: bookId });
-			const row = page.getByTestId("file-location");
-			await expect(row).toContainText("File location");
-			await expect(row.getByRole("radio", { name: /Your storage · Test bucket/ })).toBeChecked();
-			await expect(row).toContainText("Reads from your storage. Uses no sync space.");
-			await expect(row).toContainText("to keep a copy in Lesefluss storage too.");
+			const row = page.getByTestId("stored-in");
+			await expect(row).toContainText("Stored in");
+			await expect(row).toContainText(`Test bucket · ${path}`);
 			await page.screenshot({ path: test.info().outputPath("file-location.png"), fullPage: true });
 			expect(bucket.methods.every((m) => m === "GET" || m === "HEAD")).toBe(true);
 		});

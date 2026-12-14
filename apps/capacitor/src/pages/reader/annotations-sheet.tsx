@@ -69,7 +69,7 @@ interface AnnotationsSheetProps {
 	/** A PDF can have an outline, so it keeps the Contents tab, empty, like its text view; a comic has none. */
 	keepsContentsTab?: boolean;
 	/** A page book's pages with marks drawn on them: how many, and their list. */
-	drawings?: { pageCount: number; list: (close: () => void) => React.ReactNode };
+	drawings?: { drawnPageCount: number; list: (close: () => void) => React.ReactNode };
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -112,7 +112,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;
-	const hasDrawings = (drawings?.pageCount ?? 0) > 0;
+	const hasDrawings = (drawings?.drawnPageCount ?? 0) > 0;
 	const movedIds = useMemo(() => movedHighlightIds(highlights), [highlights]);
 
 	// Chapters wins over Contents when both apply (web-novel imports have both;
@@ -202,7 +202,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						label: (
 							<>
 								Drawings
-								<span className="text-muted-foreground tabular-nums">{drawings.pageCount}</span>
+								<span className="text-muted-foreground tabular-nums">
+									{drawings.drawnPageCount}
+								</span>
 							</>
 						),
 					},

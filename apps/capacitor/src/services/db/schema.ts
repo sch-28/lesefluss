@@ -209,9 +209,11 @@ export const books = sqliteTable("books", {
 	source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null (null = locally imported)
 	catalogId: text("catalog_id"), // e.g. 'gutenberg:1342', 'se:mary-shelley/frankenstein'
 	sourceUrl: text("source_url"), // original URL for source='url' imports
-	/** The connection a book was imported from, and its file there: an S3 key, or an OPDS entry id and acquisition path. */
+	/** The connection the book's file is kept in, and the file there: an S3 key, or an OPDS entry id and acquisition path. */
 	sourceConnectorId: text("source_connector_id"),
 	sourcePath: text("source_path"),
+	/** When the place above was last moved; a newer one wins on sync. 0 = never moved. */
+	placeUpdatedAt: integer("place_updated_at").notNull().default(0),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false), // tombstone — pushed to server then hard-deleted on next pull
 	// Serial/web-novel chapter membership. NULL series_id = standalone book.
 	seriesId: text("series_id"),

@@ -341,6 +341,10 @@ async function runUpload(bookId: string, signal: AbortSignal, at: number): Promi
 		networkFailures.delete(bookId);
 		markStored(row.sha256, bytes);
 		setView(bookId, { phase: "stored", bytes });
+		// Lazily: files imports this module. A book moving out of a connection leaves it now.
+		void import("../files/move-out")
+			.then((moves) => moves.finishPendingLeaves())
+			.catch((err) => log.warn("sync", "finishing a move into Lesefluss cloud failed:", err));
 	} catch (err) {
 		if (signal.aborted || at !== epoch) return;
 		await settleStop(bookId, toStop(err), signal);

@@ -71,6 +71,8 @@ export const syncBooks = pgTable(
 		sourceUrl: text("source_url"), // original URL for source='url' imports
 		sourceConnectorId: text("source_connector_id"),
 		sourcePath: text("source_path"),
+		// The place's revision: only a newer one re-points or clears the pair. Null = never moved.
+		placeUpdatedAt: timestamp("place_updated_at"),
 		// When the book was finished (isFinished in @lesefluss/core); only a newer
 		// `finished_updated_at` replaces or clears it. See sync-book-upsert.ts.
 		finishedAt: timestamp("finished_at"),

@@ -6,12 +6,14 @@ import { CHANNELS } from "../shared/ipc-contract";
 import { createCheckedFetch } from "./connector-fetch";
 import { createConnectorHttp, isLinkLocalAddress } from "./connector-http";
 import { type ConnectorStore, createConnectorStore, isConnectorKey } from "./connector-store";
+import { createConnectorWrite } from "./connector-write";
 import { DEV_URL } from "./dev-env";
 import { e2eKeyring } from "./e2e-hooks";
 import { senderWindow } from "./ipc";
 import { type KeyTestBudget, pageKeyTests } from "./key-test-budget";
 import { safeStorageCipher } from "./keyring";
 import { isAppNavigation } from "./navigation";
+import { originals } from "./originals";
 import { APP_ORIGIN } from "./protocol";
 import { createSecretStore } from "./secret-store";
 
@@ -31,21 +33,30 @@ export function connectorStore(): ConnectorStore {
 
 const idOf = (payload: unknown) => (payload as { id?: unknown } | null)?.id;
 
-export function newConnectorHttp(draftTests?: KeyTestBudget, untestedIds?: Set<string>) {
-	return createConnectorHttp({
+function transportDeps(draftTests?: KeyTestBudget, untestedIds?: Set<string>) {
+	return {
 		draftTests,
 		untestedIds,
-		config: (id) => connectorStore().get(id),
+		config: (id: string) => connectorStore().get(id),
 		fetch: createCheckedFetch((address) => !isLinkLocalAddress(address)),
-		lookup: async (hostname) =>
+		lookup: async (hostname: string) =>
 			(await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address),
-	});
+	};
+}
+
+export function newConnectorHttp(draftTests?: KeyTestBudget, untestedIds?: Set<string>) {
+	return createConnectorHttp(transportDeps(draftTests, untestedIds));
 }
 
 export function registerConnectorHandlers(): void {
 	// Saving keys and opening them by id would otherwise test keys past the budget.
 	const untestedIds = new Set<string>();
 	const http = newConnectorHttp(pageKeyTests, untestedIds);
+	const writer = createConnectorWrite({
+		...transportDeps(pageKeyTests, untestedIds),
+		isShared: (id) => connectorStore().isShared(id),
+		readOriginal: (name, offset, length) => originals().readRange(name, offset, length),
+	});
 	const watched = new Set<number>();
 	const ownerOf = (sender: WebContents) => {
 		if (!watched.has(sender.id)) {
@@ -93,6 +104,10 @@ export function registerConnectorHandlers(): void {
 	ipcMain.handle(CHANNELS.connectorsRead, (event, payload: unknown) => {
 		senderWindow(event);
 		return http.read(ownerOf(event.sender), (payload as { stream?: unknown } | null)?.stream);
+	});
+	ipcMain.handle(CHANNELS.connectorsWrite, (event, payload: unknown) => {
+		senderWindow(event);
+		return writer.write(event.sender.id, payload);
 	});
 	ipcMain.handle(CHANNELS.connectorsCancel, (event, payload: unknown) => {
 		senderWindow(event);

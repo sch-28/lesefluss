@@ -294,7 +294,7 @@ function KeepOfflineCard({
 									? "Checks the file is this book's."
 									: isKept
 										? isUploading
-											? "Can be turned off once the file's upload to sync is done."
+											? "Can be turned off once its move to Lesefluss cloud is done."
 											: "On this device, so it reads without a connection. Off frees the space; it then streams again."
 										: "Streams as you read. Turn on to download it to this device."}
 					</p>

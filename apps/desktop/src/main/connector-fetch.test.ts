@@ -89,3 +89,46 @@ describe("connector requests connect only to an address that passes the check", 
 		).rejects.toThrow();
 	});
 });
+
+describe("a write's body", () => {
+	it("goes out with its length, and a body kind the connectors never send is refused", async () => {
+		const got: { method?: string; length?: string; body: string }[] = [];
+		const writes = http.createServer((req, res) => {
+			let body = "";
+			req.on("data", (chunk) => {
+				body += chunk;
+			});
+			req.on("end", () => {
+				got.push({ method: req.method, length: req.headers["content-length"], body });
+				res.writeHead(200, { etag: '"e1"' }).end();
+			});
+		});
+		await new Promise<void>((resolve) => writes.listen(0, "127.0.0.1", resolve));
+		const writesPort = (writes.address() as AddressInfo).port;
+		try {
+			const checked = createCheckedFetch(allowed, answers("127.0.0.1"));
+			const res = await checked(`http://storage.test:${writesPort}/a.pdf`, {
+				method: "PUT",
+				body: new TextEncoder().encode("%PDF-1.7"),
+			});
+			expect(res.headers.get("etag")).toBe('"e1"');
+			await checked(`http://storage.test:${writesPort}/a.pdf?uploadId=u`, {
+				method: "POST",
+				body: "<x/>",
+			});
+			expect(got).toEqual([
+				{ method: "PUT", length: "8", body: "%PDF-1.7" },
+				{ method: "POST", length: "4", body: "<x/>" },
+			]);
+			await expect(
+				checked(`http://storage.test:${writesPort}/a.pdf`, {
+					method: "PUT",
+					body: new Blob(["x"]),
+				}),
+			).rejects.toThrow("unsupported body");
+			expect(got).toHaveLength(2);
+		} finally {
+			await new Promise<void>((resolve) => writes.close(() => resolve()));
+		}
+	});
+});

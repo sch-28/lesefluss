@@ -65,7 +65,7 @@ const FILE_ALLOW: Partial<Record<RuleName, Record<string, string>>> = {
 		"apps/capacitor/src/theme/registry.ts":
 			"each theme's background for the status bar, first paint and the desktop window, which take a hex value",
 		"apps/capacitor/src/pages/reader/selection-toolbar.tsx": "the user's highlight colours",
-		"apps/capacitor/src/reader/pages/marks/mark-model.ts":
+		"apps/capacitor/src/services/page-marks/mark-model.ts":
 			"the colours drawn on pages, the same in every theme",
 		"apps/capacitor/src/pages/reader/glossary-entry-modal.tsx": "the user's glossary colours",
 		"apps/capacitor/src/pages/settings/rsvp-settings-form.tsx": "the user's focal letter colours",

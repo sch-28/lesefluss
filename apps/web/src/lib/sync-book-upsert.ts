@@ -109,10 +109,15 @@ export function bookInsertValues(
  * her copy at any path of a connection she holds under the owner's id.
  */
 function pushedStoragePlace(userId: string, book: SyncBook, origin?: BookOrigin) {
-	if (!book.sourceConnectorId || !book.sourcePath || (origin && origin.originUserId !== userId)) {
-		return { sourceConnectorId: null, sourcePath: null };
+	if (origin && origin.originUserId !== userId) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt: null };
 	}
-	return { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath };
+	const placeUpdatedAt =
+		book.placeUpdatedAt != null ? new Date(Math.min(book.placeUpdatedAt, Date.now())) : null;
+	if (!book.sourceConnectorId || !book.sourcePath) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt };
+	}
+	return { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath, placeUpdatedAt };
 }
 
 /**
@@ -198,6 +203,11 @@ const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
 
 const PAGE_OPTIONS_NEWER =
 	"excluded.page_options_updated_at IS NOT NULL AND (sync_books.page_options_updated_at IS NULL OR excluded.page_options_updated_at > sync_books.page_options_updated_at)";
+
+/** A client that pre-dates place moves sends no revision, so it can only fill a missing place. */
+const PLACE_NEWER =
+	"excluded.place_updated_at IS NOT NULL AND (sync_books.place_updated_at IS NULL OR excluded.place_updated_at > sync_books.place_updated_at)";
+const IS_COPY_ROW = "sync_books.origin_user_id <> sync_books.user_id";
 
 const FINISH_REVISION_NEWER =
 	"COALESCE(excluded.finished_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.finished_updated_at, 'epoch'::timestamp)";
@@ -385,10 +395,17 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
-	// Set once, as a pair: a later push never re-points a book at another file.
-	// A copy holds none: the pull sends it its origin owner's place.
-	sourceConnectorId: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL ELSE COALESCE(sync_books.source_connector_id, excluded.source_connector_id) END`,
-	sourcePath: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+	// A pair: a newer place revision re-points or clears it, else it is only filled
+	// when missing. A copy holds none: the pull sends it its origin owner's place.
+	sourceConnectorId: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_connector_id ELSE COALESCE(sync_books.source_connector_id, excluded.source_connector_id) END`,
+	),
+	sourcePath: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_path WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+	),
+	placeUpdatedAt: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL ELSE GREATEST(excluded.place_updated_at, sync_books.place_updated_at) END`,
+	),
 	// A newer finish revision wins, a cleared finish included. A push without
 	// one (a client that pre-dates it, or a book never marked) only fills a
 	// missing finish, so it can never undo a newer Mark as not finished.

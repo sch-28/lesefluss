@@ -73,6 +73,7 @@ export type BookMergeUpdate = Partial<
 		| "pageOptionsUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
+		| "placeUpdatedAt"
 	>
 >;
 
@@ -94,9 +95,20 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 	if (!local.originalFormat && serverBook.originalFormat) {
 		update.originalFormat = serverBook.originalFormat;
 	}
-	// Set once at import, as a pair: a path means nothing under another connection.
-	// A copy's place is its owner's and lives in the copy fields (`copyPlaceOf`).
+	// A pair: a path means nothing under another connection. A newer move
+	// re-points or clears it; otherwise it is set once, at import. A copy's
+	// place is its owner's and lives in the copy fields (`copyPlaceOf`).
 	if (
+		!local.isCopy &&
+		!serverBook.isCopy &&
+		serverBook.placeUpdatedAt != null &&
+		serverBook.placeUpdatedAt > local.placeUpdatedAt
+	) {
+		const placed = !!serverBook.sourceConnectorId && !!serverBook.sourcePath;
+		update.sourceConnectorId = placed ? (serverBook.sourceConnectorId ?? null) : null;
+		update.sourcePath = placed ? (serverBook.sourcePath ?? null) : null;
+		update.placeUpdatedAt = serverBook.placeUpdatedAt;
+	} else if (
 		!local.isCopy &&
 		!serverBook.isCopy &&
 		!local.sourceConnectorId &&

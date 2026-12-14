@@ -175,7 +175,18 @@ export type DesktopConnectors = {
 	/** The next chunk of the body, null at its end. Main reads on only when asked. */
 	read(stream: string): Promise<Uint8Array | null>;
 	cancel(stream: string): Promise<void>;
+	/** One S3 write op (LESE-397.1); main builds and signs it. Absent from a preload older than LESE-397.1. */
+	write?(call: DesktopConnectorWriteCall): Promise<DesktopConnectorWriteAnswer>;
 };
+
+/** Mirrors ConnectorWriteCall in apps/desktop/src/shared/ipc-contract.ts. */
+export type DesktopConnectorWriteCall = {
+	connection: { id: string };
+	op: unknown;
+	body: Uint8Array | { original: { name: string; offset: number; length: number } } | null;
+};
+
+export type DesktopConnectorWriteAnswer = { status: number; etag: string | null; body: string };
 
 /** Mirrors SerialFetchCall in apps/desktop/src/shared/ipc-contract.ts. */
 export type DesktopSerialFetchCall = {

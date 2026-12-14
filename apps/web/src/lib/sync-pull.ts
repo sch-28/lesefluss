@@ -243,6 +243,7 @@ function storagePlaceFields(
 		originUserId: string;
 		sourceConnectorId: string | null;
 		sourcePath: string | null;
+		placeUpdatedAt: Date | null;
 	},
 	userId: string,
 	storagePlaces: ReadonlyMap<string, StorageCopyPlace>,
@@ -253,11 +254,14 @@ function storagePlaceFields(
 	| "sourceConnectorLabel"
 	| "sourceOwnerId"
 	| "sourcePlaceWithheld"
+	| "placeUpdatedAt"
 > {
 	if (b.originUserId !== userId) return storagePlaces.get(b.bookId) ?? {};
+	// A moved-out place reaches other devices as its revision with no pair.
+	const revision = b.placeUpdatedAt ? { placeUpdatedAt: toMs(b.placeUpdatedAt) } : {};
 	return b.sourceConnectorId && b.sourcePath
-		? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
-		: {};
+		? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath, ...revision }
+		: revision;
 }
 
 async function readUserSyncData(
@@ -282,6 +286,7 @@ async function readUserSyncData(
 		sourceUrl: syncBooks.sourceUrl,
 		sourceConnectorId: syncBooks.sourceConnectorId,
 		sourcePath: syncBooks.sourcePath,
+		placeUpdatedAt: syncBooks.placeUpdatedAt,
 		finishedAt: syncBooks.finishedAt,
 		finishedUpdatedAt: syncBooks.finishedUpdatedAt,
 		firstSittingAt: syncBooks.firstSittingAt,

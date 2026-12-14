@@ -105,10 +105,15 @@ export const SyncBookFieldsSchema = z.object({
 	source: z.string().max(50).nullable().optional(), // 'gutenberg' | 'standard_ebooks' | 'url' | null
 	catalogId: z.string().max(200).nullable().optional(), // e.g. 'gutenberg:1342'
 	sourceUrl: z.string().max(2000).nullable().optional(), // original URL for source='url' imports
-	// Where in the user's own storage the book came from: the connection id and a
+	// Where in the user's own storage the book's file is kept: the connection id and a
 	// place inside it, never an address, which could carry a key. Optional for 2.2 clients.
 	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
 	sourcePath: storagePath().nullable().optional(),
+	/**
+	 * Revision of the pair above, Unix ms, sent only to a server with
+	 * PLACE_MOVES_CAPABILITY: a newer one re-points the pair, a null pair included.
+	 */
+	placeUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),

@@ -1,8 +1,7 @@
-import { Button } from "@lesefluss/ui/button";
-import { Eye, EyeOff } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { MARK_COLORS } from "../pages/marks/mark-model";
-import { type PageDrawing, usePageDrawing } from "../pages/marks/page-drawing";
+import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
+import { DrawingsToolbar } from "./drawings-toolbar";
 
 const countLabel = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
 
@@ -14,27 +13,12 @@ export function PageDrawingsList({
 	drawing: PageDrawing;
 	onJump: (page: number) => void;
 }) {
-	const { marks, isHidden, toggleHidden } = drawing;
+	const { marks } = drawing;
 	useSyncExternalStore(marks.subscribe, marks.version);
 	const pages = marks.drawnPages();
-	const label = isHidden ? "Show marks" : "Hide marks";
 	return (
 		<div className="flex flex-col">
-			<div className="flex items-center gap-3 border-border border-b px-5 py-2">
-				<p className="m-0 min-w-0 flex-1 text-muted-foreground text-sm">
-					{isHidden ? "Marks are hidden on the pages" : "Marks are shown on the pages"}
-				</p>
-				<Button
-					variant="outline"
-					size="sm"
-					aria-pressed={isHidden}
-					onClick={toggleHidden}
-					data-testid="drawings-hide"
-				>
-					{isHidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-					{label}
-				</Button>
-			</div>
+			<DrawingsToolbar drawing={drawing} firstPage={pages[0]} />
 			<ul className="m-0 flex list-none flex-col p-0" aria-label="Drawings">
 				{pages.map((page) => {
 					const onPage = marks.marksOn(page);
@@ -71,10 +55,10 @@ export function PageDrawingsList({
 
 /** The contents sheet's Drawings tab; a jump there closes the sheet. */
 export function usePageDrawingsTab(onJump: (page: number) => void) {
-	const drawing = usePageDrawing();
+	const drawing = usePageDrawingContext();
 	if (!drawing) return undefined;
 	return {
-		pageCount: drawing.marks.drawnPages().length,
+		drawnPageCount: drawing.marks.drawnPages().length,
 		list: (close: () => void) => (
 			<PageDrawingsList
 				drawing={drawing}

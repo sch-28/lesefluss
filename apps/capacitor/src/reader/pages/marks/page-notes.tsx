@@ -35,6 +35,7 @@ function noteBoxStyle(geom: NoteGeom, rotation: PageRotation): CSSProperties {
 	};
 }
 
+// ui-rules-allow: inline-style-type -- a note is reader content and scales with its page
 function notePaperStyle(color: PageMarkColor, width: PageMarkWidth, rotation: PageRotation) {
 	const unit = rotation === 90 || rotation === 270 ? "cqh" : "cqw";
 	return {

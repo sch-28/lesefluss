@@ -10,6 +10,7 @@ import { makeBook } from "../../../test/book-fixture";
 import type { BookContent } from "../../db/schema";
 import { buildBookMergeUpdate } from "../book-merge";
 import {
+	_setServerMovesPlacesForTests,
 	_setServerReadsAllOriginalFormatsForTests,
 	_setServerTakesPageBooksForTests,
 	bookToSync,
@@ -60,6 +61,7 @@ const pageContent: BookContent = {
 } as BookContent;
 
 afterEach(() => {
+	_setServerMovesPlacesForTests(false);
 	_setServerTakesPageBooksForTests(false);
 	_setServerReadsAllOriginalFormatsForTests(false);
 });
@@ -291,5 +293,26 @@ describe("merging a page book", () => {
 		for (const key of ["positionUnit", "sourceSha256", "originalFormat", "pageOptions"] as const) {
 			expect(update?.[key]).toBeUndefined();
 		}
+	});
+});
+
+describe("a moved book's place in its sync entry (LESE-397.3)", () => {
+	const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz", placeUpdatedAt: 500 };
+
+	it("sends the move's revision only to a server that keeps moves", () => {
+		expect(bookToSync(pageBook(moved))).not.toHaveProperty("placeUpdatedAt");
+		_setServerMovesPlacesForTests(true);
+		expect(bookToSync(pageBook(moved))).toMatchObject(moved);
+		expect(
+			bookToSync(pageBook({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 500 })),
+		).toMatchObject({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 500 });
+	});
+
+	it("never sends a revision for a book never moved, or for a copy", () => {
+		_setServerMovesPlacesForTests(true);
+		expect(bookToSync(pageBook({ ...moved, placeUpdatedAt: 0 }))).not.toHaveProperty(
+			"placeUpdatedAt",
+		);
+		expect(bookToSync(pageBook({ ...moved, isCopy: true }))).not.toHaveProperty("placeUpdatedAt");
 	});
 });

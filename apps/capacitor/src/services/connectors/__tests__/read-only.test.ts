@@ -13,6 +13,14 @@ const PLUGIN = join(
 );
 const WRITE_METHODS = /\b(POST|PUT|DELETE|PATCH)\b/;
 
+/**
+ * The write path (LESE-397.1) and the texts that name it: storing books in
+ * the user's own S3 folder is sent from connector-write.ts only, and the
+ * storing test and the CORS rule for it only name its methods.
+ */
+const WRITE_PATH = new Set(["connector-write.ts", "write-access.ts", "web-connections.ts"]);
+const CORE_WRITE_PATH = "packages/core/src/connectors/s3-write.ts";
+
 vi.mock("../secrets", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../secrets")>()),
 	loadConnectorConfig: async (id: string) => (id === "c1" ? S3_CONFIG : OPDS_CONFIG),
@@ -54,15 +62,18 @@ const STREAMED_BOOK = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("connectors only ever read", () => {
-	it("name no writing HTTP method anywhere in the connector code", () => {
+describe("connectors only ever read, outside the write path", () => {
+	it("name no writing HTTP method anywhere else in the connector code", () => {
 		const sources = readdirSync(DIR).filter((f) => f.endsWith(".ts"));
 		expect(sources.length).toBeGreaterThan(5);
 		for (const name of sources) {
 			const text = readFileSync(join(DIR, name), "utf8");
-			expect(WRITE_METHODS.test(text), name).toBe(false);
+			if (!WRITE_PATH.has(name)) expect(WRITE_METHODS.test(text), name).toBe(false);
+			if (name === "connector-write.ts") continue;
 			for (const [, method] of text.matchAll(/method:\s*"([A-Z]+)"/g))
 				expect(["GET", "HEAD"]).toContain(method);
+			// The texts that name the write methods send nothing themselves.
+			if (WRITE_PATH.has(name)) expect(text, name).not.toMatch(/fetch\(|native\b/);
 		}
 	});
 
@@ -73,19 +84,29 @@ describe("connectors only ever read", () => {
 			"apps/desktop/src/main/connectors.ts",
 			...readdirSync(join(repo, "packages/core/src/connectors"))
 				.filter((f) => f.endsWith(".ts"))
-				.map((f) => `packages/core/src/connectors/${f}`),
+				.map((f) => `packages/core/src/connectors/${f}`)
+				.filter((f) => f !== CORE_WRITE_PATH),
 		];
+		expect(files).not.toContain(CORE_WRITE_PATH);
 		for (const file of files) {
 			expect(WRITE_METHODS.test(readFileSync(join(repo, file), "utf8")), file).toBe(false);
 		}
 	});
 
-	it("send no request body and name no writing method in the Android plugin", () => {
-		const java = readFileSync(PLUGIN, "utf8");
-		// OkHttp sends POST, PUT or PATCH only with a RequestBody, which the plugin never makes.
-		expect(java).not.toContain("RequestBody");
-		expect(java).not.toMatch(/\.(post|patch)\(/);
-		expect(WRITE_METHODS.test(java.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ""))).toBe(false);
+	it("send no request body and name no writing method in the Android plugin outside write", () => {
+		const java = readFileSync(PLUGIN, "utf8")
+			.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")
+			.replace(/^import .*$/gm, "");
+		const start = java.indexOf("public void write(PluginCall call)");
+		const end = java.indexOf("public void cancelDownload(PluginCall call)");
+		expect(start).toBeGreaterThan(0);
+		expect(end).toBeGreaterThan(start);
+		const reads = java.slice(0, start) + java.slice(end);
+		// OkHttp sends POST, PUT or PATCH only with a RequestBody, which no read makes.
+		expect(reads).not.toContain("RequestBody");
+		expect(reads).not.toMatch(/\.(post|patch)\(/);
+		expect(WRITE_METHODS.test(reads)).toBe(false);
+		expect(java.slice(start, end)).not.toContain("PATCH");
 	});
 
 	it("send only GET and HEAD while browsing, searching, sizing and downloading", async () => {

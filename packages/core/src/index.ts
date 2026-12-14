@@ -1,6 +1,7 @@
 export * from "./aligner";
 export * from "./auth-handoff";
 export * from "./book-format";
+export * from "./book-readers";
 export * from "./book-revisions";
 export * from "./books";
 export * from "./buddy-trailer";
@@ -12,6 +13,7 @@ export * from "./day-key";
 export * from "./device-link";
 export * from "./dictionary";
 export * from "./engine";
+export * from "./export-fonts";
 export * from "./highlight-refind";
 export * from "./live-board";
 export * from "./milestones";

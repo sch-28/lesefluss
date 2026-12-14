@@ -153,7 +153,7 @@ export function buddyReadBlockerFor(
 }
 
 export const PAGE_FILE_NOT_SYNCED_NOTE =
-	"This book's file isn't synced, so only friends who have the same file can join. Turn on Sync this file in Book details so friends without it get a copy.";
+	"This book's file isn't synced, so only friends who have the same file can join. Move it to Lesefluss cloud in Book details so friends without it get a copy.";
 
 /**
  * The start sheet's note for a page book whose own file is not synced. A copy's

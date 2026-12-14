@@ -687,6 +687,13 @@
       "when": 1789000000000,
       "tag": "0112_search_index",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "6",
+      "when": 1789086400000,
+      "tag": "0113_place_updated_at",
+      "breakpoints": true
     }
   ]
 }

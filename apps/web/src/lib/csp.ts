@@ -1,4 +1,5 @@
 // By path: vite.config.ts imports this file, and Vite leaves a workspace package to Node, which loads no .ts.
+import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { storageOriginFromEnv } from "./storage/s3-config";
 
@@ -81,6 +82,6 @@ export const appCsp = (origins: CspOrigins) =>
 	buildCsp(
 		origins,
 		" 'wasm-unsafe-eval' 'unsafe-eval'",
-		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC],
+		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC, EXPORT_FONT_SOURCE],
 		["worker-src 'self'", "frame-src 'self' blob:", "object-src 'none'"],
 	);

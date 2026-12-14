@@ -38,6 +38,20 @@ describe("a book's storage source on the wire", () => {
 			SyncBookSchema.safeParse({ ...book, sourceConnectorId: "https://komga.example" }).success,
 		).toBe(false);
 	});
+
+	it("carries a place revision, a cleared pair included, but never a negative or fractional one", () => {
+		expect(
+			SyncBookSchema.safeParse({
+				...book,
+				sourceConnectorId: null,
+				sourcePath: null,
+				placeUpdatedAt: 1_700_000_000_000,
+			}).success,
+		).toBe(true);
+		for (const placeUpdatedAt of [-1, 1.5, "1"]) {
+			expect(SyncBookSchema.safeParse({ ...book, placeUpdatedAt }).success).toBe(false);
+		}
+	});
 });
 
 describe("a watched folder on the wire (LESE-270.6)", () => {

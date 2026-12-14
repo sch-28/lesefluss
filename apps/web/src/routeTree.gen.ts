@@ -125,6 +125,7 @@ import { Route as ApiSyncOriginalsListRouteImport } from './routes/api/sync/orig
 import { Route as ApiSyncOriginalsPartsRouteImport } from './routes/api/sync/originals/parts'
 import { Route as ApiSyncOriginalsRemoveRouteImport } from './routes/api/sync/originals/remove'
 import { Route as ApiSyncOriginalsReserveRouteImport } from './routes/api/sync/originals/reserve'
+import { Route as ApiSyncBooksIdReadersRouteImport } from './routes/api/sync/books/$id/readers'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -738,6 +739,11 @@ const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
   path: '/originals/reserve',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncBooksIdReadersRoute = ApiSyncBooksIdReadersRouteImport.update({
+  id: '/books/$id/readers',
+  path: '/books/$id/readers',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -855,6 +861,7 @@ export interface FileRoutesByFullPath {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -972,6 +979,7 @@ export interface FileRoutesByTo {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1091,6 +1099,7 @@ export interface FileRoutesById {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1210,6 +1219,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1327,6 +1337,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   id:
     | '__root__'
     | '/'
@@ -1445,6 +1456,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2362,6 +2374,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncOriginalsReserveRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/books/$id/readers': {
+      id: '/api/sync/books/$id/readers'
+      path: '/books/$id/readers'
+      fullPath: '/api/sync/books/$id/readers'
+      preLoaderRoute: typeof ApiSyncBooksIdReadersRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
   }
 }
 
@@ -2397,6 +2416,7 @@ interface ApiSyncRouteChildren {
   ApiSyncOriginalsPartsRoute: typeof ApiSyncOriginalsPartsRoute
   ApiSyncOriginalsRemoveRoute: typeof ApiSyncOriginalsRemoveRoute
   ApiSyncOriginalsReserveRoute: typeof ApiSyncOriginalsReserveRoute
+  ApiSyncBooksIdReadersRoute: typeof ApiSyncBooksIdReadersRoute
 }
 
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
@@ -2414,6 +2434,7 @@ const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncOriginalsPartsRoute: ApiSyncOriginalsPartsRoute,
   ApiSyncOriginalsRemoveRoute: ApiSyncOriginalsRemoveRoute,
   ApiSyncOriginalsReserveRoute: ApiSyncOriginalsReserveRoute,
+  ApiSyncBooksIdReadersRoute: ApiSyncBooksIdReadersRoute,
 }
 
 const ApiSyncRouteWithChildren =
