@@ -596,6 +596,13 @@
       "when": 1788480000000,
       "tag": "0099_place_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1788566400000,
+      "tag": "0100_original_yields",
+      "breakpoints": true
     }
   ]
 }

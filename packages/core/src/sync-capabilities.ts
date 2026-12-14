@@ -22,7 +22,8 @@ export type SyncCapability =
 	| typeof CONNECTOR_SHARING_CAPABILITY
 	| typeof PLACE_MOVES_CAPABILITY
 	| typeof STORAGE_COPIES_CAPABILITY
-	| typeof ORIGINAL_FORMATS_V2_CAPABILITY;
+	| typeof ORIGINAL_FORMATS_V2_CAPABILITY
+	| typeof TEXT_ORIGINALS_YIELD_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -103,6 +104,13 @@ export const STORAGE_COPIES_CAPABILITY = "storage-copies";
  */
 export const ORIGINAL_FORMATS_V2_CAPABILITY = "original-formats:v2";
 
+/**
+ * A server where an original sent unasked gives way when the account needs the
+ * room. Only a server lists it: a client sends a text book's original
+ * unasked only to a server that has it, as an older one would count it in full.
+ */
+export const TEXT_ORIGINALS_YIELD_CAPABILITY = "text-originals-yield";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -123,6 +131,7 @@ export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...CLIENT_SYNC_CAPABILITIES,
 	CONNECTOR_SHARING_CAPABILITY,
 	PLACE_MOVES_CAPABILITY,
+	TEXT_ORIGINALS_YIELD_CAPABILITY,
 ];
 
 /**
@@ -171,6 +180,12 @@ export function serverSharesConnectors(serverCapabilities: readonly string[] | u
 
 export function serverMovesPlaces(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(PLACE_MOVES_CAPABILITY) ?? false;
+}
+
+export function serverYieldsTextOriginals(
+	serverCapabilities: readonly string[] | undefined,
+): boolean {
+	return serverCapabilities?.includes(TEXT_ORIGINALS_YIELD_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

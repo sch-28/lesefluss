@@ -107,6 +107,20 @@ describe("moving a book's file into the user's storage", () => {
 		]);
 	});
 
+	it("moves a text book's original like a page book's file (LESE-397.6)", async () => {
+		state.book = makeBook({
+			...state.book,
+			title: "Gatsby",
+			positionUnit: "word",
+			fileFormat: "epub",
+			filePath: "originals/x.epub",
+			originalFormat: "epub",
+		});
+		const d = deps(1000);
+		await expect(moveToConnection("b1", "c1", { keepDeviceCopy: true }, d)).resolves.toBe("moved");
+		expect(d.rePointed).toEqual(["books/Gatsby.epub"]);
+	});
+
 	it("lists the old connection's file too, when the user asked to remove it", async () => {
 		const oldFile = { connectionId: "c0", key: "old/Saga One.cbz" };
 		await moveToConnection("b1", "c1", { keepDeviceCopy: true, oldFile }, deps(1000));
@@ -192,10 +206,15 @@ describe("moving a book's file into the user's storage", () => {
 		await expect(moveToConnection("b1", "c1", opts, d)).resolves.toBe("moved");
 	});
 
-	it("refuses a copy, a text book and a book without its file here", async () => {
+	it("refuses a copy, a pasted text and a book without its file here", async () => {
 		state.book = makeBook({ ...state.book, isCopy: true });
 		await expect(moveToConnection("b1", "c1", opts, deps(1))).rejects.toThrow("MOVE_GONE");
-		state.book = makeBook({ ...state.book, isCopy: false, positionUnit: "word" });
+		state.book = makeBook({
+			...state.book,
+			isCopy: false,
+			positionUnit: "word",
+			originalFormat: null,
+		});
 		await expect(moveToConnection("b1", "c1", opts, deps(1))).rejects.toThrow("MOVE_GONE");
 		state.book = makeBook({ ...state.book, positionUnit: "page", filePath: null });
 		await expect(moveToConnection("b1", "c1", opts, deps(1))).rejects.toThrow("MOVE_NO_FILE");

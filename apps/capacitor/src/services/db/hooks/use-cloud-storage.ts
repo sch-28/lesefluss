@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCloudStorage } from "../../sync";
+import { removeAllTextOriginals } from "../../sync/original-upload";
 import { getSyncedFiles, stopSyncingFile } from "../../sync/synced-files";
 import { syncKeys } from "./query-keys";
 
@@ -22,6 +23,14 @@ export function useStopSyncingFile() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: stopSyncingFile,
+		onSettled: () => qc.invalidateQueries({ queryKey: syncKeys.syncedFiles }),
+	});
+}
+
+export function useRemoveTextOriginals() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: removeAllTextOriginals,
 		onSettled: () => qc.invalidateQueries({ queryKey: syncKeys.syncedFiles }),
 	});
 }

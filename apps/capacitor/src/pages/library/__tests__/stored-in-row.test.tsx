@@ -38,6 +38,12 @@ const env = vi.hoisted(() => ({
 	),
 	dropPendingLeave: vi.fn((_id: string) => {}),
 	access: "store-and-remove" as string,
+	downloadOriginalFile: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
+	keepBookOffline: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
+}));
+vi.mock("../../../services/connectors/streamed-book", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/connectors/streamed-book")>()),
+	keepBookOffline: env.keepBookOffline,
 }));
 
 vi.mock("../../../services/db/hooks/use-server-moves-places", () => ({
@@ -57,6 +63,10 @@ vi.mock("../../../services/files/move-out", () => ({
 	dropPendingLeave: env.dropPendingLeave,
 }));
 vi.mock("../../../services/originals", () => ({ canKeepOriginals: () => true }));
+vi.mock("../../../services/sync/original-download", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/sync/original-download")>()),
+	downloadOriginalFile: env.downloadOriginalFile,
+}));
 vi.mock("../../../services/connectors/write-access", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/connectors/write-access")>()),
 	writeAccess: { of: () => env.access },
@@ -180,7 +190,7 @@ async function moveTo(id: string) {
 }
 
 describe("Stored in (LESE-397.2)", () => {
-	it("shows no row for a text book, a friend's copy or a removed book", async () => {
+	it("shows no row for a pasted text, a friend's copy or a removed book", async () => {
 		for (const book of [
 			makeBook({ positionUnit: "word" }),
 			{ ...pageBook, isCopy: true },
@@ -444,5 +454,107 @@ describe("Move out of your own storage (LESE-397.4)", () => {
 		);
 		await click(view?.getButton("Dismiss") as HTMLElement);
 		expect(row()).not.toContain("The old file stays");
+	});
+});
+
+describe("A text book's original (LESE-397.6)", () => {
+	const TEXT_SHA = "e".repeat(64);
+	const textBook = makeBook({
+		id: "t1",
+		title: "Gatsby",
+		fileFormat: "epub",
+		originalFormat: "epub",
+		positionUnit: "word",
+		filePath: `originals/${TEXT_SHA}.epub`,
+		originalSha256: TEXT_SHA,
+		sourceSha256: TEXT_SHA,
+		originKey: "k1",
+	});
+	const textInCloud = (): OriginalListResponse => ({
+		usedBytes: 120 * MIB,
+		quotaBytes: 500 * MIB,
+		originalBytes: 2 * MIB,
+		textOriginalBytes: 2 * MIB,
+		files: [{ sha256: TEXT_SHA, bytes: 2 * MIB, title: "Gatsby", yields: true }],
+	});
+	const friendReading = [
+		{
+			originKey: "k1",
+			members: [
+				{ identity: { userId: "ben", name: "Ben" }, isSelf: false },
+				{ identity: { userId: "me", name: "Me" }, isSelf: true },
+			],
+		},
+	];
+
+	it("names its place and moves it off Lesefluss cloud without asking who reads it", async () => {
+		env.synced = textInCloud();
+		env.buddyReads = friendReading;
+		await show(textBook);
+		expect(row()).toContain("Lesefluss cloud");
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(view?.text()).not.toContain("Ben reads this book");
+		expect(view?.text()).toContain("Other devices can still read it, but can't upgrade it.");
+		expect(radio("device").disabled).toBe(false);
+	});
+
+	it("offers Download original on a device without the file, and lands it as the book's original", async () => {
+		env.synced = textInCloud();
+		const elsewhere = { ...textBook, filePath: null, originalSha256: null } as Book;
+		await show(elsewhere);
+		await click(view?.getButton("Download original") as HTMLElement);
+		expect(env.downloadOriginalFile).toHaveBeenCalledWith(elsewhere, expect.anything());
+		expect(view?.text()).not.toContain("Nothing was kept");
+
+		env.downloadOriginalFile.mockResolvedValueOnce("different");
+		await click(view?.getButton("Download original") as HTMLElement);
+		expect(view?.text()).toContain("The downloaded file isn't this book. Nothing was kept.");
+	});
+
+	it("offers no Download original once the book has its file", async () => {
+		env.synced = textInCloud();
+		await show(textBook);
+		expect(view?.text()).not.toContain("Download original");
+	});
+
+	it("counts the space text books' originals hold as room for a page book's file", async () => {
+		env.synced = {
+			usedBytes: 450 * MIB,
+			quotaBytes: 500 * MIB,
+			originalBytes: 200 * MIB,
+			textOriginalBytes: 200 * MIB,
+			files: [],
+		};
+		await show(pageBook);
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(view?.text()).not.toContain("Not enough space");
+		expect(radio("cloud").disabled).toBe(false);
+	});
+
+	it("keeps Download original laid out while the list loads, enabled once the place is known", async () => {
+		env.synced = undefined;
+		const elsewhere = { ...textBook, filePath: null, originalSha256: null } as Book;
+		await show(elsewhere);
+		expect((view?.getButton("Download original") as HTMLButtonElement).disabled).toBe(true);
+		env.synced = textInCloud();
+		await show(elsewhere);
+		expect((view?.getButton("Download original") as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it("downloads the original from the user's storage when it is kept there", async () => {
+		env.synced = { ...textInCloud(), files: [], originalBytes: 0, textOriginalBytes: 0 };
+		env.connections = [bucket];
+		const placed = {
+			...textBook,
+			filePath: null,
+			originalSha256: null,
+			sourceConnectorId: bucket.id,
+			sourcePath: "books/gatsby.epub",
+		} as Book;
+		await show(placed);
+		expect(row()).toContain("My bucket");
+		await click(view?.getButton("Download original") as HTMLElement);
+		expect(env.keepBookOffline).toHaveBeenCalledWith(placed, expect.anything());
+		expect(env.downloadOriginalFile).not.toHaveBeenCalled();
 	});
 });

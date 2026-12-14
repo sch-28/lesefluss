@@ -1153,6 +1153,12 @@ export const syncOriginalFiles = pgTable(
 		completingSince: timestamp("completing_since"),
 		/** Set while a removal talks to the store, so no new upload starts on its key meanwhile. */
 		removingSince: timestamp("removing_since"),
+		/**
+		 * Sent unasked (a text book's original after import): it gives way when a
+		 * book's text, images or a page file need the room. An upload the user
+		 * asked for never does (LESE-397.6).
+		 */
+		yields: boolean("yields").notNull().default(false),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 		finishedAt: timestamp("finished_at"),
 	},

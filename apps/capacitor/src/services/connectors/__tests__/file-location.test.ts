@@ -127,6 +127,21 @@ describe("File location (LESE-270.5)", () => {
 		expect(hasOwnFile({ ...own, positionUnit: "word" as const })).toBe(false);
 	});
 
+	it("gives a text book imported from a file its original to place, never a pasted text (LESE-397.6)", () => {
+		const text = {
+			positionUnit: "word" as const,
+			isCopy: false,
+			deleted: false,
+			sourceSha256: "a".repeat(64),
+			originalFormat: "epub",
+		};
+		expect(hasOwnFile(text)).toBe(true);
+		expect(hasOwnFile({ ...text, originalFormat: "TXT" })).toBe(true);
+		expect(hasOwnFile({ ...text, originalFormat: null })).toBe(false);
+		expect(hasOwnFile({ ...text, sourceSha256: null })).toBe(false);
+		expect(hasOwnFile({ ...text, isCopy: true })).toBe(false);
+	});
+
 	it("frees the synced copy only once the file in your storage is the same file", async () => {
 		expect(await moveToYourStorage("b1")).toBe("moved");
 		expect(state.forgotten).toEqual(["b1"]);

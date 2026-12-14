@@ -978,7 +978,11 @@ export type SyncResponse = {
  * Measured by the server from what it stores; the client-supplied `fileSize`
  * plays no part.
  */
-export type ContentQuota = { usedBytes: number; quotaBytes: number };
+/**
+ * `yieldingBytes`: the part of `usedBytes` that originals sent unasked hold.
+ * They give way to anything else, so a write the user wants has that much more room.
+ */
+export type ContentQuota = { usedBytes: number; quotaBytes: number; yieldingBytes?: number };
 
 export const CONTENT_QUOTA_EXCEEDED = "content_quota_exceeded";
 

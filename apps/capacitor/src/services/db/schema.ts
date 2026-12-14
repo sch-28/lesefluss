@@ -438,7 +438,8 @@ export const originalUploads = sqliteTable("original_uploads", {
 	uploadId: text("upload_id"),
 	/** The first part not yet confirmed sent under `uploadId`. */
 	nextPart: integer("next_part").notNull().default(1),
-	state: text("state", { enum: ["active", "failed", "refused"] }).notNull(),
+	/** `auto`: a text book's original, sent unasked; it never fails or refuses aloud. */
+	state: text("state", { enum: ["active", "auto", "failed", "refused"] }).notNull(),
 	/** `failed`: the reason shown; `refused`: JSON `{needed, free, quota}`. */
 	error: text("error"),
 	updatedAt: integer("updated_at").notNull(),

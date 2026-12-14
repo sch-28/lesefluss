@@ -52,6 +52,8 @@ export type MoveTargetsInput = {
 	serverMovesPlaces: boolean;
 	isOnline: boolean;
 	hasFileHere: boolean;
+	/** A text book's original: its text syncs on its own, so other devices only lose Upgrade book. */
+	isTextBook: boolean;
 	/** The file can be downloaded here from the connection it is in: set up here, and this device keeps files. */
 	canFetchHere: boolean;
 	isUnreadable: boolean;
@@ -119,13 +121,19 @@ function target(
 	return { id, title, sub, isCurrent: false, move: null, isWarning: false, ...extra };
 }
 
+const TEXT_STAYS_CLAUSE = "other devices can still read it, but can't upgrade it.";
+const TEXT_STAYS = `O${TEXT_STAYS_CLAUSE.slice(1)}`;
+
 function deviceTarget(input: MoveTargetsInput): MoveTarget {
 	const title = "This device";
 	const { current } = input;
 	if (current.kind === "device")
-		return target("device", title, "Where it is now. Other devices can't open the file.", {
-			isCurrent: true,
-		});
+		return target(
+			"device",
+			title,
+			`Where it is now. ${input.isTextBook ? TEXT_STAYS : "Other devices can't open the file."}`,
+			{ isCurrent: true },
+		);
 	if (current.kind === "storage") {
 		const blocked =
 			fetchBlock(input, "device", title) ?? readersCheck(input, "device", title, null);
@@ -133,7 +141,7 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 		return target(
 			"device",
 			title,
-			`Kept on this device only: your other devices can't open the file any more.${input.hasFileHere ? "" : FETCHES_FIRST}`,
+			`Kept on this device only: ${input.isTextBook ? TEXT_STAYS_CLAUSE : "your other devices can't open the file any more."}${input.hasFileHere ? "" : FETCHES_FIRST}`,
 			{ move: "leave-to-device" },
 		);
 	}
@@ -154,7 +162,7 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 	return target(
 		"device",
 		title,
-		`Leaves Lesefluss cloud.${frees} Your other devices can't open the file.`,
+		`Leaves Lesefluss cloud.${frees} ${input.isTextBook ? TEXT_STAYS : "Your other devices can't open the file."}`,
 		{ move: "stop-syncing" },
 	);
 }
@@ -251,7 +259,9 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 			id,
 			c.label,
 			current.kind === "cloud"
-				? "Open the book here first to download its file: the file is stored from this device."
+				? input.isTextBook
+					? "Download the original here first: the file is stored from this device."
+					: "Open the book here first to download its file: the file is stored from this device."
 				: "The file isn't on this device.",
 		);
 	if (input.isUnreadable) return target(id, c.label, UPLOAD_REASONS.unreadable);

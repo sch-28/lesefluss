@@ -352,6 +352,11 @@ async function finishImportInBackground(
 	if (payload.original && !payload.pageCount) {
 		const kept = await saveOriginalFile(id, payload.original);
 		if (kept && payload.fileFormat === "pdf") await openNewPdfAsPages(id);
+		// Lazily: the upload pulls in the sync client, which an import does not need otherwise.
+		if (kept)
+			void import("../sync/original-upload")
+				.then((uploads) => uploads.queueTextOriginalUpload(id))
+				.catch((err) => log.warn("book-import", "could not queue the original's upload:", err));
 	}
 	if (blobImages) {
 		const startedAt = performance.now();

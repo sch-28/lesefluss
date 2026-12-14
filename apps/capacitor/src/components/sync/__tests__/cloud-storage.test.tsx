@@ -10,12 +10,14 @@ const MIB = 1024 * 1024;
 const storage: { current: CloudStorage | undefined } = { current: undefined };
 const synced: { current: OriginalListResponse | undefined } = { current: undefined };
 const stop = { mutateAsync: vi.fn(async (_sha: string) => {}) };
+const removeAll = { mutateAsync: vi.fn(async () => {}) };
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
 	useCloudStorage: () => ({ data: storage.current }),
 	useSyncedFiles: (enabled: boolean) => ({ data: enabled ? synced.current : undefined }),
 	useStopSyncingFile: () => stop,
+	useRemoveTextOriginals: () => removeAll,
 }));
 vi.mock("@/components/toast", () => ({ toast }));
 vi.mock("@tanstack/react-router", () => ({
@@ -34,6 +36,7 @@ afterEach(() => {
 	view = undefined;
 	synced.current = undefined;
 	stop.mutateAsync.mockReset();
+	removeAll.mutateAsync.mockReset();
 	toast.success.mockReset();
 	toast.error.mockReset();
 	vi.useRealTimers();
@@ -197,5 +200,87 @@ describe("CloudStorageSection", () => {
 		view = await render(<CloudStorageSection />);
 		expect(view.text()).not.toContain("Synced files");
 		expect(view.container.querySelector("button")).toBeNull();
+	});
+
+	describe("text books' originals (LESE-397.6)", () => {
+		const withTextOriginals = () => {
+			storage.current = {
+				quota: { usedBytes: 1 * MIB, quotaBytes: 500 * MIB },
+				notBackedUp: [],
+				syncedFiles: null,
+			};
+			synced.current = {
+				usedBytes: 100 * MIB,
+				quotaBytes: 500 * MIB,
+				originalBytes: 50 * MIB,
+				textOriginalBytes: 20 * MIB,
+				files: [
+					{ sha256: "f".repeat(64), bytes: 30 * MIB, title: "Folio", yields: false },
+					{ sha256: "g".repeat(64), bytes: 20 * MIB, title: "Gatsby", yields: true },
+				],
+			};
+		};
+
+		it("counts them apart as Original files and keeps them out of the synced files list", async () => {
+			withTextOriginals();
+			view = await render(<CloudStorageSection />);
+			expect(view.text()).toContain(
+				"Books and covers 50 MB · Synced files 30 MB · Original files 20 MB",
+			);
+			expect(view.text()).toContain("Original files20 MBRemove all");
+			expect(view.container.querySelector("button[aria-label='Stop syncing Gatsby']")).toBeNull();
+			expect(
+				view.container.querySelector("button[aria-label='Stop syncing Folio']"),
+			).not.toBeNull();
+		});
+
+		it("shows no synced files block when only text books' originals are stored", async () => {
+			withTextOriginals();
+			const only = synced.current as OriginalListResponse;
+			synced.current = { ...only, originalBytes: 20 * MIB, files: [only.files[1]] };
+			view = await render(<CloudStorageSection />);
+			expect(view.text()).toContain("Books and covers 80 MB · Original files 20 MB");
+			expect(view.text()).not.toContain("Synced files");
+			expect(view.text()).toContain("Remove all");
+		});
+
+		it("removes them all once the Undo window closes, and says so when that fails", async () => {
+			withTextOriginals();
+			view = await render(<CloudStorageSection />);
+			const button = view.container.querySelector<HTMLButtonElement>(
+				"button[aria-label='Remove all original files']",
+			);
+			if (!button) throw new Error("no Remove all button");
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			removeAll.mutateAsync.mockRejectedValueOnce(new Error("down"));
+			await act(async () => button.click());
+			expect(view.text()).not.toContain("Remove all");
+			expect(toast.success).toHaveBeenCalledWith("Removed the original files", {
+				action: { label: "Undo", onClick: expect.any(Function) },
+			});
+			expect(removeAll.mutateAsync).not.toHaveBeenCalled();
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+			});
+			expect(removeAll.mutateAsync).toHaveBeenCalledOnce();
+			expect(toast.error).toHaveBeenCalledWith("Could not remove the original files. Try again.");
+			expect(view.text()).toContain("Remove all");
+		});
+
+		it("keeps them when the removal is undone", async () => {
+			withTextOriginals();
+			view = await render(<CloudStorageSection />);
+			const button = view.container.querySelector<HTMLButtonElement>(
+				"button[aria-label='Remove all original files']",
+			);
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+			await act(async () => button?.click());
+			await act(async () => toast.success.mock.calls[0][1].action.onClick());
+			expect(view.text()).toContain("Remove all");
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+			});
+			expect(removeAll.mutateAsync).not.toHaveBeenCalled();
+		});
 	});
 });

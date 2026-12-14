@@ -274,6 +274,12 @@ describe("blockAfterPull", () => {
 		});
 	});
 
+	it("counts originals sent unasked as room, since they give way to a book's text (LESE-397.6)", () => {
+		const block = { books: { a: 30 }, freeBytes: 0 };
+		const full = { usedBytes: 1_000, quotaBytes: 1_000, yieldingBytes: 40 };
+		expect(blockAfterPull(block, full, none, all)).toBeNull();
+	});
+
 	it("keeps every book while none fits", () => {
 		const block = { books: { a: 30, b: 20 }, freeBytes: 0 };
 		expect(blockAfterPull(block, quota(19), none, all)?.books).toEqual({ a: 30, b: 20 });

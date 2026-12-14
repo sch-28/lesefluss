@@ -49,6 +49,7 @@ import {
 	serverTakesConnectors,
 	serverTakesFolderWatch,
 	serverTakesPageBooks,
+	serverYieldsTextOriginals,
 	takesPageMarks,
 	unitOf,
 } from "@lesefluss/core";
@@ -121,6 +122,7 @@ import {
 import { ServerOlderError, setServerOlder } from "./server-older";
 import { setServerMovesPlaces } from "./server-place-moves";
 import { setServerSharesConnectors } from "./server-shares";
+import { setServerYieldsTextOriginals } from "./server-text-originals";
 import {
 	clearToken,
 	endUnstoredSession,
@@ -1017,6 +1019,9 @@ export async function pullSync(): Promise<Set<string>> {
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
 		await setServerMovesPlaces(_serverMovesPlaces).catch(() => {});
+		await setServerYieldsTextOriginals(serverYieldsTextOriginals(data.serverCapabilities)).catch(
+			() => {},
+		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverMovesPlaces });
 
 		// The server tells us outright which books it stores content for. Older

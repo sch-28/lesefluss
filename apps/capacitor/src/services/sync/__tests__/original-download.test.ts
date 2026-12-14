@@ -281,6 +281,29 @@ describe("downloadOriginalFile", () => {
 		expect(invalidated).toContainEqual({ queryKey: bookKeys.filePath(book.id), exact: true });
 	});
 
+	it("keeps a text book's original as its original and leaves its text alone (LESE-397.6)", async () => {
+		const book = await addMissingFileBook({
+			fileFormat: "epub",
+			originalFormat: "epub",
+			positionUnit: "word",
+		});
+		expect(await downloadOriginalFile(book)).toBe("attached");
+		const sha = hex(server.file);
+		expect(store.files.get(`${sha}.epub`)).toEqual(server.file);
+		const after = await getBook(book.id);
+		expect(after).toMatchObject({
+			filePath: `originals/${sha}.epub`,
+			originalSha256: sha,
+			sourceSha256: sha,
+			fileFormat: "epub",
+			positionUnit: "word",
+			wordCount: book.wordCount,
+			wordPosition: book.wordPosition,
+			updatedAt: book.updatedAt,
+		});
+		expect(invalidated).toContainEqual({ queryKey: bookKeys.detail(book.id), exact: true });
+	});
+
 	it("keeps nothing when the whole file hashes to another book, even with the size right", async () => {
 		const book = await addMissingFileBook();
 		server.file = makeFile(server.file.length, 7);

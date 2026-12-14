@@ -45,7 +45,12 @@ export function useFileSyncState(book: Book, isLoggedIn: boolean, asksServer: bo
 	useEffect(() => {
 		if (listedAfterStore) dropStoredView(book.id);
 	}, [listedAfterStore, book.id]);
-	const space = listed ?? cloud?.quota ?? null;
+	const held = listed ?? cloud?.quota ?? null;
+	// Originals sent unasked give way to anything the user moves here.
+	const yielding = (listed ? listed.textOriginalBytes : cloud?.quota?.yieldingBytes) ?? 0;
+	const space = held
+		? { usedBytes: Math.max(0, held.usedBytes - yielding), quotaBytes: held.quotaBytes }
+		: null;
 	const state = fileSyncState({
 		isLoggedIn,
 		isOnline,
@@ -53,7 +58,7 @@ export function useFileSyncState(book: Book, isLoggedIn: boolean, asksServer: bo
 		view,
 		syncedBytes: files ? (entry?.bytes ?? false) : null,
 		listFailed: syncedFiles.isError || (!isOnline && !listed),
-		space: space ? { usedBytes: space.usedBytes, quotaBytes: space.quotaBytes } : null,
+		space,
 	});
 	return {
 		state,
@@ -62,7 +67,7 @@ export function useFileSyncState(book: Book, isLoggedIn: boolean, asksServer: bo
 		isListed: files !== null,
 		isStored: !!entry,
 		storedBytes: entry?.bytes ?? null,
-		space: space ? { usedBytes: space.usedBytes, quotaBytes: space.quotaBytes } : null,
+		space,
 		syncedFiles,
 	};
 }

@@ -3,7 +3,7 @@ import { log } from "../../utils/log";
 import type { AttachOutcome } from "../book-import/page-book-link";
 import { hasOwnFile } from "../connectors/file-location";
 import {
-	hasStoragePlace,
+	hasFilePlace,
 	type KeepOfflineOptions,
 	keepBookOffline,
 } from "../connectors/streamed-book";
@@ -125,7 +125,7 @@ async function withDeviceFile(
 	deps: MoveOutDeps,
 ): Promise<{ book: Book; connectionId: string; fetched: boolean }> {
 	const book = await getBook(bookId);
-	if (!book || !hasOwnFile(book) || !hasStoragePlace(book) || !book.sourceSha256)
+	if (!book || !hasOwnFile(book) || !hasFilePlace(book) || !book.sourceSha256)
 		throw failed("MOVE_GONE");
 	const connectionId = book.sourceConnectorId ?? "";
 	if (book.filePath) return { book, connectionId, fetched: false };

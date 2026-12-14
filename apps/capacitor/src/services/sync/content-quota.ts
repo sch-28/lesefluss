@@ -145,7 +145,7 @@ export function blockAfterPull(
 	serverContentIds: ReadonlySet<string>,
 	liveBookIds: ReadonlySet<string>,
 ): QuotaBlock | null {
-	const freeBytes = Math.max(0, quota.quotaBytes - quota.usedBytes);
+	const freeBytes = Math.max(0, quota.quotaBytes - (quota.usedBytes - (quota.yieldingBytes ?? 0)));
 	const grew = freeBytes > block.freeBytes;
 	const sized: [string, number][] = [];
 	const books: Record<string, number | null> = {};

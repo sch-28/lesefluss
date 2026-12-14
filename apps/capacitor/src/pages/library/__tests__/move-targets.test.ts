@@ -27,6 +27,7 @@ const input = (over: Partial<MoveTargetsInput> = {}): MoveTargetsInput => ({
 	serverMovesPlaces: false,
 	isOnline: true,
 	hasFileHere: true,
+	isTextBook: false,
 	canFetchHere: true,
 	isUnreadable: false,
 	fileBytes: 184 * MB,
@@ -275,6 +276,51 @@ describe("moving out of the user's own storage (LESE-397.4)", () => {
 	it("still refuses a full Lesefluss cloud", () => {
 		const full = fromStorage({ cloudSpace: { usedBytes: 490 * MB, quotaBytes: 500 * MB } });
 		expect(byId(full, "cloud")).toMatchObject({ move: null, isWarning: true });
+	});
+});
+
+describe("a text book's original (LESE-397.6)", () => {
+	const text = (over: Partial<MoveTargetsInput> = {}) => input({ isTextBook: true, ...over });
+	const stays = "Other devices can still read it, but can't upgrade it.";
+
+	it("says other devices keep reading it wherever the file goes", () => {
+		expect(byId(moveTargets(text()), "device").sub).toBe(`Where it is now. ${stays}`);
+		const fromCloud = byId(moveTargets(text({ current: { kind: "cloud" } })), "device");
+		expect(fromCloud.move).toBe("stop-syncing");
+		expect(fromCloud.sub).toContain(stays);
+		const fromStorage = byId(
+			moveTargets(
+				text({
+					current: { kind: "storage", connectionId: "s3" },
+					serverMovesPlaces: true,
+					placeConnectionId: "s3",
+					connections: [s3()],
+				}),
+			),
+			"device",
+		);
+		expect(fromStorage.move).toBe("leave-to-device");
+		expect(fromStorage.sub).toBe(
+			"Kept on this device only: other devices can still read it, but can't upgrade it.",
+		);
+	});
+
+	it("asks for the original here before a connection can store it from Lesefluss cloud", () => {
+		const target = byId(
+			moveTargets(
+				text({
+					current: { kind: "cloud" },
+					hasFileHere: false,
+					serverMovesPlaces: true,
+					connections: [s3({ id: "ok" })],
+				}),
+			),
+			"connection:ok",
+		);
+		expect(target.move).toBeNull();
+		expect(target.sub).toBe(
+			"Download the original here first: the file is stored from this device.",
+		);
 	});
 });
 

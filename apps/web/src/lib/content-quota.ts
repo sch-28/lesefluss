@@ -10,7 +10,7 @@ import type { DbExecutor, Tx } from "~/db";
 import { syncBookRevisions, syncBooks, syncCollections } from "~/db/schema";
 import { blobUsage } from "~/lib/blobs/access";
 import { withoutContent } from "~/lib/book-revisions";
-import { originalUsage } from "~/lib/originals/usage";
+import { evictTextOriginals, originalUsage, textOriginalUsage } from "~/lib/originals/usage";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
@@ -110,6 +110,23 @@ async function revisionMapBytes(exec: DbExecutor, userId: string): Promise<numbe
 }
 
 /**
+ * The account's usage once text books' originals, the quota's lower tier, have
+ * made room for `addedBytes`. Nothing is freed when even all of them would not
+ * make it fit. The caller holds `lockContentQuota`.
+ */
+export async function usageMakingRoom(
+	tx: Tx,
+	userId: string,
+	addedBytes: number,
+	quotaBytes = contentQuotaBytes(),
+): Promise<number> {
+	const usedBytes = await contentUsage(tx, userId);
+	const over = usedBytes + addedBytes - quotaBytes;
+	if (over <= 0 || (await textOriginalUsage(tx, userId)) < over) return usedBytes;
+	return usedBytes - (await evictTextOriginals(tx, userId, over));
+}
+
+/**
  * Locks the account's quota and throws if `addedBytes` more would exceed it.
  * For writes that add one whole row (article import, share copy).
  */
@@ -120,7 +137,7 @@ export async function reserveContentQuota(
 	quotaBytes = contentQuotaBytes(),
 ): Promise<void> {
 	await lockContentQuota(tx, userId);
-	const usedBytes = await contentUsage(tx, userId);
+	const usedBytes = await usageMakingRoom(tx, userId, addedBytes, quotaBytes);
 	if (usedBytes + addedBytes > quotaBytes) {
 		throw new ContentQuotaExceededError({ usedBytes, quotaBytes });
 	}
@@ -256,6 +273,9 @@ function withoutRejectedContent(book: SyncBook): SyncBook {
  * `addedBytes` is what else a book's content brings along when it lands (the
  * map of a revision it introduces), charged to that book.
  *
+ * Text books' originals give way first: the plan counts them as free, and as
+ * many as the admitted books need are freed.
+ *
  * A rejected book is still upserted, minus its content, so its position,
  * metadata and highlights keep syncing. A server row without content is skipped
  * by other devices' pull, so it never shows up there as an empty book.
@@ -268,9 +288,14 @@ export async function fitPushToContentQuota(
 	quotaBytes = contentQuotaBytes(),
 ): Promise<{ books: SyncBook[]; rejected: Map<string, number>; quota: ContentQuota }> {
 	const usedBytes = await contentUsage(tx, userId);
+	const yielding = await textOriginalUsage(tx, userId);
 	const relevantIds = books.filter((b) => b.deleted || carriesBlobs(b)).map((b) => b.bookId);
 	if (relevantIds.length === 0) {
-		return { books, rejected: new Map(), quota: { usedBytes, quotaBytes } };
+		return {
+			books,
+			rejected: new Map(),
+			quota: { usedBytes, quotaBytes, yieldingBytes: yielding },
+		};
 	}
 
 	const rows = await tx
@@ -302,15 +327,25 @@ export async function fitPushToContentQuota(
 	const plan = planContentQuota(
 		books.filter((b) => relevant.has(b.bookId)),
 		stored,
-		usedBytes,
+		usedBytes - yielding,
 		quotaBytes,
 		addedBytes,
+	);
+	const grown = plan.usedBytes - (usedBytes - yielding);
+	const freed = await evictTextOriginals(
+		tx,
+		userId,
+		Math.min(grown, plan.usedBytes + yielding - quotaBytes),
 	);
 	return {
 		books: books.map((book) =>
 			plan.rejected.has(book.bookId) ? withoutRejectedContent(book) : book,
 		),
 		rejected: plan.rejected,
-		quota: { usedBytes: plan.usedBytes, quotaBytes },
+		quota: {
+			usedBytes: plan.usedBytes + yielding - freed,
+			quotaBytes,
+			yieldingBytes: yielding - freed,
+		},
 	};
 }

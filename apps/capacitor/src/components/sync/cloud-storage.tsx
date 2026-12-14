@@ -9,6 +9,7 @@ import { toast } from "@/components/toast";
 import { useUndoableDelete } from "@/pages/library/stats/use-undoable-delete";
 import {
 	useCloudStorage,
+	useRemoveTextOriginals,
 	useStopSyncingFile,
 	useSyncedFiles,
 } from "@/services/db/hooks/use-cloud-storage";
@@ -47,14 +48,10 @@ export function CloudStorageSection() {
 					aria-label="Cloud storage used"
 					aria-valuetext={usage}
 				/>
-				{files && files.originalBytes > 0 && (
-					<p className="text-muted-foreground text-xs">
-						Books and covers {formatBytes(Math.max(0, files.usedBytes - files.originalBytes))} ·
-						Synced files {formatBytes(files.originalBytes)}
-					</p>
-				)}
+				{files && files.originalBytes > 0 && <UsageSplit files={files} />}
 			</div>
-			{files && files.files.length > 0 && <SyncedFiles files={files.files} />}
+			{files && <TextOriginals files={files} />}
+			{files && <SyncedFiles files={files.files.filter((file) => !file.yields)} />}
 			{notBackedUp.length > 0 && (
 				<div className="border-border border-t py-3">
 					<div className="px-4 font-medium text-destructive text-sm">
@@ -81,6 +78,63 @@ export function CloudStorageSection() {
 				</div>
 			)}
 		</SettingsSection>
+	);
+}
+
+function UsageSplit({ files }: { files: OriginalListResponse }) {
+	const textBytes = files.textOriginalBytes ?? 0;
+	const parts = [
+		`Books and covers ${formatBytes(Math.max(0, files.usedBytes - files.originalBytes))}`,
+		files.originalBytes > textBytes &&
+			`Synced files ${formatBytes(files.originalBytes - textBytes)}`,
+		textBytes > 0 && `Original files ${formatBytes(textBytes)}`,
+	].filter(Boolean);
+	return <p className="text-muted-foreground text-xs">{parts.join(" · ")}</p>;
+}
+
+const ALL_TEXT_ORIGINALS = "text-originals";
+
+/** Text books' originals are kept unasked, so they go all at once, with an Undo like a single file. */
+function TextOriginals({ files }: { files: OriginalListResponse }) {
+	const remove = useRemoveTextOriginals();
+	const { hidden, deleteLater } = useUndoableDelete(async () => {
+		try {
+			await remove.mutateAsync();
+		} catch (error) {
+			toast.error("Could not remove the original files. Try again.");
+			throw error;
+		}
+	});
+	const bytes = files.textOriginalBytes ?? 0;
+	// Per size, so originals sent after a removal show again.
+	const id = `${ALL_TEXT_ORIGINALS}:${bytes}`;
+	if (bytes === 0 || hidden.has(id)) return null;
+	return (
+		<div className="border-border border-t py-3">
+			<div className={LIST_ROW}>
+				<span className={`${LIST_ROW_LABEL} min-w-0 flex-1`}>Original files</span>
+				<span className={`${LIST_ROW_VALUE} shrink-0 text-muted-foreground`}>
+					{formatBytes(bytes)}
+				</span>
+				<Button
+					variant="outline"
+					size="sm"
+					aria-label="Remove all original files"
+					onClick={() => {
+						const undo = deleteLater([id]);
+						toast.success("Removed the original files", {
+							action: { label: "Undo", onClick: undo },
+						});
+					}}
+				>
+					Remove all
+				</Button>
+			</div>
+			<p className="mt-1 px-4 text-muted-foreground text-xs">
+				The files your books were imported from, kept so another device can upgrade a book. They
+				give way when space is needed; removing keeps them on the devices that have them.
+			</p>
+		</div>
 	);
 }
 

@@ -58,6 +58,7 @@ import { revisionHashes, revisionKey, revisionMapsBetween } from "~/lib/book-rev
 import { contentQuotaBytes, contentUsage } from "~/lib/content-quota";
 import { catchUpCopies } from "~/lib/copy-revisions";
 import { originKey } from "~/lib/origin";
+import { textOriginalUsage } from "~/lib/originals/usage";
 import { checkLimit } from "~/lib/rate-limit";
 import { type StorageCopyPlace, storageCopyPlaces } from "~/lib/social/page-book-copy";
 import { withheldFrom } from "~/lib/sync-capability-gate";
@@ -397,6 +398,7 @@ async function readUserSyncData(
 		.from(syncSpeedTests)
 		.where(eq(syncSpeedTests.userId, userId));
 	const usedBytes = await contentUsage(tx, userId);
+	const yieldingBytes = await textOriginalUsage(tx, userId);
 	const storagePlaces = await storageCopyPlaces(tx, userId, new Date(asOf));
 
 	const withheld = withheldFrom(allBooks, capabilities, { viewerId: userId, storagePlaces });
@@ -490,7 +492,7 @@ async function readUserSyncData(
 		...withheldSummary(
 			allBooks.filter((b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId)),
 		),
-		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes() },
+		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes(), yieldingBytes },
 		books: books.map((b) => {
 			const content = contentMap.get(b.bookId);
 			const tombstoneOfWithheld = withheld.has(b.bookId);

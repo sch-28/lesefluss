@@ -1,3 +1,4 @@
+import { isSyncedOriginalFormat } from "@lesefluss/core";
 import { getBook } from "../db/queries/books";
 import type { Book } from "../db/schema";
 import { isPageBook } from "../page-books";
@@ -5,15 +6,23 @@ import { forgetOriginalUpload } from "../sync/original-upload";
 import { dropReservation, getSyncedFiles, stopSyncingFile } from "../sync/synced-files";
 import { fingerprintRemoteFile } from "./remote-file";
 import { storageSourceFor } from "./storage-import";
-import { hasStoragePlace, storageFileOf } from "./streamed-book";
+import { hasFilePlace, storageFileOf } from "./streamed-book";
 
 /**
  * A book whose original file is the user's to place: Book details shows where
  * it is stored and offers Move. A page book's pages are its file, so every own
- * page book has one somewhere; text books join with LESE-397.6.
+ * page book has one somewhere; a text book has one when it was imported from
+ * a file whose format syncs, not when it was pasted or saved from the web.
  */
-export function hasOwnFile(book: Pick<Book, "positionUnit" | "isCopy" | "deleted">): boolean {
-	return isPageBook(book) && !book.isCopy && !book.deleted;
+export function hasOwnFile(
+	book: Pick<Book, "positionUnit" | "isCopy" | "deleted"> &
+		Partial<Pick<Book, "sourceSha256" | "originalFormat">>,
+): boolean {
+	if (book.isCopy || book.deleted) return false;
+	return (
+		isPageBook(book) ||
+		(!!book.sourceSha256 && isSyncedOriginalFormat(book.originalFormat?.toLowerCase()))
+	);
 }
 
 /** Where a book's file is kept for the account; Lesefluss cloud wins over a place it also has. */
@@ -53,7 +62,7 @@ export async function moveToYourStorage(
 	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
 ): Promise<MoveOutcome> {
 	const book = await getBook(bookId);
-	if (!book || !hasStoragePlace(book) || !book.sourceSha256) return "gone";
+	if (!book || !hasOwnFile(book) || !hasFilePlace(book) || !book.sourceSha256) return "gone";
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
 	const { sha256 } = await fingerprintRemoteFile(source, storageFileOf(source, book), {
 		signal,

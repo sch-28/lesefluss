@@ -41,7 +41,7 @@ const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
 
-function downloadMessage(failure: DownloadFailure, isCopy: boolean): string {
+export function downloadMessage(failure: DownloadFailure, isCopy: boolean): string {
 	switch (failure.kind) {
 		case "offline":
 			return "The connection is gone. Nothing was kept.";

@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import {
+	isSyncedOriginalFormat,
 	ORIGINAL_PART_BYTES,
 	type OriginalCompleteRequest,
 	type OriginalCompleteResponse,
@@ -9,6 +10,7 @@ import {
 	type OriginalPartsRequest,
 	type OriginalPartsResponse,
 	type OriginalQuotaExceeded,
+	type OriginalRemoveRequest,
 	type OriginalReserveRequest,
 	type OriginalReserveResponse,
 	originalPartBytes,
@@ -33,6 +35,7 @@ import type { ByteSource } from "../originals/paths";
 import { isPageBook } from "../page-books";
 import { queryClient } from "../query-client";
 import { inThreadHasher, openPartHasher } from "./part-hash";
+import { getServerYieldsTextOriginals } from "./server-text-originals";
 import { stopSyncingFile } from "./synced-files";
 
 export type SpaceRefusal = { needed: number; free: number; quota: number };
@@ -47,18 +50,26 @@ export type UploadView =
 	| { phase: "stored"; bytes: number };
 
 /**
- * Only a page book whose file on this device is the one the server knows it by:
+ * Only a book whose file on this device is the one the server knows it by:
  * a converted CBR keeps a CBZ whose fingerprint is not the book's. A copy's file
- * is the friend's to sync, not this account's.
+ * is the friend's to sync, not this account's. A text book's kept original
+ * counts once its format syncs; a pasted or web text has none.
  */
 export function canSyncFile(
 	book: Pick<
 		Book,
-		"positionUnit" | "deleted" | "filePath" | "originalSha256" | "sourceSha256" | "size" | "isCopy"
+		| "positionUnit"
+		| "deleted"
+		| "filePath"
+		| "originalSha256"
+		| "sourceSha256"
+		| "size"
+		| "isCopy"
+		| "originalFormat"
 	>,
 ): boolean {
 	return (
-		isPageBook(book) &&
+		(isPageBook(book) || isSyncedOriginalFormat(book.originalFormat?.toLowerCase())) &&
 		!book.deleted &&
 		!book.isCopy &&
 		Boolean(book.filePath) &&
@@ -109,8 +120,11 @@ let loaded: Promise<void> | null = null;
 let epoch = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const networkFailures = new Map<string, number>();
+/** Books whose original goes up unasked: their run shows nothing until the user asks for it. */
+const quiet = new Set<string>();
 
 function setView(bookId: string, view: UploadView | null): void {
+	if (view && quiet.has(bookId)) return;
 	if (view) views.set(bookId, view);
 	else views.delete(bookId);
 	for (const listener of listeners) listener();
@@ -165,7 +179,8 @@ export function loadOriginalUploads(): Promise<void> {
 		.then((rows) => {
 			if (at !== epoch) return;
 			for (const row of rows) {
-				if (!views.has(row.bookId)) setView(row.bookId, viewOfRow(row, "paused"));
+				if (row.state !== "auto" && !views.has(row.bookId))
+					setView(row.bookId, viewOfRow(row, "paused"));
 			}
 		})
 		.catch((err) => {
@@ -189,7 +204,7 @@ export async function resumeOriginalUploads(): Promise<void> {
 		if (row.state === "failed" && row.error === UPLOAD_REASONS.notOnServer) {
 			await retryOriginalUpload(row.bookId);
 			if (at !== epoch) return;
-		} else if (row.state === "active") enqueue(row.bookId);
+		} else if (row.state === "active" || row.state === "auto") enqueue(row.bookId);
 	}
 	kick();
 }
@@ -218,8 +233,40 @@ export async function startOriginalUpload(book: Book): Promise<void> {
 	if (at !== epoch) return;
 	await putOriginalUpload(row);
 	networkFailures.delete(book.id);
+	quiet.delete(book.id);
 	setView(book.id, viewOfRow(row, "uploading"));
 	enqueue(book.id);
+	kick();
+}
+
+/**
+ * A text book's original goes to Lesefluss cloud by default, in the space its
+ * text, images and page books leave: the server refuses it rather than make
+ * room, and a refusal only means it stays on this device.
+ */
+export async function queueTextOriginalUpload(bookId: string): Promise<void> {
+	if (!(await getServerYieldsTextOriginals())) return;
+	const book = await getBook(bookId);
+	if (!book || isPageBook(book) || !canSyncFile(book) || !book.sourceSha256) return;
+	// Kept in the user's own storage: Lesefluss cloud would take its place there.
+	if (book.sourceConnectorId) return;
+	if (await getOriginalUpload(bookId)) return;
+	const at = epoch;
+	// biome-ignore lint/style/noNonNullAssertion: canSyncFile checked the path.
+	const bytes = await originalFileBytes(book.filePath!);
+	if (at !== epoch) return;
+	await putOriginalUpload({
+		bookId,
+		sha256: book.sourceSha256,
+		bytes,
+		partHashes: null,
+		uploadId: null,
+		nextPart: 1,
+		state: "auto",
+		error: null,
+		updatedAt: Date.now(),
+	});
+	enqueue(bookId);
 	kick();
 }
 
@@ -277,6 +324,18 @@ export async function forgetOriginalUpload(bookId: string): Promise<void> {
 	setView(bookId, null);
 }
 
+/**
+ * Settings' "Remove all" for text books' originals. This device's unsent ones go
+ * first and wait out a running part, so none lands after the server's removal.
+ */
+export async function removeAllTextOriginals(): Promise<void> {
+	for (const row of await getOriginalUploads()) {
+		if (row.state === "auto") await forgetOriginalUpload(row.bookId);
+	}
+	const body: OriginalRemoveRequest = { allTextBooks: true };
+	await authedFetch("/api/sync/originals/remove", { method: "POST", body: JSON.stringify(body) });
+}
+
 /** Account-scoped: the next account must never continue an upload into its space. */
 export async function clearOriginalUploads(): Promise<void> {
 	epoch++;
@@ -285,6 +344,7 @@ export async function clearOriginalUploads(): Promise<void> {
 	if (retryTimer) clearTimeout(retryTimer);
 	retryTimer = null;
 	networkFailures.clear();
+	quiet.clear();
 	for (const bookId of [...views.keys()]) setView(bookId, null);
 	loaded = null;
 	try {
@@ -333,13 +393,14 @@ export async function isOnline(): Promise<boolean> {
 
 async function runUpload(bookId: string, signal: AbortSignal, at: number): Promise<void> {
 	const row = await getOriginalUpload(bookId);
-	if (!row || row.state !== "active") return;
+	if (!row || (row.state !== "active" && row.state !== "auto")) return;
+	if (row.state === "auto") quiet.add(bookId);
 	try {
 		const bytes = await upload(row, signal);
 		if (signal.aborted || at !== epoch) return;
 		await deleteOriginalUpload(bookId);
 		networkFailures.delete(bookId);
-		markStored(row.sha256, bytes);
+		markStored(row.sha256, bytes, row.state === "auto");
 		setView(bookId, { phase: "stored", bytes });
 		// Lazily: files imports this module. A book moving out of a connection leaves it now.
 		void import("../files/move-out")
@@ -348,6 +409,8 @@ async function runUpload(bookId: string, signal: AbortSignal, at: number): Promi
 	} catch (err) {
 		if (signal.aborted || at !== epoch) return;
 		await settleStop(bookId, toStop(err), signal);
+	} finally {
+		quiet.delete(bookId);
 	}
 }
 
@@ -355,10 +418,10 @@ async function runUpload(bookId: string, signal: AbortSignal, at: number): Promi
  * The server's list stays the truth for Synced: it learns the new file at once,
  * and once it has refetched, the "stored" view yields to it.
  */
-function markStored(sha256: string, bytes: number): void {
+function markStored(sha256: string, bytes: number, yields: boolean): void {
 	queryClient.setQueryData<OriginalListResponse>(syncKeys.syncedFiles, (list) =>
 		list && !list.files.some((file) => file.sha256 === sha256)
-			? { ...list, files: [...list.files, { sha256, bytes, title: "" }] }
+			? { ...list, files: [...list.files, { sha256, bytes, title: "", yields }] }
 			: list,
 	);
 	void queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
@@ -408,6 +471,10 @@ async function settleStop(bookId: string, stop: UploadStop, signal: AbortSignal)
 	if (!row || signal.aborted) return;
 	const settled = stop.view === "network" ? await backOff(row, signal) : stop;
 	if (!settled) return;
+	if (row.state === "auto") {
+		await settleQuietly(row, settled);
+		return;
+	}
 	if (settled.view === "silent") {
 		setView(bookId, viewOfRow(row, "paused"));
 		return;
@@ -416,6 +483,25 @@ async function settleStop(bookId: string, stop: UploadStop, signal: AbortSignal)
 	await updateOriginalUpload(bookId, { state, error: settled.detail });
 	if (signal.aborted) return;
 	setView(bookId, viewOfRow({ ...row, state, error: settled.detail }, "paused"));
+}
+
+const LEAVES_ORIGINAL_HERE: ReadonlySet<string> = new Set([
+	UPLOAD_REASONS.notSetUp,
+	UPLOAD_REASONS.rejected,
+	UPLOAD_REASONS.unreadable,
+	UPLOAD_REASONS.changed,
+]);
+
+/**
+ * A stop that may pass, like a book the server does not know yet, waits for
+ * the next sync; no room or a file the server won't take leaves the original
+ * on this device.
+ */
+async function settleQuietly(row: OriginalUpload, stop: UploadStop): Promise<void> {
+	setView(row.bookId, null);
+	if (stop.view !== "refused" && !LEAVES_ORIGINAL_HERE.has(stop.detail)) return;
+	log("sync", `a text book's original stays on this device (${stop.view})`);
+	await deleteOriginalUpload(row.bookId);
 }
 
 /** Null while the upload waits to try again; the stop to keep once it has tried enough. */
@@ -539,6 +625,7 @@ async function upload(start: OriginalUpload, signal: AbortSignal): Promise<numbe
 			bytes: row.bytes,
 			partBytes: ORIGINAL_PART_BYTES,
 			parts: hashes,
+			...(row.state === "auto" ? { unasked: true as const } : {}),
 		};
 		const offer = await postJson<OriginalReserveResponse>(
 			"/api/sync/originals/reserve",
@@ -685,6 +772,7 @@ export function _resetOriginalUploadsForTests(): void {
 	if (retryTimer) clearTimeout(retryTimer);
 	retryTimer = null;
 	networkFailures.clear();
+	quiet.clear();
 }
 
 /** Resolves once no upload runs or waits; for tests. */

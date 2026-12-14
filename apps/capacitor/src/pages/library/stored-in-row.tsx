@@ -14,7 +14,7 @@ import {
 	stopBeforeStored,
 	storedPlaceOf,
 } from "@/services/connectors/file-location";
-import { hasStoragePlace } from "@/services/connectors/streamed-book";
+import { hasFilePlace, keepBookOffline } from "@/services/connectors/streamed-book";
 import { writeAccess } from "@/services/connectors/write-access";
 import { bookKeys, syncKeys } from "@/services/db/hooks/query-keys";
 import { useStopSyncingFile } from "@/services/db/hooks/use-cloud-storage";
@@ -32,7 +32,9 @@ import {
 } from "@/services/files/move-out";
 import { dismissOldFileNotice, useKeptOldFile } from "@/services/files/old-file-notices";
 import { canKeepOriginals } from "@/services/originals";
+import { isPageBook } from "@/services/page-books";
 import { useBuddyReads } from "@/services/social/buddy-reads";
+import { DownloadStop, downloadOriginalFile } from "@/services/sync/original-download";
 import {
 	forgetOriginalUpload,
 	retryOriginalUpload,
@@ -40,6 +42,7 @@ import {
 } from "@/services/sync/original-upload";
 import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
+import { downloadMessage } from "../reader/pages-unavailable";
 import type { FileSyncState } from "./file-sync-state";
 import { importErrorReason } from "./import-errors";
 import { type MoveChoiceOptions, MoveSheet, type OldPlace } from "./move-sheet";
@@ -126,7 +129,8 @@ function StoredInBody({
 	useEffect(() => () => abort.current?.abort(), []);
 	const focus = useKeepFocus<HTMLDivElement>(`${move.kind}:${state.kind}`);
 
-	const placeConnectionId = hasStoragePlace(book) ? (book.sourceConnectorId ?? null) : null;
+	const isTextBook = !isPageBook(book);
+	const placeConnectionId = hasFilePlace(book) ? (book.sourceConnectorId ?? null) : null;
 	const placeConnection = connections?.find((c) => c.id === placeConnectionId);
 	const current = storedPlaceOf({
 		book,
@@ -135,6 +139,8 @@ function StoredInBody({
 	});
 	// Until the server's list answers, a copy in Lesefluss cloud can't be told from none.
 	const isPlaceKnown = !asksServer || sync.isListed || current.kind === "cloud";
+	const canDownloadOriginal =
+		current.kind === "cloud" || (current.kind === "storage" && !!placeConnection?.connectedHere);
 	const isUploading = UPLOADING.has(state.kind);
 	const isMoving =
 		isUploading ||
@@ -144,14 +150,15 @@ function StoredInBody({
 		move.kind === "fetching";
 	const serverMovesPlaces = useServerMovesPlaces();
 	const movesPlaces = isLoggedIn && serverMovesPlaces;
-	const readers = useBookReaders(book.id, isSheetOpen && movesPlaces);
+	// A text book's copies carry their own text: no friend loses it with the file.
+	const readers = useBookReaders(book.id, isSheetOpen && movesPlaces && !isTextBook);
 	// A cached answer may predate a friend's new copy: only this opening's counts.
 	const freshReaders = readers.isFetching || readers.isError ? null : (readers.data ?? null);
 	const reads = useBuddyReads(
-		isLoggedIn && isSheetOpen && !movesPlaces && current.kind === "cloud",
+		isLoggedIn && isSheetOpen && !movesPlaces && !isTextBook && current.kind === "cloud",
 	);
 	const keptOldFile = useKeptOldFile(book.id);
-	// biome-ignore lint/style/noNonNullAssertion: an own page book always carries its fingerprint.
+	// biome-ignore lint/style/noNonNullAssertion: own page books carry it, and hasOwnFile admits no text book without it.
 	const sha256 = book.sourceSha256!;
 
 	const fail = (message: string, retry?: MoveTarget, retryOptions?: MoveChoiceOptions) =>
@@ -223,6 +230,37 @@ function StoredInBody({
 			const code = err instanceof Error ? err.message : "";
 			if (code === "CANCELLED") setMove({ kind: "idle" });
 			else fail(moveFailedMessage(code));
+		}
+	};
+
+	const downloadOriginal = async () => {
+		focus.arm();
+		const title = "Downloading the original";
+		const controller = new AbortController();
+		abort.current = controller;
+		setMove({ kind: "fetching", title, received: 0, total: 0 });
+		const onBytes = (received: number, total: number) => {
+			if (!controller.signal.aborted) setMove({ kind: "fetching", title, received, total });
+		};
+		try {
+			const outcome =
+				current.kind === "storage"
+					? await keepBookOffline(book, {
+							signal: controller.signal,
+							onProgress: ({ received, total }) => onBytes(received, total),
+						})
+					: await downloadOriginalFile(book, { signal: controller.signal, onBytes });
+			if (controller.signal.aborted) return;
+			if (outcome === "attached") setMove({ kind: "idle" });
+			else
+				fail(outcome === "gone" ? MOVE_REFUSED.gone : downloadMessage({ kind: "mismatch" }, false));
+		} catch (err) {
+			if (controller.signal.aborted) return;
+			const code = err instanceof Error ? err.message : "";
+			if (err instanceof DownloadStop) fail(downloadMessage(err.failure, false));
+			else if (code === "CANCELLED") setMove({ kind: "idle" });
+			else if (current.kind === "storage") fail(moveFailedMessage(code));
+			else fail(downloadMessage({ kind: "failed" }, false));
 		}
 	};
 
@@ -334,6 +372,7 @@ function StoredInBody({
 				isSignedIn: isLoggedIn,
 				isOnline,
 				hasFileHere: sync.hasFileHere,
+				isTextBook,
 				canFetchHere: !!placeConnection?.connectedHere && canKeepOriginals(),
 				isUnreadable: state.kind === "unreadable",
 				fileBytes:
@@ -346,14 +385,16 @@ function StoredInBody({
 					access: writeAccess.of(c.id),
 				})),
 				serverMovesPlaces: movesPlaces,
-				readers: movesPlaces
-					? (freshReaders?.map((r) => ({ ...r, readsCloud: r.readsCloud ?? false })) ?? null)
-					: current.kind !== "cloud"
-						? []
-						: reads.data
-							? readersOf(reads.data, book).map((name): FileReader => ({ name, reaches: [] }))
-							: null,
-				readersFailed: movesPlaces ? readers.isError : reads.isError,
+				readers: isTextBook
+					? []
+					: movesPlaces
+						? (freshReaders?.map((r) => ({ ...r, readsCloud: r.readsCloud ?? false })) ?? null)
+						: current.kind !== "cloud"
+							? []
+							: reads.data
+								? readersOf(reads.data, book).map((name): FileReader => ({ name, reaches: [] }))
+								: null,
+				readersFailed: !isTextBook && (movesPlaces ? readers.isError : reads.isError),
 			})
 		: [];
 
@@ -428,6 +469,18 @@ function StoredInBody({
 				className={progress === null ? "invisible h-1" : "h-1"}
 				indicatorClassName={state.kind === "paused" ? "bg-muted-foreground/40" : undefined}
 			/>
+			{/* Laid out whenever it could apply, so the row keeps its height while the list loads and the download runs. */}
+			{isTextBook && !book.filePath && canKeepOriginals() && (
+				<Button
+					variant="outline"
+					size="sm"
+					className="self-start"
+					disabled={!canDownloadOriginal || isMoving || !isOnline}
+					onClick={() => void downloadOriginal()}
+				>
+					Download original
+				</Button>
+			)}
 			<RowNotice
 				state={state}
 				move={move}
