@@ -1,5 +1,5 @@
 import type { WordIndex } from "@lesefluss/core";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Command } from "@/commands/registry";
 import SearchModal, { type SearchModalProps } from "@/pages/reader/search-modal";
 import { queryHooks } from "@/services/db/hooks";
@@ -13,31 +13,24 @@ import { type SearchHitNav, useSearchHits } from "./use-search-hits";
 import { CLOSED, type useSheets } from "./use-sheets";
 
 export const NO_TEXT = "This book has no searchable text";
-const NOT_LINKED = "Search finds words here once the pages are matched to the book's text";
+const NOT_LINKED = "Search finds words here once the pages are linked to the book's text";
 const LOADING = "Loading the book's text…";
 const NONE: Highlight[] = [];
 
 type Sheets = ReturnType<typeof useSheets>;
 type Searchable = { text: string; wordChars: Int32Array };
 
-/** What a PDF shown as pages searches: the book's text once a page links to it, or why not yet. */
-export type PageSearchSource = { searchable: Searchable | null; status: string | null };
+/** What a PDF shown as pages searches: the book's words once a page links to them, or why not yet. */
+export type PageSearchSource = { index: WordIndex | null; status: string | null };
 
 export function usePdfSearch(
 	book: Book,
 	index: WordIndex | null,
 	map: PageMap | null | undefined,
 ): PageSearchSource {
-	const searchable = useMemo(() => {
-		if (!index) return null;
-		const wordChars = new Int32Array(index.wordCount);
-		for (let w = 0; w < wordChars.length; w++) wordChars[w] = index.charOf(w);
-		return { text: index.text, wordChars };
-	}, [index]);
 	const isLinked = map?.starts.some((start) => start !== null) ?? false;
-	const status =
-		book.wordCount <= 0 ? NO_TEXT : !isLinked ? NOT_LINKED : searchable ? null : LOADING;
-	return { searchable: status ? null : searchable, status };
+	const status = book.wordCount <= 0 ? NO_TEXT : !isLinked ? NOT_LINKED : index ? null : LOADING;
+	return { index: status ? null : index, status };
 }
 
 const pagePlace = (page: number) => `Page ${page + 1}`;
@@ -51,14 +44,24 @@ export function usePageSearch(
 	on: { book: Book; view: PageNav | null; pageOf: (word: number) => number; sheets: Sheets },
 ) {
 	const { book, view, pageOf, sheets } = on;
+	const [hasOpened, setOpened] = useState(false);
+	if (sheets.sheets.search && !hasOpened) setOpened(true);
+	const index = source?.index ?? null;
+	// A book-length table of each word's character offset: built at the first search, not at open.
+	const searchable = useMemo<Searchable | null>(() => {
+		if (!index || !hasOpened) return null;
+		const wordChars = new Int32Array(index.wordCount);
+		for (let w = 0; w < wordChars.length; w++) wordChars[w] = index.charOf(w);
+		return { text: index.text, wordChars };
+	}, [index, hasOpened]);
 	const goToWord = useCallback((word: number) => view?.api.goToWord(word), [view]);
-	const nav = useSearchHits(goToWord, null, source?.searchable);
+	const nav = useSearchHits(goToWord, null, searchable);
 	const shown = nav.hits;
 	const hits = useMemo<PageSearchHits | null>(
 		() => shown && { spans: shown.spans, current: shown.index },
 		[shown],
 	);
-	const wordChars = source?.searchable?.wordChars;
+	const wordChars = searchable?.wordChars;
 	const placeOf = useMemo(
 		() =>
 			wordChars
@@ -81,7 +84,8 @@ export function usePageSearch(
 		sheet: source && view && (
 			<PageSearchSheet
 				book={book}
-				source={source}
+				searchable={searchable}
+				status={source.status}
 				isOpen={sheets.sheets.search}
 				initialQuery={sheets.sheets.query}
 				onClose={() => sheets.setSheets(CLOSED)}
@@ -119,11 +123,13 @@ function searchCommands(nav: SearchHitNav, open: () => void, isFree: () => boole
 
 function PageSearchSheet({
 	book,
-	source,
+	searchable,
+	status,
 	...props
 }: {
 	book: Book;
-	source: PageSearchSource;
+	searchable: Searchable | null;
+	status: string | null;
 	isOpen: boolean;
 	initialQuery?: string;
 	onClose: () => void;
@@ -132,14 +138,13 @@ function PageSearchSheet({
 	placeOf: SearchModalProps["placeOf"];
 }) {
 	const { data: highlights = NONE } = queryHooks.useHighlights(book.id);
-	const { searchable } = source;
 	return (
 		<SearchModal
 			{...props}
 			content={searchable?.text ?? ""}
 			highlights={searchable ? highlights : NONE}
 			wordCount={book.wordCount}
-			status={source.status}
+			status={status}
 		/>
 	);
 }

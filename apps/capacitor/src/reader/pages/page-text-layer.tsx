@@ -58,7 +58,7 @@ export function PageTextLayer({
 							// biome-ignore lint/suspicious/noArrayIndexKey: a selection's boxes have no other identity
 							key={i}
 							data-testid="page-text-selected"
-							className="absolute rounded-xs bg-foreground/15"
+							className="lf-page-selected absolute rounded-xs"
 							style={percentOf(rotatedRect(rect, text.rotation))}
 						/>
 					))}

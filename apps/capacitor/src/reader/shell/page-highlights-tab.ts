@@ -35,7 +35,7 @@ export function usePageHighlightsTab(book: Book, view: PageNav) {
 	return {
 		highlights: usePdfHighlights(book),
 		onJumpHighlight: (highlight: Highlight) => view.api.goToWord(highlight.startWord),
-		hasWords: sourceFormatOf(book) === "pdf",
+		hasWords: sourceFormatOf(book) === "pdf" && book.wordCount > 0,
 		hasGlossary: false,
 	};
 }

@@ -659,6 +659,10 @@ describe("a PDF's pages in the reader", () => {
 			for (let i = 0; i < 10; i++) await flush();
 		}
 		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(
+			db.loadBookWordIndex,
+			"Text and Pages share one copy of the book's words",
+		).toHaveBeenCalledTimes(1);
 		nothingSaved();
 	});
 
@@ -761,11 +765,45 @@ describe("a PDF's pages in the reader", () => {
 			await wait(LONG_PRESS_MS + 50);
 			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
 			expect(view.queryButton("Copy")).not.toBeNull();
+			const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
+			await act(async () =>
+				expect(consumeBackPress(), "back closes the selection first").toBe(true),
+			);
+			expect(view.queryButton("Copy")).toBeNull();
+			expect(consumeBackPress(), "the next back leaves the book").toBe(false);
+			await press(area, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
 			await press(area, "pointerdown", atPage(0.9, 0.5), "touch");
 			await press(area, "pointerup", atPage(0.9, 0.5), "touch");
 			await wait(DOUBLE_TAP_MS + 20);
 			expect(view.queryButton("Copy")).toBeNull();
 			expect(area.dataset.page).toBe("2");
+			nothingSaved();
+		});
+
+		it("the end handle dragged along the line and onto the next selects to the word above the finger; Copy copies it", async () => {
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-handle", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			await press(area, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
+			const handle = view.container.querySelector(
+				"[data-testid=selection-handle-end]",
+			) as HTMLElement;
+			expect(handle).not.toBeNull();
+			// The finger is on the circle below its word: the word it picks is 24 px above the finger.
+			const below = (x: number, y: number) => ({ clientX: 400 * x, clientY: 600 * y + 24 });
+			await press(handle, "pointerdown", below(0.14, 0.12), "touch");
+			await press(handle, "pointermove", below(0.19, 0.12), "touch");
+			expect(view.container.querySelectorAll("[data-testid=page-text-selected]")).toHaveLength(3);
+			await press(handle, "pointermove", below(0.18, 0.22), "touch");
+			await press(handle, "pointerup", below(0.18, 0.22), "touch");
+			expect(area.dataset.page).toBe("2");
+			await click(view.getButton("Copy"));
+			expect(copied).toHaveBeenCalledWith("long sentence ends");
 			nothingSaved();
 		});
 

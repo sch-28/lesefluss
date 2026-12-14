@@ -513,6 +513,15 @@ html.eink .lf-page-search-hit {
 	border-bottom: 3px solid var(--foreground);
 }
 
+/* Over the page's own drawing, not the theme's: a theme's foreground is near white in dark. */
+.lf-page-selected {
+	background-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+html.eink .lf-page-selected {
+	background-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+
 /* The selection tint: the text keeps its own colour, so it reads in every theme. */
 ::highlight(lf-selection) {
 	background-color: color-mix(in srgb, var(--reading-text) 16%, transparent);

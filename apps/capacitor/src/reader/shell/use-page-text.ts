@@ -1,9 +1,8 @@
 import { type PageRotation, tokenizerVersionOf, type WordIndex } from "@lesefluss/core";
-import { useEffect, useMemo, useState } from "react";
-import { queries } from "@/services/db/queries";
+import { useMemo } from "react";
+import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import type { PageMap } from "@/services/page-maps/build";
-import { log } from "@/utils/log";
 import type { PageRenderer } from "../pages/page-renderer";
 import { createPageText, type PageText } from "../pages/page-text";
 import type { PagePositions, ShownPage } from "./layout-views/page-positions";
@@ -36,24 +35,10 @@ function usePageText(
 	rotation: PageRotation,
 	map: PageMap | null | undefined,
 ): { text: PageText | null; index: WordIndex | null } {
-	const [index, setIndex] = useState<WordIndex | null>(null);
 	const isLinked = map?.starts.some((start) => start !== null) ?? false;
-	const { id, contentRev, language, tokenizerVersion } = book;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new revision is new text to load
-	useEffect(() => {
-		setIndex(null);
-		if (!isLinked) return;
-		let isLive = true;
-		queries.loadBookWordIndex(id).then(
-			(loaded) => {
-				if (isLive) setIndex(loaded);
-			},
-			(err) => log.warn("page-view", "the book's words could not be read:", err),
-		);
-		return () => {
-			isLive = false;
-		};
-	}, [id, contentRev, isLinked]);
+	const { id, language, tokenizerVersion } = book;
+	// Text view's cached copy: switching views keeps one index of the book, not two.
+	const index = queryHooks.useBookWordIndex(id, { enabled: isLinked }).data ?? null;
 	const text = useMemo(
 		() =>
 			createPageText(file, {

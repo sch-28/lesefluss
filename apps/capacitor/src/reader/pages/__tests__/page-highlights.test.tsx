@@ -1,5 +1,5 @@
 import { WordIndex } from "@lesefluss/core";
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Highlight } from "@/services/db/schema";
 import { render } from "../../../test/render";
@@ -127,6 +127,32 @@ describe("a page selection's highlight", () => {
 			color: "yellow",
 			text: "Alpha beta gamma.",
 		});
+	});
+
+	it("a handle let go on an opened highlight resizes it to the words it then holds, once", async () => {
+		const { text, page0 } = await linkedText();
+		db.highlights = [row(4, 5)];
+		const opened = openedAt(page0, 0, 3, db.highlights) as PageSelection;
+		let select: (next: PageSelection) => void = () => {};
+		function Bar() {
+			const [selection, setSelection] = useState(opened);
+			select = setSelection;
+			usePageHighlightBar(text, selection, page0, vi.fn());
+			return null;
+		}
+		await render(<Bar />);
+		// The start handle dragged onto "Alpha", as PageSelectionBar reports it: the end stays fixed.
+		await act(async () => select({ page: 0, anchor: 4, focus: 2, moving: true }));
+		expect(db.update).not.toHaveBeenCalled();
+		await act(async () => select({ page: 0, anchor: 4, focus: 2, moving: false }));
+		expect(db.update).toHaveBeenCalledTimes(1);
+		expect(db.update).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				id: "h1",
+				data: expect.objectContaining({ startWord: 3, endWord: 5, text: "Alpha beta gamma." }),
+			}),
+		);
+		expect(db.add).not.toHaveBeenCalled();
 	});
 
 	it("is unavailable with its reason where the page's words are not linked to the book's", async () => {
