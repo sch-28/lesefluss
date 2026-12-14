@@ -234,10 +234,20 @@ export async function commitBook(
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload, blobs).then(() =>
+	const fromDeviceFile = isFromDeviceFile(extras);
+	const backgroundWork = finishImportInBackground(id, payload, blobs, fromDeviceFile).then(() =>
 		linkImportedPages(id, payload.pageLeads),
 	);
 	if (options.awaitBackgroundWork) await backgroundWork;
+	if (fromDeviceFile)
+		void backgroundWork
+			.catch(() => {})
+			// Lazily: the moves pull in the sync client and the connectors, which an import does not need otherwise.
+			.then(() => import("../files/default-place"))
+			.then((places) => places.placeNewImport(id))
+			.catch((err) =>
+				log.warn("book-import", "moving the new book to its default place failed:", err),
+			);
 
 	if (options.series) {
 		const hint = {
@@ -343,17 +353,24 @@ async function openNewPdfAsPages(id: string): Promise<void> {
 	if (defaultReaderMode !== "rsvp") setReaderView(id, "pages");
 }
 
+/** Picked, shared or scanned here; not from the catalog, the web or the user's own storage. */
+function isFromDeviceFile(extras: ImportExtras): boolean {
+	return !extras.source && !extras.catalogId && !extras.sourceUrl && !extras.sourceConnectorId;
+}
+
 /** Everything but a page book's file, which `keepPageFile` kept before the insert. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
+	fromDeviceFile: boolean,
 ): Promise<void> {
 	if (payload.original && !payload.pageCount) {
 		const kept = await saveOriginalFile(id, payload.original);
 		if (kept && payload.fileFormat === "pdf") await openNewPdfAsPages(id);
 		// Lazily: the upload pulls in the sync client, which an import does not need otherwise.
-		if (kept)
+		// A file from this device waits for its default place (`placeNewImport`), which queues it when that is this device.
+		if (kept && !fromDeviceFile)
 			void import("../sync/original-upload")
 				.then((uploads) => uploads.queueTextOriginalUpload(id))
 				.catch((err) => log.warn("book-import", "could not queue the original's upload:", err));

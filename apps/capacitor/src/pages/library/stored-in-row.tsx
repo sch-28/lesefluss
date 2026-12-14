@@ -22,6 +22,13 @@ import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { useServerMovesPlaces } from "@/services/db/hooks/use-server-moves-places";
 import type { Book } from "@/services/db/schema";
 import { useBookReaders } from "@/services/files/book-readers";
+import {
+	cancelNewBookMove,
+	dismissNewBookMove,
+	moveNewBook,
+	type NewBookMoveFailure,
+	useNewBookMoveView,
+} from "@/services/files/default-place";
 import { type MoveProgress, moveToConnection } from "@/services/files/move";
 import {
 	dropPendingLeave,
@@ -75,14 +82,32 @@ const STORE_FAILED: Record<string, string> = {
 	MOVE_FETCHED_DIFFERENT: "The file in your storage isn't this book's file any more.",
 };
 
-/** Every failure of a move leaves the book where it was. */
-function storeFailedMessage(code: string): string {
-	const reason =
+function storeFailedReason(code: string): string {
+	return (
 		STORE_FAILED[code] ??
 		(code.startsWith("SOURCE_") || code === "MOVE_WRITE_FAILED"
 			? "Your storage couldn't be reached or didn't take the file."
-			: "The move stopped.");
-	return `${reason} The book still opens from where it was; nothing was removed there.`;
+			: "The move stopped.")
+	);
+}
+
+/** Every failure of a move leaves the book where it was. */
+function storeFailedMessage(code: string): string {
+	return `${storeFailedReason(code)} The book still opens from where it was; nothing was removed there.`;
+}
+
+const NEW_BOOK_MOVE_STOPPED: Record<string, string> = {
+	OFFLINE: "You were offline.",
+	SIGNED_OUT: "You're signed out.",
+	NOT_YET: "Your sync server can't store books in your own storage yet.",
+	FILE_NOT_SYNCABLE: "This file can't be kept in Lesefluss cloud.",
+	INTERRUPTED: "The app closed before it finished.",
+};
+
+/** The move to the default place after import stopped: the book never left this device. */
+function newBookMoveMessage(failure: NewBookMoveFailure, placeLabel: string): string {
+	const reason = NEW_BOOK_MOVE_STOPPED[failure.code] ?? storeFailedReason(failure.code);
+	return `Couldn't store it in ${placeLabel}: ${reason} It stays on this device.`;
 }
 
 const OLD_FILE_KEPT = {
@@ -142,12 +167,27 @@ function StoredInBody({
 	const canDownloadOriginal =
 		current.kind === "cloud" || (current.kind === "storage" && !!placeConnection?.connectedHere);
 	const isUploading = UPLOADING.has(state.kind);
+	const newBookMove = useNewBookMoveView(book.id);
+	const connectionLabel = (connectionId: string) =>
+		connections?.find((c) => c.id === connectionId)?.label ?? "your storage";
+	// A failure counts only while the book is still where it was imported.
+	const newBookFailure =
+		newBookMove?.kind === "failed" && current.kind === "device" ? newBookMove.failure : null;
+	const newBookStoring = newBookMove?.kind === "storing" ? newBookMove : null;
+	// The move to the default place after import runs outside this row; it shows as one of the row's own.
+	const shownMove: MoveState = newBookStoring
+		? {
+				kind: "storing",
+				label: connectionLabel(newBookStoring.connectionId),
+				progress: newBookStoring.progress,
+			}
+		: move;
 	const isMoving =
 		isUploading ||
-		move.kind === "checking" ||
-		move.kind === "busy" ||
-		move.kind === "storing" ||
-		move.kind === "fetching";
+		shownMove.kind === "checking" ||
+		shownMove.kind === "busy" ||
+		shownMove.kind === "storing" ||
+		shownMove.kind === "fetching";
 	const serverMovesPlaces = useServerMovesPlaces();
 	const movesPlaces = isLoggedIn && serverMovesPlaces;
 	// A text book's copies carry their own text: no friend loses it with the file.
@@ -341,6 +381,7 @@ function StoredInBody({
 		setIsSheetOpen(false);
 		focus.arm();
 		dismissOldFileNotice(book.id);
+		dismissNewBookMove(book.id);
 		if (target.move === "upload") void toCloud();
 		else if (target.move === "stop-syncing") void toDevice();
 		else if (target.move === "to-place") void toPlace();
@@ -351,6 +392,10 @@ function StoredInBody({
 
 	const cancel = () => {
 		focus.arm();
+		if (newBookStoring) {
+			cancelNewBookMove(book.id);
+			return;
+		}
 		if (move.kind === "checking" || move.kind === "storing" || move.kind === "fetching") {
 			abort.current?.abort();
 			setMove({ kind: "idle" });
@@ -399,7 +444,7 @@ function StoredInBody({
 		: [];
 
 	const label = placeConnection?.label ?? "Your storage";
-	const progress = progressOf(state, move);
+	const progress = progressOf(state, shownMove);
 	const oldPlace: OldPlace | null =
 		current.kind === "storage" && placeConnectionId
 			? oldPlaceOf(label, !!placeConnection?.connectedHere, writeAccess.of(placeConnectionId))
@@ -413,14 +458,14 @@ function StoredInBody({
 			<div className="flex items-center justify-between gap-3">
 				<div className="min-w-0">
 					<p className={`${LIST_ROW_LABEL} m-0 truncate font-medium`}>
-						{isMoving ? movingTitle(move, label) : "Stored in"}
+						{isMoving ? movingTitle(shownMove, label) : "Stored in"}
 					</p>
 					<p
 						className={`${LIST_ROW_SUB} m-0 ${isMoving ? "truncate" : "break-words"}`}
 						role={isMoving ? "status" : undefined}
 					>
 						{isMoving
-							? movingText(state, move)
+							? movingText(state, shownMove)
 							: placeText({
 									current,
 									isPlaceKnown,
@@ -495,6 +540,23 @@ function StoredInBody({
 				onRetryMove={(target, options) => {
 					focus.arm();
 					void toConnection(target, options);
+				}}
+				newBookMoveFailed={
+					newBookFailure
+						? newBookMoveMessage(
+								newBookFailure,
+								newBookFailure.place.kind === "cloud"
+									? "Lesefluss cloud"
+									: connectionLabel(newBookFailure.place.connectionId),
+							)
+						: null
+				}
+				canRetryNewBookMove={newBookFailure?.code !== "FILE_NOT_SYNCABLE"}
+				onDismissNewBookMove={() => dismissNewBookMove(book.id)}
+				onRetryNewBookMove={() => {
+					if (!newBookFailure) return;
+					focus.arm();
+					void moveNewBook(book.id, newBookFailure.place);
 				}}
 			/>
 			{keptOldFile && (
@@ -651,9 +713,17 @@ function RowNotice({
 	onRetryUpload,
 	onCancelUpload,
 	onRetryMove,
+	newBookMoveFailed,
+	canRetryNewBookMove,
+	onDismissNewBookMove,
+	onRetryNewBookMove,
 }: {
 	state: FileSyncState;
 	move: MoveState;
+	newBookMoveFailed: string | null;
+	canRetryNewBookMove: boolean;
+	onDismissNewBookMove: () => void;
+	onRetryNewBookMove: () => void;
 	isOnline: boolean;
 	isRetrying: boolean;
 	onRetryList: () => void;
@@ -706,6 +776,22 @@ function RowNotice({
 					See what uses it
 				</Link>
 			</p>
+		);
+	if (newBookMoveFailed)
+		return (
+			<div className="flex flex-col gap-2">
+				<p className="m-0 text-destructive text-sm">{newBookMoveFailed}</p>
+				<div className="flex gap-2">
+					{canRetryNewBookMove && (
+						<Button variant="outline" size="sm" onClick={onRetryNewBookMove}>
+							Try again
+						</Button>
+					)}
+					<Button variant="outline" size="sm" onClick={onDismissNewBookMove}>
+						Dismiss
+					</Button>
+				</div>
+			</div>
 		);
 	if (state.kind === "no-list" && isOnline)
 		return (

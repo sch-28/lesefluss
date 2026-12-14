@@ -27,6 +27,8 @@ export type ConnectionMoveOptions = {
 	keepDeviceCopy: boolean;
 	/** The file at the book's old place in another connection, which the user asked to remove. */
 	oldFile?: StoredObject;
+	/** A folder `list` gave (a key prefix under the root); the root when absent or no longer inside it. */
+	folder?: string;
 	signal?: AbortSignal;
 	onProgress?: (progress: MoveProgress) => void;
 };
@@ -125,6 +127,11 @@ function fileIn(source: StorageSource, key: string): StorageFile {
 	return file;
 }
 
+function folderIn(source: StorageSource, folder: string | undefined): string {
+	if (!folder?.endsWith("/") || !folder.startsWith(source.root)) return source.root;
+	return source.folderPath(folder) === null ? source.root : folder;
+}
+
 /**
  * The key the book goes to: its name in the connection's folder, or "Name (2)"
  * and on while another file holds the name. A file there with the book's own
@@ -132,13 +139,14 @@ function fileIn(source: StorageSource, key: string): StorageFile {
  */
 async function placeFor(
 	source: StorageSource,
+	folder: string,
 	name: (n: number) => string,
 	sha256: string,
 	size: number,
 	signal?: AbortSignal,
 ): Promise<{ key: string; isThere: boolean }> {
 	for (let n = 1; n <= MAX_NAME_TRIES; n++) {
-		const key = `${source.root}${name(n)}`;
+		const key = `${folder}${name(n)}`;
 		const file = fileIn(source, key);
 		let existing: number | null;
 		try {
@@ -216,7 +224,7 @@ async function writeFile(
 export async function moveToConnection(
 	bookId: string,
 	connectionId: string,
-	{ keepDeviceCopy, oldFile, signal, onProgress }: ConnectionMoveOptions,
+	{ keepDeviceCopy, oldFile, folder, signal, onProgress }: ConnectionMoveOptions,
 	deps: MoveDeps = defaultDeps,
 ): Promise<"moved"> {
 	const book = await getBook(bookId);
@@ -230,6 +238,7 @@ export async function moveToConnection(
 
 	const { key, isThere } = await placeFor(
 		source,
+		folderIn(source, folder),
 		(n) => fileNameFor(book.title, extension, n),
 		sha256,
 		file.size,

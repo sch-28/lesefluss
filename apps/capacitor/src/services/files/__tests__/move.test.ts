@@ -41,6 +41,8 @@ const source = {
 		sourcePath: key,
 		href: key,
 	}),
+	folderPath: (location: string) =>
+		location.startsWith("books/") && !location.split("/").includes("..") ? location : null,
 	sizeOf: async (file: StorageFile) => {
 		const object = state.objects.get(file.key);
 		if (!object) throw new Error("SOURCE_NOT_FOUND");
@@ -119,6 +121,21 @@ describe("moving a book's file into the user's storage", () => {
 		const d = deps(1000);
 		await expect(moveToConnection("b1", "c1", { keepDeviceCopy: true }, d)).resolves.toBe("moved");
 		expect(d.rePointed).toEqual(["books/Gatsby.epub"]);
+	});
+
+	it("stores into the folder the default place names (LESE-397.5)", async () => {
+		const d = deps(1000);
+		await moveToConnection("b1", "c1", { keepDeviceCopy: true, folder: "books/comics/" }, d);
+		expect(d.rePointed).toEqual(["books/comics/Saga One.cbz"]);
+	});
+
+	it("stores at the connection's top when the folder is no longer inside it", async () => {
+		for (const folder of ["other/", "books/../x/", "books/no-slash"]) {
+			const d = deps(1000);
+			state.objects.clear();
+			await moveToConnection("b1", "c1", { keepDeviceCopy: true, folder }, d);
+			expect(d.rePointed).toEqual(["books/Saga One.cbz"]);
+		}
 	});
 
 	it("lists the old connection's file too, when the user asked to remove it", async () => {

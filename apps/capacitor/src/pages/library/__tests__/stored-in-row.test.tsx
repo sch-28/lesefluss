@@ -40,6 +40,11 @@ const env = vi.hoisted(() => ({
 	access: "store-and-remove" as string,
 	downloadOriginalFile: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
 	keepBookOffline: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
+	moveNewBook: vi.fn(async (_id: string, _place: unknown) => {}),
+}));
+vi.mock("../../../services/files/default-place", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/files/default-place")>()),
+	moveNewBook: env.moveNewBook,
 }));
 vi.mock("../../../services/connectors/streamed-book", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/connectors/streamed-book")>()),
@@ -128,6 +133,7 @@ vi.mock("../../../services/connectors/file-location", async (importOriginal) => 
 
 const { StoredInRow } = await import("../stored-in-row");
 const { keepOldFileNotice } = await import("../../../services/files/old-file-notices");
+const { _resetNewBookMovesForTests } = await import("../../../services/files/default-place");
 
 const pageBook = makeBook({
 	id: "b1",
@@ -166,6 +172,7 @@ beforeEach(() => {
 	env.moveToYourStorage.mockResolvedValue("moved");
 	env.moveToConnection.mockResolvedValue("moved");
 	localStorage.clear();
+	_resetNewBookMovesForTests();
 });
 afterEach(() => {
 	view?.unmount();
@@ -556,5 +563,50 @@ describe("A text book's original (LESE-397.6)", () => {
 		await click(view?.getButton("Download original") as HTMLElement);
 		expect(env.keepBookOffline).toHaveBeenCalledWith(placed, expect.anything());
 		expect(env.downloadOriginalFile).not.toHaveBeenCalled();
+	});
+});
+
+describe("the move to the default place after import (LESE-397.5)", () => {
+	const failed = (place: unknown, code: string) =>
+		localStorage.setItem("lesefluss:new-book-move-failed:b1", JSON.stringify({ place, code }));
+
+	it("says why the book stayed on this device and tries the same place again", async () => {
+		env.connections = [bucket];
+		const place = { kind: "connection", connectionId: "c1", folder: "comics/" };
+		failed(place, "MOVE_WRITE_FAILED");
+		await show();
+		expect(row()).toContain("This device only");
+		expect(row()).toContain(
+			"Couldn't store it in My bucket: Your storage couldn't be reached or didn't take the file. It stays on this device.",
+		);
+		await click(view?.getButton("Try again") as HTMLElement);
+		expect(env.moveNewBook).toHaveBeenCalledWith("b1", place);
+	});
+
+	it("names an offline stop and Lesefluss cloud as the place", async () => {
+		failed({ kind: "cloud" }, "OFFLINE");
+		await show();
+		expect(row()).toContain("Couldn't store it in Lesefluss cloud: You were offline.");
+	});
+
+	it("drops the notice once the book is stored elsewhere", async () => {
+		env.synced = inCloud();
+		failed({ kind: "cloud" }, "OFFLINE");
+		await show();
+		expect(row()).not.toContain("Couldn't store it");
+	});
+});
+
+describe("dismissing the stopped move (LESE-397.5)", () => {
+	it("offers no Try again where it can't work, and Dismiss forgets the notice", async () => {
+		localStorage.setItem(
+			"lesefluss:new-book-move-failed:b1",
+			JSON.stringify({ place: { kind: "cloud" }, code: "FILE_NOT_SYNCABLE" }),
+		);
+		await show();
+		expect(view?.queryButton("Try again")).toBeNull();
+		await click(view?.getButton("Dismiss") as HTMLElement);
+		expect(row()).not.toContain("Couldn't store it");
+		expect(localStorage.getItem("lesefluss:new-book-move-failed:b1")).toBeNull();
 	});
 });
