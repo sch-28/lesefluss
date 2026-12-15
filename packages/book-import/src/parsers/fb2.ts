@@ -65,6 +65,14 @@ export async function unzipFb2(bytes: ArrayBuffer): Promise<Uint8Array | null> {
 	});
 }
 
+/** The pictures an FB2 or zipped FB2 embeds, by the key its import anchored them under. */
+export async function fb2ImageSource(bytes: ArrayBuffer): Promise<ImageSource> {
+	const xml = isZip(new Uint8Array(bytes)) ? await unzipFb2(bytes) : new Uint8Array(bytes);
+	if (!xml) throw new Error("IMPORT_DAMAGED");
+	assertDocumentWithinLimit(xml.byteLength);
+	return binarySource(readBinaries(readFb2Root(xml, new DOMParser())));
+}
+
 type Fb2Context = {
 	fileName: string;
 	original: { bytes: ArrayBuffer; extension: string };

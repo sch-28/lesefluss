@@ -416,12 +416,13 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			>
 				{isLoggedIn && !isSyncEligible(book) && (
 					<div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
-						Stored on this device only. Too large to sync to the cloud.
+						Stored on this device only. Too large to sync to Lesefluss cloud.
 					</div>
 				)}
 				{isLoggedIn && isNotBackedUp && (
 					<div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
-						Not backed up: not enough cloud storage, so this book stays on this device only.
+						Not backed up: not enough space in Lesefluss cloud, so this book stays on this device
+						only.
 					</div>
 				)}
 				<BookUpgradeCard book={book} />

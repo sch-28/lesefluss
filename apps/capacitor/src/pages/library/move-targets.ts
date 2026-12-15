@@ -1,6 +1,6 @@
 import type { BuddyReadSummary } from "@lesefluss/core";
 import type { StoredPlace } from "@/services/connectors/file-location";
-import type { WriteAccess } from "@/services/connectors/write-access";
+import { STORING_TEST_FIRST, type WriteAccess } from "@/services/connectors/write-access";
 import type { Book } from "@/services/db/schema";
 import { UPLOAD_REASONS } from "@/services/sync/original-upload";
 import { formatBytes } from "@/utils/format-bytes";
@@ -54,6 +54,8 @@ export type MoveTargetsInput = {
 	hasFileHere: boolean;
 	/** A text book's original: its text syncs on its own, so other devices only lose Upgrade book. */
 	isTextBook: boolean;
+	/** The text itself reaches other devices: false for one too large to sync or refused for space. */
+	textSyncs: boolean;
 	/** The file can be downloaded here from the connection it is in: set up here, and this device keeps files. */
 	canFetchHere: boolean;
 	isUnreadable: boolean;
@@ -110,6 +112,7 @@ function readersCheck(input: MoveTargetsInput, id: string, title: string, to: st
 }
 
 const FETCHES_FIRST = " The file is downloaded here first.";
+const CLOUD_COPY_GOES = " Once it is checked there, the copy in Lesefluss cloud is removed.";
 
 const CHECKING_READERS = "Checking who reads this book from you…";
 const READERS_FAILED = "Couldn't check who reads this book from you. Close and try again.";
@@ -123,8 +126,9 @@ function target(
 	return { id, title, sub, isCurrent: false, move: null, isWarning: false, ...extra };
 }
 
-const TEXT_STAYS_CLAUSE = "other devices can still read it, but can't upgrade it.";
-const TEXT_STAYS = `O${TEXT_STAYS_CLAUSE.slice(1)}`;
+const TEXT_STAYS_CLAUSE =
+	"your other devices still read the book, but can't download its original.";
+const TEXT_STAYS = `Y${TEXT_STAYS_CLAUSE.slice(1)}`;
 
 function deviceTarget(input: MoveTargetsInput): MoveTarget {
 	const title = "This device";
@@ -133,7 +137,7 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 		return target(
 			"device",
 			title,
-			`Where it is now. ${input.isTextBook ? TEXT_STAYS : "Other devices can't open the file."}`,
+			`Where it is now. ${input.textSyncs ? TEXT_STAYS : "Other devices can't open the file."}`,
 			{ isCurrent: true },
 		);
 	if (current.kind === "storage") {
@@ -143,7 +147,7 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 		return target(
 			"device",
 			title,
-			`Kept on this device only: ${input.isTextBook ? TEXT_STAYS_CLAUSE : "your other devices can't open the file any more."}${input.hasFileHere ? "" : FETCHES_FIRST}`,
+			`Kept on this device only: ${input.textSyncs ? TEXT_STAYS_CLAUSE : "your other devices can't open the file any more."}${input.hasFileHere ? "" : FETCHES_FIRST}`,
 			{ move: "leave-to-device" },
 		);
 	}
@@ -164,7 +168,7 @@ function deviceTarget(input: MoveTargetsInput): MoveTarget {
 	return target(
 		"device",
 		title,
-		`Leaves Lesefluss cloud.${frees} ${input.isTextBook ? TEXT_STAYS : "Your other devices can't open the file."}`,
+		`The copy in Lesefluss cloud is removed.${frees} ${input.textSyncs ? TEXT_STAYS : "Your other devices can't open the file."}`,
 		{ move: "stop-syncing" },
 	);
 }
@@ -207,7 +211,7 @@ function cloudTarget(input: MoveTargetsInput): MoveTarget {
 		return target(
 			"cloud",
 			title,
-			`${sub} Leaves your storage once stored.${input.hasFileHere ? "" : FETCHES_FIRST}`,
+			`${sub} The old file stays in your storage unless you remove it below.${input.hasFileHere ? "" : FETCHES_FIRST}`,
 			{ move: "leave-to-cloud" },
 		);
 	return target("cloud", title, sub, { move: "upload" });
@@ -234,7 +238,7 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 		if (!input.isOnline) return target(id, c.label, OFFLINE);
 		const blocked = readersBlock(input, c);
 		if (blocked) return blocked;
-		return target(id, c.label, "The file is there already. Leaves Lesefluss cloud once checked.", {
+		return target(id, c.label, `The file is there already.${CLOUD_COPY_GOES}`, {
 			move: "to-place",
 		});
 	}
@@ -242,8 +246,7 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 	if (c.sharedBy) return target(id, c.label, "Shared with you, read only.");
 	if (!c.connectedHere) return target(id, c.label, "Not set up on this device.");
 	if (c.access === "read-only") return target(id, c.label, "Read only: its key can't store books.");
-	if (c.access === "untested")
-		return target(id, c.label, "Run the storing test in Your storage first.");
+	if (c.access === "untested") return target(id, c.label, STORING_TEST_FIRST);
 	if (!input.serverMovesPlaces) return target(id, c.label, notYet(input));
 	if (current.kind === "storage") {
 		const blocked = fetchBlock(input, id, c.label) ?? readersBlock(input, c);
@@ -252,7 +255,7 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 		return target(
 			id,
 			c.label,
-			`Your devices with this connection can open it from here. Leaves its old connection once checked.${fetches}`,
+			`Your devices with this connection can open it from here. The old file stays unless you remove it below.${fetches}`,
 			{ move: "to-connection" },
 		);
 	}
@@ -270,7 +273,7 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 	if (!input.isOnline) return target(id, c.label, OFFLINE);
 	const blocked = readersBlock(input, c);
 	if (blocked) return blocked;
-	const frees = current.kind === "cloud" ? " Leaves Lesefluss cloud once checked." : "";
+	const frees = current.kind === "cloud" ? CLOUD_COPY_GOES : "";
 	const size = input.fileBytes === null ? "" : ` Stores ${formatBytes(input.fileBytes)}.`;
 	return target(
 		id,

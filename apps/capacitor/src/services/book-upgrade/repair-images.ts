@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import type { ImportImage } from "@lesefluss/book-import";
-import { loadEpubImages } from "@lesefluss/book-import/parsers/epub";
+import { loadOriginalImages } from "@lesefluss/book-import/parsers/original-images";
 import { BLOB_IMAGE_LIMITS } from "@lesefluss/book-import/utils/image-analysis";
 import { log } from "../../utils/log";
 import { isStoringBlobs } from "../blobs";
@@ -28,7 +28,8 @@ export function missingImageKeys(
 }
 
 /**
- * Write the image rows a book is missing, from its original EPUB on disk. The
+ * Write the image rows a book is missing, from its original file on disk, read
+ * in the format the book was imported from. The
  * rows are normally written in the background right after import; an app
  * killed mid-write leaves anchors without rows. Nothing happens on the web
  * build (no original file), for books without one, or twice per session.
@@ -36,7 +37,7 @@ export function missingImageKeys(
  * its import left out as too large stays out.
  */
 export async function repairMissingImages(
-	book: Pick<Book, "id" | "filePath">,
+	book: Pick<Book, "id" | "filePath" | "fileFormat">,
 	anchors: readonly ImageAnchor[],
 	storedKeys: readonly string[],
 	bookFormat = false,
@@ -48,10 +49,11 @@ export async function repairMissingImages(
 	const missing = missingImageKeys(anchors, storedKeys);
 	if (missing.length === 0) return;
 	attempted.add(book.id);
-	let images: ImportImage[];
+	let images: ImportImage[] | null;
 	try {
 		const bytes = await readOriginalFile(book.filePath);
-		images = await loadEpubImages(
+		images = await loadOriginalImages(
+			book.fileFormat,
 			bytes,
 			missing,
 			prepareImageOffThread,
@@ -62,6 +64,7 @@ export async function repairMissingImages(
 		reportEvent("book_images_repair_error", { message: errorMessage(err) });
 		return;
 	}
+	if (!images) return;
 	const written = await storeBookImages(book.id, images, "book_images_repair_error");
 	log("book-import", `repaired ${written}/${missing.length} missing images for ${book.id}`);
 }

@@ -11,13 +11,19 @@ import { SheetOrDialog } from "@/components/sheet-or-dialog";
 import { FolderRow } from "@/pages/library/storage-browser/entry-rows";
 import type { Connection } from "@/services/connectors/connections";
 import { storageSourceFor } from "@/services/connectors/storage-import";
-import { canStoreBooks, type WriteAccess, writeAccess } from "@/services/connectors/write-access";
+import {
+	canStoreBooks,
+	STORING_TEST_FIRST,
+	type WriteAccess,
+	writeAccess,
+} from "@/services/connectors/write-access";
 import {
 	effectivePlace,
 	type NewBooksPlace,
 	setNewBooksPlace,
 	useNewBooksPlace,
 } from "@/services/files/default-place";
+import { SignInForPlaces } from "./sign-in-for-places";
 
 const SNAP_POINTS = drawerSnapPoints([1]);
 
@@ -28,7 +34,7 @@ function connectionReason(c: Connection, access: WriteAccess): string | null {
 	if (c.sharedBy) return "Shared with you, read only.";
 	if (!c.connectedHere) return "Not set up on this device.";
 	if (access === "read-only") return "Read only: its key can't store books.";
-	if (access === "untested") return "Run the storing test on this connection first.";
+	if (access === "untested") return STORING_TEST_FIRST;
 	return null;
 }
 
@@ -131,7 +137,9 @@ function PlaceChoice({
 		{
 			id: "device",
 			title: "This device",
-			sub: "Stays here. Your other devices read its text but can't open a PDF or comic.",
+			sub: isSignedIn
+				? "Stays here. Your other devices read its text but can't open a PDF or comic."
+				: "Stays here.",
 			place: { kind: "device" },
 		},
 		{
@@ -208,6 +216,7 @@ function PlaceChoice({
 						/>
 					))}
 				</RadioGroup>
+				{!isSignedIn && <SignInForPlaces onNavigate={onClose} />}
 				{canPickFolder && chosenConnection && (
 					<div className="border-border border-t py-3">
 						<Button

@@ -26,6 +26,7 @@
 		"./comic/fxl": "./src/comic/fxl.ts",
 		"./comic/page-image": "./src/comic/page-image.ts",
 		"./parsers/epub": "./src/parsers/epub.ts",
+		"./parsers/original-images": "./src/parsers/original-images.ts",
 		"./parsers/epub-format": "./src/parsers/epub-format.ts",
 		"./parsers/html": "./src/parsers/html.ts",
 		"./parsers/matchers": "./src/parsers/matchers.ts",

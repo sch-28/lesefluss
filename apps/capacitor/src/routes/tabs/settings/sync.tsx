@@ -22,7 +22,7 @@ import { getCloudStorage, IS_WEB_BUILD } from "@/services/sync";
 import { formatAgo } from "@/utils/date-utils";
 
 export const Route = createFileRoute("/tabs/settings/sync")({
-	// Cloud storage renders nothing until its query resolves; warming it keeps the page from shifting.
+	// The Space section renders nothing until its query resolves; warming it keeps the page from shifting.
 	loader: () =>
 		queryClient.prefetchQuery({ queryKey: syncKeys.cloudStorage, queryFn: getCloudStorage }),
 	component: SyncSettings,
@@ -42,7 +42,7 @@ function SyncSettings() {
 
 	return (
 		<div className="bg-background">
-			<PageHeader width="text" title="Cloud sync" icon={isLoggedIn ? CloudCheck : Cloud} />
+			<PageHeader width="text" title="Lesefluss cloud" icon={isLoggedIn ? CloudCheck : Cloud} />
 			<PageBody width="text">
 				{isLoggedIn ? (
 					<>

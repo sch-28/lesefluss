@@ -39,7 +39,8 @@ function Content() {
 				<li>
 					Lesefluss writes to your storage only the books you move or send there, and removes a file
 					there only when you tick that in a move. Removing a book, a collection or the connection,
-					Stop syncing or deleting your account never changes or deletes anything in your storage.
+					removing a file from Lesefluss cloud or deleting your account never changes or deletes
+					anything in your storage.
 				</li>
 				<li>
 					Backups keep a watched folder and the connection's name and host, never a key. After a

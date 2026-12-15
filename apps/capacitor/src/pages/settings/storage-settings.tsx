@@ -146,8 +146,9 @@ export default function StorageSettings() {
 						)}
 						<p className="m-0 px-4 py-3 text-muted-foreground text-xs">
 							Lesefluss writes to your storage only the books you move or send there, and removes a
-							file there only when you ask. Test storing books puts one small test file in the
-							connection&apos;s folder and removes it again.
+							file there only when you ask. Test storing books, in a connection&apos;s ⋯ menu, puts
+							one small test file in its folder, removes it again and says whether books can be
+							stored there.
 						</p>
 					</SettingsSection>
 				)}

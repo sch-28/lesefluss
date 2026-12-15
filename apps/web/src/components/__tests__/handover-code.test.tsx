@@ -45,7 +45,9 @@ describe("the hand-over code (LESE-399)", () => {
 		await mount(<HandoverCode code={CODE} isPhone={false} />);
 		expect(panel()?.querySelector("h2")?.textContent).toBe("Or paste this code in the app");
 		expect(panel()?.querySelector("code")?.textContent).toBe(CODE);
-		expect(panel()?.textContent).toContain("Settings › Cloud sync › Enter code from your browser");
+		expect(panel()?.textContent).toContain(
+			"Settings › Lesefluss cloud › Enter code from your browser",
+		);
 		expect(panel()?.textContent).toContain("Works once, for 5 minutes");
 		expect(button("Copy")).toBeTruthy();
 	});

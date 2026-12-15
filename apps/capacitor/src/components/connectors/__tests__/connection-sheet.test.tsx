@@ -137,6 +137,21 @@ describe("the connection sheet (LESE-365)", () => {
 		expect(inputLabelled(view, "Endpoint").value).toBe("");
 	});
 
+	it("says what a read-only key gives up, and keeps the secret out of password autofill (LESE-413.7)", async () => {
+		state.held = heldS3;
+		view = await render(<ConnectionSheet open existing={shelf} onClose={vi.fn()} />);
+		await flush();
+		expect(view.text()).toContain(
+			"A read-only key is safest, but books can't be stored or moved there.",
+		);
+		expect(view.text()).not.toContain("Use a read-only key for this bucket only");
+		await click(view.getButton("How"));
+		expect(view.text()).toContain("s3:PutObject and s3:DeleteObject to store books there.");
+		const secret = inputLabelled(view, "Secret access key");
+		expect(secret.type).toBe("password");
+		expect(secret.getAttribute("autocomplete")).toBe("off");
+	});
+
 	it("edits a connection set up here: filled in, saved onto the same connection", async () => {
 		state.held = heldS3;
 		const saved = vi.fn();

@@ -99,6 +99,11 @@ function known(err: unknown): Error {
 	return new Error("IMPORT_DAMAGED");
 }
 
+/** The image records of a MOBI or AZW3, by the key its import anchored them under. */
+export function mobiImageSource(bytes: ArrayBuffer): ImageSource {
+	return images(openBook(bytes));
+}
+
 function images(book: MobiBook): ImageSource {
 	const recordOf = (key: string) => {
 		const index = /^lf-res-(\d+)$/.exec(key)?.[1];

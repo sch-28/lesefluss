@@ -1,3 +1,4 @@
+import { isSyncEligible } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,8 +10,9 @@ import { useKeepFocus } from "@/hooks/use-keep-focus";
 import type { Connection } from "@/services/connectors/connections";
 import { hasOwnFile, type StoredPlace, storedPlaceOf } from "@/services/connectors/file-location";
 import { hasFilePlace } from "@/services/connectors/streamed-book";
-import { writeAccess } from "@/services/connectors/write-access";
+import { STORING_TEST_FIRST, writeAccess } from "@/services/connectors/write-access";
 import { syncKeys } from "@/services/db/hooks/query-keys";
+import { useCloudStorage } from "@/services/db/hooks/use-cloud-storage";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { useServerMovesPlaces } from "@/services/db/hooks/use-server-moves-places";
 import type { Book } from "@/services/db/schema";
@@ -30,6 +32,7 @@ import { canKeepOriginals } from "@/services/originals";
 import { isPageBook } from "@/services/page-books";
 import { useBuddyReads } from "@/services/social/buddy-reads";
 import { retryOriginalUpload } from "@/services/sync/original-upload";
+import { SYNC_ENABLED } from "@/services/sync/session";
 import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
 import { downloadMessage } from "../reader/pages-unavailable";
@@ -151,6 +154,12 @@ function StoredInBody({
 	const focus = useKeepFocus<HTMLDivElement>(`${view?.phase ?? "idle"}:${state.kind}`);
 
 	const isTextBook = !isPageBook(book);
+	const { data: cloudStorage } = useCloudStorage(isLoggedIn && SYNC_ENABLED);
+	const textSyncs =
+		isTextBook &&
+		isLoggedIn &&
+		isSyncEligible(book) &&
+		!cloudStorage?.notBackedUp.some((b) => b.id === book.id);
 	const placeConnectionId = hasFilePlace(book) ? (book.sourceConnectorId ?? null) : null;
 	const placeConnection = connections?.find((c) => c.id === placeConnectionId);
 	const current = storedPlaceOf({
@@ -260,6 +269,7 @@ function StoredInBody({
 				isOnline,
 				hasFileHere: sync.hasFileHere,
 				isTextBook,
+				textSyncs,
 				canFetchHere: !!placeConnection?.connectedHere && canKeepOriginals(),
 				isUnreadable: state.kind === "unreadable",
 				fileBytes:
@@ -300,7 +310,7 @@ function StoredInBody({
 			<div className="flex items-center justify-between gap-3">
 				<div className="min-w-0">
 					<p className={`${LIST_ROW_LABEL} m-0 truncate font-medium`}>
-						{isMoving ? movingTitle() : "Stored in"}
+						{isMoving ? movingTitle() : isTextBook ? "Original file" : "Stored in"}
 					</p>
 					<p
 						className={`${LIST_ROW_SUB} m-0 ${isMoving ? "truncate" : "break-words"}`}
@@ -318,6 +328,7 @@ function StoredInBody({
 									storedBytes: sync.storedBytes,
 									quotaBytes: sync.space?.quotaBytes ?? null,
 									noList: state.kind === "no-list",
+									textSyncs,
 								})}
 					</p>
 				</div>
@@ -431,6 +442,7 @@ function StoredInBody({
 				title={book.title}
 				targets={targets}
 				oldPlace={oldPlace}
+				isSignedIn={isLoggedIn}
 				onMove={runMove}
 			/>
 		</div>
@@ -454,7 +466,7 @@ function oldPlaceOf(
 			canRemove: false,
 			why:
 				access === "untested"
-					? "Run the storing test in Your storage first. Until then the old file stays there."
+					? `${STORING_TEST_FIRST} Until then the old file stays there.`
 					: "Its key can't remove files, so the old file stays there.",
 		};
 	return { label, canRemove: true, why: "" };
@@ -515,6 +527,7 @@ function placeText({
 	storedBytes,
 	quotaBytes,
 	noList,
+	textSyncs,
 }: {
 	current: StoredPlace;
 	isPlaceKnown: boolean;
@@ -525,12 +538,16 @@ function placeText({
 	storedBytes: number | null;
 	quotaBytes: number | null;
 	noList: boolean;
+	/** A text book's text syncs on its own: only its original file has a place. */
+	textSyncs: boolean;
 }): React.ReactNode {
 	if (!isPlaceKnown)
 		return noList ? "Lesefluss cloud can't be checked right now." : "Checking Lesefluss cloud…";
 	switch (current.kind) {
 		case "device":
-			return "This device only";
+			return textSyncs
+				? "This device. The book itself syncs to your other devices."
+				: "This device only";
 		case "cloud":
 			return storedBytes !== null && quotaBytes !== null
 				? `Lesefluss cloud · ${formatBytes(storedBytes)} of your ${formatBytes(quotaBytes)}`
@@ -547,7 +564,7 @@ function placeText({
 				);
 			return path ? `${label} · ${path}` : label;
 		case "elsewhere":
-			return "Another of your devices";
+			return "Another of your devices. Move it from there.";
 	}
 }
 

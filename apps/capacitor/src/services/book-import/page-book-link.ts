@@ -237,7 +237,7 @@ export async function attachOriginalToPageBook(
 }
 
 /**
- * "Keep one": `drop`'s place, bookmarks, collections and file move to `keep`, then
+ * "Keep one": `drop`'s place, bookmarks, drawings, highlights, collections and file move to `keep`, then
  * `drop` is removed. False, with both books kept (`keep` may have gained the place), when the
  * pair no longer qualifies (a newer place landed, a book was deleted).
  */
@@ -254,7 +254,12 @@ export async function mergePageBooks({ keep, drop }: PageBookPair): Promise<bool
 		await removeBook(after, keep.id);
 		void queryClient.invalidateQueries({ queryKey: collectionKeys.all });
 	}
-	for (const queryKey of [bookKeys.all, bookKeys.detail(keep.id), bookKeys.bookmarks(keep.id)])
+	for (const queryKey of [
+		bookKeys.all,
+		bookKeys.detail(keep.id),
+		bookKeys.bookmarks(keep.id),
+		bookKeys.highlights(keep.id),
+	])
 		void queryClient.invalidateQueries({ queryKey, exact: true });
 	return merged;
 }

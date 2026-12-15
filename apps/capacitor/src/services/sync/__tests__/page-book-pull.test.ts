@@ -1,5 +1,6 @@
 import {
 	SERVER_SYNC_CAPABILITIES,
+	type SyncPulledHighlight,
 	type SyncResponse,
 	type SyncResponseBook,
 	wordPos,
@@ -55,6 +56,7 @@ const { getBook, getBookContent, getSourcePathsSeen, updateBook } = await import
 	"../../db/queries/books"
 );
 const { addBookmark, getBookmarksByBook } = await import("../../db/queries/bookmarks");
+const { addHighlight, getHighlightsByBook } = await import("../../db/queries/highlights");
 
 afterAll(() => testDb.close());
 
@@ -139,12 +141,12 @@ describe("a page book another device merged away", () => {
 			...overrides,
 		}) as SyncResponseBook;
 
-	const pull = async (entries: SyncResponseBook[]) =>
+	const pull = async (entries: SyncResponseBook[], highlights: SyncPulledHighlight[] = []) =>
 		applySnapshot(
 			{
 				books: entries,
 				settings: null,
-				highlights: [],
+				highlights,
 				glossaryEntries: [],
 				series: [],
 				readingSessions: [],
@@ -158,6 +160,43 @@ describe("a page book another device merged away", () => {
 	beforeEach(() => {
 		testDb.raw.exec("DELETE FROM books");
 		testDb.raw.exec("DELETE FROM bookmarks");
+		testDb.raw.exec("DELETE FROM highlights");
+	});
+
+	it("moves the highlights made here to the kept book, pushed or not (LESE-413.1)", async () => {
+		const keep = local("keep0001");
+		const drop = local("drop0001");
+		await testDb.db.insert(books).values([keep, drop]);
+		const mark = {
+			startWord: wordPos(500),
+			startCharInWord: 0,
+			endWord: wordPos(505),
+			endCharInWord: 0,
+			color: "yellow" as const,
+			note: null,
+			text: "words",
+			createdAt: 1_000,
+			updatedAt: 2_000,
+		};
+		await addHighlight({ id: "h-drop", bookId: "drop0001", ...mark });
+		await addHighlight({
+			id: "h-unpushed",
+			bookId: "drop0001",
+			...mark,
+			startWord: wordPos(900),
+			endWord: wordPos(905),
+		});
+
+		await pull(
+			[entry(keep), entry(drop, { deleted: true, mergedInto: "keep0001" })],
+			[{ highlightId: "h-drop", bookId: "keep0001", deleted: false, ...mark }],
+		);
+
+		expect(await getBook("drop0001")).toBeUndefined();
+		expect((await getHighlightsByBook("keep0001")).map((h) => h.id).sort()).toEqual([
+			"h-drop",
+			"h-unpushed",
+		]);
 	});
 
 	it("C9v: carries the place and bookmarks read here into the kept book before it goes", async () => {

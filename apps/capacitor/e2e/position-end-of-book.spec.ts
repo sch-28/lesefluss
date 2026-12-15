@@ -8,9 +8,9 @@ import { reader } from "./page-objects/reader";
  * TASK-174. Scroll mode saves the viewport-top word on scroll end and a
  * paragraph's first word on every scroll tick (flushed on leave). Neither may
  * move the saved position when the reader didn't:
- *  - near the end of a book the saved word can't reach the viewport top, so a
- *    scroll there (a layout clamp, the soft keyboard) must not save the earlier
- *    top word;
+ *  - near the end of a book the saved word can sit below the viewport top, so
+ *    a scroll there (a layout clamp, the soft keyboard) must not save the
+ *    earlier top word;
  *  - in a long paragraph its first word is far behind what is on screen, so
  *    leaving mid-scroll must not flush it.
  * Real moves, including backwards, must still save.
@@ -86,11 +86,33 @@ async function wheelToEnd(page: Page): Promise<void> {
 		.toBe(true);
 }
 
-/** Scroll to the end and tap the last paragraph, saving a word that can't reach the viewport top. */
+/**
+ * From the end, back up just enough to tap the last paragraph without an
+ * auto-scroll, with an earlier word at the top so the scroll's own settle doesn't
+ * save it. The end card can be taller than the view, so step until both hold.
+ */
+async function backUpToLastParagraph(page: Page): Promise<number> {
+	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
+	await expect
+		.poll(
+			async () => {
+				const inView = await reader.isWordInView(page, word);
+				if (inView && (await reader.scrollModeTopWord(page)) < word) return true;
+				await reader.wheel(page, -200);
+				return false;
+			},
+			{ timeout: 10_000 },
+		)
+		.toBe(true);
+	await reader.waitPositionQuiet(page);
+	return word;
+}
+
+/** Scroll to the end, back up until the last paragraph sits below the viewport top, and tap it to save it. */
 async function saveAtLastParagraph(page: Page): Promise<number> {
 	await wheelToEnd(page);
 	await reader.waitPositionQuiet(page);
-	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
+	const word = await backUpToLastParagraph(page);
 	const tapSave = reader.waitForNextSave(page);
 	await reader.clickWord(page, LAST_PARAGRAPH_MARKER);
 	await tapSave;
@@ -130,26 +152,7 @@ test("a page-sized figure after the last paragraph does not move the saved posit
 	const title = await seedAndOpen(page, bigBookFixture({ trailingFigure: true }), "trail.epub");
 	await wheelToEnd(page);
 	await expect(page.locator('img.lf-image[alt="Endpiece"]')).toBeInViewport();
-	// Back up just enough to tap the last paragraph without an auto-scroll, with
-	// an earlier word at the top so the scroll's own settle doesn't save it. How
-	// far depends on the end block's height, so step until both hold.
-	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
-	await expect
-		.poll(
-			async () => {
-				const inView = await reader.isWordInView(page, word);
-				if (inView && (await reader.scrollModeTopWord(page)) < word) return true;
-				await reader.wheel(page, -200);
-				return false;
-			},
-			{ timeout: 10_000 },
-		)
-		.toBe(true);
-	await reader.waitPositionQuiet(page);
-	const tapSave = reader.waitForNextSave(page);
-	await reader.clickWord(page, LAST_PARAGRAPH_MARKER);
-	await tapSave;
-	expect(await reader.lastSavedWord(page)).toBe(word);
+	const word = await saveAtLastParagraph(page);
 
 	// With the figure filling the bottom of the view the saved word can sit
 	// above the cutoff: neither the settle nor the tick may replace it.

@@ -360,7 +360,7 @@ function LoginPage() {
 					</h1>
 					<p className="mt-2 text-muted-foreground text-sm">
 						{mode === "signin"
-							? "Sign in to access cloud sync"
+							? "Sign in to use Lesefluss cloud"
 							: "Sync your library across devices"}
 					</p>
 				</div>

@@ -2,6 +2,7 @@
 import { type Block, checkBookMarkup } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { probeDocx } from "../parsers/docx";
+import { loadOriginalImages } from "../parsers/original-images";
 import { pickParser } from "../parsers/registry";
 import { probeBookMetadata } from "../probe";
 import { buildCbz, type CbzFixtureEntry } from "../test-fixtures/build-cbz";
@@ -221,6 +222,12 @@ describe("DOCX import", () => {
 		]);
 		expect(r.images?.map((i) => i.key)).toEqual(["word/media/image1.png"]);
 		expect(markup.imageAnchors.map((a) => a.image)).toEqual(["word/media/image1.png"]);
+	});
+
+	it("reads a missing picture back from the original", async () => {
+		const key = "word/media/image1.png";
+		const images = await loadOriginalImages("docx", await docx(), [key], keepImage);
+		expect(images?.map((i) => i.key)).toEqual([key]);
 	});
 
 	it("keeps tables as simple tables, accepts tracked changes and drops comments, boxes and fields", async () => {

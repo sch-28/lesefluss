@@ -133,6 +133,10 @@ vi.mock("../../../services/sync/original-upload", async (importOriginal) => ({
 	subscribeUploads: () => () => {},
 	dropStoredView: () => {},
 }));
+vi.mock("../../../services/sync/session", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/sync/session")>()),
+	SYNC_ENABLED: true,
+}));
 vi.mock("../../../services/connectors/file-location", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/connectors/file-location")>()),
 	moveToYourStorage: env.moveToYourStorage,
@@ -495,6 +499,28 @@ describe("Move out of your own storage (LESE-397.4)", () => {
 	});
 });
 
+describe("plain words for a place (LESE-413.7)", () => {
+	it("says why nothing can be chosen while signed out, with a way to sign in", async () => {
+		await show(pageBook, false);
+		await click(view?.getButton("Move") as HTMLElement);
+		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
+		expect(sheet.textContent).toContain("You're signed out, so files stay on this device.");
+		expect(sheet.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/sync");
+		expect(radio("cloud").disabled).toBe(true);
+	});
+
+	it("shows no sign-in note to a signed-in user", async () => {
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(view?.text()).not.toContain("You're signed out");
+	});
+
+	it("says where to move a file kept on another device", async () => {
+		await show({ ...pageBook, filePath: null } as Book);
+		expect(row()).toContain("Another of your devices. Move it from there.");
+	});
+});
+
 describe("A text book's original (LESE-397.6)", () => {
 	const TEXT_SHA = "e".repeat(64);
 	const textBook = makeBook({
@@ -525,6 +551,22 @@ describe("A text book's original (LESE-397.6)", () => {
 		},
 	];
 
+	it("names the row Original file and never calls a synced text this device only", async () => {
+		await show(textBook);
+		expect(row()).toContain("Original file");
+		expect(row()).toContain("This device. The book itself syncs to your other devices.");
+		expect(row()).not.toContain("This device only");
+		view?.unmount();
+		await show(textBook, false);
+		expect(row()).toContain("This device only");
+	});
+
+	it("calls a text too large to sync this device only", async () => {
+		await show({ ...textBook, size: 21 * MIB });
+		expect(row()).toContain("This device only");
+		expect(row()).not.toContain("The book itself syncs");
+	});
+
 	it("names its place and moves it off Lesefluss cloud without asking who reads it", async () => {
 		env.synced = textInCloud();
 		env.buddyReads = friendReading;
@@ -532,7 +574,9 @@ describe("A text book's original (LESE-397.6)", () => {
 		expect(row()).toContain("Lesefluss cloud");
 		await click(view?.getButton("Move") as HTMLElement);
 		expect(view?.text()).not.toContain("Ben reads this book");
-		expect(view?.text()).toContain("Other devices can still read it, but can't upgrade it.");
+		expect(view?.text()).toContain(
+			"Your other devices still read the book, but can't download its original.",
+		);
 		expect(radio("device").disabled).toBe(false);
 	});
 

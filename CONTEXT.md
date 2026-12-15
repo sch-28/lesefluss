@@ -496,6 +496,14 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 
 ## Storage
 
+### Lesefluss cloud
+
+The account's own storage on the Lesefluss server: synced books, progress and settings, and the
+files kept there (Settings → Lesefluss cloud, its **Space** section). The one name for it in every
+screen, doc and message. _Avoid_: Cloud sync, Cloud storage, Synced files, cloud account. Its file
+list is **Book files** (each with Remove, which keeps the file on the devices that have it) and
+**Originals** (below).
+
 ### Connection
 
 A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
@@ -507,7 +515,7 @@ shared connections are never written to.
 
 ### Storing test
 
-The on-demand check whether an S3 connection can store books: it puts `.lesefluss-write-test` in
+**Test storing books** in a connection's ⋯ menu, the one name wherever the UI asks for it: the on-demand check whether an S3 connection can store books: it puts `.lesefluss-write-test` in
 the connection's folder and deletes it again. The result is one of can store books here, can store
 but not remove, or read only, and is kept on this device only; saving or forgetting the connection
 resets it to untested.
@@ -515,7 +523,8 @@ resets it to untested.
 ### Place
 
 Where a book's own file is stored: this device, Lesefluss cloud, or an S3 connection and a path
-in it (`sourceConnectorId` + `sourcePath`), shown as **Stored in** in Book details (`storedPlaceOf`).
+in it (`sourceConnectorId` + `sourcePath`), shown as **Stored in** in Book details (`storedPlaceOf`;
+a text book's row says **Original file**, since its text syncs on its own).
 A friend's copy and a text without a file have none. **Move** writes the file to the new place,
 checks its fingerprint there, re-points the book and only then frees the old copy, so a failed or
 cut-off move leaves the old place as the truth. A move is refused before it starts when a friend
@@ -538,11 +547,12 @@ still reads stays. A
 **pending leave** is the same for a move out of a connection into Lesefluss cloud: the place is
 cleared once the cloud holds the file.
 
-### Original files
+### Originals
 
 A text book's kept original (EPUB, TXT, Markdown, HTML) sent to Lesefluss cloud unasked on import.
 It is a lower tier inside the content quota (`yields`): it never takes space text, images or a page
-book's file need, and is freed first when they need room. Settings shows its total with Remove all.
+book's file need, and is freed first when they need room. Settings → Lesefluss cloud shows its total
+with Remove all. _Avoid_: Original files.
 Moving it to the cloud on purpose makes it full tier.
 
 ### Default place

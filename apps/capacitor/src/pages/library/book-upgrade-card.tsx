@@ -67,7 +67,7 @@ function refusalText(reason: Refusal): string {
 		case "shared-text":
 			return "This edition differs too much from the text your shared copies read. Import it as a new book instead.";
 		case "quota":
-			return "Not enough cloud storage for the new text. Free some up, then try again.";
+			return "Not enough space in Lesefluss cloud for the new text. Free some up, then try again.";
 		case "offline":
 			return "Couldn't reach the server. Try again when you're online.";
 		case "not-synced":

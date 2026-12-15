@@ -63,5 +63,5 @@ export function keptCollectionCoverMessage(kept: readonly KeptCollectionCover[])
 		kept.length === 1
 			? `The picture of "${first.name}" is`
 			: `${kept.length} collection pictures are`;
-	return `Not enough cloud storage. ${what} not backed up.`;
+	return `Not enough space in Lesefluss cloud. ${what} not backed up.`;
 }

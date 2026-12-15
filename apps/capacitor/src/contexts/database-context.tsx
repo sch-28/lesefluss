@@ -242,8 +242,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					<h2 className="m-0 font-semibold text-lg">Lesefluss can't start</h2>
 					<p className="m-0 text-sm opacity-80">{error.message}</p>
 					<p className="m-0 text-xs opacity-60">
-						Resetting clears local books, settings and highlights on this device. If you're signed
-						in to cloud sync, they'll restore on next sign-in.
+						Resetting clears local books, settings and highlights on this device. If you use
+						Lesefluss cloud, they'll restore when you sign in again.
 					</p>
 					<Button onClick={handleReset} disabled={isResetting}>
 						{isResetting ? "Resetting…" : "Reset app data"}

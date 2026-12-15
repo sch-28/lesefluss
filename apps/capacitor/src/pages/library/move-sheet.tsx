@@ -4,6 +4,7 @@ import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { cn } from "@lesefluss/ui/utils";
 import { useId, useState } from "react";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
+import { SignInForPlaces } from "@/components/connectors/sign-in-for-places";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
 import type { MoveTarget } from "./move-targets";
@@ -25,6 +26,7 @@ export function MoveSheet({
 	title,
 	targets,
 	oldPlace = null,
+	isSignedIn,
 	onMove,
 }: {
 	isOpen: boolean;
@@ -32,6 +34,7 @@ export function MoveSheet({
 	title: string;
 	targets: readonly MoveTarget[];
 	oldPlace?: OldPlace | null;
+	isSignedIn: boolean;
 	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
 	return (
@@ -46,7 +49,13 @@ export function MoveSheet({
 		>
 			{/* Mounted per opening, so the choice starts on the current place each time. */}
 			{isOpen && (
-				<MoveChoice targets={targets} oldPlace={oldPlace} onClose={onClose} onMove={onMove} />
+				<MoveChoice
+					targets={targets}
+					oldPlace={oldPlace}
+					isSignedIn={isSignedIn}
+					onClose={onClose}
+					onMove={onMove}
+				/>
 			)}
 		</SheetOrDialog>
 	);
@@ -55,11 +64,13 @@ export function MoveSheet({
 function MoveChoice({
 	targets,
 	oldPlace,
+	isSignedIn,
 	onClose,
 	onMove,
 }: {
 	targets: readonly MoveTarget[];
 	oldPlace: OldPlace | null;
+	isSignedIn: boolean;
 	onClose: () => void;
 	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
@@ -83,6 +94,7 @@ function MoveChoice({
 						<MoveOption key={target.id} target={target} />
 					))}
 				</RadioGroup>
+				{!isSignedIn && <SignInForPlaces onNavigate={onClose} />}
 				{oldPlace && chosen && !chosen.isCurrent && (
 					<div className="border-border border-t">
 						<ToggleRow
