@@ -373,8 +373,8 @@ const ConnectionForm: React.FC<{
 											<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
 										)}
 										{IN_BROWSER
-											? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
-											: "Use a read-only key for this bucket only."}
+											? "Use a key for this bucket only: in a browser, a key is easier to steal than in the app. A read-only key is safest, but books can't be stored or moved there."
+											: "Use a key for this bucket only. A read-only key is safest, but books can't be stored or moved there."}
 									</p>
 									<Button
 										variant="link"
@@ -388,17 +388,26 @@ const ConnectionForm: React.FC<{
 								</div>
 								{showKeyHelp && (
 									<ul ref={keyHelpRef} className="mt-2 flex list-none flex-col gap-1 p-0">
-										<li>R2: an API token with Object Read only, for this bucket.</li>
-										<li>B2: an application key with Read Only access to this bucket.</li>
 										<li>
-											Wasabi: a user whose policy allows only reading and listing this bucket.
+											R2: an API token for this bucket with Object Read only, or Object Read &amp;
+											Write to store books there.
 										</li>
 										<li>
-											AWS: an IAM user allowed only s3:GetObject and s3:ListBucket on this bucket.
+											B2: an application key for this bucket with Read Only, or Read and Write to
+											store books there.
+										</li>
+										<li>
+											Wasabi: a user whose policy allows reading and listing this bucket, plus
+											writing and deleting to store books there.
+										</li>
+										<li>
+											AWS: an IAM user allowed s3:GetObject and s3:ListBucket on this bucket, plus
+											s3:PutObject and s3:DeleteObject to store books there.
 										</li>
 										{!IN_BROWSER && (
 											<li>
-												MinIO: an access key with the readonly policy, limited to this bucket.
+												MinIO: an access key limited to this bucket with the readonly policy, or
+												readwrite to store books there.
 											</li>
 										)}
 									</ul>
@@ -599,7 +608,10 @@ export const TextField: React.FC<{
 				value={value}
 				autoCapitalize="off"
 				autoCorrect="off"
-				autoComplete={type === "password" ? "new-password" : "off"}
+				// "new-password" made Chrome paint the field as a grey autofill block and offer to save the key.
+				autoComplete="off"
+				data-1p-ignore
+				data-lpignore="true"
 				spellCheck={false}
 				onChange={(e) => onChange(e.target.value)}
 				aria-invalid={error ? true : undefined}

@@ -65,7 +65,7 @@ export async function fakeSyncServer(page: Page) {
 export async function openCloudSync(page: Page): Promise<void> {
 	await page.getByRole("link", { name: "Settings" }).first().click();
 	await page
-		.getByRole("link", { name: /Cloud sync/ })
+		.getByRole("link", { name: /Lesefluss cloud/ })
 		.first()
 		.click();
 }
@@ -88,7 +88,7 @@ export async function browserSignInUrl(app: ElectronApplication): Promise<URL> {
 	return new URL(opened as string);
 }
 
-/** Browser sign-in from the Cloud sync page, with the website's hand-back simulated. */
+/** Browser sign-in from the Lesefluss cloud page, with the website's hand-back simulated. */
 export async function signInThroughBrowser(app: ElectronApplication, page: Page): Promise<void> {
 	await page.getByRole("button", { name: /Continue in your browser/ }).click();
 	const state = (await browserSignInUrl(app)).searchParams.get("state");

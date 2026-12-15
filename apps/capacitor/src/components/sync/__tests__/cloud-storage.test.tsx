@@ -107,10 +107,10 @@ describe("CloudStorageSection", () => {
 		};
 		view = await render(<CloudStorageSection />);
 		expect(view.text()).toContain("455 MB of 500 MB used");
-		expect(view.text()).toContain("Books and covers 110 MB · Synced files 345 MB");
+		expect(view.text()).toContain("Books and covers 110 MB · Book files 345 MB");
 		const items = [...view.container.querySelectorAll("li")].map((li) => li.textContent);
-		expect(items).toEqual(["Atlas300 MBStop syncing", "Brief45 MBStop syncing"]);
-		expect(view.text()).toContain("Stopping keeps the file on the devices that have it.");
+		expect(items).toEqual(["Atlas300 MBRemove", "Brief45 MBRemove"]);
+		expect(view.text()).toContain("Removing keeps the file on the devices that have it.");
 	});
 
 	it("stops syncing once the Undo window closes, with no confirm, and says so when that fails", async () => {
@@ -127,15 +127,15 @@ describe("CloudStorageSection", () => {
 		};
 		view = await render(<CloudStorageSection />);
 		const button = view.container.querySelector<HTMLButtonElement>(
-			"button[aria-label='Stop syncing Codex']",
+			"button[aria-label='Remove Codex from Lesefluss cloud']",
 		);
-		if (!button) throw new Error("no Stop syncing button");
+		if (!button) throw new Error("no Remove button");
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		stop.mutateAsync.mockRejectedValueOnce(new Error("down"));
 		await act(async () => button.click());
 		expect(view.container.querySelector("[role=dialog], [role=alertdialog]")).toBeNull();
 		expect(view.text()).not.toContain("Codex");
-		expect(toast.success).toHaveBeenCalledWith('Stopped syncing "Codex"', {
+		expect(toast.success).toHaveBeenCalledWith('Removed "Codex" from Lesefluss cloud', {
 			action: { label: "Undo", onClick: expect.any(Function) },
 		});
 		expect(stop.mutateAsync).not.toHaveBeenCalled();
@@ -143,7 +143,9 @@ describe("CloudStorageSection", () => {
 			await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
 		});
 		expect(stop.mutateAsync).toHaveBeenCalledWith("c".repeat(64));
-		expect(toast.error).toHaveBeenCalledWith("Could not stop syncing. Try again.");
+		expect(toast.error).toHaveBeenCalledWith(
+			"Could not remove the file from Lesefluss cloud. Try again.",
+		);
 		expect(view.text()).toContain("Codex");
 	});
 
@@ -161,9 +163,9 @@ describe("CloudStorageSection", () => {
 		};
 		view = await render(<CloudStorageSection />);
 		const button = view.container.querySelector<HTMLButtonElement>(
-			"button[aria-label='Stop syncing Dune']",
+			"button[aria-label='Remove Dune from Lesefluss cloud']",
 		);
-		if (!button) throw new Error("no Stop syncing button");
+		if (!button) throw new Error("no Remove button");
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		await act(async () => button.click());
 		await act(async () => toast.success.mock.calls[0][1].action.onClick());
@@ -186,8 +188,10 @@ describe("CloudStorageSection", () => {
 			},
 		};
 		view = await render(<CloudStorageSection />);
-		expect(view.text()).toContain("Books and covers 12 MB · Synced files 8 MB");
-		expect(view.container.querySelector("button[aria-label='Stop syncing Elegy']")).not.toBeNull();
+		expect(view.text()).toContain("Books and covers 12 MB · Book files 8 MB");
+		expect(
+			view.container.querySelector("button[aria-label='Remove Elegy from Lesefluss cloud']"),
+		).not.toBeNull();
 	});
 
 	it("shows no synced files block while the server has none", async () => {
@@ -198,7 +202,7 @@ describe("CloudStorageSection", () => {
 		};
 		synced.current = { usedBytes: 1 * MIB, quotaBytes: 500 * MIB, originalBytes: 0, files: [] };
 		view = await render(<CloudStorageSection />);
-		expect(view.text()).not.toContain("Synced files");
+		expect(view.text()).not.toContain("Book files");
 		expect(view.container.querySelector("button")).toBeNull();
 	});
 
@@ -221,16 +225,16 @@ describe("CloudStorageSection", () => {
 			};
 		};
 
-		it("counts them apart as Original files and keeps them out of the synced files list", async () => {
+		it("counts them apart as Originals and keeps them out of the book files list", async () => {
 			withTextOriginals();
 			view = await render(<CloudStorageSection />);
-			expect(view.text()).toContain(
-				"Books and covers 50 MB · Synced files 30 MB · Original files 20 MB",
-			);
-			expect(view.text()).toContain("Original files20 MBRemove all");
-			expect(view.container.querySelector("button[aria-label='Stop syncing Gatsby']")).toBeNull();
+			expect(view.text()).toContain("Books and covers 50 MB · Book files 30 MB · Originals 20 MB");
+			expect(view.text()).toContain("Originals20 MBRemove all");
 			expect(
-				view.container.querySelector("button[aria-label='Stop syncing Folio']"),
+				view.container.querySelector("button[aria-label='Remove Gatsby from Lesefluss cloud']"),
+			).toBeNull();
+			expect(
+				view.container.querySelector("button[aria-label='Remove Folio from Lesefluss cloud']"),
 			).not.toBeNull();
 		});
 
@@ -239,8 +243,8 @@ describe("CloudStorageSection", () => {
 			const only = synced.current as OriginalListResponse;
 			synced.current = { ...only, originalBytes: 20 * MIB, files: [only.files[1]] };
 			view = await render(<CloudStorageSection />);
-			expect(view.text()).toContain("Books and covers 80 MB · Original files 20 MB");
-			expect(view.text()).not.toContain("Synced files");
+			expect(view.text()).toContain("Books and covers 80 MB · Originals 20 MB");
+			expect(view.text()).not.toContain("Book files");
 			expect(view.text()).toContain("Remove all");
 		});
 
@@ -248,14 +252,14 @@ describe("CloudStorageSection", () => {
 			withTextOriginals();
 			view = await render(<CloudStorageSection />);
 			const button = view.container.querySelector<HTMLButtonElement>(
-				"button[aria-label='Remove all original files']",
+				"button[aria-label='Remove all originals']",
 			);
 			if (!button) throw new Error("no Remove all button");
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			removeAll.mutateAsync.mockRejectedValueOnce(new Error("down"));
 			await act(async () => button.click());
 			expect(view.text()).not.toContain("Remove all");
-			expect(toast.success).toHaveBeenCalledWith("Removed the original files", {
+			expect(toast.success).toHaveBeenCalledWith("Removed the originals", {
 				action: { label: "Undo", onClick: expect.any(Function) },
 			});
 			expect(removeAll.mutateAsync).not.toHaveBeenCalled();
@@ -263,7 +267,7 @@ describe("CloudStorageSection", () => {
 				await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
 			});
 			expect(removeAll.mutateAsync).toHaveBeenCalledOnce();
-			expect(toast.error).toHaveBeenCalledWith("Could not remove the original files. Try again.");
+			expect(toast.error).toHaveBeenCalledWith("Could not remove the originals. Try again.");
 			expect(view.text()).toContain("Remove all");
 		});
 
@@ -271,7 +275,7 @@ describe("CloudStorageSection", () => {
 			withTextOriginals();
 			view = await render(<CloudStorageSection />);
 			const button = view.container.querySelector<HTMLButtonElement>(
-				"button[aria-label='Remove all original files']",
+				"button[aria-label='Remove all originals']",
 			);
 			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 			await act(async () => button?.click());

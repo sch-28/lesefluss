@@ -232,7 +232,7 @@ function SettingsLanding() {
 							<NavRow
 								icon={isLoggedIn ? CloudCheck : Cloud}
 								iconClassName="size-5 text-muted-foreground"
-								title="Cloud sync"
+								title="Lesefluss cloud"
 								subtitle={syncSubtitle}
 								to="/tabs/settings/sync"
 							/>

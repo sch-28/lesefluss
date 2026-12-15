@@ -8,6 +8,15 @@ vi.mock("@/components/sheet-or-dialog", () => ({
 	SheetOrDialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
 		open ? <div data-testid="sheet">{children}</div> : null,
 }));
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+		<a href={to}>{children}</a>
+	),
+}));
+vi.mock("@/services/sync/session", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/services/sync/session")>()),
+	SYNC_ENABLED: true,
+}));
 vi.mock("@/services/connectors/storage-import", () => ({
 	storageSourceFor: async () => ({
 		root: "books/",
@@ -71,6 +80,16 @@ describe("New books go to (LESE-397.5)", () => {
 		await click(view?.getButton("Save") as HTMLElement);
 		expect(newBooksPlace()).toEqual({ kind: "cloud" });
 		expect(view?.text()).toContain("Lesefluss cloud.");
+	});
+
+	it("says why only this device can be chosen while signed out, with a way to sign in (LESE-413.7)", async () => {
+		await show([bucket], false);
+		await click(view?.getButton(/^New books go to/) as HTMLElement);
+		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
+		expect(sheet.textContent).toContain("You're signed out, so files stay on this device.");
+		expect(sheet.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/sync");
+		expect(radio("cloud").disabled).toBe(true);
+		expect(sheet.textContent).not.toContain("Your other devices read its text");
 	});
 
 	it("picks a connection's folder with the folder picker", async () => {

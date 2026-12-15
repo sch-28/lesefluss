@@ -46,10 +46,10 @@ export function notBackedUpMessage(books: NotBackedUpBook[]): string {
 	const titles = books.slice(0, 2).map((book) => `"${book.title}"`);
 	const more = books.length - titles.length;
 	const list = more > 0 ? `${titles.join(", ")} and ${more} more` : titles.join(" and ");
-	return `Not enough cloud storage. Not backed up: ${list}.`;
+	return `Not enough space in Lesefluss cloud. Not backed up: ${list}.`;
 }
 
 /** After a manual sync, which reports every blocked book, not just new ones. */
 export function syncedWithBlockedMessage(count: number): string {
-	return `Synced. ${count} ${count === 1 ? "book isn't" : "books aren't"} backed up: not enough cloud storage.`;
+	return `Synced. ${count} ${count === 1 ? "book isn't" : "books aren't"} backed up: not enough space in Lesefluss cloud.`;
 }

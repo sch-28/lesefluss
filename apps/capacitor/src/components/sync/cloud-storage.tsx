@@ -35,7 +35,7 @@ export function CloudStorageSection() {
 		notBackedUp.length > 0 ? "bg-destructive" : share >= NEARLY_FULL ? "bg-warning" : undefined;
 
 	return (
-		<SettingsSection title="Cloud storage">
+		<SettingsSection title="Space">
 			<div className="space-y-2 px-4 py-3">
 				<div className="flex justify-between text-sm">
 					<span className="text-foreground">{usage}</span>
@@ -45,7 +45,7 @@ export function CloudStorageSection() {
 				<Progress
 					value={share * 100}
 					indicatorClassName={indicatorClassName}
-					aria-label="Cloud storage used"
+					aria-label="Lesefluss cloud space used"
 					aria-valuetext={usage}
 				/>
 				{files && files.originalBytes > 0 && <UsageSplit files={files} />}
@@ -85,9 +85,8 @@ function UsageSplit({ files }: { files: OriginalListResponse }) {
 	const textBytes = files.textOriginalBytes ?? 0;
 	const parts = [
 		`Books and covers ${formatBytes(Math.max(0, files.usedBytes - files.originalBytes))}`,
-		files.originalBytes > textBytes &&
-			`Synced files ${formatBytes(files.originalBytes - textBytes)}`,
-		textBytes > 0 && `Original files ${formatBytes(textBytes)}`,
+		files.originalBytes > textBytes && `Book files ${formatBytes(files.originalBytes - textBytes)}`,
+		textBytes > 0 && `Originals ${formatBytes(textBytes)}`,
 	].filter(Boolean);
 	return <p className="text-muted-foreground text-xs">{parts.join(" · ")}</p>;
 }
@@ -101,7 +100,7 @@ function TextOriginals({ files }: { files: OriginalListResponse }) {
 		try {
 			await remove.mutateAsync();
 		} catch (error) {
-			toast.error("Could not remove the original files. Try again.");
+			toast.error("Could not remove the originals. Try again.");
 			throw error;
 		}
 	});
@@ -112,17 +111,17 @@ function TextOriginals({ files }: { files: OriginalListResponse }) {
 	return (
 		<div className="border-border border-t py-3">
 			<div className={LIST_ROW}>
-				<span className={`${LIST_ROW_LABEL} min-w-0 flex-1`}>Original files</span>
+				<span className={`${LIST_ROW_LABEL} min-w-0 flex-1`}>Originals</span>
 				<span className={`${LIST_ROW_VALUE} shrink-0 text-muted-foreground`}>
 					{formatBytes(bytes)}
 				</span>
 				<Button
 					variant="outline"
 					size="sm"
-					aria-label="Remove all original files"
+					aria-label="Remove all originals"
 					onClick={() => {
 						const undo = deleteLater([id]);
-						toast.success("Removed the original files", {
+						toast.success("Removed the originals", {
 							action: { label: "Undo", onClick: undo },
 						});
 					}}
@@ -131,21 +130,22 @@ function TextOriginals({ files }: { files: OriginalListResponse }) {
 				</Button>
 			</div>
 			<p className="mt-1 px-4 text-muted-foreground text-xs">
-				The files your books were imported from, kept so another device can upgrade a book. They
-				give way when space is needed; removing keeps them on the devices that have them.
+				The EPUB, TXT and other files your text books came from, so any of your devices can download
+				them. They are removed first when space runs low; your books stay readable, and removing
+				keeps them on the devices that have them.
 			</p>
 		</div>
 	);
 }
 
-/** Stopping hides the row at once and asks the server only when the Undo window closes. */
+/** Removing hides the row at once and asks the server only when the Undo window closes. */
 function SyncedFiles({ files }: { files: OriginalListResponse["files"] }) {
 	const stop = useStopSyncingFile();
 	const { hidden, deleteLater } = useUndoableDelete(async ([sha256]) => {
 		try {
 			await stop.mutateAsync(sha256);
 		} catch (error) {
-			toast.error("Could not stop syncing. Try again.");
+			toast.error("Could not remove the file from Lesefluss cloud. Try again.");
 			throw error;
 		}
 	});
@@ -153,7 +153,7 @@ function SyncedFiles({ files }: { files: OriginalListResponse["files"] }) {
 	if (shown.length === 0) return null;
 	return (
 		<div className="border-border border-t py-3">
-			<div className="px-4 font-medium text-foreground text-sm">Synced files</div>
+			<div className="px-4 font-medium text-foreground text-sm">Book files</div>
 			<ul className="mt-1">
 				{shown.map((file) => (
 					<li key={file.sha256} className={LIST_ROW}>
@@ -164,21 +164,21 @@ function SyncedFiles({ files }: { files: OriginalListResponse["files"] }) {
 						<Button
 							variant="outline"
 							size="sm"
-							aria-label={`Stop syncing ${file.title}`}
+							aria-label={`Remove ${file.title} from Lesefluss cloud`}
 							onClick={() => {
 								const undo = deleteLater([file.sha256]);
-								toast.success(`Stopped syncing "${file.title}"`, {
+								toast.success(`Removed "${file.title}" from Lesefluss cloud`, {
 									action: { label: "Undo", onClick: undo },
 								});
 							}}
 						>
-							Stop syncing
+							Remove
 						</Button>
 					</li>
 				))}
 			</ul>
 			<p className="mt-1 px-4 text-muted-foreground text-xs">
-				Stopping keeps the file on the devices that have it.
+				Removing keeps the file on the devices that have it.
 			</p>
 		</div>
 	);

@@ -28,6 +28,7 @@ const input = (over: Partial<MoveTargetsInput> = {}): MoveTargetsInput => ({
 	isOnline: true,
 	hasFileHere: true,
 	isTextBook: false,
+	textSyncs: false,
 	canFetchHere: true,
 	isUnreadable: false,
 	fileBytes: 184 * MB,
@@ -116,7 +117,7 @@ describe("Move sheet places (LESE-397.2)", () => {
 		expect(sub("opds")).toBe("Catalogs can't store books.");
 		expect(sub("anna")).toBe("Shared with you, read only.");
 		expect(sub("ro")).toBe("Read only: its key can't store books.");
-		expect(sub("new")).toBe("Run the storing test in Your storage first.");
+		expect(sub("new")).toBe('Run "Test storing books" from its ⋯ menu in Your storage first.');
 		expect(sub("far")).toBe("Not set up on this device.");
 		expect(sub("ok")).toBe("Moving here isn't possible yet.");
 		expect(targets.filter((t) => t.id.startsWith("connection:")).every((t) => !t.move)).toBe(true);
@@ -186,7 +187,7 @@ describe("moving into the user's own storage (LESE-397.3)", () => {
 		expect(ok()).toMatchObject({ move: "to-connection", isWarning: false });
 		expect(ok().sub).toContain("Your devices with this connection can open it from here.");
 		expect(ok({ current: { kind: "cloud" } }).sub).toContain(
-			"Leaves Lesefluss cloud once checked.",
+			"Once it is checked there, the copy in Lesefluss cloud is removed.",
 		);
 		expect(ok({ serverMovesPlaces: false }).move).toBeNull();
 	});
@@ -240,7 +241,9 @@ describe("moving out of the user's own storage (LESE-397.4)", () => {
 		expect(byId(targets, "device")).toMatchObject({ move: "leave-to-device" });
 		expect(byId(targets, "device").sub).toContain("other devices can't open the file");
 		expect(byId(targets, "cloud")).toMatchObject({ move: "leave-to-cloud" });
-		expect(byId(targets, "cloud").sub).toContain("Leaves your storage once stored.");
+		expect(byId(targets, "cloud").sub).toContain(
+			"The old file stays in your storage unless you remove it below.",
+		);
 		expect(byId(targets, "connection:new").move).toBe("to-connection");
 		expect(byId(targets, "connection:old").isCurrent).toBe(true);
 	});
@@ -287,8 +290,9 @@ describe("moving out of the user's own storage (LESE-397.4)", () => {
 });
 
 describe("a text book's original (LESE-397.6)", () => {
-	const text = (over: Partial<MoveTargetsInput> = {}) => input({ isTextBook: true, ...over });
-	const stays = "Other devices can still read it, but can't upgrade it.";
+	const text = (over: Partial<MoveTargetsInput> = {}) =>
+		input({ isTextBook: true, textSyncs: true, ...over });
+	const stays = "Your other devices still read the book, but can't download its original.";
 
 	it("says other devices keep reading it wherever the file goes", () => {
 		expect(byId(moveTargets(text()), "device").sub).toBe(`Where it is now. ${stays}`);
@@ -308,7 +312,7 @@ describe("a text book's original (LESE-397.6)", () => {
 		);
 		expect(fromStorage.move).toBe("leave-to-device");
 		expect(fromStorage.sub).toBe(
-			"Kept on this device only: other devices can still read it, but can't upgrade it.",
+			"Kept on this device only: your other devices still read the book, but can't download its original.",
 		);
 	});
 

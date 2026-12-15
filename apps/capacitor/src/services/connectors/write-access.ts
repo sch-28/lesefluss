@@ -17,6 +17,9 @@ export const WRITE_ACCESS_TEXT: Record<Exclude<WriteAccess, "untested">, string>
 	"read-only": "Read only",
 };
 
+/** Why an untested connection can't take books yet; one wording wherever it shows. */
+export const STORING_TEST_FIRST = 'Run "Test storing books" from its ⋯ menu in Your storage first.';
+
 export type WriteProbe =
 	| { ok: true; access: Exclude<WriteAccess, "untested"> }
 	| (Extract<TestResult, { ok: false }> & { corsWrite?: boolean });

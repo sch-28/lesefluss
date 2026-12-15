@@ -92,8 +92,8 @@ export function HandoverCode({
 				</Button>
 			</div>
 			<p id={helpId} className="mt-3 text-muted-foreground text-xs">
-				In the app: Settings › Cloud sync › Enter code from your browser. Works once, for 5 minutes,
-				and only in the app that started this sign-in.
+				In the app: Settings › Lesefluss cloud › Enter code from your browser. Works once, for 5
+				minutes, and only in the app that started this sign-in.
 			</p>
 		</section>
 	);

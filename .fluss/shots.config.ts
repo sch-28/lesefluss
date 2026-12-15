@@ -378,7 +378,7 @@ export default defineShots<Page>({
 		settings("goals", /Goals/, SINCE.goalsAndStats, pages("library/reading-goal")),
 		settings("speed", /Speed/, SINCE.speedAndDiagnostics),
 		settings("notifications", "Notifications"),
-		settings("sync", "Cloud sync"),
+		settings("sync", "Lesefluss cloud"),
 		settings("social", /Social/),
 		screen({
 			// Signed out, the social gate shows under the page's own header.
