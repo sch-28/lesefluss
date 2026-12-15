@@ -9,8 +9,8 @@ import type { PageDrawing } from "./page-drawing";
 const STYLE_KEY = "lesefluss:draw-style";
 
 const REFUSALS: Record<Exclude<MarkResult, "done">, string> = {
-	"page-full": "This page holds as many marks as it can. Erase some to add more.",
-	"book-full": "This book holds as many marks as it can. Erase some to add more.",
+	"page-full": "This page holds as many drawings as it can. Erase some to add more.",
+	"book-full": "This book holds as many drawings as it can. Erase some to add more.",
 };
 const refused = (result: Exclude<MarkResult, "done">) =>
 	toast.warning(REFUSALS[result], { id: "page-marks-full" });

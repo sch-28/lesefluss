@@ -146,8 +146,8 @@ describe("the notes list's drawings", () => {
 		});
 		const rows = all('[data-testid="drawings-page"]');
 		expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual([
-			"Page 31 mark",
-			"Page 123 marks",
+			"Page 31 drawing",
+			"Page 123 drawings",
 		]);
 		expect(rows[1].textContent).toContain(long);
 		expect(rows[1].textContent).toContain("Second note");
@@ -178,7 +178,10 @@ describe("the notes list's drawings", () => {
 		await click(document.body.querySelector('[data-testid="drawings-hide"]') as HTMLElement);
 		expect(onKeep).toHaveBeenLastCalledWith(true);
 		expect([shapes(), notes()]).toEqual([0, 0]);
-		expect(buttonNamed("Show marks")).toBeDefined();
+		expect(buttonNamed("Show drawings")).toBeDefined();
+		expect(document.body.textContent, "hiding syncs, and says so").toContain(
+			"Hidden on all your devices",
+		);
 
 		await click(document.body.querySelector('[data-testid="drawings-hide"]') as HTMLElement);
 		expect(onKeep).toHaveBeenLastCalledWith(false);

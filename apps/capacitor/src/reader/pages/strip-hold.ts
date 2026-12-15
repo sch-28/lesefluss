@@ -13,17 +13,28 @@ export type StripHold = {
 	aim(top: number): number;
 	/** The top the view reads its place from: the held place's while held, else the scroll's. */
 	top(): number;
+	/** Calls `listener` as a hold begins; returns the stop. */
+	onHold(listener: () => void): () => void;
 };
 
 export type HeldStrip = StripHandle & StripHold;
 
 export function withHold(strip: StripHandle, geometry: () => StripGeometry): HeldStrip {
 	let held: StripPlace | null = null;
+	const holds = new Set<() => void>();
 	return {
 		...strip,
 		placeAtTop: () => held ?? strip.placeAtTop(),
 		hold() {
-			held ??= strip.placeAtTop();
+			if (held) return;
+			// A glide still under way stops where it is, so the drawing is on what the user sees (LESE-413.11).
+			strip.viewport.scrollTo({ top: strip.viewport.scrollTop });
+			held = strip.placeAtTop();
+			for (const listener of holds) listener();
+		},
+		onHold(listener) {
+			holds.add(listener);
+			return () => holds.delete(listener);
 		},
 		release() {
 			const place = held;
@@ -43,12 +54,4 @@ export function withHold(strip: StripHandle, geometry: () => StripGeometry): Hel
 
 export function createHeldStrip(...args: Parameters<typeof createStripHandle>): HeldStrip {
 	return withHold(createStripHandle(...args), args[1]);
-}
-
-/** A held strip (drawing) reads no place: its scrolls, wheel and keys report no move. */
-export function stillWhileHeld(strip: StripHold, sink: { wheel(): void; key(): void }) {
-	return {
-		wheel: () => strip.isHeld() || sink.wheel(),
-		key: () => strip.isHeld() || sink.key(),
-	};
 }

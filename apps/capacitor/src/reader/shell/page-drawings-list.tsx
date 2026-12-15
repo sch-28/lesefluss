@@ -3,7 +3,7 @@ import { MARK_COLORS } from "../pages/marks/mark-model";
 import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
 import { DrawingsToolbar } from "./drawings-toolbar";
 
-const countLabel = (count: number) => (count === 1 ? "1 mark" : `${count} marks`);
+const countLabel = (count: number) => (count === 1 ? "1 drawing" : `${count} drawings`);
 
 /** The pages of the book with marks on them, in page order, each with its text notes in full. */
 export function PageDrawingsList({

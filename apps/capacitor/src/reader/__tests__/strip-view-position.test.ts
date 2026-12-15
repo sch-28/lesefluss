@@ -474,6 +474,38 @@ describe("the scroll strip on the position controller", () => {
 		expect(saves).toEqual([]);
 	});
 
+	it("LESE-413.11 ac-1: drawing begun while a fling glides stops the glide; Done comes back and writes nothing", async () => {
+		const { controller, viewport, handle, saves, clock, userScroll, settle } = open();
+		userScroll(1500);
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		clock.advance(16);
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
+		viewport.scrollTop = 1700;
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(touch("touchend", [], [0]));
+		viewport.scrollTop = 1900;
+		viewport.dispatchEvent(new Event("scroll"));
+		handle.hold();
+		await controller.flush();
+		expect(saves, "a flush while drawing takes no glide's place").toHaveLength(1);
+		expect(controller.inGesture(), "the glide's scroll is over").toBe(false);
+		expect(viewport.scrollTo, "the glide stops where it is").toHaveBeenLastCalledWith({
+			top: 1900,
+		});
+		viewport.scrollTop = 2300;
+		settle();
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "Done shows where drawing began").toBe(1900);
+		await controller.flush();
+		expect(saves, "the glide's place was never read").toHaveLength(1);
+		expect(controller.word()).toBe(1250);
+		controller.relayout();
+		expect(viewport.scrollTop, "a relayout keeps the stopped place in view").toBe(1900);
+		userScroll(2100);
+		expect(saves.at(-1), "reading on saves again").toEqual({ word: 1550, source: "settle" });
+	});
+
 	it("C10f: a sideways pan of a zoomed strip, a finger down and up, saves, settles and moves nothing", () => {
 		const timers = fakeTimers();
 		const { controller, viewport, saves, zoom, settle } = openZoomable(1250, timers.schedule);

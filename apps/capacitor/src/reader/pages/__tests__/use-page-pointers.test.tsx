@@ -520,6 +520,15 @@ describe("drawing on the page (LESE-297)", () => {
 		expect(zoom.get()).toMatchObject({ zoom: 1 });
 	});
 
+	it("LESE-413.11 ac-2: a tap still waiting for its double as drawing begins turns no page", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, FORWARD);
+		await view?.rerender(<Page onAction={onAction} tick={0} zoom={zoom} draw={strokes().draw} />);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).not.toHaveBeenCalled();
+	});
+
 	it("a second finger soon after the stroke began drops it and zooms with both", async () => {
 		const onAction = vi.fn();
 		const { sink, draw } = strokes();

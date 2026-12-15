@@ -89,14 +89,14 @@ function MarkActions({
 	return (
 		<div
 			role="toolbar"
-			aria-label="Picked mark"
+			aria-label="Picked drawing"
 			className={`pointer-events-auto absolute left-0 flex gap-1 rounded-full border border-border bg-background p-0.5 text-foreground shadow-md ${isBelow ? "top-full mt-2" : "bottom-full mb-2"}`}
 			data-testid="mark-actions"
 		>
 			{mark.kind === "text" && (
 				<IconButton
-					aria-label="Edit note"
-					title="Edit note"
+					aria-label="Edit text"
+					title="Edit text"
 					onClick={() => editNote(drawing, mark)}
 					data-testid="mark-edit"
 				>
@@ -104,8 +104,8 @@ function MarkActions({
 				</IconButton>
 			)}
 			<IconButton
-				aria-label="Delete mark"
-				title="Delete mark"
+				aria-label="Delete drawing"
+				title="Delete drawing"
 				onClick={() => drawing.marks.remove([mark])}
 				data-testid="mark-delete"
 			>
@@ -145,8 +145,8 @@ function NoteEditor({ drawing, rotation }: { drawing: PageDrawing; rotation: Pag
 				key={`${editor.markId}:${editor.geom.x}:${editor.geom.y}`}
 				// biome-ignore lint/a11y/noAutofocus: the note is written where it was just placed
 				autoFocus
-				aria-label="Note"
-				placeholder="Note"
+				aria-label="Text"
+				placeholder="Text"
 				maxLength={MAX_NOTE_CHARS}
 				defaultValue={editor.text}
 				onInput={(event) => drawing.marks.setDraft(event.currentTarget.value)}

@@ -86,7 +86,7 @@ export function usePagePointers({
 	} | null>(null);
 	const clicks = useRef(clickPairs());
 	const act = useRef(onAction);
-	act.current = onAction;
+	act.current = draw ? () => {} : onAction; // a waiting tap turns nothing once drawing began
 
 	const local = (at: Point) => {
 		const rect = stage.current?.getBoundingClientRect();

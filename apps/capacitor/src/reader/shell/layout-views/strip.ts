@@ -1,7 +1,6 @@
 import { stripBrowsePace } from "../../../pages/reader/browse-detector";
 import { insetPerJump } from "../../layouts/jump-target";
-import { watchScrollPresses } from "../../layouts/scroll-presses";
-import { type HeldStrip, stillWhileHeld } from "../../pages/strip-hold";
+import type { HeldStrip } from "../../pages/strip-hold";
 import type { KeptWord, PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
 import { stripInset } from "../browse-strip-inset";
@@ -10,8 +9,8 @@ import { type PagePositions, type PagesViewOptions, shownPage } from "./page-pos
 import { pagesApi } from "./pages-api";
 import { stripPlaces } from "./strip-places";
 import { stripResume } from "./strip-resume";
+import { watchStripScrolls } from "./strip-scrolls";
 import { stripWordAim } from "./strip-word-aim";
-import { stripZoomInput } from "./strip-zoom-input";
 
 export type StripView = ReturnType<typeof attachStripView>;
 
@@ -96,57 +95,23 @@ export function attachStripView(
 	const mount = (handle: HeldStrip) => {
 		unmount?.();
 		strip = handle;
-		const { viewport } = handle;
-		const { sink } = moves;
-		let moving = false;
-		let restedTop: number | null = null;
-		const zoomInput = stripZoomInput(viewport, stillWhileHeld(handle, sink));
-		const onScroll = () => {
-			if (handle.isHeld() || zoomInput.isPan()) return;
-			if (handle.isOwnScroll()) {
-				restedTop = null;
-				return;
-			}
-			handle.clearOwn();
-			if (viewport.scrollTop === restedTop) return;
-			restedTop = null;
-			turned = null;
-			moving = true;
-			sink.scroll();
-			presses.scrolled();
-			showTop(false);
-		};
-		const onScrollEnd = () => {
-			if (handle.isHeld()) return;
-			// A size landing during the user's scroll ends on the strip's own top; the user's scroll still settles.
-			const own = handle.isOwnScroll() && !moving;
-			presses.scrollEnded(own);
-			if (!moving && zoomInput.endsPan()) return;
-			handle.clearOwn();
-			restedTop = own ? null : viewport.scrollTop;
-			if (own) return void sink.rested();
-			moving = false;
-			sink.scrollEnd(viewport.scrollTop);
-			showTop(true);
-			keepLocal();
-		};
-		const presses = watchScrollPresses(viewport, {
-			press: () => sink.press(),
-			release: () => sink.release(),
-			isScrolling: () => moving,
-			endScroll: onScrollEnd,
+		const stopScrolls = watchStripScrolls(handle, moves.sink, {
+			scrolled() {
+				turned = null;
+				showTop(false);
+			},
+			ended() {
+				showTop(true);
+				keepLocal();
+			},
+			dropped: () => controller.dropScroll(),
 		});
-		viewport.addEventListener("scroll", onScroll, { passive: true });
-		viewport.addEventListener("scrollend", onScrollEnd);
 		const detach = controller.attach(view);
 		const done = () => {
 			if (unmount !== done) return;
 			unmount = null;
 			detach();
-			presses.destroy();
-			viewport.removeEventListener("scroll", onScroll);
-			viewport.removeEventListener("scrollend", onScrollEnd);
-			zoomInput.destroy();
+			stopScrolls();
 			strip = null;
 		};
 		unmount = done;
