@@ -501,7 +501,21 @@ export type SyncBooksUpsert = {
 	stalePositions: string[];
 	/** Books whose pushed position lay past their text and was not taken. */
 	rejectedPositions: string[];
+	/** Books sent with a place revision whose stored place is the pushed one now. */
+	placed: string[];
 };
+
+/** A copy's row carries no place revision (`pushedStoragePlace`), so it never counts. */
+function keptPushedPlace(
+	row: { sourceConnectorId: string | null; sourcePath: string | null; placeUpdatedAt: Date | null },
+	stored: { sourceConnectorId: string | null; sourcePath: string | null },
+): boolean {
+	return (
+		row.placeUpdatedAt !== null &&
+		row.sourceConnectorId === stored.sourceConnectorId &&
+		row.sourcePath === stored.sourcePath
+	);
+}
 
 /**
  * Writes the pushed books under the merge rules and records the feed events
@@ -522,6 +536,7 @@ export async function upsertSyncBooks(
 	const after: FeedBookState[] = [];
 	const clamped: SyncPushStamps["books"] = [];
 	const stale: string[] = [];
+	const placed: string[] = [];
 	for (const group of groupBooksByMergeRules(books)) {
 		const [first] = group;
 		if (!first) continue;
@@ -539,11 +554,17 @@ export async function upsertSyncBooks(
 				.insert(syncBooks)
 				.values(rows.slice(i, i + 1000))
 				.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(first) })
-				.returning({ ...feedBookColumns, updatedAt: syncBooks.updatedAt });
-			for (const { updatedAt, ...state } of merged) {
+				.returning({
+					...feedBookColumns,
+					updatedAt: syncBooks.updatedAt,
+					sourceConnectorId: syncBooks.sourceConnectorId,
+					sourcePath: syncBooks.sourcePath,
+				});
+			for (const { updatedAt, sourceConnectorId, sourcePath, ...state } of merged) {
 				after.push(state);
 				const row = inserted.get(state.bookId);
 				if (!row) continue;
+				if (keptPushedPlace(row, { sourceConnectorId, sourcePath })) placed.push(state.bookId);
 				if (
 					row.positionUnit !== state.positionUnit ||
 					keptNewerPosition(row, { ...state, updatedAt })
@@ -555,7 +576,7 @@ export async function upsertSyncBooks(
 	}
 	await recordMergedInto(tx, userId, pushed, stored);
 	await recordFeedEvents(tx, userId, before, after, now);
-	return { clamped, stalePositions: stale, rejectedPositions: rejected };
+	return { clamped, stalePositions: stale, rejectedPositions: rejected, placed };
 }
 
 /**

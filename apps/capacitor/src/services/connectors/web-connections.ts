@@ -60,7 +60,7 @@ export function corsRuleFor(origin: string, { write = false }: { write?: boolean
 					"range",
 					"x-amz-content-sha256",
 					"x-amz-date",
-					...(write ? ["content-type"] : []),
+					...(write ? ["content-type", "if-none-match"] : []),
 				],
 				ExposeHeaders: ["Content-Length", "Content-Range", "Content-Type", "ETag"],
 				MaxAgeSeconds: 3600,

@@ -72,11 +72,16 @@ export async function probeWriteAccess(connection: {
 		return { ok: true, access };
 	};
 	try {
-		const put = await connectorWrite(
-			connection.id,
-			{ op: "putObject", key, size: PROBE_BYTES.byteLength },
-			{ bytes: PROBE_BYTES },
-		);
+		const store = (ifNoneMatch?: true) =>
+			connectorWrite(
+				connection.id,
+				{ op: "putObject", key, size: PROBE_BYTES.byteLength, ...(ifNoneMatch && { ifNoneMatch }) },
+				{ bytes: PROBE_BYTES },
+			);
+		// Sent as moves send it, so a CORS rule without if-none-match fails here, not at the first move.
+		let put = await store(true);
+		// 412: an earlier test file stayed (a store-only key); 501: moves write plainly there too.
+		if (put.status === 412 || put.status === 501) put = await store();
 		if (deniedByKey(put)) return finish("read-only");
 		if (!succeeded(put.status)) return answeredWith(put, "storing a test file");
 		const removed = await connectorWrite(connection.id, { op: "deleteObject", key }, null);

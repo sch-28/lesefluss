@@ -586,6 +586,7 @@ export const Route = createFileRoute("/api/sync")({
 						...(upserted.rejectedPositions.length > 0 && {
 							rejectedPositionBookIds: upserted.rejectedPositions,
 						}),
+						...(upserted.placed.length > 0 && { placedBookIds: upserted.placed }),
 						...(recorded.some((r) => r.fromRev !== r.rev) && {
 							admittedRevisions: recorded
 								.filter((r) => r.fromRev !== r.rev)
@@ -607,6 +608,7 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.unplacedAnchorBookIds !== undefined ||
 					stamps.stalePositionBookIds !== undefined ||
 					stamps.rejectedPositionBookIds !== undefined ||
+					stamps.placedBookIds !== undefined ||
 					stamps.refusedRevisions !== undefined ||
 					stamps.refusedCollectionCoverIds !== undefined ||
 					stamps.admittedRevisions !== undefined;

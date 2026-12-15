@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 	books: new Map<string, unknown>(),
 	done: [] as string[],
 	failOnce: false,
+	onCloud: null as (() => void) | null,
 	deleteAnswer: 204 as number | Error,
 	places: new Map<string, Map<string, string>>(),
 	buckets: { c0: "books", c1: "office", c2: "books" } as Record<string, string>,
@@ -50,6 +51,7 @@ vi.mock("../../sync/synced-files", () => ({
 			throw new Error("offline");
 		}
 		state.done.push(`cloud:${sha.slice(0, 4)}`);
+		state.onCloud?.();
 	},
 }));
 vi.mock("../../connectors/streamed-book", () => ({
@@ -66,6 +68,7 @@ beforeEach(() => {
 	state.books.clear();
 	state.done = [];
 	state.failOnce = false;
+	state.onCloud = null;
 	state.deleteAnswer = 204;
 	state.places = new Map();
 });
@@ -100,6 +103,18 @@ describe("a moved book's old copies", () => {
 		await Promise.all([first, runPendingRemovals(new Map([["b2", "c1"]]))]);
 		expect(state.done).toEqual(["forget:b1", "cloud:aaaa", "forget:b2", "cloud:bbbb"]);
 		expect(pendingRemovals()).toEqual([]);
+	});
+
+	it("keep the entry of a second move of the same book made while the first is freed (LESE-413.2)", async () => {
+		state.books.set("b1", moved());
+		addPendingRemoval({ bookId: "b1", connectionId: "c1", sha256: SHA, device: false });
+		const again = { bookId: "b1", connectionId: "c2", sha256: SHA, device: true };
+		state.onCloud = () => {
+			state.onCloud = null;
+			addPendingRemoval(again);
+		};
+		await runPendingRemovals(new Map([["b1", "c1"]]));
+		expect(pendingRemovals()).toEqual([again]);
 	});
 
 	it("keep the device file when the user kept it", async () => {

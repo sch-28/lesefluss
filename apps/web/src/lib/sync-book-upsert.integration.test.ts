@@ -320,6 +320,28 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
 	});
 
+	test("lists a pushed place as placed only while the server keeps it (LESE-413.2)", async () => {
+		const bookId = "5007ce07";
+		const upsert = (book: SyncBook) =>
+			db.transaction((tx) => upsertSyncBooks(tx, userId, [book], new Map()));
+		const toCloud = makeBook({
+			bookId,
+			sourceConnectorId: null,
+			sourcePath: null,
+			placeUpdatedAt: 6_000,
+		});
+		expect((await upsert(toCloud)).placed).toEqual([bookId]);
+		// Another device's older move to c1 loses: its old copies must stay.
+		const olderMove = makeBook({
+			bookId,
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/7.cbz",
+			placeUpdatedAt: 5_000,
+		});
+		expect((await upsert(olderMove)).placed).toEqual([]);
+		expect((await upsert(makeBook({ bookId, sourceConnectorId: "c0ffee01" }))).placed).toEqual([]);
+	});
+
 	test("a pair a move cleared stays cleared against an older or unversioned push", async () => {
 		const bookId = "5007ce06";
 		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));

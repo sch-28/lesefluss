@@ -23,6 +23,8 @@ const etag = z
 	.min(1)
 	.max(256)
 	.regex(/^[^<>&]*$/);
+/** Store only where no object is yet: two moves that picked the same free name never overwrite each other. */
+const ifNoneMatch = z.literal(true).optional();
 
 /**
  * The only writes Lesefluss sends to a connection (LESE-397.1): store one
@@ -31,7 +33,7 @@ const etag = z
  * connection's folder before its request is built.
  */
 export const S3WriteOpSchema = z.discriminatedUnion("op", [
-	z.object({ op: z.literal("putObject"), key, size }).strict(),
+	z.object({ op: z.literal("putObject"), key, size, ifNoneMatch }).strict(),
 	z.object({ op: z.literal("createMultipartUpload"), key }).strict(),
 	z.object({ op: z.literal("uploadPart"), key, uploadId, partNumber, size }).strict(),
 	z
@@ -40,6 +42,7 @@ export const S3WriteOpSchema = z.discriminatedUnion("op", [
 			key,
 			uploadId,
 			parts: z.array(z.object({ partNumber, etag }).strict()).min(1).max(MAX_PART_NUMBER),
+			ifNoneMatch,
 		})
 		.strict(),
 	z.object({ op: z.literal("abortMultipartUpload"), key, uploadId }).strict(),
@@ -126,10 +129,12 @@ export async function s3WriteRequest(config: S3Config, raw: unknown): Promise<S3
 	const op = parseS3WriteOp(raw, config.prefix);
 	if (!op || !BUCKET_NAME.test(config.bucket) || /^\.+$/.test(config.bucket))
 		throw new Error("E_CONNECTOR_REFUSED");
+	const onlyIfNew: Record<string, string> =
+		"ifNoneMatch" in op && op.ifNoneMatch ? { "if-none-match": "*" } : {};
 	const bytes = (method: "PUT", query: Record<string, string>, bodySize: number) => ({
 		method,
 		url: objectUrl(config, op.key, query),
-		headers: { "x-amz-content-sha256": UNSIGNED_PAYLOAD },
+		headers: { "x-amz-content-sha256": UNSIGNED_PAYLOAD, ...onlyIfNew },
 		bodyText: null,
 		bodySize,
 	});
@@ -159,6 +164,7 @@ export async function s3WriteRequest(config: S3Config, raw: unknown): Promise<S3
 				headers: {
 					"content-type": "application/xml",
 					"x-amz-content-sha256": await sha256Hex(bodyText),
+					...onlyIfNew,
 				},
 				bodyText,
 				bodySize: new TextEncoder().encode(bodyText).byteLength,

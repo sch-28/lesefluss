@@ -313,6 +313,33 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		});
 	});
 
+	describe("a pushed place (LESE-413.2)", () => {
+		const placed = (rev: number): SyncBook => ({
+			...book(0, SERVER_NOW - 2000),
+			sourceConnectorId: null,
+			sourcePath: null,
+			placeUpdatedAt: rev,
+		});
+
+		test("is answered as placed when the server keeps it", async () => {
+			const res = await push([placed(SERVER_NOW - 1000)]);
+			expect(res.status).toBe(200);
+			expect(((await res.json()) as SyncPushStamps).placedBookIds).toEqual([bookId]);
+		});
+
+		test("is not answered as placed when a newer place is stored", async () => {
+			await push([placed(SERVER_NOW - 1000)]);
+			const olderMove = {
+				...placed(SERVER_NOW - 2000),
+				sourceConnectorId: "c0ffee01",
+				sourcePath: "comics/7.cbz",
+			};
+			const res = await push([olderMove]);
+			const stamps: SyncPushStamps = res.status === 204 ? {} : await res.json();
+			expect(stamps.placedBookIds ?? []).toEqual([]);
+		});
+	});
+
 	describe("a released 2.2 client", () => {
 		// Copied from v2.2.0 packages/core/src/sync.ts: what that build parses a 200 with.
 		const epochMs = () => z.number().int().nonnegative().max(8.64e15);

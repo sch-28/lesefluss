@@ -203,7 +203,8 @@ describe("a write to her own storage in the browser (LESE-397.1)", () => {
 		const write = JSON.parse(corsRuleFor("https://lesefluss.app", { write: true }))[0];
 		expect(read.AllowedMethods).toEqual(["GET", "HEAD"]);
 		expect(write.AllowedMethods).toEqual(["GET", "HEAD", "PUT", "POST", "DELETE"]);
-		expect(write.AllowedHeaders).toContain("content-type");
+		expect(write.AllowedHeaders).toEqual(expect.arrayContaining(["content-type", "if-none-match"]));
+		expect(read.AllowedHeaders).not.toContain("if-none-match");
 		expect(write.ExposeHeaders).toContain("ETag");
 	});
 });
@@ -220,6 +221,14 @@ describe("the storing test (LESE-397.1)", () => {
 		]);
 		expect(writeAccess.of("c1")).toBe("store-and-remove");
 		expect(localStorage.getItem("lesefluss:connector-write:c1")).toBe("store-and-remove");
+	});
+
+	it("stores the test file only-if-new as moves do, and plainly over an earlier one (LESE-413.2)", async () => {
+		answer(412, 200, 204);
+		expect(await probeWriteAccess(shelf)).toEqual({ ok: true, access: "store-and-remove" });
+		expect(sent[0]?.headers.get("if-none-match")).toBe("*");
+		expect(sent[1]?.headers.get("if-none-match")).toBeNull();
+		expect(sent.map((s) => s.method)).toEqual(["PUT", "PUT", "DELETE"]);
 	});
 
 	it("tells store-only and read-only apart", async () => {

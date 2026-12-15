@@ -826,6 +826,13 @@ export const SyncPushStampsSchema = z.object({
 	 * pre-dates the field.
 	 */
 	refusedCollectionCoverIds: z.array(z.string()).max(50_000).optional(),
+	/**
+	 * Books sent with a place revision whose stored place is the pushed one
+	 * after this push. Only these let the device free a moved book's old
+	 * copies: a place another device moved later stays, and is not listed.
+	 * Absent from a server that pre-dates the field, which frees nothing.
+	 */
+	placedBookIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------

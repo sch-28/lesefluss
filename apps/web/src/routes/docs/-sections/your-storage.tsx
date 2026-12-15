@@ -5,7 +5,7 @@ const CORS_RULE = `[
   {
     "AllowedOrigins": ["https://lesefluss.app"],
     "AllowedMethods": ["GET", "HEAD", "PUT", "POST", "DELETE"],
-    "AllowedHeaders": ["authorization", "range", "x-amz-content-sha256", "x-amz-date", "content-type"],
+    "AllowedHeaders": ["authorization", "range", "x-amz-content-sha256", "x-amz-date", "content-type", "if-none-match"],
     "ExposeHeaders": ["Content-Length", "Content-Range", "Content-Type", "ETag"],
     "MaxAgeSeconds": 3600
   }
