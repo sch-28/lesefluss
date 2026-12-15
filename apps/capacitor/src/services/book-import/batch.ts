@@ -8,18 +8,28 @@
 
 import type { BookProbe } from "@lesefluss/book-import";
 import { probeBookMetadata } from "@lesefluss/book-import";
+import { findBookCopy, findPageBookBySource } from "../db/queries/page-books";
 import type { Book } from "../db/schema";
+import { sha256OfBytes } from "../originals";
 import { parseAndCommit, pipelineOptions } from "./pipeline";
 import { readScannedFile, type ScannedFile } from "./sources/folder-scan";
 
+export type ScannedProbe = { probe: BookProbe; sha256: string; inLibrary: boolean };
+
 /**
- * Title, author, and cover for a review screen.
+ * Title, author, and cover for a review screen, and the file's fingerprint with
+ * whether a live book already has it, as the single-file import checks.
  *
  * Throws `FILE_TOO_LARGE` or `FILE_READ_FAILED` if the bytes cannot be read;
  * only the probe itself is total, degrading an unreadable book to its filename.
  */
-export async function probeScannedFile(file: ScannedFile): Promise<BookProbe> {
-	return probeBookMetadata(await readScannedFile(file), pipelineOptions);
+export async function probeScannedFile(file: ScannedFile): Promise<ScannedProbe> {
+	const input = await readScannedFile(file);
+	// Before the probe: pdf.js may take the buffer over.
+	const sha256 = await sha256OfBytes(input.bytes);
+	const probe = await probeBookMetadata(input, pipelineOptions);
+	const inLibrary = !!((await findBookCopy(sha256)) ?? (await findPageBookBySource(sha256)));
+	return { probe, sha256, inLibrary };
 }
 
 /**

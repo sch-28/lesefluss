@@ -13,6 +13,8 @@ const toastWarning = vi.fn();
 const appendBooksToCollection = vi.fn(async (_id: string, _bookIds: string[]) => {});
 const toastError = vi.fn();
 let releaseProbes: () => void = () => {};
+/** Each probed file's fingerprint and whether the library has it, by name; else its own name. */
+let fileFacts: Record<string, { sha256: string; inLibrary: boolean }> = {};
 let probesDone = Promise.resolve();
 
 vi.mock("../../../../services/book-import", () => ({
@@ -24,10 +26,13 @@ vi.mock("../../../../services/book-import", () => ({
 	probeScannedFile: async (file: { name: string }) => {
 		await probesDone;
 		return {
-			title: file.name.replace(".epub", ""),
-			author: null,
-			coverImage: null,
-			format: "epub",
+			probe: {
+				title: file.name.replace(".epub", ""),
+				author: null,
+				coverImage: null,
+				format: "epub",
+			},
+			...(fileFacts[file.name] ?? { sha256: file.name, inLibrary: false }),
 		};
 	},
 	importScannedFile: async (file: { id: string }) => ({ id: `book-${file.id}` }),
@@ -68,6 +73,7 @@ async function importFolder(target?: string) {
 
 beforeEach(() => {
 	probesDone = Promise.resolve();
+	fileFacts = {};
 	scanFiles = files;
 	pickerKind = "folder";
 	scanError = null;
@@ -120,6 +126,29 @@ describe("useFolderImport while files are checked", () => {
 		await flush();
 		expect(hook.pendingProbes).toBe(0);
 		expect(hook.candidates.map((c) => c.selected)).toEqual([true, false]);
+		await act(async () => hook.beginImport());
+		await flush();
+		expect(hook.result?.imported).toBe(1);
+	});
+});
+
+describe("useFolderImport duplicates by file (LESE-414.4 ac-1)", () => {
+	it("marks a file the library has and a second identical file, and imports neither", async () => {
+		scanFiles = [...files, { id: "f3", name: "c.epub", path: "c.epub" }];
+		fileFacts = {
+			"a.epub": { sha256: "same", inLibrary: false },
+			"b.epub": { sha256: "same", inLibrary: false },
+			"c.epub": { sha256: "kept", inLibrary: true },
+		};
+		rendered = await render(<Probe />);
+		await act(async () => hook.start());
+		await flush();
+		expect(hook.pendingProbes).toBe(0);
+		expect(hook.candidates.map((c) => c.selected)).toEqual([true, false, false]);
+		expect([...hook.duplicates]).toEqual([
+			["f2", "scan"],
+			["f3", "library"],
+		]);
 		await act(async () => hook.beginImport());
 		await flush();
 		expect(hook.result?.imported).toBe(1);

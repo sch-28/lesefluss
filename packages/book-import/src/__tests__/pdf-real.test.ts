@@ -77,6 +77,30 @@ describe("pdf.js 6 under the untrusted settings", () => {
 		]);
 	});
 
+	it("parts words of runs a gap parts, and joins a word split into two runs (LESE-414.2)", async () => {
+		const columns = buildPdf({
+			pages: [
+				[
+					[
+						[
+							{ x: 72, text: "Elbphilharmonie Hamburg" },
+							{ x: 320, text: "Der auf diesem" },
+						],
+						[
+							{ x: 72, text: "Reihe" },
+							{ x: 160, text: "Platz" },
+							{ x: 320, text: "Tick" },
+							// Helvetica "Tick" is 21.996 pt wide at 12 pt: "et" starts where it ends.
+							{ x: 341.996, text: "et" },
+						],
+					],
+				],
+			],
+		});
+		const payload = await parse(columns);
+		expect(payload.content).toBe("Elbphilharmonie Hamburg Der auf diesem Reihe Platz Ticket");
+	});
+
 	it("keeps only the opening of a long page as its lead", async () => {
 		const line = "Word ".repeat(40).trim();
 		const payload = await parse(buildPdf({ pages: [[Array.from({ length: 20 }, () => line)]] }));

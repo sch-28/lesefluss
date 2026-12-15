@@ -173,7 +173,8 @@ const BatchImportSheet: React.FC<Props> = ({
 									<CandidateCard
 										key={key}
 										candidate={candidate}
-										isDuplicate={folder.duplicateKeys.has(key)}
+										duplicate={folder.duplicates.get(key) ?? null}
+										inScanTwice={folder.copy.inScanTwice}
 										onToggle={() => folder.toggle(key)}
 									/>
 								);

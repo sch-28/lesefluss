@@ -1,7 +1,8 @@
 import type { TokenizerVersion } from "@lesefluss/core";
 import { fold, wordsOf } from "@/services/page-maps/build";
 import { glyphsOf } from "./glyph-advances";
-import type { PageLine, PageRect } from "./page-content";
+import type { PageLine, PageRect, PageRun } from "./page-content";
+import { align, linkSplitWords } from "./word-align";
 
 /**
  * A word as the page shows it: a run of text between spaces, with a word hyphenated
@@ -20,10 +21,6 @@ export type PageWord = {
 /** The book's words from the one a page is linked to, `start`, on. */
 export type BookSlice = { start: number; words: readonly string[] };
 
-/** Past this many cells the alignment matches exact runs instead (a page of thousands of words). */
-const MAX_LCS_CELLS = 1_500_000;
-/** How far ahead the run match looks for a page word in the book's. */
-const RUN_LOOKAHEAD = 24;
 /** A word joined from a line ending in a hyphen, as the import joins it. */
 const CONTINUES = /^[a-z]/;
 
@@ -31,7 +28,7 @@ type Box = { x0: number; x1: number; y0: number; y1: number };
 
 /** A line's words with a box each, the run's width shared out by its characters' advances. */
 function wordsOfLine(line: PageLine): { text: string; box: Box }[] {
-	const runs = line.runs?.length
+	const runs: readonly PageRun[] = line.runs?.length
 		? line.runs
 		: [{ text: line.text, rect: { x: 0, y: line.top, width: 1, height: line.bottom - line.top } }];
 	const words: { text: string; box: Box }[] = [];
@@ -43,6 +40,7 @@ function wordsOfLine(line: PageLine): { text: string; box: Box }[] {
 		box = null;
 	};
 	for (const run of runs) {
+		if (run.spaced) close();
 		const chars = [...run.text];
 		const glyphs = glyphsOf(run, chars);
 		chars.forEach((char, i) => {
@@ -94,7 +92,8 @@ export function pageWordsOf(
 	}
 	const tokens = shown.map((word) => wordsOf(word.text, version).map(fold));
 	const flat = tokens.flat();
-	const linked = book ? align(flat, book.words.map(fold)) : null;
+	const folded = book?.words.map(fold);
+	const linked = folded ? linkSplitWords(flat, folded, align(flat, folded)) : null;
 	let nth = 0;
 	return shown.map((word, i) => {
 		const start = nth;
@@ -107,48 +106,6 @@ export function pageWordsOf(
 			nth: { start, end: nth },
 			book: match === null || !book ? null : book.start + match,
 		};
-	});
-}
-
-/** For each of `page`'s words, the index of the `book` word it is, keeping both orders; null where none is. */
-export function align(page: readonly string[], book: readonly string[]): (number | null)[] {
-	return page.length * book.length <= MAX_LCS_CELLS ? lcs(page, book) : runs(page, book);
-}
-
-function lcs(a: readonly string[], b: readonly string[]): (number | null)[] {
-	const n = a.length;
-	const m = b.length;
-	const width = m + 1;
-	// Suffix lengths, so the walk below goes forward and takes the earliest match. The cell cap keeps
-	// the shorter side, and so every length, under 16 bits.
-	const table = new Uint16Array((n + 1) * width);
-	for (let i = n - 1; i >= 0; i--)
-		for (let j = m - 1; j >= 0; j--)
-			table[i * width + j] =
-				a[i] && a[i] === b[j]
-					? table[(i + 1) * width + j + 1] + 1
-					: Math.max(table[(i + 1) * width + j], table[i * width + j + 1]);
-	const out: (number | null)[] = new Array(n).fill(null);
-	let i = 0;
-	let j = 0;
-	while (i < n && j < m) {
-		if (a[i] && a[i] === b[j]) out[i++] = j++;
-		else if (table[(i + 1) * width + j] >= table[i * width + j + 1]) i++;
-		else j++;
-	}
-	return out;
-}
-
-function runs(a: readonly string[], b: readonly string[]): (number | null)[] {
-	let at = 0;
-	return a.map((word) => {
-		if (!word) return null;
-		for (let j = at; j < Math.min(b.length, at + RUN_LOOKAHEAD); j++) {
-			if (b[j] !== word) continue;
-			at = j + 1;
-			return j;
-		}
-		return null;
 	});
 }
 

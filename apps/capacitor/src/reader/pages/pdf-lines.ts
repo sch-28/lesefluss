@@ -24,7 +24,10 @@ export async function linesOfPage(page: PDFPageProxy, measure?: MeasureChars): P
 			top: Math.max(0, baseline - height / viewport.height),
 			bottom: baseline,
 			text,
-			runs: runs.map((run) => pageRun(run, rectOf(run.x, y, run.width, height), styles, measure)),
+			runs: runs.map((run) => {
+				const shown = pageRun(run, rectOf(run.x, y, run.width, height), styles, measure);
+				return run.spaced ? { ...shown, spaced: true } : shown;
+			}),
 		};
 	});
 }

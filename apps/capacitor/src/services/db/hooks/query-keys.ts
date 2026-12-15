@@ -59,6 +59,9 @@ export const bookKeys = {
 	/** Where the book's original file is kept; it lands after the import has committed the row. */
 	filePath: (id: string) => ["books", id, "file-path"] as const,
 
+	/** The byte size of the book's kept file on this device. */
+	fileSize: (id: string, filePath: string) => ["books", id, "file-size", filePath] as const,
+
 	/** Single book content (large text + cover + chapters). */
 	content: (id: string) => ["books", id, "content"] as const,
 

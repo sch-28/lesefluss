@@ -196,8 +196,15 @@ const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
 
-/** A glyph run in the PDF's own units: `x` its left edge, `width` its advance, `font` pdf.js's name for its font. */
-export type PageTextRun = { x: number; width: number; text: string; font: string };
+/** Fraction of a line's height that a gap between two runs must pass to part their words. */
+const WORD_GAP = 0.2;
+
+/**
+ * A glyph run in the PDF's own units: `x` its left edge, `width` its advance, `font` pdf.js's name
+ * for its font, `spaced` where a gap without a space character parts it from the run before, as
+ * between two columns or table cells.
+ */
+export type PageTextRun = { x: number; width: number; text: string; font: string; spaced?: true };
 
 export type PageTextLine = { y: number; height: number; text: string; runs: PageTextRun[] };
 
@@ -225,20 +232,34 @@ export function pageTextLines(items: readonly object[]): PageTextLine[] {
 	}
 	lines.sort((a, b) => b.y - a.y);
 	return lines.map((line) => {
-		const runs = line.items
-			.sort((a, b) => a.transform[4] - b.transform[4])
-			.map((it) => ({ x: it.transform[4], width: it.width, text: it.str, font: it.fontName }));
+		const runs: PageTextRun[] = [];
+		for (const it of line.items.sort((a, b) => a.transform[4] - b.transform[4])) {
+			const run: PageTextRun = {
+				x: it.transform[4],
+				width: it.width,
+				text: it.str,
+				font: it.fontName,
+			};
+			const before = runs.at(-1);
+			if (before && isWordGap(before, run, line.height)) run.spaced = true;
+			runs.push(run);
+		}
 		return {
 			y: line.y,
 			height: line.height,
 			text: runs
-				.map((run) => run.text)
+				.map((run) => (run.spaced ? ` ${run.text}` : run.text))
 				.join("")
 				.replace(/\s+/g, " ")
 				.trim(),
 			runs,
 		};
 	});
+}
+
+function isWordGap(before: PageTextRun, run: PageTextRun, height: number): boolean {
+	if (/\s$/.test(before.text) || /^\s/.test(run.text)) return false;
+	return run.x - (before.x + before.width) > height * WORD_GAP;
 }
 
 /**

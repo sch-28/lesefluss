@@ -3,8 +3,8 @@ export type PageLine = { top: number; bottom: number; text: string; runs?: PageR
 
 /** A box on a page as fractions of its width and height, from its top left corner. */
 export type PageRect = { x: number; y: number; width: number; height: number };
-/** `advances`: each character's share of the run's width, where the font's widths are known; even shares otherwise. */
-export type PageRun = { text: string; rect: PageRect; advances?: number[] };
+/** `advances`: each character's share of the width where the font's widths are known; `spaced`: a gap parts it from the run before. */
+export type PageRun = { text: string; rect: PageRect; advances?: number[]; spaced?: true };
 
 /** Where a link on a page leads: a page of the same book, or a web address already checked to be http or https. */
 export type PageLinkTarget = { kind: "page"; page: number } | { kind: "web"; url: string };

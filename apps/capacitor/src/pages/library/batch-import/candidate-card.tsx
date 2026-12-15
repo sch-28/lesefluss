@@ -4,15 +4,16 @@ import { BookOpen, Check } from "lucide-react";
 import type React from "react";
 import { CARD_TITLE } from "@/components/card";
 import { formatBytes } from "@/utils/format-bytes";
-import { type Candidate, candidateTitle } from "./candidates";
+import { type Candidate, candidateTitle, type DuplicateKind } from "./candidates";
 
 type Props = {
 	candidate: Candidate;
-	isDuplicate: boolean;
+	duplicate: DuplicateKind | null;
+	inScanTwice: string;
 	onToggle: () => void;
 };
 
-const CandidateCard: React.FC<Props> = ({ candidate, isDuplicate, onToggle }) => {
+const CandidateCard: React.FC<Props> = ({ candidate, duplicate, inScanTwice, onToggle }) => {
 	const { file, probe, selected } = candidate;
 	const title = candidateTitle(candidate);
 
@@ -52,6 +53,17 @@ const CandidateCard: React.FC<Props> = ({ candidate, isDuplicate, onToggle }) =>
 				</span>
 
 				{!selected && <div className="absolute inset-0 bg-background/60" />}
+				{/* On the cover, so a mark that lands with the probe takes no height. */}
+				{duplicate && (
+					<Badge
+						variant="secondary"
+						className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] text-2xs"
+					>
+						<span className="truncate">
+							{duplicate === "library" ? "In your library" : inScanTwice}
+						</span>
+					</Badge>
+				)}
 			</div>
 
 			{/* Title and author keep their space whether or not the probe has landed:
@@ -67,11 +79,6 @@ const CandidateCard: React.FC<Props> = ({ candidate, isDuplicate, onToggle }) =>
 					<span>·</span>
 					<span className="tabular-nums">{formatBytes(file.size)}</span>
 				</div>
-				{isDuplicate && (
-					<Badge variant="secondary" className="mt-1 text-2xs">
-						Already in library
-					</Badge>
-				)}
 			</div>
 		</button>
 	);

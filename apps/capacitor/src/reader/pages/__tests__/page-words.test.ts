@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { wordsOf } from "@/services/page-maps/build";
 import type { PageLine } from "../page-content";
-import { align, pageWordsOf, textOfWords } from "../page-words";
+import { pageWordsOf, textOfWords } from "../page-words";
+import { align } from "../word-align";
 
 /** A line of glyph runs one fortieth of the page wide per character, from the left edge. */
 function lineOf(top: number, ...runs: string[]): PageLine {
@@ -27,6 +28,22 @@ describe("a page's words", () => {
 		expect(value.x).toBeCloseTo(6 / 40);
 		expect(value.width).toBeCloseTo(5 / 40);
 		expect(value.y).toBe(0.1);
+	});
+
+	it("end a word where a gap parts two runs, each word boxed in its own column (LESE-414.2)", () => {
+		const left = { text: "Hamburg", rect: { x: 0.1, y: 0.1, width: 0.2, height: 0.02 } };
+		const right = {
+			text: "Der",
+			rect: { x: 0.55, y: 0.1, width: 0.1, height: 0.02 },
+			spaced: true as const,
+		};
+		const words = pageWordsOf(
+			[{ top: 0.1, bottom: 0.12, text: "Hamburg Der", runs: [left, right] }],
+			2,
+		);
+		expect(words.map((w) => w.text)).toEqual(["Hamburg", "Der"]);
+		expect(words[0].rects[0].x + words[0].rects[0].width).toBeCloseTo(0.3);
+		expect(words[1].rects[0].x).toBeCloseTo(0.55);
 	});
 
 	it("place each word by its characters' advances where the font's widths are known (LESE-413.8 ac-1)", () => {
