@@ -1,23 +1,25 @@
 import type React from "react";
 import { ToggleRow } from "../../../components/app-shell/toggle-row";
-import { ThemeCards } from "../../../components/appearance-pickers";
+import { ModeSwitch, ThemeCards } from "../../../components/appearance-pickers";
 import { useTheme } from "../../../contexts/theme-context";
 import { useAppearanceSettings } from "../../../hooks/use-appearance-settings";
 import { themesFor } from "../../../theme/registry";
 import { StepHeader } from "../step-header";
 
 const ThemeStep: React.FC = () => {
-	const { selectedTheme, activeSide, isEinkMode, setTheme } = useTheme();
+	const { selectedTheme, activeSide, appearanceMode, isEinkMode, setTheme, setAppearanceMode } =
+		useTheme();
 	const { setEinkMode } = useAppearanceSettings();
 
 	return (
 		<div>
 			<StepHeader
 				title="Pick a theme"
-				description="Tap to preview. More light and dark themes, and System, are in Settings > Appearance."
+				description="Light, dark, or System to follow your device. Tap a theme to preview it; more are in Settings > Appearance."
 			/>
 
-			<div className="mt-6">
+			<div className="mt-6 flex flex-col gap-4">
+				<ModeSwitch value={appearanceMode} onChange={setAppearanceMode} disabled={isEinkMode} />
 				<ThemeCards
 					themes={themesFor(activeSide)}
 					value={selectedTheme}

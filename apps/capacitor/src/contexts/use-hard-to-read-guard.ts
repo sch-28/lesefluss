@@ -68,6 +68,7 @@ export function useHardToReadGuard({
 		toast.warning(`"${askName}" is hard to read. Keep this theme?`, {
 			id: KEEP_TOAST_ID,
 			duration: KEEP_THEME_MS,
+			countdown: true,
 			themeSafe: true,
 			action: {
 				label: "Keep",

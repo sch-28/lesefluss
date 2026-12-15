@@ -1,8 +1,42 @@
+import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
-import type { AppTheme } from "../contexts/theme-context";
+import { APPEARANCE_MODE_LABELS, type AppearanceMode } from "../contexts/theme-context";
 import { FONT_FAMILIES } from "../hooks/use-appearance-settings";
+import type { CustomTheme } from "../theme/custom-theme";
 import type { ThemeDefinition } from "../theme/registry";
+import { customSwatchStyle } from "./settings/custom-themes";
+
+/** Light, Dark and System; Scheduled only while it is the mode, as Appearance alone sets its times. */
+export function ModeSwitch({
+	value,
+	onChange,
+	disabled,
+	className,
+}: {
+	value: AppearanceMode;
+	onChange: (mode: AppearanceMode) => void;
+	disabled?: boolean;
+	className?: string;
+}) {
+	const modes: AppearanceMode[] =
+		value === "scheduled" ? ["light", "dark", "system", "scheduled"] : ["light", "dark", "system"];
+	return (
+		<SegmentedControl<AppearanceMode>
+			aria-label="Mode"
+			data-testid="mode-switch"
+			value={value}
+			onValueChange={onChange}
+			options={modes.map((m) => ({ value: m, label: APPEARANCE_MODE_LABELS[m] }))}
+			disabled={disabled}
+			className={className}
+			itemClassName="px-2"
+		/>
+	);
+}
+
+/** Two lines tall in every cell, so a grid keeps its height whichever names it shows. */
+export const COMPACT_LABEL = "line-clamp-2 min-h-[2lh] text-xs leading-tight";
 
 const cardClass = (isActive: boolean, compact = false) =>
 	cn(
@@ -15,22 +49,33 @@ const cardClass = (isActive: boolean, compact = false) =>
 
 export function ThemeCards({
 	themes,
+	customs = [],
 	value,
 	onChange,
 	disabled = false,
 	compact = false,
 	trailing,
+	minCells = 0,
 }: {
 	themes: readonly ThemeDefinition[];
-	/** The chosen theme's id, for the pressed state; a custom theme's presses none of these. */
+	/** The side's custom themes, after the built-in ones. */
+	customs?: readonly CustomTheme[];
+	/** The chosen theme's id, built-in or custom, for the pressed state. */
 	value: string;
-	onChange: (theme: AppTheme) => void;
+	onChange: (id: string) => void;
 	disabled?: boolean;
 	/** The reader's Appearance popover: smaller cards, three across in its width. */
 	compact?: boolean;
 	/** One more cell after the themes, in the same grid (the popover's More themes). */
 	trailing?: React.ReactNode;
+	/** Empty cells pad the grid to this many, so switching sides keeps its height. */
+	minCells?: number;
 }) {
+	const cards = [
+		...themes.map((t) => ({ id: t.id, label: t.label, swatch: t.swatch, style: undefined })),
+		...customs.map((t) => ({ id: t.id, label: t.name, swatch: "", style: customSwatchStyle(t) })),
+	];
+	const padding = Math.max(0, minCells - cards.length - (trailing ? 1 : 0));
 	return (
 		// One column once a large font scale leaves a card too narrow for its swatch.
 		<div className="@container w-full">
@@ -40,7 +85,7 @@ export function ThemeCards({
 					compact ? "grid-cols-3 gap-2" : "@max-[36rem]:grid-cols-3 grid-cols-5 gap-3",
 				)}
 			>
-				{themes.map((t) => (
+				{cards.map((t) => (
 					<button
 						key={t.id}
 						type="button"
@@ -63,13 +108,14 @@ export function ThemeCards({
 								compact ? "size-8 text-sm" : "size-12 text-xl",
 								t.swatch,
 							)}
+							style={t.style}
 						>
 							Aa
 						</span>
 						<span
 							className={cn(
 								"max-w-full text-balance break-words @max-[12rem]:text-left text-center font-medium text-foreground",
-								compact ? "text-xs leading-tight" : "text-sm",
+								compact ? COMPACT_LABEL : "text-sm",
 							)}
 						>
 							{t.label}
@@ -77,6 +123,21 @@ export function ThemeCards({
 					</button>
 				))}
 				{trailing}
+				{Array.from({ length: padding }, (_, i) => (
+					<span
+						// biome-ignore lint/suspicious/noArrayIndexKey: identical empty cells
+						key={i}
+						aria-hidden
+						className={cn(
+							cardClass(false, compact),
+							"invisible min-w-0",
+							compact ? "gap-1" : "gap-2",
+						)}
+					>
+						<span className={compact ? "size-8" : "size-12"} />
+						<span className={compact ? COMPACT_LABEL : "text-sm"}>&nbsp;</span>
+					</span>
+				))}
 			</div>
 		</div>
 	);

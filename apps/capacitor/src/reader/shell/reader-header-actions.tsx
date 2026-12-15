@@ -44,8 +44,8 @@ export function ReaderHeaderActions({
 					) : (
 						<>
 							{viewRow}
-							{!isScroll && <FitRow bookId={book.id} />}
 							<LayoutRow bookId={book.id} />
+							<FitRow bookId={book.id} disabled={isScroll} />
 						</>
 					)
 				}

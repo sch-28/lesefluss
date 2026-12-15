@@ -53,6 +53,7 @@ import {
 } from "@/services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { READ_ALOUD_MISSING_NOTE, useIsReadAloudMissing } from "@/services/tts/availability";
+import { isHardToRead } from "@/theme/custom-theme";
 import { openLink } from "@/utils/open-link";
 import { IS_BROWSER, IS_DESKTOP, IS_WEB, installGuideKind } from "@/utils/platform";
 
@@ -71,7 +72,8 @@ function SettingsLanding() {
 	const { data: settings, isPending } = queryHooks.useSettings();
 	const isReadAloudMissing = useIsReadAloudMissing();
 	const { connectionState, connectedDevice } = useBLE();
-	const { themeLabel, appearanceMode, isEinkMode } = useTheme();
+	const { themeLabel, appearanceMode, isEinkMode, customTheme } = useTheme();
+	const isThemeHardToRead = !!customTheme && isHardToRead(customTheme.colors);
 	const { isLoggedIn, userEmail } = useSyncContext();
 	const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
 
@@ -93,7 +95,7 @@ function SettingsLanding() {
 		: "Loading...";
 	const appearanceSubtitle = isEinkMode
 		? "E-ink display"
-		: `${themeLabel} · ${APPEARANCE_MODE_LABELS[appearanceMode]}`;
+		: `${APPEARANCE_MODE_LABELS[appearanceMode]} mode · ${/\btheme$/i.test(themeLabel) ? themeLabel : `${themeLabel} theme`}`;
 	const readerSubtitle = settings
 		? `${FONT_FAMILIES.find((f) => f.value === settings.readerFontFamily)?.label ?? "Sans"} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
 		: "Loading...";
@@ -185,8 +187,10 @@ function SettingsLanding() {
 				</SettingsSection>
 
 				<SettingsSection title="App">
-					{/* Default colours whatever the theme, so the way to Reset stays readable. */}
-					<div className="theme-safe bg-background text-foreground">
+					{/* A theme too faint to read would hide the way to Reset. */}
+					<div
+						className={isThemeHardToRead ? "theme-safe bg-background text-foreground" : undefined}
+					>
 						<NavRow
 							icon={Palette}
 							title="Appearance"

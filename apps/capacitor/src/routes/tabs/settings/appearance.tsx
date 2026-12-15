@@ -1,25 +1,23 @@
 import type { ThemeSide } from "@lesefluss/core";
-import { FilterChip } from "@lesefluss/ui/filter-chip";
 import { InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Moon, Palette, RotateCcw, Sun } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
 import {
 	CustomThemeCard,
-	customSwatchStyle,
-	ImportThemeButton,
+	ImportThemeRow,
 	NewThemeCard,
 	useCustomThemeActions,
 } from "@/components/settings/custom-themes";
 import { NavRow, RowLabel, SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { toast } from "@/components/toast";
 import { APPEARANCE_MODE_LABELS, type AppearanceMode, useTheme } from "@/contexts/theme-context";
-import type { CustomTheme } from "@/theme/custom-theme";
+import { type CustomTheme, isHardToRead } from "@/theme/custom-theme";
 import {
 	DEFAULT_THEME_BY_MODE,
 	type ThemeDefinition,
@@ -37,8 +35,6 @@ const MODE_OPTIONS = (["light", "dark", "system", "scheduled"] as const).map((va
 	label: APPEARANCE_MODE_LABELS[value],
 }));
 
-type GalleryFilter = ThemeSide | "custom";
-
 const MODE_HINTS: Record<AppearanceMode, string> = {
 	light: "Always the light theme. On this device only.",
 	dark: "Always the dark theme. On this device only.",
@@ -46,11 +42,15 @@ const MODE_HINTS: Record<AppearanceMode, string> = {
 	scheduled: "Dark between the set times, light the rest of the day. On this device only.",
 };
 
-const FILTER_LABELS: Record<GalleryFilter, string> = {
-	light: "Light",
-	dark: "Dark",
-	custom: "Custom",
-};
+const SIDE_LABELS: Record<ThemeSide, string> = { light: "Light", dark: "Dark" };
+
+/** When a side's theme shows, in the words of the Mode control above it. */
+function whenSideShows(side: ThemeSide, mode: AppearanceMode, from: string, to: string): string {
+	if (mode === "system") return `Shows when the device is set to ${side}.`;
+	if (mode === "scheduled")
+		return side === "dark" ? `Shows from ${from} to ${to}.` : `Shows from ${to} to ${from}.`;
+	return `Shows when Mode is ${SIDE_LABELS[side]}.`;
+}
 
 function AppearanceSettings() {
 	const {
@@ -58,6 +58,7 @@ function AppearanceSettings() {
 		themeLight,
 		themeDark,
 		customThemes,
+		customTheme,
 		appearanceMode,
 		scheduleFrom,
 		scheduleTo,
@@ -67,29 +68,42 @@ function AppearanceSettings() {
 		setSchedule,
 		resetTheme,
 	} = useTheme();
-	const [filter, setFilter] = useState<GalleryFilter>(activeSide);
 	const chosen: Record<ThemeSide, string> = { light: themeLight, dark: themeDark };
-	const actions = useCustomThemeActions();
-	const customsFor = (side: ThemeSide) => customThemes.filter((t) => t.mode === side);
-	const countFor = (f: GalleryFilter) =>
-		f === "custom" ? customThemes.length : themesFor(f).length + customsFor(f).length;
-	const shownCustoms = filter === "custom" ? customThemes : customsFor(filter);
-	const sideCardFor = (side: ThemeSide) => {
-		const custom = customThemes.find((t) => t.id === chosen[side]);
-		if (custom) return { label: custom.name, style: customSwatchStyle(custom) };
-		const theme = themeDefinition(chosen[side] as ThemeId);
-		return { label: theme.label, swatch: theme.swatch };
+	const whenShows = (side: ThemeSide) =>
+		whenSideShows(side, appearanceMode, scheduleFrom, scheduleTo);
+	const isShowing = (side: ThemeSide) => !isEinkMode && side === activeSide;
+
+	/** A pick on the side not showing changes nothing on screen, so it says what it did. */
+	const pick = (id: string, side: ThemeSide, message: string | null, added?: CustomTheme) => {
+		setTheme(id, added);
+		if (isShowing(side) || isEinkMode) {
+			if (message) toast.success(message, { id: "theme-picked" });
+			return;
+		}
+		toast.success(`${message ?? ""} ${whenShows(side)}`.trim(), {
+			id: "theme-picked",
+			action: {
+				label: `Switch to ${SIDE_LABELS[side]}`,
+				onClick: () => setAppearanceMode(side),
+			},
+		});
 	};
-	const renderCustomCard = (theme: CustomTheme) => (
-		<CustomThemeCard
-			key={theme.id}
-			theme={theme}
-			isChosen={chosen[theme.mode] === theme.id}
-			disabled={isEinkMode}
-			onPick={() => setTheme(theme.id)}
-			actions={actions}
-		/>
+	const actions = useCustomThemeActions((theme) =>
+		pick(
+			theme.id,
+			theme.mode,
+			isShowing(theme.mode)
+				? `Added "${theme.name}"`
+				: `Added "${theme.name}" as your ${theme.mode} theme.`,
+			theme,
+		),
 	);
+	const labelOf = (id: string) =>
+		customThemes.find((t) => t.id === id)?.name ?? themeDefinition(id as ThemeId).label;
+	const pickedMessage = (id: string, side: ThemeSide) =>
+		isShowing(side) ? null : `${SIDE_LABELS[side]} theme: ${labelOf(id)}.`;
+	// A theme too faint to read would hide the way back to the defaults.
+	const isThemeHardToRead = !!customTheme && isHardToRead(customTheme.colors);
 
 	return (
 		<div className="bg-background">
@@ -101,7 +115,10 @@ function AppearanceSettings() {
 							aria-label="Mode"
 							data-testid="appearance-mode"
 							value={appearanceMode}
-							onValueChange={setAppearanceMode}
+							onValueChange={(mode) => {
+								toast.dismiss("theme-picked");
+								setAppearanceMode(mode);
+							}}
 							options={MODE_OPTIONS}
 							disabled={isEinkMode}
 						/>
@@ -131,65 +148,49 @@ function AppearanceSettings() {
 					)}
 				</SettingsSection>
 
-				<SettingsSection title="Themes">
-					<SettingsRow stacked>
-						<div className="grid grid-cols-2 gap-3">
-							{(["light", "dark"] as const).map((side) => (
-								<SideCard
-									key={side}
-									side={side}
-									{...sideCardFor(side)}
-									isNow={!isEinkMode && side === activeSide}
-									isShown={side === filter}
-									onShow={() => setFilter(side)}
-								/>
-							))}
-						</div>
-						<div className="mt-3 flex gap-2">
-							{(["light", "dark", "custom"] as const).map((f) => (
-								<FilterChip
-									key={f}
-									selected={f === filter}
-									count={countFor(f)}
-									onClick={() => setFilter(f)}
-									data-testid={`theme-filter-${f}`}
-								>
-									{FILTER_LABELS[f]}
-								</FilterChip>
-							))}
-						</div>
-						<div className="@container mt-3">
-							<div className="grid @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
-								{filter !== "custom" &&
-									themesFor(filter).map((theme) => (
-										<ThemePreviewCard
-											key={theme.id}
-											theme={theme}
-											isChosen={chosen[filter] === theme.id}
-											disabled={isEinkMode}
-											onPick={() => setTheme(theme.id)}
-										/>
-									))}
-								{shownCustoms.map(renderCustomCard)}
-								<NewThemeCard
-									onCreate={() => actions.create(filter === "custom" ? activeSide : filter)}
-								/>
-							</div>
-						</div>
-						{filter === "custom" && (
-							<div className="mt-3 flex flex-col gap-2">
-								<ImportThemeButton onFile={(file) => void actions.importFile(file)} />
-								<p className="m-0 text-muted-foreground text-xs">
-									A theme file someone shared, ending in .lesefluss-theme.json. Importing adds it
-									here without applying it.
-								</p>
-							</div>
-						)}
-					</SettingsRow>
-				</SettingsSection>
+				{(["light", "dark"] as const).map((side) => (
+					<div key={side} data-testid={`appearance-side-${side}`}>
+						<SettingsSection
+							title={`${SIDE_LABELS[side]} theme`}
+							hint={`${whenShows(side)}${isShowing(side) ? " Showing now." : ""}`}
+						>
+							<SettingsRow stacked>
+								<div className="@container">
+									<div className="grid @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
+										{themesFor(side).map((theme) => (
+											<ThemePreviewCard
+												key={theme.id}
+												theme={theme}
+												isChosen={chosen[side] === theme.id}
+												disabled={isEinkMode}
+												onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
+											/>
+										))}
+										{customThemes
+											.filter((t) => t.mode === side)
+											.map((theme) => (
+												<CustomThemeCard
+													key={theme.id}
+													theme={theme}
+													isChosen={chosen[side] === theme.id}
+													disabled={isEinkMode}
+													onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
+													actions={actions}
+												/>
+											))}
+										<NewThemeCard side={side} onCreate={() => actions.create(side)} />
+									</div>
+								</div>
+							</SettingsRow>
+						</SettingsSection>
+					</div>
+				))}
 
-				{/* Default colours whatever the theme, so a way back stays readable. */}
-				<SettingsSection title="Reset" className="theme-safe bg-background text-foreground">
+				<SettingsSection
+					title="More"
+					className={isThemeHardToRead ? "theme-safe bg-background text-foreground" : undefined}
+				>
+					<ImportThemeRow onFile={(file) => void actions.importFile(file)} />
 					<NavRow
 						icon={RotateCcw}
 						title="Reset theme to default"
@@ -234,53 +235,6 @@ function ScheduleTimeRow({
 				/>
 			</InputHitArea>
 		</SettingsRow>
-	);
-}
-
-function SideCard({
-	side,
-	label,
-	swatch,
-	style,
-	isNow,
-	isShown,
-	onShow,
-}: {
-	side: ThemeSide;
-	label: string;
-	/** A built-in theme's swatch classes, or a custom theme's own colours as `style`. */
-	swatch?: string;
-	style?: React.CSSProperties;
-	isNow: boolean;
-	isShown: boolean;
-	onShow: () => void;
-}) {
-	return (
-		<button
-			type="button"
-			onClick={onShow}
-			aria-pressed={isShown}
-			data-testid={`appearance-side-${side}`}
-			className={cn(
-				"flex min-w-0 flex-col gap-2 rounded-xl border-2 p-3 text-left transition-colors",
-				isShown ? "border-primary" : "border-border hover:border-muted-foreground/30",
-			)}
-		>
-			<span className="font-medium text-foreground text-sm">
-				When {side}
-				{isNow && <span className="font-normal text-muted-foreground"> · now</span>}
-			</span>
-			<span
-				className={cn(
-					"flex min-h-9 items-center gap-2 rounded-md border px-2 font-serif text-sm",
-					swatch,
-				)}
-				style={style}
-			>
-				<span className="min-w-0 flex-1 truncate">{label}</span>
-				<span aria-hidden>Aa</span>
-			</span>
-		</button>
 	);
 }
 

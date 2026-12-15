@@ -42,9 +42,13 @@ vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 const themeState = vi.hoisted(() => ({
 	theme: "light",
 	activeSide: "light",
+	appearanceMode: "system",
+	customThemes: [] as unknown[],
 	setTheme: vi.fn(),
+	setAppearanceMode: vi.fn(),
 }));
-vi.mock("../../../contexts/theme-context", () => ({
+vi.mock("../../../contexts/theme-context", async (importActual) => ({
+	...(await importActual<typeof import("../../../contexts/theme-context")>()),
 	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 }));
 const navigate = vi.hoisted(() => vi.fn());
@@ -72,7 +76,12 @@ afterEach(() => {
 	platform.hasReaderWindow = false;
 	appearance.isEinkMode = false;
 	appearance.paginationStyle = "scroll";
-	Object.assign(themeState, { theme: "light", activeSide: "light" });
+	Object.assign(themeState, {
+		theme: "light",
+		activeSide: "light",
+		appearanceMode: "system",
+		customThemes: [],
+	});
 });
 
 const onOpenAllSettings = vi.fn();
@@ -135,6 +144,76 @@ describe("AppearancePopover", () => {
 		await click(more);
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/appearance" });
 		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+
+	it("switches Light, Dark and System in one tap, and offers the side's custom themes", async () => {
+		const custom = (id: string, mode: string, name: string) => ({
+			id,
+			mode,
+			name,
+			colors: {
+				background: "#101010",
+				foreground: "#eeeeee",
+				surface: "#202020",
+				accent: "#ff8800",
+			},
+		});
+		Object.assign(themeState, {
+			theme: "dark",
+			activeSide: "dark",
+			customThemes: [custom("custom-a", "dark", "Night owl"), custom("custom-b", "light", "Paper")],
+		});
+		const body = await mount();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const modes = [
+			...(theme?.querySelectorAll<HTMLElement>("[data-testid=mode-switch] button") ?? []),
+		];
+		expect(modes.map((b) => b.textContent)).toEqual(["Light", "Dark", "System"]);
+		await click(modes[0] as HTMLElement);
+		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("light");
+
+		const cards = [...(theme?.querySelectorAll<HTMLElement>("button[aria-pressed]") ?? [])];
+		expect(cards.map((b) => b.getAttribute("aria-label"))).toContain("Night owl");
+		expect(cards.map((b) => b.getAttribute("aria-label"))).not.toContain("Paper");
+		await click(cards.find((b) => b.getAttribute("aria-label") === "Night owl") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("custom-a");
+	});
+
+	it("keeps the theme grid the same size on either side, so a mode switch moves no row", async () => {
+		const cellsOn = async (side: "light" | "dark") => {
+			Object.assign(themeState, {
+				theme: side,
+				activeSide: side,
+				customThemes: [
+					{
+						id: "custom-a",
+						mode: "dark",
+						name: "Night owl",
+						colors: {
+							background: "#101010",
+							foreground: "#eeeeee",
+							surface: "#202020",
+							accent: "#ff8800",
+						},
+					},
+				],
+			});
+			const body = await mount();
+			const grid = body.querySelector("[data-appearance-row=theme] .grid");
+			const count = grid?.children.length;
+			const cells = [...(grid?.children ?? [])];
+			// Every cell's label reserves two lines, so long names change no row's height.
+			for (const cell of cells) {
+				const label = cell.lastElementChild;
+				expect(label?.className, cell.textContent ?? "").toContain("min-h-[2lh]");
+			}
+			view?.unmount();
+			view = undefined;
+			return count;
+		};
+		const light = await cellsOn("light");
+		expect(light).toBe(await cellsOn("dark"));
+		expect(light).toBe(7);
 	});
 
 	it("disables the themes on e-ink, which sets its own look", async () => {

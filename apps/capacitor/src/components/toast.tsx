@@ -25,6 +25,8 @@ export interface ToastOptions {
 	icon?: "wishlist";
 	/** Drawn in the default colours, readable under any theme (the hard-to-read theme prompt). */
 	themeSafe?: boolean;
+	/** Shows the time left in the ring and never pauses while held: for a toast whose own timer acts at the end. */
+	countdown?: boolean;
 }
 
 const DEFAULT_DURATION = 2500;
@@ -65,6 +67,7 @@ function emit(raw: string, kind: ToastKind | "loading", opts: ToastOptions = {})
 		duration: opts.duration ?? defaultDuration(cardKind, message, opts),
 		version,
 		themeSafe: opts.themeSafe,
+		countdown: opts.countdown,
 	};
 	// The card runs its own timer (pausing while held), so sonner's never fires.
 	// An explicit `id: undefined` would override the id sonner hands the card, so the card's dismiss would miss.
