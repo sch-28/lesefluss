@@ -165,7 +165,39 @@ export async function openEpubBook(buffer: ArrayBuffer): Promise<EpubBook> {
 	} finally {
 		if (timer !== undefined) clearTimeout(timer);
 	}
+	try {
+		if (await holdsDrm(book)) throw new Error("IMPORT_DRM");
+	} catch (err) {
+		book.destroy();
+		throw err;
+	}
 	return book;
+}
+
+/** The IDPF and Adobe font obfuscations: only fonts are scrambled, the text reads as normal. */
+const FONT_OBFUSCATION = new Set([
+	"http://www.idpf.org/2008/embedding",
+	"http://ns.adobe.com/pdf/enc#RC",
+]);
+
+async function holdsDrm(book: EpubBook): Promise<boolean> {
+	const zip = (book.archive as { zip?: { file?: (name: string) => unknown } }).zip;
+	const entry = zip?.file?.("META-INF/encryption.xml") as
+		| { async?: (type: "string") => Promise<string> }
+		| null
+		| undefined;
+	const xml = await entry?.async?.("string");
+	return xml ? encryptsMoreThanFonts(xml) : false;
+}
+
+/** Whether `META-INF/encryption.xml` encrypts any entry with more than a font obfuscation. */
+export function encryptsMoreThanFonts(xml: string): boolean {
+	const entries = xml.split(/<(?:[\w-]+:)?EncryptedData\b/).slice(1);
+	return entries.some((entry) => {
+		const algorithm =
+			/<(?:[\w-]+:)?EncryptionMethod\b[^>]*?\bAlgorithm\s*=\s*["']([^"']*)["']/.exec(entry)?.[1];
+		return !algorithm || !FONT_OBFUSCATION.has(algorithm.trim());
+	});
 }
 
 export function readEpubMetadata(

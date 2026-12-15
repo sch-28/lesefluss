@@ -2,6 +2,7 @@
 import { type Block, checkBookMarkup } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { fb2FormatParser, probeFb2 } from "../parsers/fb2";
+import { loadOriginalImages } from "../parsers/original-images";
 import { pickParser } from "../parsers/registry";
 import { zipFormatParser } from "../parsers/zip-format";
 import { buildCbz } from "../test-fixtures/build-cbz";
@@ -127,6 +128,15 @@ describe("FB2 import", () => {
 		const r = await parse(bytesOf(BOOK));
 		expect(r.images?.map((i) => i.key)).toEqual(["pic.png"]);
 		expect(r.markup?.imageAnchors.map((a) => a.image)).toEqual(["pic.png"]);
+	});
+
+	it("reads a missing picture back from the original, plain or zipped", async () => {
+		const bytes = bytesOf(BOOK);
+		const zipped = await buildCbz({ entries: [{ name: "book.fb2", data: new Uint8Array(bytes) }] });
+		for (const original of [bytes, zipped]) {
+			const images = await loadOriginalImages("fb2", original, ["pic.png"], keepImage);
+			expect(images?.map((i) => i.key)).toEqual(["pic.png"]);
+		}
 	});
 
 	it("decodes an FB2 in windows-1251", async () => {

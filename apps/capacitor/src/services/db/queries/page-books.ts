@@ -4,12 +4,16 @@ import {
 	type PageOptions,
 	storedPageOptions,
 } from "@lesefluss/core";
-import { and, asc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
-import { type Book, bookmarks, books } from "../schema";
+import { type Book, bookmarks, books, type Highlight, highlights, pageMarks } from "../schema";
 import { getBookmarksByBook } from "./bookmarks";
 import { getBook, markFirstSitting, nextPositionRevision, updateBook } from "./books";
+import { getHighlightsByBook } from "./highlights";
+
+// SQLite takes at most 999 bound parameters.
+const IDS_PER_QUERY = 500;
 
 /**
  * The live page book a picked file belongs to: the same fingerprint, and no file
@@ -150,7 +154,8 @@ export function duplicatePageBooks(list: readonly Book[]): PageBookPair[] {
 
 /**
  * Carries `drop`'s reading over to `keep`: the further place, the earliest
- * finish and first sitting, its bookmarks and its file when `keep` has none.
+ * finish and first sitting, its bookmarks, drawings and highlights, and its
+ * file when `keep` has none.
  * Deletes nothing: the caller removes `drop` only after this returned true, so a
  * crash on the way leaves the duplicate, never a lost place.
  *
@@ -202,6 +207,13 @@ export async function carryPageBookInto(
 		// Derived from the dropped bookmark, so the other device's merge writes the same row.
 		.map((b) => ({ ...b, id: `m-${b.id}`.slice(0, 64), bookId: keepId, updatedAt: now }));
 	if (carried.length > 0) await db.insert(bookmarks).values(carried).onConflictDoNothing();
+	await moveHighlights(keepId, dropId);
+	// Same ids, one stamp above their own: the server's last-write-wins moves them to `keep`, and
+	// every device that runs this merge lands on the same rows.
+	await db
+		.update(pageMarks)
+		.set({ bookId: keepId, updatedAt: sql`${pageMarks.updatedAt} + 1`, pushedAt: null })
+		.where(eq(pageMarks.bookId, dropId));
 
 	if (!keep.filePath && drop.filePath) {
 		await db
@@ -214,6 +226,23 @@ export async function carryPageBookInto(
 			.where(and(eq(books.id, keepId), isNull(books.filePath)));
 	}
 	return true;
+}
+
+const highlightRange = (h: Highlight) =>
+	`${h.startWord}:${h.startCharInWord}:${h.endWord}:${h.endCharInWord}`;
+
+/** A highlight `keep` already has over the same words stays behind and goes with `drop`. */
+async function moveHighlights(keepId: string, dropId: string): Promise<void> {
+	const kept = new Set((await getHighlightsByBook(keepId)).map(highlightRange));
+	const moving = (await getHighlightsByBook(dropId))
+		.filter((h) => !kept.has(highlightRange(h)))
+		.map((h) => h.id);
+	for (let i = 0; i < moving.length; i += IDS_PER_QUERY) {
+		await db
+			.update(highlights)
+			.set({ bookId: keepId })
+			.where(inArray(highlights.id, moving.slice(i, i + IDS_PER_QUERY)));
+	}
 }
 
 /**

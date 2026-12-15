@@ -31,7 +31,8 @@ export const EndNote: React.FC<{ edits: BookEndEdits }> = ({ edits }) => {
 
 	return (
 		// The dialog is portaled, but React still bubbles its events to the end page's swipe-back handlers.
-		<div
+		<fieldset
+			aria-label="Notes"
 			onPointerDown={stop}
 			onPointerUp={stop}
 			onWheel={stop}
@@ -78,6 +79,6 @@ export const EndNote: React.FC<{ edits: BookEndEdits }> = ({ edits }) => {
 					</div>
 				</form>
 			</EntryDialog>
-		</div>
+		</fieldset>
 	);
 };

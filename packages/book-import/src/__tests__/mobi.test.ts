@@ -6,6 +6,7 @@ import { readIndex } from "../parsers/mobi/indx";
 import { kf8Html, mobi6Html } from "../parsers/mobi/markup";
 import { probeMobi } from "../parsers/mobi/parser";
 import { readBookHeader } from "../parsers/mobi/records";
+import { loadOriginalImages } from "../parsers/original-images";
 import { pickParser } from "../parsers/registry";
 import { probeBookMetadata } from "../probe";
 import {
@@ -321,6 +322,15 @@ describe("MOBI import", () => {
 		expect(r.images).toHaveLength(1);
 		expect(r.imageAnchors).toHaveLength(1);
 		expect(r.content.slice(linkTarget(r))).toMatch(/^Note text/);
+	});
+
+	it("reads a missing picture back from the original, old layout and KF8", async () => {
+		for (const bytes of [palmDb(mobi6Records("palmdoc")), kf8Only()]) {
+			const keys = (await parse(bytes)).images?.map((i) => i.key) ?? [];
+			expect(keys).toHaveLength(1);
+			const images = await loadOriginalImages("mobi", bytes, keys, keepImage);
+			expect(images?.map((i) => i.key)).toEqual(keys);
+		}
 	});
 
 	it("gives the same text uncompressed, PalmDOC and HUFF/CDIC compressed", async () => {

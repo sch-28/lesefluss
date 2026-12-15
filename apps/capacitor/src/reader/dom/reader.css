@@ -515,7 +515,7 @@ html.eink .lf-page-search-hit {
 
 /* Over the page's own drawing, not the theme's: a theme's foreground is near white in dark. */
 .lf-page-selected {
-	background-color: color-mix(in srgb, var(--primary) 30%, transparent);
+	background-color: color-mix(in srgb, var(--primary, Mark) 30%, transparent);
 }
 
 html.eink .lf-page-selected {
@@ -528,7 +528,7 @@ html.eink .lf-page-selected {
 }
 
 ::highlight(lf-search) {
-	background-color: color-mix(in srgb, var(--primary) 30%, transparent);
+	background-color: color-mix(in srgb, var(--primary, Mark) 30%, transparent);
 }
 
 ::highlight(lf-glossary) {

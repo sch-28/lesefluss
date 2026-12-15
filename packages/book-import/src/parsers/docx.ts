@@ -147,6 +147,11 @@ async function openPackage(bytes: ArrayBuffer, domParser: DomParserLike): Promis
 	return new DocxPackage(source, entries, domParser);
 }
 
+/** The pictures a DOCX holds, by the key its import anchored them under. */
+export async function docxImageSource(bytes: ArrayBuffer): Promise<ImageSource> {
+	return partImages(await openPackage(bytes, new DOMParser()));
+}
+
 /** `target` relative to the folder `dir`, as a part path without a leading slash. */
 function resolvePart(dir: string, target: string): string {
 	const parts = (target.startsWith("/") ? target.slice(1) : dir + target).split("/");

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 import { FRAMED_SPECS, RENDERER_SPECS } from "./scripts/gate-specs.mjs";
 
@@ -15,6 +16,22 @@ function workersFromEnv(value: string | undefined): number | string | undefined 
 	if (/^[1-9]\d*%$/.test(value)) return value;
 	if (/^[1-9]\d*$/.test(value)) return Number(value);
 	throw new Error(`E2E_WORKERS must be a count like "2" or a share like "50%", not "${value}"`);
+}
+
+/**
+ * The tracked `.env.example` values, which the specs' mocks are written against: a clean
+ * checkout has no `.env`, and a developer's own one may point elsewhere. Vite gives the
+ * environment precedence over `.env` files.
+ */
+function exampleEnv(): Record<string, string> {
+	const text = readFileSync(new URL("./.env.example", import.meta.url), "utf8");
+	return Object.fromEntries(
+		text
+			.split(/\r?\n/)
+			.map((line) => line.match(/^(VITE_[A-Z_]+)=(.*)$/))
+			.filter((m): m is RegExpMatchArray => m !== null)
+			.map((m) => [m[1], m[2].trim()]),
+	);
 }
 
 /**
@@ -59,7 +76,7 @@ export default defineConfig({
 	webServer: {
 		command: `pnpm dev --no-open --port ${PORT} --strictPort`,
 		port: PORT,
-		env: { E2E_SERVER: "1", VITE_APP_VARIANT: "dev" },
+		env: { ...exampleEnv(), E2E_SERVER: "1", VITE_APP_VARIANT: "dev" },
 		// Reuse only on request (E2E_REUSE): whatever answers on the port would be
 		// taken for the app, even another project's server. A reused dev server also
 		// runs without E2E_SERVER, so HMR and on-demand pre-bundling stay on.

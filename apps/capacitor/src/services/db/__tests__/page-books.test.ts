@@ -13,8 +13,11 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { getBook } = await import("../queries/books");
+const { deleteBook, getBook } = await import("../queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
+const { addHighlight, getHighlightsByBook } = await import("../queries/highlights");
+const { addPageMark, getPageMarksByBook, getUnpushedPageMarks, markPageMarksPushed, putPageMarks } =
+	await import("../queries/page-marks");
 const {
 	attachPageBookFile,
 	carryPageBookInto,
@@ -42,6 +45,34 @@ const insert = (...rows: Book[]) => db.insert(books).values(rows);
 beforeEach(() => {
 	raw.exec("DELETE FROM books");
 	raw.exec("DELETE FROM bookmarks");
+	raw.exec("DELETE FROM page_marks");
+	raw.exec("DELETE FROM highlights");
+});
+
+const penMark = (id: string, bookId: string, updatedAt = 4_000) => ({
+	id,
+	bookId,
+	page: 3,
+	kind: "pen" as const,
+	color: "pink" as const,
+	width: "thin" as const,
+	geom: "[[0.1,0.1],[0.2,0.2]]",
+	text: null,
+	deleted: false,
+	createdAt: 1_000,
+	updatedAt,
+});
+
+const highlightOn = (id: string, bookId: string, startWord: number) => ({
+	id,
+	bookId,
+	startWord: wordPos(startWord),
+	endWord: wordPos(startWord + 5),
+	color: "yellow",
+	note: null,
+	text: "words",
+	createdAt: 1_000,
+	updatedAt: 2_000,
 });
 
 describe("finding the page book a picked file belongs to", () => {
@@ -263,5 +294,50 @@ describe("a page book's page options", () => {
 		const book = await getBook("manga");
 		expect(book?.pageOptions).toContain('"ltr"');
 		expect(book?.pageOptionsUpdatedAt).toBe(2_000);
+	});
+});
+
+describe("merging keeps the drawings and highlights of both page books", () => {
+	it("moves the dropped book's drawings and highlights to the kept book, so deleting it loses none (LESE-413.1)", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMark(penMark("aaaa0001", "keep"));
+		await addPageMark(penMark("bbbb0001", "drop"));
+		await addHighlight(highlightOn("h-keep", "keep", 100));
+		await addHighlight(highlightOn("h-drop", "drop", 500));
+		await addHighlight(highlightOn("h-twin", "drop", 100));
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		await deleteBook("drop", "keep");
+
+		expect((await getPageMarksByBook("keep")).map((m) => m.id).sort()).toEqual([
+			"aaaa0001",
+			"bbbb0001",
+		]);
+		expect((await getHighlightsByBook("keep")).map((h) => h.id)).toEqual(["h-keep", "h-drop"]);
+	});
+
+	it("pushes the moved drawings under the kept book, and another device's pull moves its copy too (LESE-413.1)", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMark(penMark("bbbb0001", "drop"));
+		await markPageMarksPushed([{ id: "bbbb0001", updatedAt: 4_000 }]);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+
+		const [pushed] = await getUnpushedPageMarks();
+		expect(pushed).toMatchObject({ id: "bbbb0001", bookId: "keep" });
+		expect(pushed.updatedAt).toBeGreaterThan(4_000);
+
+		raw.exec("DELETE FROM page_marks");
+		await addPageMark(penMark("bbbb0001", "drop"));
+		await putPageMarks([pushed]);
+		expect((await getPageMarksByBook("keep")).map((m) => m.id)).toEqual(["bbbb0001"]);
+		expect(await getPageMarksByBook("drop")).toEqual([]);
+	});
+
+	it("moves the drawings only once when the merge runs again", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMark(penMark("bbbb0001", "drop"));
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const [first] = await getPageMarksByBook("keep");
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getPageMarksByBook("keep")).toEqual([first]);
 	});
 });
