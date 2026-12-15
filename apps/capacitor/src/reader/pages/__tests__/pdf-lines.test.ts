@@ -62,6 +62,19 @@ describe("a PDF page's lines", () => {
 		expect(unmeasured.runs?.[0].advances).toBeUndefined();
 	});
 
+	it("part runs a gap parts, as two columns on one baseline, and join runs that abut (LESE-414.2)", async () => {
+		const [line] = await linesOfPage(
+			pageOf([
+				item("Elbphilharmonie Hamburg", 60, 400, 140),
+				item("Der auf", 320, 400, 40),
+				item("Tick", 400, 400, 22),
+				item("et", 422, 400, 11),
+			]),
+		);
+		expect(line.text).toBe("Elbphilharmonie Hamburg Der auf Ticket");
+		expect(line.runs?.map((run) => run.spaced ?? false)).toEqual([false, true, true, false]);
+	});
+
 	it("are none on a page without text, a scanned one", async () => {
 		expect(await linesOfPage(pageOf([]))).toEqual([]);
 	});

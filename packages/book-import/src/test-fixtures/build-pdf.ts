@@ -4,7 +4,11 @@
  * paragraph a list of lines.
  */
 
-export type PdfFixturePage = string[][];
+/** Text drawn from `x` on its line, in points from the page's left edge, as a column or a table cell. */
+export type PdfFixtureRun = { x: number; text: string };
+
+/** A line is its text from the left margin, or runs placed apart on one baseline, written after the page's other text. */
+export type PdfFixturePage = (string | PdfFixtureRun[])[][];
 
 export type PdfFixture = {
 	title?: string;
@@ -104,12 +108,26 @@ function addCjkFont(add: (body: string) => number): number {
 
 function contentOps(page: PdfFixturePage, encode: (text: string) => string): string {
 	const ops = ["BT", "/F1 12 Tf", "72 720 Td"];
+	let y = 720;
+	const placed: (PdfFixtureRun & { y: number })[] = [];
 	page.forEach((paragraph, p) => {
 		paragraph.forEach((line, l) => {
-			if (p > 0 || l > 0) ops.push(`0 ${-(l === 0 ? PARAGRAPH_STEP : LINE_STEP)} Td`);
-			ops.push(`${encode(line)} Tj`);
+			if (p > 0 || l > 0) {
+				const step = l === 0 ? PARAGRAPH_STEP : LINE_STEP;
+				y -= step;
+				ops.push(`0 ${-step} Td`);
+			}
+			if (typeof line === "string") {
+				ops.push(`${encode(line)} Tj`);
+				return;
+			}
+			for (const run of line) placed.push({ ...run, y });
 		});
 	});
+	// Column by column, as layout tools write a page: a run then follows the one above it in the
+	// stream, not the one left of it, so pdf.js puts no space between runs on one line.
+	placed.sort((a, b) => a.x - b.x || b.y - a.y);
+	for (const run of placed) ops.push(`1 0 0 1 ${run.x} ${run.y} Tm`, `${encode(run.text)} Tj`);
 	ops.push("ET");
 	return ops.join("\n");
 }

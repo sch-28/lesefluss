@@ -21,9 +21,10 @@ import {
 	applyProbe,
 	type Candidate,
 	candidateKey,
+	type DuplicateKind,
+	duplicatesOf,
 	type FormatCount,
 	formatCounts,
-	isDuplicate,
 	normalizeTitle,
 	setSelection,
 	toCandidates,
@@ -46,7 +47,7 @@ type UseFolderImport = {
 	truncated: boolean;
 	progress: BatchProgress;
 	result: BatchResult | null;
-	duplicateKeys: ReadonlySet<string>;
+	duplicates: ReadonlyMap<string, DuplicateKind>;
 	start: () => void;
 	toggle: (key: string) => void;
 	selectAll: (selected: boolean, format?: BookFileFormat) => void;
@@ -97,9 +98,9 @@ export function useFolderImport(
 			if (abortRef.current) return;
 			const key = candidateKey(candidate);
 			try {
-				const probe = await probeScannedFile(candidate.file);
+				const { probe, ...file } = await probeScannedFile(candidate.file);
 				if (abortRef.current) return;
-				setCandidates((current) => applyProbe(current, key, probe, titlesRef.current));
+				setCandidates((current) => applyProbe(current, key, probe, titlesRef.current, file));
 			} catch (err) {
 				// A probe failure only costs this card its cover and real title; the
 				// file can still be imported, and the import reports its own errors.
@@ -193,13 +194,10 @@ export function useFolderImport(
 		onClose();
 	}, [onClose]);
 
-	const duplicateKeys = useMemo(() => {
-		const keys = new Set<string>();
-		for (const candidate of candidates) {
-			if (isDuplicate(candidate, existingTitles)) keys.add(candidateKey(candidate));
-		}
-		return keys;
-	}, [candidates, existingTitles]);
+	const duplicates = useMemo(
+		() => duplicatesOf(candidates, existingTitles),
+		[candidates, existingTitles],
+	);
 
 	return {
 		phase,
@@ -211,7 +209,7 @@ export function useFolderImport(
 		truncated,
 		progress,
 		result,
-		duplicateKeys,
+		duplicates,
 		start,
 		toggle: useCallback((key: string) => setCandidates((c) => toggleCandidate(c, key)), []),
 		selectAll: useCallback(

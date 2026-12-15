@@ -286,6 +286,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/book-text.ts": 35,
 	"pages/page-text.ts": 100,
 	"pages/page-words.ts": 165,
+	"pages/word-align.ts": 90,
 	"pages/use-mouse-drag-scroll.ts": 60,
 	"position/controller.ts": 503,
 	"position/channel.ts": 15,

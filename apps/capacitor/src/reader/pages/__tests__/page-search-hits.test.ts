@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hitBoxesOf } from "../page-search-hits";
-import type { PageWord } from "../page-words";
+import { type PageWord, pageWordsOf } from "../page-words";
 
 /** One line of words, each 10 wide with a 2 gap, linked to book words from `first` on. */
 function line(texts: string[], first: number): PageWord[] {
@@ -49,6 +49,60 @@ describe("hitBoxesOf", () => {
 			],
 		});
 		expect(boxes.map((box) => box.key)).toEqual(["0", "1"]);
+	});
+
+	it("boxes a hit in its own column, not the next column's run on its line (LESE-414.2 ac-2)", () => {
+		const runs = [
+			{ text: "Elbphilharmonie Hamburg", rect: { x: 0.1, y: 0.1, width: 0.38, height: 0.02 } },
+			{
+				text: "Der auf",
+				rect: { x: 0.55, y: 0.1, width: 0.12, height: 0.02 },
+				spaced: true as const,
+			},
+		];
+		const book = { start: 0, words: ["Elbphilharmonie", "Hamburg", "Der", "auf"] };
+		const page = pageWordsOf([{ top: 0.1, bottom: 0.12, text: "", runs }], 2, book);
+		const [box, ...rest] = hitBoxesOf(page, {
+			spans: [{ start: 1, end: 2 }],
+			marks: [{ start: 1, end: 2 }],
+		});
+		expect(rest).toEqual([]);
+		expect(box.rect.x + box.rect.width).toBeLessThanOrEqual(0.48 + 1e-9);
+	});
+
+	it("marks a word split into two abutting runs as one hit (LESE-414.2 ac-3)", () => {
+		const runs = [
+			{ text: "Tick", rect: { x: 0.1, y: 0.1, width: 0.04, height: 0.02 } },
+			{ text: "et", rect: { x: 0.14, y: 0.1, width: 0.02, height: 0.02 } },
+		];
+		const page = pageWordsOf([{ top: 0.1, bottom: 0.12, text: "", runs }], 2, {
+			start: 7,
+			words: ["Ticket"],
+		});
+		const boxes = hitBoxesOf(page, {
+			spans: [{ start: 7, end: 8 }],
+			marks: [{ start: 7, end: 8 }],
+		});
+		expect(boxes.map((b) => [b.rect.x, b.rect.width])).toEqual([[0.1, expect.closeTo(0.06)]]);
+	});
+
+	it("still marks a hit on a PDF imported before, whose book text glues the two runs (LESE-414.2)", () => {
+		const runs = [
+			{ text: "Elbphilharmonie Hamburg", rect: { x: 0.1, y: 0.1, width: 0.38, height: 0.02 } },
+			{
+				text: "Der auf",
+				rect: { x: 0.55, y: 0.1, width: 0.12, height: 0.02 },
+				spaced: true as const,
+			},
+		];
+		const book = { start: 0, words: ["Elbphilharmonie", "HamburgDer", "auf"] };
+		const page = pageWordsOf([{ top: 0.1, bottom: 0.12, text: "", runs }], 2, book);
+		expect(page.map((word) => word.book)).toEqual([0, 1, 1, 2]);
+		const boxes = hitBoxesOf(page, {
+			spans: [{ start: 1, end: 2 }],
+			marks: [{ start: 1, end: 2 }],
+		});
+		expect(boxes.length).toBeGreaterThan(0);
 	});
 
 	it("boxes nothing on words not linked to the book", () => {

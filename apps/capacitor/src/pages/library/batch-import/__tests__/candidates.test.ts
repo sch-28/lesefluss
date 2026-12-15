@@ -5,8 +5,9 @@ import {
 	applyProbe,
 	type Candidate,
 	candidateTitle,
+	duplicateOf,
+	duplicatesOf,
 	formatCounts,
-	isDuplicate,
 	normalizeTitle,
 	setSelection,
 	toCandidates,
@@ -124,10 +125,51 @@ describe("toCandidates", () => {
 	});
 });
 
-describe("isDuplicate", () => {
+describe("duplicateOf", () => {
 	it("matches on the filename before a probe has landed", () => {
-		const [candidate] = toCandidates([file("Morning Star.epub")]);
-		expect(isDuplicate(candidate, library("morning star"))).toBe(true);
+		const candidates = toCandidates([file("Morning Star.epub")]);
+		expect(duplicateOf(candidates[0], candidates, library("morning star"))).toBe("library");
+	});
+});
+
+describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
+	const sha = "a".repeat(64);
+
+	it("marks a file whose fingerprint a library book has, and leaves it unselected", () => {
+		const candidates = toCandidates([file("ticket.pdf", "pdf"), file("b.epub")]);
+		const after = applyProbe(candidates, "ticket.pdf", probe({ title: "Ticket" }), library(), {
+			sha256: sha,
+			inLibrary: true,
+		});
+		expect(after.map((c) => c.selected)).toEqual([false, true]);
+		expect([...duplicatesOf(after, library())]).toEqual([["ticket.pdf", "library"]]);
+	});
+
+	it("marks the second of two identical files, keeping the first selected", () => {
+		let candidates = toCandidates([file("a/ticket.pdf", "pdf"), file("b/ticket (1).pdf", "pdf")]);
+		for (const key of ["a/ticket.pdf", "b/ticket (1).pdf"])
+			candidates = applyProbe(candidates, key, probe({ title: "Ticket" }), library(), {
+				sha256: sha,
+				inLibrary: false,
+			});
+		expect(candidates.map((c) => c.selected)).toEqual([true, false]);
+		expect([...duplicatesOf(candidates, library())]).toEqual([["b/ticket (1).pdf", "scan"]]);
+		const all = setSelection(candidates, true, library());
+		expect(all.map((c) => c.selected)).toEqual([true, false]);
+	});
+
+	it("leaves two different files with the same probe unmarked", () => {
+		let candidates = toCandidates([file("a.pdf", "pdf"), file("b.pdf", "pdf")]);
+		candidates = applyProbe(candidates, "a.pdf", probe(), library(), {
+			sha256: sha,
+			inLibrary: false,
+		});
+		candidates = applyProbe(candidates, "b.pdf", probe(), library(), {
+			sha256: "b".repeat(64),
+			inLibrary: false,
+		});
+		expect(candidates.map((c) => c.selected)).toEqual([true, true]);
+		expect(duplicatesOf(candidates, library()).size).toBe(0);
 	});
 });
 
