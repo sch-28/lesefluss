@@ -11,6 +11,7 @@ import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
 import type { PositionController } from "../position/types";
 import { ChromeFrame } from "./chrome-frame";
+import { DrawHint } from "./draw-hint";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PageNav } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
@@ -154,6 +155,7 @@ export function PageChrome({
 						{children}
 					</PausableView>
 					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} />}
+					{drawing.isOn && <DrawHint />}
 					{status}
 				</ChromeFrame>
 				{search.sheet}

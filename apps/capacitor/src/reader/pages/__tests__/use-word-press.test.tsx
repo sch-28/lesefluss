@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { type Rendered, render } from "@/test/render";
 import type { PageSelectInput } from "../page-selection";
-import { useWordPress, type WordPress, withWordPress } from "../use-word-press";
+import { useWordPress, type WordPress } from "../use-word-press";
+import { withWordPress } from "../word-press-pointers";
 
 function words(isOnWord = true) {
 	let isOpen = false;
@@ -48,7 +49,7 @@ describe("a press on a page's words", () => {
 		expect(press.move({ x: 80, y: 10 })).toBe(true);
 		expect(select.extend).toHaveBeenCalledWith({ x: 80, y: 10 });
 		expect(select.settle).not.toHaveBeenCalled();
-		expect(press.up({ x: 80, y: 10 })).toBe(true);
+		expect(press.up({ x: 80, y: 10 }, 0)).toBe(true);
 		expect(select.settle).toHaveBeenCalledOnce();
 	});
 
@@ -68,7 +69,7 @@ describe("a press on a page's words", () => {
 		expect(press.move({ x: 60, y: 10 })).toBe(false);
 		vi.advanceTimersByTime(LONG_PRESS_MS);
 		expect(select.begin).not.toHaveBeenCalled();
-		expect(press.up({ x: 60, y: 10 })).toBe(false);
+		expect(press.up({ x: 60, y: 10 }, 0)).toBe(false);
 	});
 
 	it("a cancelled press (a pinch) selects nothing", async () => {
@@ -103,15 +104,59 @@ describe("a press on a page's words", () => {
 		await mount(select);
 		select.begin();
 		press.down({ x: 200, y: 200 }, "touch");
-		expect(press.up({ x: 201, y: 200 })).toBe(true);
+		expect(press.up({ x: 201, y: 200 }, 0)).toBe(true);
 		expect(select.close).toHaveBeenCalled();
+	});
+
+	it("a mouse's double click on a word selects it, as in text, and the page never sees the second click (LESE-413.8 ac-3)", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.up({ x: 10, y: 10 }, 1000), "the first click is the page's").toBe(false);
+		press.down({ x: 11, y: 10 }, "mouse");
+		expect(press.up({ x: 11, y: 10 }, 1200)).toBe(true);
+		expect(select.begin).toHaveBeenCalledWith({ x: 11, y: 10 });
+		expect(select.settle).toHaveBeenCalledOnce();
+	});
+
+	it("two clicks too slow, too far apart or beside the words select nothing", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "mouse");
+		press.up({ x: 10, y: 10 }, 1000);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.up({ x: 10, y: 10 }, 1400), "past the double click's time").toBe(false);
+		press.down({ x: 200, y: 10 }, "mouse");
+		expect(press.up({ x: 200, y: 10 }, 1500), "out of its reach").toBe(false);
+		expect(select.begin).not.toHaveBeenCalled();
+		view?.unmount();
+
+		const blank = words(false);
+		await mount(blank);
+		press.down({ x: 10, y: 10 }, "mouse");
+		press.up({ x: 10, y: 10 }, 1000);
+		press.down({ x: 10, y: 10 }, "mouse");
+		expect(press.up({ x: 10, y: 10 }, 1100), "beside the words: the page's double click").toBe(
+			false,
+		);
+		expect(blank.begin).not.toHaveBeenCalled();
+	});
+
+	it("two quick finger taps on a word are no double click: the page keeps its double tap", async () => {
+		const select = words();
+		await mount(select);
+		press.down({ x: 10, y: 10 }, "touch");
+		press.up({ x: 10, y: 10 }, 1000);
+		press.down({ x: 10, y: 10 }, "touch");
+		expect(press.up({ x: 10, y: 10 }, 1100)).toBe(false);
+		expect(select.begin).not.toHaveBeenCalled();
 	});
 
 	it("with no page text every press is the page's", async () => {
 		await mount(null);
 		press.down({ x: 10, y: 10 }, "mouse");
 		expect(press.move({ x: 80, y: 10 })).toBe(false);
-		expect(press.up({ x: 80, y: 10 })).toBe(false);
+		expect(press.up({ x: 80, y: 10 }, 0)).toBe(false);
 		expect(press.isOpen()).toBe(false);
 	});
 

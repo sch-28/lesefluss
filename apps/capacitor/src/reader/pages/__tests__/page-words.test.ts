@@ -29,6 +29,26 @@ describe("a page's words", () => {
 		expect(value.y).toBe(0.1);
 	});
 
+	it("place each word by its characters' advances where the font's widths are known (LESE-413.8 ac-1)", () => {
+		const run = {
+			text: "Wim ill",
+			rect: { x: 0.1, y: 0.1, width: 0.3, height: 0.02 },
+			advances: [4, 1, 3, 1, 1, 1, 1],
+		};
+		const [wim, ill] = pageWordsOf([{ top: 0.1, bottom: 0.12, text: run.text, runs: [run] }], 2);
+		expect(wim.rects[0].x).toBeCloseTo(0.1);
+		expect(wim.rects[0].width).toBeCloseTo(0.3 * (8 / 12));
+		expect(ill.rects[0].x).toBeCloseTo(0.1 + 0.3 * (9 / 12));
+		expect(ill.rects[0].width).toBeCloseTo(0.3 * (3 / 12));
+	});
+
+	it("share a run out evenly where its advances do not fit its text", () => {
+		const run = { text: "ab", rect: { x: 0, y: 0.1, width: 0.2, height: 0.02 }, advances: [5] };
+		const [word] = pageWordsOf([{ top: 0.1, bottom: 0.12, text: "ab", runs: [run] }], 2);
+		expect(word.rects[0].width).toBeCloseTo(0.2);
+		expect(word.rects[0].x).toBe(0);
+	});
+
 	it("join a word hyphenated across a line break as the import does, a box on each line", () => {
 		const words = pageWordsOf([lineOf(0.1, "a long sen-"), lineOf(0.2, "tence ends")], 2);
 		expect(words.map((w) => w.text)).toEqual(["a", "long", "sentence", "ends"]);

@@ -4,10 +4,12 @@ import { type Rendered, render } from "../../../test/render";
 import { DOUBLE_TAP_MS } from "../click-pairs";
 import { type DrawArbiter, drawArbiter } from "../marks/draw-arbiter";
 import type { PageAction } from "../page-gestures";
+import type { PageSelectInput } from "../page-selection";
 import { createPageZoom, type PageZoomStore } from "../page-zoom-store";
 import type { ZoomHold } from "../use-laid-zoom";
 import type { PageDragInput } from "../use-page-drag";
 import { usePagePointers } from "../use-page-pointers";
+import { useWordPress } from "../use-word-press";
 
 function Page({
 	onAction,
@@ -17,6 +19,7 @@ function Page({
 	hold,
 	drag,
 	draw,
+	select,
 }: {
 	onAction: (action: PageAction) => void;
 	tick: number;
@@ -25,8 +28,10 @@ function Page({
 	hold?: ZoomHold;
 	drag?: PageDragInput;
 	draw?: DrawArbiter;
+	select?: PageSelectInput;
 }) {
 	const host = useRef<HTMLDivElement>(null);
+	const words = useWordPress(select);
 	const handlers = usePagePointers({
 		host,
 		stage: host,
@@ -38,6 +43,7 @@ function Page({
 		onTapAt,
 		drag,
 		draw,
+		words,
 	});
 	return <div ref={host} data-tick={tick} data-testid="page" {...handlers} />;
 }
@@ -73,11 +79,20 @@ async function openPage(
 	onTapAt?: (at: { x: number; y: number }) => boolean,
 	drag?: PageDragInput,
 	draw?: DrawArbiter,
+	select?: PageSelectInput,
 ) {
 	zoom = createPageZoom();
 	zoom.setFrame({ base: PAGE, box: PAGE });
 	view = await render(
-		<Page onAction={onAction} tick={0} onTapAt={onTapAt} zoom={zoom} drag={drag} draw={draw} />,
+		<Page
+			onAction={onAction}
+			tick={0}
+			onTapAt={onTapAt}
+			zoom={zoom}
+			drag={drag}
+			draw={draw}
+			select={select}
+		/>,
 	);
 	const el = view.container.querySelector<HTMLElement>("[data-testid=page]");
 	if (!el) throw new Error("no page");
@@ -303,6 +318,28 @@ describe("a mouse click (LESE-359)", () => {
 		await clickAt(el, BACK);
 		expect(onAction).not.toHaveBeenCalled();
 	});
+	it("twice quickly on a word in a turn zone turns twice and selects nothing on the turned-to page (LESE-413.8)", async () => {
+		const onAction = vi.fn();
+		const select = {
+			isOpen: () => false,
+			isOnWord: () => true,
+			begin: vi.fn(() => true),
+			extend: vi.fn(),
+			settle: vi.fn(),
+			close: vi.fn(),
+		} satisfies PageSelectInput;
+		const el = await openPage(onAction, undefined, undefined, undefined, select);
+		await clickAt(el, FORWARD);
+		await clickAt(el, FORWARD);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: 1 }], [{ kind: "turn", by: 1 }]]);
+		expect(select.begin).not.toHaveBeenCalled();
+		await clickAt(el, MIDDLE);
+		await clickAt(el, MIDDLE);
+		expect(
+			select.begin,
+			"in the middle a double click on a word still selects it",
+		).toHaveBeenCalledOnce();
+	});
 });
 
 describe("a mouse drag (LESE-358)", () => {
@@ -481,6 +518,15 @@ describe("drawing on the page (LESE-297)", () => {
 		expect(sink.end).toHaveBeenCalledTimes(2);
 		expect(sink.extend).toHaveBeenCalledTimes(2);
 		expect(zoom.get()).toMatchObject({ zoom: 1 });
+	});
+
+	it("LESE-413.11 ac-2: a tap still waiting for its double as drawing begins turns no page", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, FORWARD);
+		await view?.rerender(<Page onAction={onAction} tick={0} zoom={zoom} draw={strokes().draw} />);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).not.toHaveBeenCalled();
 	});
 
 	it("a second finger soon after the stroke began drops it and zooms with both", async () => {

@@ -9,7 +9,7 @@ async function exportBook(bookId: string) {
 	if (book) await exportWithDrawingsToasted(book);
 }
 
-/** Show/hide for the marks on the pages, and the export of the book with them drawn in. */
+/** Show/hide for the drawings on the pages, and the export of the book with them drawn in. */
 export function DrawingsToolbar({
 	drawing,
 	firstPage,
@@ -22,7 +22,7 @@ export function DrawingsToolbar({
 	return (
 		<div className="flex items-center gap-3 border-border border-b px-5 py-2">
 			<p className="m-0 min-w-0 flex-1 text-muted-foreground text-sm">
-				{isHidden ? "Marks are hidden on the pages" : "Marks are shown on the pages"}
+				{isHidden ? "Hidden on all your devices" : "Shown on all your devices"}
 			</p>
 			<Button
 				variant="outline"
@@ -32,7 +32,7 @@ export function DrawingsToolbar({
 				data-testid="drawings-hide"
 			>
 				{isHidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-				{isHidden ? "Show marks" : "Hide marks"}
+				{isHidden ? "Show drawings" : "Hide drawings"}
 			</Button>
 			{bookId && (
 				<Button

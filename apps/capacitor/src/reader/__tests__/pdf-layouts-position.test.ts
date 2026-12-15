@@ -3,7 +3,7 @@ import type { PageMap } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { planSpreads, spreadPlan } from "../pages/layout/spread-plan";
 import { stripGeometry } from "../pages/strip-geometry";
-import { createStripHandle } from "../pages/strip-handle";
+import { createHeldStrip } from "../pages/strip-hold";
 import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
@@ -78,7 +78,7 @@ function openStrip(
 	const viewport = viewportOf();
 	const geometry = stripGeometry(HEIGHTS);
 	view.mount(
-		createStripHandle(
+		createHeldStrip(
 			viewport,
 			() => geometry,
 			() => false,

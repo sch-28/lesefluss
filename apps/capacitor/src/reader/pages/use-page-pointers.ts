@@ -86,7 +86,7 @@ export function usePagePointers({
 	} | null>(null);
 	const clicks = useRef(clickPairs());
 	const act = useRef(onAction);
-	act.current = onAction;
+	act.current = draw ? () => {} : onAction; // a waiting tap turns nothing once drawing began
 
 	const local = (at: Point) => {
 		const rect = stage.current?.getBoundingClientRect();
@@ -99,7 +99,11 @@ export function usePagePointers({
 	/** A mouse acts at once; a second click in the middle puts the bars back and zooms. */
 	const click = (action: PageAction, at: Point, time: number, link?: (at: Point) => boolean) => {
 		const isSecond = clicks.current.isSecond(at, time);
-		if (action.kind === "none" || link?.(at)) return clicks.current.forget();
+		if (action.kind === "none" || link?.(at)) {
+			words?.forgetClick();
+			return clicks.current.forget();
+		}
+		if (action.kind !== "bars") words?.forgetClick();
 		act.current(action);
 		const frame = zoom.frame();
 		if (action.kind !== "bars" || isEink || !frame) clicks.current.forget();
@@ -255,7 +259,7 @@ export function usePagePointers({
 		press.current = null;
 		if (wasPinching || !held || held.id !== event.pointerId || !host.current) return;
 		const end = pointOf(event);
-		if (words?.up(end)) return;
+		if (words?.up(end, event.timeStamp)) return;
 		if (held.isDragging) {
 			const isHeldStill = event.timeStamp - held.at > FLING_HOLD_MS;
 			return drag?.end(end.x - held.start.x, isHeldStill ? 0 : held.velocity.x);

@@ -1,5 +1,6 @@
 import type { TokenizerVersion } from "@lesefluss/core";
 import { fold, wordsOf } from "@/services/page-maps/build";
+import { glyphsOf } from "./glyph-advances";
 import type { PageLine, PageRect } from "./page-content";
 
 /**
@@ -28,7 +29,7 @@ const CONTINUES = /^[a-z]/;
 
 type Box = { x0: number; x1: number; y0: number; y1: number };
 
-/** A line's words with a box each, the run's width shared out by characters. */
+/** A line's words with a box each, the run's width shared out by its characters' advances. */
 function wordsOfLine(line: PageLine): { text: string; box: Box }[] {
 	const runs = line.runs?.length
 		? line.runs
@@ -43,14 +44,14 @@ function wordsOfLine(line: PageLine): { text: string; box: Box }[] {
 	};
 	for (const run of runs) {
 		const chars = [...run.text];
-		const step = chars.length ? run.rect.width / chars.length : 0;
+		const glyphs = glyphsOf(run, chars);
 		chars.forEach((char, i) => {
 			if (/\s/.test(char)) {
 				close();
 				return;
 			}
-			const x0 = run.rect.x + step * i;
-			const glyph = { x0, x1: x0 + step, y0: run.rect.y, y1: run.rect.y + run.rect.height };
+			const { x0, width } = glyphs[i];
+			const glyph = { x0, x1: x0 + width, y0: run.rect.y, y1: run.rect.y + run.rect.height };
 			text += char;
 			box = box
 				? {

@@ -3,12 +3,12 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import {
+	Brush,
 	Check,
 	Circle,
 	Eraser,
 	Eye,
 	EyeOff,
-	Highlighter,
 	type LucideIcon,
 	MousePointer2,
 	MoveUpRight,
@@ -31,10 +31,13 @@ import {
 } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 
-const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
+// The Marker draws freehand; Highlight (selection bar, Highlighter icon) marks a PDF's text.
+const MARKER_HINT =
+	"Marker draws see-through strokes. To highlight text, select it outside drawing.";
+const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon; title?: string }> = {
 	select: { label: "Select", Icon: MousePointer2 },
 	pen: { label: "Pen", Icon: Pen },
-	highlighter: { label: "Marker", Icon: Highlighter },
+	highlighter: { label: "Marker", Icon: Brush, title: MARKER_HINT },
 	eraser: { label: "Eraser", Icon: Eraser },
 	rect: { label: "Rectangle", Icon: Square },
 	ellipse: { label: "Circle", Icon: Circle },
@@ -110,10 +113,10 @@ function DoneButton({ drawing }: { drawing: PageDrawing }) {
 	);
 }
 
-/** The header while drawing: hiding the marks, and on a wide window undo, redo and Done. */
+/** The header while drawing: hiding the drawings, and on a wide window undo, redo and Done. */
 export function DrawHeaderActions({ drawing }: { drawing: PageDrawing }) {
 	const isWide = useElementWidth(WINDOW) >= WIDE_MIN_PX;
-	const label = drawing.isHidden ? "Show marks" : "Hide marks";
+	const label = `${drawing.isHidden ? "Show" : "Hide"} drawings on all your devices`;
 	return (
 		<>
 			<IconButton
@@ -213,11 +216,11 @@ function StyleButton({
 }
 
 function ToolButton({ drawing, tool }: { drawing: PageDrawing; tool: DrawTool }) {
-	const { label, Icon } = TOOLS[tool];
+	const { label, Icon, title } = TOOLS[tool];
 	return (
 		<IconButton
 			aria-label={label}
-			title={label}
+			title={title ?? label}
 			aria-pressed={drawing.style.tool === tool}
 			onClick={() => drawing.setStyle({ tool })}
 			className="aria-pressed:bg-muted aria-pressed:text-foreground"
@@ -271,7 +274,7 @@ function ToolSheet({ drawing }: { drawing: PageDrawing }) {
 					<DrawerHeader>
 						<DrawerTitle>Tool</DrawerTitle>
 					</DrawerHeader>
-					<div className="grid grid-cols-4 gap-2 px-4 pb-[calc(var(--safe-bottom)+16px)]">
+					<div className="grid grid-cols-4 gap-2 px-4 pb-3">
 						{TOOL_GROUPS.flat().map((tool) => {
 							const { label, Icon } = TOOLS[tool];
 							return (
@@ -292,6 +295,9 @@ function ToolSheet({ drawing }: { drawing: PageDrawing }) {
 							);
 						})}
 					</div>
+					<p className="m-0 px-4 pb-[calc(var(--safe-bottom)+16px)] text-muted-foreground text-sm">
+						{MARKER_HINT}
+					</p>
 				</DrawerContent>
 			</Drawer>
 		</>

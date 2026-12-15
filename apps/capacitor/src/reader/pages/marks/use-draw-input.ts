@@ -1,12 +1,5 @@
-import {
-	type PointerEvent as ReactPointerEvent,
-	type RefObject,
-	useEffect,
-	useMemo,
-	useRef,
-} from "react";
-import { isOnButton } from "../page-zones";
-import { type DrawArbiter, type DrawPress, drawArbiter, drawPressOf } from "./draw-arbiter";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { type DrawArbiter, type DrawPress, drawArbiter } from "./draw-arbiter";
 import { beginGesture, type DrawSurface, type ToolGesture } from "./mark-tools";
 import { useActiveDrawing } from "./page-drawing";
 import { MARKS_SURFACE } from "./page-marks-layer";
@@ -111,28 +104,4 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 		};
 	}, [arbiter, root]);
 	return arbiter;
-}
-
-/** A view's pointers while it only takes strokes: the strip, which cannot pan under them. */
-export function strokeOnlyPointers(draw: DrawArbiter) {
-	return {
-		onPointerDown(event: ReactPointerEvent<HTMLElement>) {
-			if (isOnButton(event)) return;
-			if (draw.down(drawPressOf(event)) !== "draw") return;
-			try {
-				event.currentTarget.setPointerCapture(event.pointerId);
-			} catch {
-				draw.cancel(event.pointerId);
-			}
-		},
-		onPointerMove(event: ReactPointerEvent<HTMLElement>) {
-			draw.move(drawPressOf(event));
-		},
-		onPointerUp(event: ReactPointerEvent<HTMLElement>) {
-			draw.up(drawPressOf(event));
-		},
-		onPointerCancel(event: ReactPointerEvent<HTMLElement>) {
-			draw.cancel(event.pointerId);
-		},
-	};
 }

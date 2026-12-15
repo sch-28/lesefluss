@@ -22,11 +22,8 @@ export type PositionView = {
 
 export type PositionListener = (word: number, source: SaveSource) => void;
 
-/**
- * Browse starting and ending. `resumed` is the reader settling into reading
- * at the browsed spot, with the streak read there; `navigate` a committed move
- * that ended browse.
- */
+/** Browse starting and ending. `resumed` is the reader settling into reading at the browsed spot,
+ * with the streak read there; `navigate` a committed move that ended browse. */
 export type BrowseEvent =
 	| { kind: "enter"; anchor: number }
 	| {
@@ -83,6 +80,8 @@ export type PositionController = {
 	relayout(): void;
 	/** A scroll of the layout's own came to rest; the layout does not report its end. */
 	rested(): void;
+	/** The view stopped a scroll that read nothing (drawing began mid-glide): it shows, unsaved, where it stopped. */
+	dropScroll(): void;
 	/** A finger is down or a user scroll has not ended yet. */
 	inGesture(): boolean;
 	/** A settle is still on its way: a scroll's end in its tail, or a turn while its page slides in. */

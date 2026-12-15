@@ -42,6 +42,7 @@ const { useBookActions } = await import("../use-book-actions");
 
 const comic = makeBook({ id: "comic", fileFormat: "cbz", positionUnit: "page" });
 const novel = makeBook({ id: "novel", fileFormat: "epub" });
+const textPdf = makeBook({ id: "text-pdf", fileFormat: "pdf", filePath: "books/text-pdf.pdf" });
 
 let entriesFor: (book: typeof comic) => BookActionEntry[] = () => [];
 function Probe() {
@@ -58,9 +59,10 @@ afterEach(() => {
 const exportEntry = (book: typeof comic) => entriesFor(book).find((e) => e.id === "export");
 
 describe("Export file (LESE-262.8 ac-4)", () => {
-	it("is offered for a page book only", async () => {
+	it("is offered for a page book and a text PDF, not for a book read as text only", async () => {
 		view = await render(<Probe />);
 		expect(exportEntry(comic)?.label).toBe("Export file");
+		expect(exportEntry(textPdf)?.label, "LESE-413.8 ac-5").toBe("Export file");
 		expect(exportEntry(novel)).toBeUndefined();
 	});
 
@@ -102,6 +104,7 @@ describe("Export with drawings (LESE-297.5 ac-3)", () => {
 		expect(drawingsEntry(comic)).toBeUndefined();
 		state.canExportWithDrawings.mockReturnValue(true);
 		expect(drawingsEntry(comic)?.label).toBe("Export with drawings");
+		expect(drawingsEntry(textPdf)?.label, "LESE-413.8 ac-5").toBe("Export with drawings");
 		expect(drawingsEntry(novel)).toBeUndefined();
 		state.canExportWithDrawings.mockReturnValue(false);
 	});

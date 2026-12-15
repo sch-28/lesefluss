@@ -262,8 +262,9 @@ const tapAt = async (area: HTMLElement, x: number) => {
 		await new Promise((resolve) => setTimeout(resolve, DOUBLE_TAP_MS + 20));
 	});
 };
-const keyUp = (key: string) =>
+const pressKey = (key: string) =>
 	act(async () => {
+		window.dispatchEvent(new KeyboardEvent("keydown", { key }));
 		window.dispatchEvent(new KeyboardEvent("keyup", { key }));
 	});
 const savedWords = () =>
@@ -298,9 +299,9 @@ describe("a PDF's pages in the reader", () => {
 		if (!area) throw new Error("no page view");
 		await click(view.getButton("Next page"));
 		expect(area.dataset.page).toBe("2");
-		await keyUp("ArrowRight");
+		await pressKey("ArrowRight");
 		expect(area.dataset.page).toBe("3");
-		await keyUp("End");
+		await pressKey("End");
 		expect(area.dataset.page).toBe("5");
 		await tapAt(area, 20);
 		expect(area.dataset.page).toBe("4");
@@ -503,7 +504,7 @@ describe("a PDF's pages in the reader", () => {
 		await tapAt(area, 280);
 		expect(offer()).not.toBeNull();
 		await back();
-		await keyUp("ArrowRight");
+		await pressKey("ArrowRight");
 		expect(offer()).not.toBeNull();
 		await back();
 		const gestureBack = async (gesture: (page: Element) => void) => {
@@ -533,7 +534,7 @@ describe("a PDF's pages in the reader", () => {
 		pdf.open.mockResolvedValue(fakePdf(3));
 		view = await openPdf("pdf-last", { wordPosition: 2 * WORDS_PER_PAGE + 5 });
 		expect(pageArea(view)?.dataset.page).toBe("3");
-		await keyUp("ArrowRight");
+		await pressKey("ArrowRight");
 		const end = view.container.querySelector("[data-testid=book-end-page]");
 		expect(end?.textContent).toContain("You reached the end");
 		expect(end?.querySelector("[data-testid=collection-next]")).toBeNull();
@@ -564,7 +565,7 @@ describe("a PDF's pages in the reader", () => {
 	it("a quick run of turns keeps following the reader, never stalling as a skim", async () => {
 		pdf.open.mockResolvedValue(fakePdf(40));
 		view = await openPdf("pdf-fast");
-		for (let i = 0; i < 30; i++) await keyUp("ArrowRight");
+		for (let i = 0; i < 30; i++) await pressKey("ArrowRight");
 		expect(pageArea(view)?.dataset.page).toBe("31");
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(30 * WORDS_PER_PAGE);
@@ -1274,11 +1275,11 @@ describe("a text PDF's pages in Scroll, Double and right to left (LESE-352)", ()
 		view = await openPdf("pdf-rtl", { pageOptions: '{"direction":"rtl","coverAlone":true}' });
 		const area = pageArea(view);
 		if (!area) throw new Error("no page view");
-		await keyUp("ArrowLeft");
+		await pressKey("ArrowLeft");
 		expect(area.dataset.page).toBe("2");
 		await tapAt(area, 20);
 		expect(area.dataset.page).toBe("3");
-		await keyUp("ArrowRight");
+		await pressKey("ArrowRight");
 		expect(area.dataset.page).toBe("2");
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(1 * WORDS_PER_PAGE);

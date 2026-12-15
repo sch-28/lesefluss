@@ -72,12 +72,10 @@ export function createPositionController(options: {
 	let mount = 0;
 	let relayoutDeferred = false;
 	let relayoutAt = Number.NEGATIVE_INFINITY;
-	/** The view height the last relayout saw: a scroll at another height is a resize on its way. */
-	let laidOutHeight: number | null = null;
+	let laidOutHeight: number | null = null; // the last relayout's: a scroll at another height is a resize on its way
 	let disposed = false;
 	let announced = kept.word;
-	/** Where the view shows the text when a small foreign scroll moved it off the kept word (E1). */
-	let shown: KeptWord | null = null;
+	let shown: KeptWord | null = null; // where the view shows text off the kept word, unsaved (E1)
 	const keep = (to: KeptWord) => {
 		kept = to;
 		shown = null;
@@ -474,13 +472,16 @@ export function createPositionController(options: {
 			relayoutAt = now();
 			laidOutHeight = view?.height() ?? null;
 			if (tail.isTurning()) applyTail();
-			if (inGesture()) {
-				relayoutDeferred = true;
-				return;
-			}
-			reaim();
+			if (inGesture()) relayoutDeferred = true;
+			else reaim();
 		},
 		rested: () => intent.rested(),
+		dropScroll() {
+			intent.aim(null);
+			shown = sampled() ?? shown;
+			reaim();
+			gestureEnds.emit(false);
+		},
 		inGesture,
 		isSettling: tail.isPending,
 		onGestureEnd: gestureEnds.on,
