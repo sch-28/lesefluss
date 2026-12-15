@@ -196,8 +196,8 @@ const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
 
-/** A glyph run in the PDF's own units: `x` its left edge, `width` its advance. */
-export type PageTextRun = { x: number; width: number; text: string };
+/** A glyph run in the PDF's own units: `x` its left edge, `width` its advance, `font` pdf.js's name for its font. */
+export type PageTextRun = { x: number; width: number; text: string; font: string };
 
 export type PageTextLine = { y: number; height: number; text: string; runs: PageTextRun[] };
 
@@ -227,7 +227,7 @@ export function pageTextLines(items: readonly object[]): PageTextLine[] {
 	return lines.map((line) => {
 		const runs = line.items
 			.sort((a, b) => a.transform[4] - b.transform[4])
-			.map((it) => ({ x: it.transform[4], width: it.width, text: it.str }));
+			.map((it) => ({ x: it.transform[4], width: it.width, text: it.str, font: it.fontName }));
 		return {
 			y: line.y,
 			height: line.height,

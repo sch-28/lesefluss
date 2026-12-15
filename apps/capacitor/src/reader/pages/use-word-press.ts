@@ -1,8 +1,8 @@
-import { type PointerEvent, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
-import { pagePressesOnly } from "./bar-presses";
+import { clickPairs } from "./click-pairs";
 import type { PageSelectInput } from "./page-selection";
-import { isOnButton, TAP_SLOP_PX } from "./page-zones";
+import { TAP_SLOP_PX } from "./page-zones";
 import type { Point } from "./page-zoom";
 
 type Held = {
@@ -10,6 +10,7 @@ type Held = {
 	/** A mouse press on a word: dragged, it selects instead of panning or scrolling. */
 	isOnWord: boolean;
 	isSelecting: boolean;
+	isMouse: boolean;
 	timer?: ReturnType<typeof setTimeout>;
 };
 
@@ -21,10 +22,15 @@ export type WordPress = {
 	move(at: Point): boolean;
 	/** The press went another way (a pinch, a lost pointer): holding it selects nothing now. */
 	cancel(): void;
-	/** True when the release is the words': a selecting press, or any press while one is open (a tap closes it). */
-	up(at: Point): boolean;
+	/**
+	 * True when the release is the words': a selecting press, a mouse's second click on a word
+	 * (it selects the word, as a double click does in text), or any press while one is open (a tap closes it).
+	 */
+	up(at: Point, time: number): boolean;
 	isOnWord(): boolean;
 	isOpen(): boolean;
+	/** The page acted on the last click (a turn, a step, a link): the next click starts no pair. */
+	forgetClick(): void;
 };
 
 /** A view's presses on its pages' words; with no `select` (no page text, a pin to place) none is theirs. */
@@ -34,6 +40,7 @@ export function useWordPress(select: PageSelectInput | null | undefined): WordPr
 	const held = useRef<Held | null>(null);
 	useEffect(() => () => clearTimeout(held.current?.timer), []);
 	return useMemo(() => {
+		const clicks = clickPairs();
 		const cancel = () => {
 			const press = held.current;
 			clearTimeout(press?.timer);
@@ -46,13 +53,15 @@ export function useWordPress(select: PageSelectInput | null | undefined): WordPr
 				held.current = null;
 				const words = selectRef.current;
 				if (!words) return;
-				const press: Held = { from: at, isOnWord: false, isSelecting: false };
+				const isMouse = pointerType === "mouse";
+				const press: Held = { from: at, isOnWord: false, isSelecting: false, isMouse };
 				held.current = press;
-				if (pointerType === "mouse") press.isOnWord = words.isOnWord(at);
-				else
-					press.timer = setTimeout(() => {
-						if (held.current === press) press.isSelecting = words.begin(at);
-					}, LONG_PRESS_MS);
+				if (isMouse) press.isOnWord = words.isOnWord(at);
+				if (!press.isOnWord) clicks.forget();
+				if (isMouse) return;
+				press.timer = setTimeout(() => {
+					if (held.current === press) press.isSelecting = words.begin(at);
+				}, LONG_PRESS_MS);
 			},
 			move(at) {
 				const press = held.current;
@@ -72,53 +81,28 @@ export function useWordPress(select: PageSelectInput | null | undefined): WordPr
 				return true;
 			},
 			cancel,
-			up(at) {
+			up(at, time) {
 				const press = held.current;
 				clearTimeout(press?.timer);
 				held.current = null;
 				const words = selectRef.current;
 				if (press?.isSelecting) words?.settle();
 				if (press?.isSelecting) return true;
-				if (!words?.isOpen()) return false;
+				if (!words) return false;
+				if (!words.isOpen()) {
+					if (!press?.isMouse || !press.isOnWord || !clicks.isSecond(at, time)) return false;
+					if (!words.begin(at)) return false;
+					words.settle();
+					return true;
+				}
+				clicks.forget();
 				const from = press?.from ?? at;
 				if (Math.hypot(at.x - from.x, at.y - from.y) <= TAP_SLOP_PX) words.close();
 				return true;
 			},
 			isOnWord: () => held.current?.isOnWord ?? false,
 			isOpen: () => selectRef.current?.isOpen() ?? false,
+			forgetClick: () => clicks.forget(),
 		};
 	}, []);
-}
-
-type Handler = (event: PointerEvent<HTMLElement>) => void;
-type Handlers = {
-	onPointerDown: Handler;
-	onPointerMove: Handler;
-	onPointerUp: Handler;
-	onPointerCancel: Handler;
-};
-
-const pointOf = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY });
-
-/** The strip's pointers with its words first: a move or release they take neither scrolls nor taps. */
-export function withWordPress(handlers: Handlers, words: WordPress): Handlers {
-	return pagePressesOnly<PointerEvent<HTMLElement>, Handlers>({
-		onPointerDown(event) {
-			if (!event.isPrimary) words.cancel();
-			else if (event.button === 0 && !isOnButton(event))
-				words.down(pointOf(event), event.pointerType);
-			handlers.onPointerDown(event);
-		},
-		onPointerMove(event) {
-			if (!event.isPrimary || !words.move(pointOf(event))) handlers.onPointerMove(event);
-		},
-		onPointerUp(event) {
-			if (event.isPrimary && words.up(pointOf(event))) handlers.onPointerCancel(event);
-			else handlers.onPointerUp(event);
-		},
-		onPointerCancel(event) {
-			words.cancel();
-			handlers.onPointerCancel(event);
-		},
-	});
 }

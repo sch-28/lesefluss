@@ -1,6 +1,7 @@
 import { type PageMap, pageLocator } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { POSITIONS_PER_PAGE, pageOfPosition } from "../../pages/page-source";
+import type { WordTops } from "../../pages/word-top";
 
 /** How a page view's pages meet the book's positions. */
 export type PagePositions = {
@@ -77,4 +78,6 @@ export type PagesViewOptions = {
 	 * turn back or move closes. It is no position: nothing saves on it.
 	 */
 	pastEnd?: { isOffered: () => boolean; onChange: (isOn: boolean) => void };
+	/** Where a word's line really is on its page, for a jump the strip lands at that line. */
+	wordTops?: WordTops;
 };

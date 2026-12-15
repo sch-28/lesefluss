@@ -4,6 +4,7 @@ import type { Book } from "@/services/db/schema";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { keptFile } from "../pages/pages-file";
+import { useWordTops } from "../pages/word-top";
 import { usePageEnd } from "./collection-next";
 import { FileView } from "./file-view";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -80,6 +81,8 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	const end = usePageEnd(book, view, controller, map ? positions : null);
 	const { direction } = pageOptionsOf(book);
 	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
+	const { search, ...words } = usePdfWords(file, book, { rotation, map, shown, positions });
+	const wordTops = useWordTops(words.text);
 	useEffect(() => {
 		if (!controller || !positions || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept word: nothing is saved.
@@ -88,14 +91,14 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			onLocal: (anchor) => setPageAnchor(book.id, anchor),
 			resumeAt: pageAnchorOf(book.id),
 			pastEnd: end.pastEnd,
+			wordTops,
 		});
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown]);
-	const { search, ...words } = usePdfWords(file, book, { rotation, map, shown, positions });
+	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown, wordTops]);
 	if (!controller || !isLayoutKnown) return <PagesStatus book={book} reason={null} />;
 	const page = shown?.page ?? 0;
 	return (

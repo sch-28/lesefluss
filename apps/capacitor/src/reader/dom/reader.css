@@ -513,9 +513,12 @@ html.eink .lf-page-search-hit {
 	border-bottom: 3px solid var(--foreground);
 }
 
-/* Over the page's own drawing, not the theme's: a theme's foreground is near white in dark. */
+/* Over the page's own drawing, not the theme's: a theme's foreground is near white in dark, and
+ * a theme's accent (coral, high contrast's yellow) reads as a highlight. A grey with no hue shows
+ * on light and dark paper alike and is none of the four highlight colours. */
 .lf-page-selected {
-	background-color: color-mix(in srgb, var(--primary, Mark) 30%, transparent);
+	/* ui-rules-allow: raw-colour -- a hue-less tint over the page's own drawing, in every theme */
+	background-color: rgb(150 150 150 / 0.5);
 }
 
 html.eink .lf-page-selected {
@@ -525,6 +528,15 @@ html.eink .lf-page-selected {
 /* The selection tint: the text keeps its own colour, so it reads in every theme. */
 ::highlight(lf-selection) {
 	background-color: color-mix(in srgb, var(--reading-text) 16%, transparent);
+}
+
+/* Light text on a dark page needs a stronger tint to show; still grey, so no highlight colour. */
+.dark ::highlight(lf-selection) {
+	background-color: color-mix(in srgb, var(--reading-text) 30%, transparent);
+}
+
+.high-contrast ::highlight(lf-selection) {
+	background-color: color-mix(in srgb, var(--reading-text) 35%, transparent);
 }
 
 ::highlight(lf-search) {

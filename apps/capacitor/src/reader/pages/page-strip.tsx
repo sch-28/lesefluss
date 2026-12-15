@@ -1,5 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { strokeOnlyPointers } from "./marks/use-draw-input";
+import { useStripDrawPointers } from "./marks/strip-draw-pointers";
 import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
@@ -13,7 +13,7 @@ import { ZOOM_FIT } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
-import { createStripHandle, type StripHandle } from "./strip-handle";
+import { createHeldStrip, type HeldStrip } from "./strip-hold";
 import { useBox } from "./use-box";
 import { useDoubleTap } from "./use-double-tap";
 import { useLate } from "./use-late";
@@ -23,7 +23,7 @@ import { useStripGeometry } from "./use-strip-geometry";
 import { useStripRange } from "./use-strip-range";
 import { useStripTaps } from "./use-strip-taps";
 import { useStripZoom } from "./use-strip-zoom";
-import { withWordPress } from "./use-word-press";
+import { withWordPress } from "./word-press-pointers";
 
 const PENDING: PageState = { status: "pending" };
 const NO_GEOMETRY = stripGeometry([]);
@@ -34,7 +34,7 @@ type Props = {
 	startPage: number;
 	isEink: boolean;
 	/** The strip is laid out and can scroll; returns the unmount. */
-	onMount: (strip: StripHandle) => () => void;
+	onMount: (strip: HeldStrip) => () => void;
 	onMiddleTap: () => void;
 	/** A tap on an outer third or a swipe on e-ink, where the strip moves a screen at a time. */
 	onStep: (by: 1 | -1) => void;
@@ -76,7 +76,7 @@ export function PageStrip(props: Props) {
 		box,
 		zoom,
 	);
-	const [handle, setHandle] = useState<StripHandle | null>(null);
+	const [handle, setHandle] = useState<HeldStrip | null>(null);
 	const { pages: pagesRef, ...stripZoom } = useStripZoom(host, handle, zoom, frame, laidZoom);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new zoom always brings a new geometry
 	useLayoutEffect(() => {
@@ -86,7 +86,7 @@ export function PageStrip(props: Props) {
 		const isNewZoom = stripZoom.onLayout(onFit);
 		if (!handle)
 			return setHandle(
-				createStripHandle(
+				createHeldStrip(
 					host.current,
 					() => laidOut.current ?? NO_GEOMETRY,
 					() => einkRef.current,
@@ -115,7 +115,7 @@ export function PageStrip(props: Props) {
 	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
 	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
 	const taps = withWordPress(useStripTaps(isEink, middleTap, onStep, layers.tapAt), layers.press);
-	const pointers = draw ? strokeOnlyPointers(draw) : taps;
+	const pointers = useStripDrawPointers(draw ?? null, handle) ?? taps;
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -130,8 +130,7 @@ export function PageStrip(props: Props) {
 				readRange();
 			}}
 			// Zoomed, a diagonal drag pans both ways instead of snapping to one axis (Chromium only).
-			// Drawing holds the strip still: a scroll there would move the reading place.
-			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink || draw ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
 			style={{
 				overflowAnchor: "none",
 				overflowX: level > ZOOM_FIT && !draw ? "auto" : "hidden",

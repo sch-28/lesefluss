@@ -208,7 +208,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];
 				case "export":
-					if (!isPageBook(book)) return [];
+					if (!hasExportableFile(book)) return [];
 					return [
 						item(id, "Export file", FileDown, () => void exportFileOf(book)),
 						...(canExportWithDrawings(book)
@@ -311,6 +311,9 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 		requestDelete: setDeleteBook,
 	};
 }
+
+/** A book read from its file: a page book, or a text PDF whose pages the reader also shows. */
+const hasExportableFile = (book: Book) => isPageBook(book) || book.fileFormat === "pdf";
 
 async function exportFileOf(book: Book): Promise<void> {
 	try {
