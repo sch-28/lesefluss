@@ -4,23 +4,16 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import {
 	Brush,
-	Check,
 	Circle,
 	Eraser,
-	Eye,
-	EyeOff,
 	type LucideIcon,
 	MousePointer2,
 	MoveUpRight,
 	Pen,
-	Redo2,
 	Square,
 	Type,
-	Undo2,
 } from "lucide-react";
 import { Fragment, useState } from "react";
-import { useElementWidth } from "@/hooks/use-element-width";
-import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { PageMarkColor, PageMarkWidth } from "@/services/db/schema";
 import {
 	type DrawTool,
@@ -30,14 +23,15 @@ import {
 	TOOL_GROUPS,
 } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
+import { DoneButton, UndoRedo } from "./draw-header-actions";
 
 // The Marker draws freehand; Highlight (selection bar, Highlighter icon) marks a PDF's text.
-const MARKER_HINT =
-	"Marker draws see-through strokes. To highlight text, select it outside drawing.";
-const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon; title?: string }> = {
+const markerHint = (hasText: boolean) =>
+	`Marker draws see-through strokes.${hasText ? " To highlight text, select it outside drawing." : ""}`;
+const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
 	select: { label: "Select", Icon: MousePointer2 },
 	pen: { label: "Pen", Icon: Pen },
-	highlighter: { label: "Marker", Icon: Brush, title: MARKER_HINT },
+	highlighter: { label: "Marker", Icon: Brush },
 	eraser: { label: "Eraser", Icon: Eraser },
 	rect: { label: "Rectangle", Icon: Square },
 	ellipse: { label: "Circle", Icon: Circle },
@@ -56,88 +50,6 @@ const WIDTH_LABELS: Record<PageMarkWidth, string> = {
 	thick: "Thick",
 };
 const WIDTH_PX: Record<PageMarkWidth, number> = { thin: 2, medium: 4, thick: 8 };
-const WINDOW = { current: document.documentElement };
-
-/** The header's pen: it turns the pages into a surface to draw on. */
-export function DrawStartButton({
-	drawing,
-	disabled,
-}: {
-	drawing: PageDrawing;
-	disabled: boolean;
-}) {
-	return (
-		<IconButton
-			aria-label="Draw on pages"
-			title="Draw on pages"
-			disabled={disabled}
-			onClick={drawing.start}
-			data-testid="draw-start"
-		>
-			<Pen aria-hidden />
-		</IconButton>
-	);
-}
-
-function UndoRedo({ drawing }: { drawing: PageDrawing }) {
-	return (
-		<>
-			<IconButton
-				aria-label="Undo"
-				title="Undo"
-				disabled={!drawing.canUndo}
-				onClick={drawing.undo}
-				data-testid="draw-undo"
-			>
-				<Undo2 aria-hidden />
-			</IconButton>
-			<IconButton
-				aria-label="Redo"
-				title="Redo"
-				disabled={!drawing.canRedo}
-				onClick={drawing.redo}
-				data-testid="draw-redo"
-			>
-				<Redo2 aria-hidden />
-			</IconButton>
-		</>
-	);
-}
-
-function DoneButton({ drawing }: { drawing: PageDrawing }) {
-	return (
-		<Button onClick={drawing.done} data-testid="draw-done">
-			<Check aria-hidden data-icon="inline-start" />
-			Done
-		</Button>
-	);
-}
-
-/** The header while drawing: hiding the drawings, and on a wide window undo, redo and Done. */
-export function DrawHeaderActions({ drawing }: { drawing: PageDrawing }) {
-	const isWide = useElementWidth(WINDOW) >= WIDE_MIN_PX;
-	const label = `${drawing.isHidden ? "Show" : "Hide"} drawings on all your devices`;
-	return (
-		<>
-			<IconButton
-				aria-label={label}
-				title={label}
-				aria-pressed={drawing.isHidden}
-				onClick={drawing.toggleHidden}
-				data-testid="draw-hide"
-			>
-				{drawing.isHidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-			</IconButton>
-			{isWide && (
-				<>
-					<UndoRedo drawing={drawing} />
-					<DoneButton drawing={drawing} />
-				</>
-			)}
-		</>
-	);
-}
-
 function ColourDot({ color }: { color: PageMarkColor }) {
 	return (
 		<span
@@ -215,12 +127,15 @@ function StyleButton({
 	);
 }
 
-function ToolButton({ drawing, tool }: { drawing: PageDrawing; tool: DrawTool }) {
-	const { label, Icon, title } = TOOLS[tool];
+/** `hasText`: the pages have text to select, so the Marker's hint points to Highlight. */
+type ToolsProps = { drawing: PageDrawing; hasText: boolean };
+
+function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool }) {
+	const { label, Icon } = TOOLS[tool];
 	return (
 		<IconButton
 			aria-label={label}
-			title={title ?? label}
+			title={tool === "highlighter" ? markerHint(hasText) : label}
 			aria-pressed={drawing.style.tool === tool}
 			onClick={() => drawing.setStyle({ tool })}
 			className="aria-pressed:bg-muted aria-pressed:text-foreground"
@@ -232,7 +147,7 @@ function ToolButton({ drawing, tool }: { drawing: PageDrawing; tool: DrawTool })
 }
 
 /** A wide window's tools, down the pages' left side. */
-export function DrawRail({ drawing }: { drawing: PageDrawing }) {
+export function DrawRail({ drawing, hasText }: ToolsProps) {
 	return (
 		<div
 			role="toolbar"
@@ -244,7 +159,7 @@ export function DrawRail({ drawing }: { drawing: PageDrawing }) {
 			{TOOL_GROUPS.map((group) => (
 				<Fragment key={group[0]}>
 					{group.map((tool) => (
-						<ToolButton key={tool} drawing={drawing} tool={tool} />
+						<ToolButton key={tool} drawing={drawing} tool={tool} hasText={hasText} />
 					))}
 					<div aria-hidden className="my-0.5 h-px w-6 bg-border" />
 				</Fragment>
@@ -255,7 +170,7 @@ export function DrawRail({ drawing }: { drawing: PageDrawing }) {
 }
 
 /** A phone's tool chip: the tools open in a sheet, all eight too many for a popover. */
-function ToolSheet({ drawing }: { drawing: PageDrawing }) {
+function ToolSheet({ drawing, hasText }: ToolsProps) {
 	const [isOpen, setOpen] = useState(false);
 	const { label, Icon } = TOOLS[drawing.style.tool];
 	return (
@@ -296,7 +211,7 @@ function ToolSheet({ drawing }: { drawing: PageDrawing }) {
 						})}
 					</div>
 					<p className="m-0 px-4 pb-[calc(var(--safe-bottom)+16px)] text-muted-foreground text-sm">
-						{MARKER_HINT}
+						{markerHint(hasText)}
 					</p>
 				</DrawerContent>
 			</Drawer>
@@ -305,7 +220,7 @@ function ToolSheet({ drawing }: { drawing: PageDrawing }) {
 }
 
 /** A phone's tools in place of the page bar: tool, colour and width, undo, redo and Done. */
-export function DrawDock({ drawing }: { drawing: PageDrawing }) {
+export function DrawDock({ drawing, hasText }: ToolsProps) {
 	return (
 		<div
 			role="toolbar"
@@ -314,7 +229,7 @@ export function DrawDock({ drawing }: { drawing: PageDrawing }) {
 			style={{ paddingBottom: "calc(var(--safe-bottom) + 4px)" }}
 			data-testid="draw-dock"
 		>
-			<ToolSheet drawing={drawing} />
+			<ToolSheet drawing={drawing} hasText={hasText} />
 			<StyleButton drawing={drawing} side="top" />
 			<div className="flex-1" />
 			<UndoRedo drawing={drawing} />

@@ -411,7 +411,7 @@ const SPECS: ReaderSpec[] = [
 			page.locator(TEXT_HOST).getByText("Page 1 begins").first().waitFor({ timeout: TIMEOUT }),
 		act: async (page) => {
 			await openAppearance(page);
-			await page.getByRole("group", { name: "Show", exact: true }).waitFor({ timeout: TIMEOUT });
+			await page.getByRole("group", { name: "Read as", exact: true }).waitFor({ timeout: TIMEOUT });
 		},
 	},
 	{
@@ -424,7 +424,7 @@ const SPECS: ReaderSpec[] = [
 		opened: pagesOpened,
 		act: async (page) => {
 			await openAppearance(page);
-			await page.getByRole("group", { name: "Show", exact: true }).waitFor({ timeout: TIMEOUT });
+			await page.getByRole("group", { name: "Read as", exact: true }).waitFor({ timeout: TIMEOUT });
 		},
 	},
 ];

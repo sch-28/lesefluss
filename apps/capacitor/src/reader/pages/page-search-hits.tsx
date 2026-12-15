@@ -8,29 +8,39 @@ import { bookSpanOf, lineBoxes } from "./word-boxes";
 /** A hit's book words, `end` past its last. */
 type WordSpan = { start: number; end: number };
 
-/** The search's hits, and which one the reader stepped to. */
-export type PageSearchHits = { spans: readonly WordSpan[]; current: number };
+/** The search's hits, the words they matched, and which hit the reader stepped to. */
+export type PageSearchHits = {
+	spans: readonly WordSpan[];
+	marks: readonly WordSpan[];
+	current: number;
+};
 
 export const PageSearchHitsContext = createContext<PageSearchHits | null>(null);
 
-/** The hit a page word holds part of; -1 for none, and for a word not linked to the book's text. */
-function hitOf(word: PageWord, spans: readonly WordSpan[]): number {
+const overlaps = (span: WordSpan, words: { start: number; end: number }) =>
+	words.start < span.end && words.end >= span.start;
+
+/** The hit whose matched words a page word holds; -1 for none and for unlinked words. */
+function hitOf(word: PageWord, hits: Pick<PageSearchHits, "spans" | "marks">): number {
 	const span = bookSpanOf(word);
-	if (!span) return -1;
-	return spans.findIndex((hit) => span.start < hit.end && span.end >= hit.start);
+	if (!span || !hits.marks.some((mark) => overlaps(mark, span))) return -1;
+	return hits.spans.findIndex((hit) => overlaps(hit, span));
 }
 
-/** The boxes over a page's words that hold a hit, keyed by the hit's index. */
-export function hitBoxesOf(words: readonly PageWord[], spans: readonly WordSpan[]) {
+/** The boxes over a page's matched words, keyed by their hit's index. */
+export function hitBoxesOf(
+	words: readonly PageWord[],
+	hits: Pick<PageSearchHits, "spans" | "marks">,
+) {
 	return lineBoxes(words, (word) => {
-		const hit = hitOf(word, spans);
+		const hit = hitOf(word, hits);
 		return hit < 0 ? null : String(hit);
 	});
 }
 
 function HitBoxes({ text, index, hits }: { text: PageText; index: number; hits: PageSearchHits }) {
 	const words = usePageWords(text, index);
-	const boxes = words ? hitBoxesOf(words, hits.spans) : [];
+	const boxes = words ? hitBoxesOf(words, hits) : [];
 	if (!boxes.length) return null;
 	return (
 		<div

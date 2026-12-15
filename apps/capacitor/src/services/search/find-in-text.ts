@@ -16,20 +16,50 @@ function prepared(text: string) {
 	return cached;
 }
 
-/** Runs of `found` that hold every query word, each ending at the first word that completes it, without overlap. */
+/** The first index from `from` at which `found` holds every query word; -1 when it never does. */
+function completion(found: readonly WordMatch[], from: number, words: number): number {
+	const seen = new Set<number>();
+	for (let i = from; i < found.length; i++) {
+		seen.add(found[i].word);
+		if (seen.size === words) return i;
+	}
+	return -1;
+}
+
+/** The last start in `[from, to]` from which the run to `to` still holds every query word. */
+function shrunk(found: readonly WordMatch[], from: number, to: number): number {
+	const counts = new Map<number, number>();
+	for (let i = from; i <= to; i++) counts.set(found[i].word, (counts.get(found[i].word) ?? 0) + 1);
+	let left = from;
+	while ((counts.get(found[left].word) ?? 0) > 1)
+		counts.set(found[left].word, (counts.get(found[left++].word) ?? 0) - 1);
+	return left;
+}
+
+const span = (found: readonly WordMatch[], left: number, right: number) =>
+	found[right].end - found[left].start;
+
+/**
+ * Runs of `found` that hold every query word, without overlap. A run that overlaps the next one
+ * gives way when the next is tighter: "contains … Paragraph 30" completes before the
+ * "Paragraph 30 contains" a reader searched for.
+ */
 function* windows(found: readonly WordMatch[], words: number): Generator<WordMatch[]> {
-	const counts = new Array<number>(words).fill(0);
-	let held = 0;
-	let left = 0;
-	for (let right = 0; right < found.length; right++) {
-		const word = found[right].word;
-		if (counts[word]++ === 0) held++;
-		if (held < words) continue;
-		while (counts[found[left].word] > 1) counts[found[left++].word]--;
+	let from = 0;
+	for (;;) {
+		let right = completion(found, from, words);
+		if (right < 0) return;
+		let left = shrunk(found, from, right);
+		for (;;) {
+			const next = completion(found, left + 1, words);
+			if (next < 0) break;
+			const nextLeft = shrunk(found, left + 1, next);
+			if (nextLeft > right || span(found, nextLeft, next) >= span(found, left, right)) break;
+			left = nextLeft;
+			right = next;
+		}
 		yield found.slice(left, right + 1);
-		counts.fill(0);
-		held = 0;
-		left = right + 1;
+		from = right + 1;
 	}
 }
 

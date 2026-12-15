@@ -9,6 +9,7 @@ import { PageThumbnails } from "./page-thumbnails";
 type Props = Omit<ComponentProps<typeof PageBar>, "view" | "isHeldOpen" | "overlay"> & {
 	view: PageNav | null;
 	drawing: PageDrawing;
+	hasText: boolean;
 	isWindowWide: boolean;
 	/** The search's hit bar, over the page bar. */
 	hitBar: ReactNode;
@@ -18,8 +19,9 @@ type Props = Omit<ComponentProps<typeof PageBar>, "view" | "isHeldOpen" | "overl
 };
 
 /** The bars under a page view: the search's hits and the page bar, or the drawing dock while drawing. */
-export function PageBars({ drawing, isWindowWide, hitBar, browseRow, pages, view, ...bar }: Props) {
-	if (drawing.isOn) return !isWindowWide && <DrawDock drawing={drawing} />;
+export function PageBars({ drawing, hasText, isWindowWide, ...rest }: Props) {
+	if (drawing.isOn) return !isWindowWide && <DrawDock drawing={drawing} hasText={hasText} />;
+	const { hitBar, browseRow, pages, view, ...bar } = rest;
 	if (!view) return null;
 	return (
 		<>

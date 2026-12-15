@@ -22,7 +22,7 @@ import { PageContents } from "./page-contents";
 import { DrawRail } from "./page-drawing-controls";
 import { useHasPageSheet } from "./page-highlights-tab";
 import { usePageReaderBack } from "./page-reader-back";
-import { type PageSearchSource, usePageSearch } from "./page-search";
+import { NO_TEXT, type PageSearchSource, usePageSearch } from "./page-search";
 import { PausableView, type ShownPause } from "./pausable-view";
 import { type HeaderProps, ReaderHeader } from "./reader-header";
 import { usePageStatusLine } from "./status-line/status-slot";
@@ -107,6 +107,7 @@ export function PageChrome({
 	const isFree = () => !!view && !sheets.isAnyOpen;
 	useRegisterCommands([pageBookmarkCommand(bookmarks, isFree), ...search.commands]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
+	const hasText = !!searchSource && searchSource.status !== NO_TEXT;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });
 	return (
 		<PageDrawingContext.Provider value={drawing}>
@@ -137,6 +138,7 @@ export function PageChrome({
 					bars={
 						<PageBars
 							drawing={drawing}
+							hasText={hasText}
 							isWindowWide={isWindowWide}
 							hitBar={search.bar}
 							view={view}
@@ -154,7 +156,7 @@ export function PageChrome({
 					<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
 						{children}
 					</PausableView>
-					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} />}
+					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} hasText={hasText} />}
 					{drawing.isOn && <DrawHint />}
 					{status}
 				</ChromeFrame>

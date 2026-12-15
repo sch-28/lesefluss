@@ -29,8 +29,9 @@ export function ModeSwitch({
 			onValueChange={onChange}
 			options={modes.map((m) => ({ value: m, label: APPEARANCE_MODE_LABELS[m] }))}
 			disabled={disabled}
-			className={className}
-			itemClassName="px-2"
+			// Wraps rather than spills when large text makes a label wider than its third of the row.
+			className={cn("flex-wrap", className)}
+			itemClassName="min-w-fit px-2"
 		/>
 	);
 }

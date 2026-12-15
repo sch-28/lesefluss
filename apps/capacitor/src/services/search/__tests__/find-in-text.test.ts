@@ -17,6 +17,12 @@ describe("findInText", () => {
 		expect(findInText(text, "dog running")[0]?.start).toBe(text.indexOf("running"));
 	});
 
+	it("takes the tighter of two overlapping runs, so a phrase is found where it stands", () => {
+		const text = "Paragraph 29 contains text. Paragraph 30 contains text.";
+		expect(words(text, "Paragraph 30 contains")).toEqual([["Paragraph", "30", "contains"]]);
+		expect(findInText(text, "Paragraph 30 contains")[0]?.start).toBe(text.indexOf("Paragraph 30"));
+	});
+
 	it("matches whole words, the last word as the start of one", () => {
 		expect(words("cat category concat", "cat")).toEqual([["cat"], ["category"]]);
 		expect(words("cat category concat", "cat dog")).toEqual([]);

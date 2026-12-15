@@ -58,7 +58,7 @@ export function usePageSearch(
 	const nav = useSearchHits(goToWord, null, searchable);
 	const shown = nav.hits;
 	const hits = useMemo<PageSearchHits | null>(
-		() => shown && { spans: shown.spans, current: shown.index },
+		() => shown && { spans: shown.spans, marks: shown.marks, current: shown.index },
 		[shown],
 	);
 	const wordChars = searchable?.wordChars;
