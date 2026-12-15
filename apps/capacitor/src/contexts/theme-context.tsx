@@ -311,8 +311,11 @@ interface ThemeContextValue {
 	scheduleFrom: string;
 	scheduleTo: string;
 	isEinkMode: boolean;
-	/** Makes `id` (built-in or custom) its side's theme; which side shows is the mode's alone. */
-	setTheme: (id: string) => void;
+	/**
+	 * Makes `id` (built-in or custom) its side's theme; which side shows is the mode's alone.
+	 * `added` is a custom theme just created, before the list has it.
+	 */
+	setTheme: (id: string, added?: CustomTheme) => void;
 	setAppearanceMode: (mode: AppearanceMode) => void;
 	setSchedule: (times: { from?: string; to?: string }) => void;
 	/** Asks "Keep this theme?" if this custom theme, just edited here, turns out hard to read. */
@@ -354,8 +357,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const rawReaderTheme = settings?.readerTheme;
 	const [armedId, setArmedId] = useState<string | null>(null);
 	const setTheme = useCallback(
-		(id: string) => {
-			const custom = customThemes.find((t) => t.id === id);
+		(id: string, added?: CustomTheme) => {
+			const custom = added?.id === id ? added : customThemes.find((t) => t.id === id);
 			if (!custom && !isAppTheme(id)) return;
 			setArmedId(custom ? id : null);
 			const side = custom ? custom.mode : themeDefinition(id as AppTheme).mode;
@@ -390,14 +393,24 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	);
 	const resetTheme = useCallback(() => {
 		const side = activeSideFor("system", manualSide, prefersDark);
+		const before = settings && {
+			themeMode: settings.themeMode,
+			themeManual: settings.themeManual,
+			themeLight: settings.themeLight,
+			themeDark: settings.themeDark,
+			readerTheme: settings.readerTheme,
+		};
 		saveMutation.mutate({
 			themeMode: "system",
 			themeLight: DEFAULT_THEME_BY_MODE.light,
 			themeDark: DEFAULT_THEME_BY_MODE.dark,
 			readerTheme: legacyThemeFor(DEFAULT_THEME_BY_MODE[side]),
 		});
-		toast.success("Theme reset to default.");
-	}, [saveMutation, manualSide, prefersDark]);
+		toast.success("Theme reset to default.", {
+			id: "theme-reset",
+			action: before ? { label: "Undo", onClick: () => saveMutation.mutate(before) } : undefined,
+		});
+	}, [saveMutation, manualSide, prefersDark, settings]);
 
 	const rawKept = settings?.themeKept;
 	const kept = useMemo(() => keptThemeIds(rawKept), [rawKept]);

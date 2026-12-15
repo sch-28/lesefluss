@@ -15,7 +15,11 @@ vi.mock("@/pages/reader/appearance-popover", () => ({
 vi.mock("@/pages/reader/bookmark-ribbon", () => ({ default: () => null }));
 vi.mock("../view-row", () => ({ useViewRow: () => null }));
 vi.mock("../page-look-rows", () => ({ usePageLookEntry: () => null }));
-vi.mock("../fit-row", () => ({ FitRow: () => <div data-appearance-row="fit" /> }));
+vi.mock("../fit-row", () => ({
+	FitRow: ({ disabled }: { disabled?: boolean }) => (
+		<div data-appearance-row={disabled ? "fit-disabled" : "fit"} />
+	),
+}));
 vi.mock("../rotation-row", () => ({ RotationRow: () => <div data-appearance-row="rotation" /> }));
 vi.mock("../page-option-rows", () => ({
 	LayoutRow: () => <div data-appearance-row="page-layout" />,
@@ -73,14 +77,14 @@ async function rowsOf(book: Book) {
 
 describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
 	it("shows Layout and Direction, as for an image PDF", async () => {
-		expect(await rowsOf(textPdf)).toEqual(["fit", "page-layout", "direction", "rotation"]);
+		expect(await rowsOf(textPdf)).toEqual(["page-layout", "fit", "direction", "rotation"]);
 	});
 
-	it("in Double adds the spread rows; in Scroll drops Fit", async () => {
+	it("in Double adds the spread rows; in Scroll keeps Fit in place, disabled", async () => {
 		setPageLayout(textPdf.id, "double");
 		expect(await rowsOf(textPdf)).toContain("spreads");
 		view?.unmount();
 		setPageLayout(textPdf.id, "scroll");
-		expect(await rowsOf(textPdf)).toEqual(["page-layout", "direction", "rotation"]);
+		expect(await rowsOf(textPdf)).toEqual(["page-layout", "fit-disabled", "direction", "rotation"]);
 	});
 });

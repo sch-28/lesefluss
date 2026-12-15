@@ -29,6 +29,7 @@ import { log } from "../../utils/log";
 import { ActionSheet } from "../action-sheet";
 import { toast } from "../toast";
 import { CustomThemeEditor } from "./custom-theme-editor";
+import { NavRow } from "./settings-row";
 
 export const IMPORT_ERROR_MESSAGES: Record<ThemeFileError, string> = {
 	"too-large": "This file is too large to be a theme. Nothing was imported.",
@@ -51,7 +52,8 @@ type EditorState = {
 };
 
 /** Create, edit, duplicate, export, import and delete custom themes, with the editor they open. */
-export function useCustomThemeActions() {
+/** `onAdded` hears of a theme the editor just created, to apply or confirm it. */
+export function useCustomThemeActions(onAdded?: (theme: CustomTheme) => void) {
 	const { customThemes, themeLight, themeDark, setTheme, checkEditedTheme } = useTheme();
 	const { add, update, setDeleted } = queryHooks.useCustomThemeMutations();
 	const saveSettings = queryHooks.useSaveSettings();
@@ -101,7 +103,11 @@ export function useCustomThemeActions() {
 				});
 			} else {
 				if (isFull) return toast.error(LIMIT_MESSAGE);
-				await addTheme({ ...content, name: uniqueThemeName(content.name, takenNames()) });
+				const added = await addTheme({
+					...content,
+					name: uniqueThemeName(content.name, takenNames()),
+				});
+				onAdded?.(added);
 			}
 			setEditorOpen(false);
 		} catch (err) {
@@ -253,13 +259,13 @@ export function CustomThemeCard({
 					<span className="line-clamp-2">Call me Ishmael. Some years ago…</span>
 				</span>
 				<span className="flex min-h-12 flex-col justify-center bg-card py-2 pr-11 pl-3 text-sm">
-					<span className="flex min-w-0 items-center gap-1">
-						<span className="min-w-0 truncate font-medium text-foreground">{theme.name}</span>
+					<span className="flex min-w-0 items-center gap-2">
+						<span className="min-w-0 flex-1 truncate font-medium text-foreground">
+							{theme.name}
+						</span>
 						{isChosen && <Check className="size-4 shrink-0 text-primary" />}
 					</span>
-					<span className={cn("text-xs", isHard ? "text-warning" : "text-muted-foreground")}>
-						{isHard ? "Hard to read" : theme.mode === "light" ? "Light" : "Dark"}
-					</span>
+					{isHard && <span className="text-warning text-xs">Hard to read</span>}
 				</span>
 			</button>
 			<Button
@@ -293,12 +299,13 @@ export function CustomThemeCard({
 	);
 }
 
-export function NewThemeCard({ onCreate }: { onCreate: () => void }) {
+export function NewThemeCard({ side, onCreate }: { side: ThemeSide; onCreate: () => void }) {
 	return (
 		<button
 			type="button"
 			onClick={onCreate}
-			data-testid="new-theme-card"
+			aria-label={`New ${side} theme`}
+			data-testid={`new-theme-card-${side}`}
 			className="flex min-h-32 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border-2 border-border border-dashed text-muted-foreground text-sm transition-colors hover:border-muted-foreground/30 hover:text-foreground"
 		>
 			<Plus className="size-5" aria-hidden />
@@ -307,14 +314,18 @@ export function NewThemeCard({ onCreate }: { onCreate: () => void }) {
 	);
 }
 
-export function ImportThemeButton({ onFile }: { onFile: (file: File) => void }) {
+/** The input stays mounted so tests and the file picker reach it under `theme-import-file`. */
+export function ImportThemeRow({ onFile }: { onFile: (file: File) => void }) {
 	const input = useRef<HTMLInputElement>(null);
 	return (
 		<>
-			<Button variant="outline" className="self-start" onClick={() => input.current?.click()}>
-				<FileUp />
-				Import theme
-			</Button>
+			<NavRow
+				icon={FileUp}
+				title="Import theme"
+				subtitle="A theme file someone shared, ending in .lesefluss-theme.json. It is added, not applied."
+				onClick={() => input.current?.click()}
+				inPlace
+			/>
 			<input
 				ref={input}
 				type="file"

@@ -76,6 +76,26 @@ describe("ToastCard", () => {
 		expect(dismiss).toHaveBeenCalledWith("t1");
 	});
 
+	it("shows a countdown toast's time left and keeps counting while held, as the caller's timer does", async () => {
+		view = await render(
+			card({
+				kind: "warning",
+				message: "Keep this theme?",
+				action: { label: "Keep", onClick: vi.fn() },
+				duration: 15_000,
+				version: 1,
+				countdown: true,
+			}),
+		);
+		expect(q("toast-undo-seconds")?.textContent).toBe("15");
+		const pill = q("toast-card") as HTMLElement;
+		await act(async () => {
+			pill.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		});
+		await advance(5000);
+		expect(q("toast-undo-seconds")?.textContent).toBe("10");
+	});
+
 	it("runs Undo, ticks and closes on tap", async () => {
 		const onUndo = vi.fn();
 		view = await render(card(undo(onUndo)));

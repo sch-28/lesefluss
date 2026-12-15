@@ -8,8 +8,7 @@ const FIT_OPTIONS = [
 	{ value: "original", label: "Original" },
 ] as const satisfies readonly { value: PageFit; label: string }[];
 
-/** The Aa popover's Fit row in page view, kept per book on this device. */
-export function FitRow({ bookId }: { bookId: string }) {
+export function FitRow({ bookId, disabled = false }: { bookId: string; disabled?: boolean }) {
 	const fit = usePageFit(bookId);
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="fit">
@@ -19,6 +18,7 @@ export function FitRow({ bookId }: { bookId: string }) {
 				value={fit}
 				onValueChange={(next) => setPageFit(bookId, next)}
 				options={FIT_OPTIONS}
+				disabled={disabled}
 			/>
 		</div>
 	);

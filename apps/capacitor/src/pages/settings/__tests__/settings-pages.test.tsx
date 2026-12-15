@@ -56,6 +56,7 @@ const themeState = vi.hoisted(() => ({
 	themeDark: "dark",
 	appearanceMode: "dark",
 	isEinkMode: false,
+	customTheme: null as unknown,
 	setTheme: vi.fn(),
 	setAppearanceMode: vi.fn(),
 	resetTheme: vi.fn(),
@@ -162,6 +163,7 @@ const listenPage = (await import("../../../routes/tabs/settings/read-aloud"))
 	.Route as unknown as Page;
 const exportPage = (await import("../../../routes/tabs/settings/export")).Route as unknown as Page;
 const { SIDEBAR_QUERY } = await import("../../../hooks/use-media-query");
+const { toast } = await import("@/components/toast");
 const { sidebarShowsCounts } = await import("../../../components/app-shell/sidebar-prefs");
 const generalPage = (await import("../../../routes/tabs/settings/general"))
 	.Route as unknown as Page;
@@ -242,6 +244,7 @@ beforeEach(() => {
 		themeDark: "dark",
 		appearanceMode: "dark",
 		isEinkMode: false,
+		customTheme: null,
 	});
 	themeState.setTheme.mockClear();
 	themeState.setAppearanceMode.mockClear();
@@ -334,53 +337,78 @@ describe("Settings root", () => {
 });
 
 describe("Appearance page", () => {
-	const cardLabels = () =>
-		[...(view?.container.querySelectorAll<HTMLElement>("[data-theme-card]") ?? [])].map((b) =>
-			b.getAttribute("data-theme-card"),
-		);
-
-	it("opens from the Settings root, which names the theme and the mode", async () => {
+	it("opens from the Settings root, which names the mode and the theme", async () => {
 		Object.assign(themeState, {
 			theme: "polar-night",
 			themeLabel: "Polar Night",
 			appearanceMode: "system",
 		});
 		view = await renderPage(settingsRoot);
-		expect(link("/tabs/settings/appearance")?.textContent).toContain("Polar Night · System");
+		expect(link("/tabs/settings/appearance")?.textContent).toContain(
+			"System mode · Polar Night theme",
+		);
+		view.unmount();
+		Object.assign(themeState, { themeLabel: "My theme" });
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.textContent).toContain("System mode · My theme");
+		expect(link("/tabs/settings/appearance")?.textContent).not.toContain("theme theme");
 	});
 
-	it("shows the showing side's themes and marks the chosen one; a tap picks it", async () => {
-		Object.assign(themeState, { theme: "terminal", themeDark: "terminal" });
+	it("shows one picker per side, each marking its chosen theme once; a tap on the showing side picks it", async () => {
+		const success = vi.spyOn(toast, "success");
+		Object.assign(themeState, { theme: "terminal", themeDark: "terminal", themeLight: "ivory" });
 		view = await renderPage(appearancePage);
-		expect(cardLabels()).toEqual([
+		const side = (s: string) =>
+			view?.container.querySelector<HTMLElement>(`[data-testid=appearance-side-${s}]`);
+		const cardsOf = (s: string) => [
+			...(side(s)?.querySelectorAll<HTMLElement>("[data-theme-card]") ?? []),
+		];
+		expect(cardsOf("light").map((c) => c.dataset.themeCard)).toEqual([
+			"light",
+			"ivory",
+			"solarized-light",
+			"polar-day",
+			"sepia",
+		]);
+		expect(cardsOf("dark").map((c) => c.dataset.themeCard)).toEqual([
 			"dark",
 			"polar-night",
 			"solarized-dark",
 			"terminal",
 			"high-contrast",
 		]);
-		const terminal = view.container.querySelector<HTMLElement>("[data-theme-card=terminal]");
-		expect(terminal?.getAttribute("aria-pressed")).toBe("true");
-		const polarNight = view.container.querySelector<HTMLElement>("[data-theme-card=polar-night]");
-		if (!polarNight) throw new Error("no Polar Night card");
-		await click(polarNight);
-		expect(themeState.setTheme).toHaveBeenCalledWith("polar-night");
+		const pressed = (s: string) =>
+			cardsOf(s)
+				.filter((c) => c.getAttribute("aria-pressed") === "true")
+				.map((c) => c.dataset.themeCard);
+		expect(pressed("light")).toEqual(["ivory"]);
+		expect(pressed("dark")).toEqual(["terminal"]);
+		expect(view.container.querySelector("[data-testid^=theme-filter]")).toBeNull();
+		expect(side("dark")?.textContent).toContain("Showing now");
+		expect(side("light")?.textContent).not.toContain("Showing now");
+		await click(side("dark")?.querySelector("[data-theme-card=polar-night]") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("polar-night", undefined);
+		expect(success).not.toHaveBeenCalled();
+		success.mockRestore();
 	});
 
-	it("switches the gallery to the other side from its mode card", async () => {
-		Object.assign(themeState, { themeLight: "ivory" });
+	it("says what a pick on the side not showing did, and offers to switch to it", async () => {
+		const success = vi.spyOn(toast, "success");
 		view = await renderPage(appearancePage);
 		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
-		expect(light?.textContent).toContain("Ivory");
-		if (!light) throw new Error("no light card");
-		await click(light);
-		expect(cardLabels()).toEqual(["light", "ivory", "solarized-light", "polar-day", "sepia"]);
-		expect(
-			view.container.querySelector("[data-theme-card=ivory]")?.getAttribute("aria-pressed"),
-		).toBe("true");
+		expect(light?.textContent).toContain("Shows when Mode is Light.");
+		await click(light?.querySelector("[data-theme-card=polar-day]") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("polar-day", undefined);
+		expect(success).toHaveBeenCalledTimes(1);
+		const [message, opts] = success.mock.calls[0];
+		expect(message).toBe("Light theme: Polar Day. Shows when Mode is Light.");
+		expect(opts?.action?.label).toBe("Switch to Light");
+		opts?.action?.onClick();
+		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("light");
+		success.mockRestore();
 	});
 
-	it("lists custom themes on their side and under Custom, with New theme and Import", async () => {
+	it("lists custom themes on their side, with New theme per side and Import always there", async () => {
 		const dusk = {
 			id: "custom:dusk",
 			name: "Dusk",
@@ -394,22 +422,19 @@ describe("Appearance page", () => {
 		};
 		Object.assign(themeState, { customThemes: [dusk], themeDark: dusk.id });
 		view = await renderPage(appearancePage);
-		const card = () =>
-			view?.container.querySelector<HTMLElement>("[data-custom-theme-card='custom:dusk'] button");
-		expect(card()?.getAttribute("aria-pressed")).toBe("true");
-		expect(
-			view.container.querySelector("[data-testid=appearance-side-dark]")?.textContent,
-		).toContain("Dusk");
-		expect(view.container.querySelector("[data-testid=new-theme-card]")).not.toBeNull();
-		await click(
-			view.container.querySelector<HTMLElement>("[data-testid=theme-filter-custom]") as HTMLElement,
-		);
-		expect(view.container.querySelectorAll("[data-theme-card]")).toHaveLength(0);
-		expect(card()).not.toBeNull();
-		expect(view.container.querySelector("[data-testid=new-theme-card]")).not.toBeNull();
+		const dark = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-dark]");
+		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
+		const card = dark?.querySelector<HTMLElement>("[data-custom-theme-card='custom:dusk'] button");
+		expect(card?.getAttribute("aria-pressed")).toBe("true");
+		// The section heading names the side; the card repeats only a warning.
+		expect(card?.textContent).toBe("Call me Ishmael. Some years ago…Dusk");
+		expect(light?.querySelector("[data-custom-theme-card]")).toBeNull();
+		expect(dark?.querySelector("[data-testid=new-theme-card-dark]")).not.toBeNull();
+		expect(light?.querySelector("[data-testid=new-theme-card-light]")).not.toBeNull();
 		expect(view.text()).toContain("Import theme");
-		await click(card() as HTMLElement);
-		expect(themeState.setTheme).toHaveBeenCalledWith(dusk.id);
+		expect(view.container.querySelector("[data-testid=theme-import-file]")).not.toBeNull();
+		await click(card as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith(dusk.id, undefined);
 	});
 
 	it("sets the mode from the segmented control", async () => {
@@ -422,18 +447,37 @@ describe("Appearance page", () => {
 		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("system");
 	});
 
-	it("draws Reset theme to default and the way to it in the default colours, and Reset resets", async () => {
+	it("draws Reset like the other rows, in the default colours only under a hard-to-read theme", async () => {
+		const resetButton = () =>
+			[...(view?.container.querySelectorAll<HTMLElement>("button") ?? [])].find((b) =>
+				b.textContent?.includes("Reset theme to default"),
+			);
 		view = await renderPage(settingsRoot);
-		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).not.toBeNull();
+		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).toBeNull();
 		view.unmount();
 		view = await renderPage(appearancePage);
-		const reset = [...view.container.querySelectorAll<HTMLElement>("button")].find((b) =>
-			b.textContent?.includes("Reset theme to default"),
-		);
-		if (!reset) throw new Error("no Reset theme to default");
-		expect(reset.closest(".theme-safe")).not.toBeNull();
-		await click(reset);
+		expect(resetButton()?.closest(".theme-safe")).toBeNull();
+		await click(resetButton() as HTMLElement);
 		expect(themeState.resetTheme).toHaveBeenCalledTimes(1);
+		view.unmount();
+
+		const faint = {
+			id: "custom:faint",
+			name: "Faint",
+			mode: "dark",
+			colors: {
+				background: "#101010",
+				foreground: "#202020",
+				surface: "#181818",
+				accent: "#303030",
+			},
+		};
+		Object.assign(themeState, { customThemes: [faint], themeDark: faint.id, customTheme: faint });
+		view = await renderPage(appearancePage);
+		expect(resetButton()?.closest(".theme-safe")).not.toBeNull();
+		view.unmount();
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).not.toBeNull();
 	});
 
 	it("disables the mode and the themes on e-ink, as before", async () => {

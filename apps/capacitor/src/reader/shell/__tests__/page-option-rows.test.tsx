@@ -82,6 +82,34 @@ describe("page option labels", () => {
 	});
 });
 
+describe("layout switching in Aa", () => {
+	it("keeps one note line and the Fit row in every layout, so no row below moves", async () => {
+		const { setPageLayout } = await import("@/services/page-layout");
+		const heights: (number | undefined)[] = [];
+		for (const layout of ["single", "double", "scroll"] as const) {
+			setPageLayout(book.id, layout);
+			view = await render(
+				<div>
+					<LayoutRow bookId={book.id} />
+					<FitRow bookId={book.id} disabled={layout === "scroll"} />
+				</div>,
+			);
+			const note = view.container.querySelector("[data-testid=page-layout-note]");
+			expect(note?.textContent, layout).toBeTruthy();
+			heights.push(
+				view.container.querySelector("[data-appearance-row=page-layout]")?.childElementCount,
+			);
+			const fit = view.container.querySelector("[data-appearance-row=fit]");
+			expect(fit, layout).not.toBeNull();
+			expect(fit?.querySelector("button")?.disabled, layout).toBe(layout === "scroll");
+			if (layout === "scroll") expect(note?.textContent).toContain("Fit is for Single and Double");
+			view.unmount();
+			view = undefined;
+		}
+		expect(new Set(heights).size).toBe(1);
+	});
+});
+
 describe("the rotation row", () => {
 	it("shows an upright book upright and keeps a turn with the book, not the position", async () => {
 		const rows = await mountRows();

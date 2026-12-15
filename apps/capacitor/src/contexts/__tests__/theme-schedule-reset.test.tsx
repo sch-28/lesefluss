@@ -9,8 +9,10 @@ const state = vi.hoisted(() => ({
 	toasts: [] as {
 		kind: string;
 		message: string;
-		action?: { onClick: () => void };
+		action?: { label: string; onClick: () => void };
 		themeSafe?: boolean;
+		countdown?: boolean;
+		duration?: number;
 	}[],
 }));
 vi.mock("../../services/db/hooks", () => ({
@@ -28,8 +30,16 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("../../components/toast", () => {
 	const record =
 		(kind: string) =>
-		(message: string, opts?: { action?: { onClick: () => void }; themeSafe?: boolean }) =>
-			state.toasts.push({ kind, message, action: opts?.action, themeSafe: opts?.themeSafe });
+		(
+			message: string,
+			opts?: {
+				action?: { label: string; onClick: () => void };
+				themeSafe?: boolean;
+				countdown?: boolean;
+				duration?: number;
+			},
+		) =>
+			state.toasts.push({ kind, message, ...opts });
 	return {
 		toast: {
 			success: record("success"),
@@ -156,6 +166,22 @@ describe("Reset theme to default", () => {
 		});
 		expect(state.toasts.at(-1)?.kind).toBe("success");
 	});
+
+	it("offers Undo, which brings back the mode and both themes as they were", async () => {
+		vi.setSystemTime(new Date(2026, 11, 13, 12, 0));
+		await mount();
+		act(() => theme?.resetTheme());
+		const undo = state.toasts.at(-1)?.action;
+		expect(undo?.label).toBe("Undo");
+		act(() => undo?.onClick());
+		expect(state.save).toHaveBeenLastCalledWith({
+			themeMode: "scheduled",
+			themeManual: "light",
+			themeLight: "ivory",
+			themeDark: "polar-night",
+			readerTheme: "light",
+		});
+	});
 });
 
 describe("Keep this theme?", () => {
@@ -180,7 +206,12 @@ describe("Keep this theme?", () => {
 	it("asks when a hard-to-read theme is picked, and goes back to the last readable one after 15 s", async () => {
 		await mount();
 		await pickMurky();
-		expect(state.toasts.at(-1)).toMatchObject({ kind: "warning", themeSafe: true });
+		expect(state.toasts.at(-1)).toMatchObject({
+			kind: "warning",
+			themeSafe: true,
+			countdown: true,
+			duration: KEEP_THEME_MS,
+		});
 		expect(state.toasts.at(-1)?.message).toContain("Keep this theme?");
 		state.save.mockClear();
 		act(() => vi.advanceTimersByTime(15_000 - 1));

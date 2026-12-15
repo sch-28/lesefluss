@@ -1,13 +1,19 @@
-import { SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { SETTING_CONSTRAINTS, type ThemeSide } from "@lesefluss/core";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@lesefluss/ui/popover";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Stepper } from "@lesefluss/ui/stepper";
+import { cn } from "@lesefluss/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, Palette } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
-import { ThemeCards, themeCardActionClass } from "../../components/appearance-pickers";
+import {
+	COMPACT_LABEL,
+	ModeSwitch,
+	ThemeCards,
+	themeCardActionClass,
+} from "../../components/appearance-pickers";
 import {
 	ColumnsControl,
 	layoutSummary,
@@ -81,7 +87,9 @@ const AppearancePopover: React.FC<Props> = ({
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { selectedTheme, activeSide, setTheme } = useTheme();
+	const { selectedTheme, activeSide, setTheme, appearanceMode, setAppearanceMode, customThemes } =
+		useTheme();
+	const customsFor = (side: ThemeSide) => customThemes.filter((t) => t.mode === side);
 	const navigate = useNavigate();
 	const openAppearanceSettings = () => {
 		handleOpenChange(false);
@@ -228,12 +236,23 @@ const AppearancePopover: React.FC<Props> = ({
 							<span className={GROUP_LABEL}>
 								Theme · {isEinkMode ? "set by E-ink display" : "applies to the whole app"}
 							</span>
+							<ModeSwitch
+								value={appearanceMode}
+								onChange={setAppearanceMode}
+								disabled={isEinkMode}
+							/>
 							<ThemeCards
 								themes={themesFor(activeSide)}
+								customs={customsFor(activeSide)}
 								value={selectedTheme}
 								onChange={setTheme}
 								disabled={isEinkMode}
 								compact
+								minCells={Math.max(
+									...(["light", "dark"] as const).map(
+										(side) => themesFor(side).length + customsFor(side).length + 1,
+									),
+								)}
 								trailing={
 									<button
 										type="button"
@@ -244,7 +263,12 @@ const AppearancePopover: React.FC<Props> = ({
 										<span className="flex size-8 items-center justify-center">
 											<Palette className="size-5 text-muted-foreground" />
 										</span>
-										<span className="max-w-full text-balance text-center font-medium text-foreground text-xs leading-tight">
+										<span
+											className={cn(
+												"max-w-full text-balance text-center font-medium text-foreground",
+												COMPACT_LABEL,
+											)}
+										>
 											More themes
 										</span>
 									</button>

@@ -69,7 +69,7 @@ vi.mock("@/contexts/sync-context-value", () => ({
 }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [] }),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({
