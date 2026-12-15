@@ -131,6 +131,27 @@ describe("s3WriteRequest", () => {
 		);
 	});
 
+	it("stores only where no object is yet when asked, and signs that condition (LESE-413.2)", async () => {
+		const key = "lesefluss/a.pdf";
+		const put = await s3WriteRequest(CONFIG, { op: "putObject", key, size: 3, ifNoneMatch: true });
+		const complete = await s3WriteRequest(CONFIG, {
+			op: "completeMultipartUpload",
+			key,
+			uploadId: "u",
+			parts: [{ partNumber: 1, etag: '"e1"' }],
+			ifNoneMatch: true,
+		});
+		for (const r of [put, complete]) {
+			expect(r.headers["if-none-match"]).toBe("*");
+			expect((await signS3Write(CONFIG, r, may24)).authorization).toContain("if-none-match");
+		}
+		const plain = await s3WriteRequest(CONFIG, { op: "putObject", key, size: 3 });
+		expect(plain.headers).not.toHaveProperty("if-none-match");
+		await expect(
+			s3WriteRequest(CONFIG, { op: "putObject", key, size: 3, ifNoneMatch: false }),
+		).rejects.toThrow("E_CONNECTOR_REFUSED");
+	});
+
 	it("refuses a key outside the folder, a bad bucket or an op it does not send", async () => {
 		const refused = [
 			{ op: "putObject", key: "other/a.pdf", size: 1 },

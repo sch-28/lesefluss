@@ -1,5 +1,4 @@
 import type { OriginalListResponse } from "@lesefluss/core";
-import type { QueryClient } from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,9 +41,19 @@ const env = vi.hoisted(() => ({
 	keepBookOffline: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
 	moveNewBook: vi.fn(async (_id: string, _place: unknown) => {}),
 }));
-vi.mock("../../../services/files/default-place", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../../services/files/default-place")>()),
-	moveNewBook: env.moveNewBook,
+vi.mock("../../../services/files/moves", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../../../services/files/moves")>();
+	return {
+		...real,
+		startMove: (...[book, move, deps]: Parameters<typeof real.startMove>) =>
+			move.kind === "new-book"
+				? env.moveNewBook(book.id, move.place)
+				: real.startMove(book, move, deps),
+	};
+});
+vi.mock("../../../services/sync/synced-files", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/sync/synced-files")>()),
+	stopSyncingFile: (sha: string) => env.stop.mutateAsync(sha),
 }));
 vi.mock("../../../services/connectors/streamed-book", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/connectors/streamed-book")>()),
@@ -85,7 +94,6 @@ vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
 		isFetching: false,
 		refetch: vi.fn(),
 	}),
-	useStopSyncingFile: () => env.stop,
 }));
 vi.mock("../../../services/db/hooks/use-connectors", () => ({
 	connectorHooks: { useConnections: () => ({ data: env.connections }) },
@@ -132,8 +140,9 @@ vi.mock("../../../services/connectors/file-location", async (importOriginal) => 
 }));
 
 const { StoredInRow } = await import("../stored-in-row");
+const { queryClient } = await import("../../../services/query-client");
 const { keepOldFileNotice } = await import("../../../services/files/old-file-notices");
-const { _resetNewBookMovesForTests } = await import("../../../services/files/default-place");
+const { _resetMovesForTests } = await import("../../../services/files/moves");
 
 const pageBook = makeBook({
 	id: "b1",
@@ -172,7 +181,7 @@ beforeEach(() => {
 	env.moveToYourStorage.mockResolvedValue("moved");
 	env.moveToConnection.mockResolvedValue("moved");
 	localStorage.clear();
-	_resetNewBookMovesForTests();
+	_resetMovesForTests();
 });
 afterEach(() => {
 	view?.unmount();
@@ -314,7 +323,7 @@ describe("Move into your own storage (LESE-397.3)", () => {
 		env.movesPlaces = true;
 		env.connections = [other];
 		await show();
-		const invalidate = vi.spyOn(view?.queryClient as QueryClient, "invalidateQueries");
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 		await moveTo("connection:c2");
 		expect(env.moveToConnection).toHaveBeenCalledWith(
 			"b1",
@@ -338,6 +347,28 @@ describe("Move into your own storage (LESE-397.3)", () => {
 		await click(view?.getButton("Try again") as HTMLElement);
 		expect(env.moveToConnection).toHaveBeenCalledTimes(2);
 		expect(view?.container.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("keeps a move running when the row closes, and shows it again when it opens (LESE-413.2)", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		let finish = () => {};
+		env.moveToConnection.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve("moved");
+				}),
+		);
+		await show();
+		await moveTo("connection:c2");
+		await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
+		view?.unmount();
+		await show();
+		expect(row()).toContain("Moving to Office bucket");
+		await act(async () => finish());
+		await flush();
+		expect(row()).toContain("Stored in");
+		expect(env.moveToConnection).toHaveBeenCalledTimes(1);
 	});
 
 	it("blocks a connection friends who read the book can't reach, naming them", async () => {

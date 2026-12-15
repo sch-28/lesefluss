@@ -525,13 +525,16 @@ who reads the book's file could not reach the new place.
 
 `placeUpdatedAt` (server `place_updated_at`): the time a book's place last moved. The server takes
 a pushed place, a cleared one included, only with a newer revision; a push without one keeps the
-stored place. A client sends the revision only to a server that has the `place-moves` capability.
+stored place. A client sends the revision only to a server that has the `place-moves` capability;
+it remembers that across restarts, so a push before the first pull still sends it.
 
 ### Pending removal
 
 An old copy a move frees later, kept on this device: the Lesefluss cloud copy always, the device
-file only when not kept, a file in a connection only when the user ticked it. It runs only after a
-push carried the book at its new place, and a file another live book still reads stays. A
+file only when not kept, a file in a connection only when the user ticked it. It runs only once
+the server's push answer lists the book as placed (`placedBookIds`: it kept the pushed place, not
+another device's newer one); a server that lists none frees nothing. A file another live book
+still reads stays. A
 **pending leave** is the same for a move out of a connection into Lesefluss cloud: the place is
 cleared once the cloud holds the file.
 

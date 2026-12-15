@@ -94,6 +94,7 @@ const defaultDeps: MoveDeps = {
 };
 
 const failed = (code: string) => new Error(code);
+const TAKEN = "MOVE_NAME_TAKEN";
 
 /** A file name a bucket and a desktop both take, from the book's title. */
 export function fileNameFor(title: string, extension: string, n = 1): string {
@@ -110,6 +111,13 @@ export function fileNameFor(title: string, extension: string, n = 1): string {
 }
 
 const succeeded = (answer: WriteAnswer) => answer.status >= 200 && answer.status <= 299;
+
+/** Another write took the name since `placeFor` found it free: 412, or 409 while that write is still under way. */
+const nameTaken = (answer: WriteAnswer) => answer.status === 412 || answer.status === 409;
+
+/** A storage that cannot store only-if-new; it gets the plain write, as before LESE-413.2. */
+const conditionUnsupported = (answer: WriteAnswer) =>
+	answer.status === 501 || /<Code>NotImplemented<\/Code>/.test(answer.body);
 
 function writeFailed(answer: WriteAnswer): Error {
 	const code = /<Code>([^<]*)<\/Code>/.exec(answer.body)?.[1];
@@ -143,9 +151,10 @@ async function placeFor(
 	name: (n: number) => string,
 	sha256: string,
 	size: number,
+	from: number,
 	signal?: AbortSignal,
-): Promise<{ key: string; isThere: boolean }> {
-	for (let n = 1; n <= MAX_NAME_TRIES; n++) {
+): Promise<{ key: string; n: number; isThere: boolean }> {
+	for (let n = from; n <= MAX_NAME_TRIES; n++) {
 		const key = `${folder}${name(n)}`;
 		const file = fileIn(source, key);
 		let existing: number | null;
@@ -153,34 +162,39 @@ async function placeFor(
 			existing = await source.sizeOf(file);
 		} catch (err) {
 			if (err instanceof Error && err.message === "SOURCE_NOT_FOUND")
-				return { key, isThere: false };
+				return { key, n, isThere: false };
 			throw err;
 		}
 		if (existing !== null && existing !== size) continue;
 		const there = await fingerprintRemoteFile(source, file, { signal });
-		if (there.sha256 === sha256) return { key, isThere: true };
+		if (there.sha256 === sha256) return { key, n, isThere: true };
 	}
 	throw failed("MOVE_NO_FREE_NAME");
 }
 
+/** "taken" when another write got the key first; a storage without only-if-new gets a plain write. */
 async function writeFile(
 	deps: MoveDeps,
 	connectionId: string,
 	key: string,
 	file: DeviceFile,
 	{ signal, onProgress }: Pick<ConnectionMoveOptions, "signal" | "onProgress">,
-): Promise<void> {
+): Promise<"stored" | "taken"> {
 	const total = file.size;
 	onProgress?.({ step: "writing", done: 0, total });
 	if (total <= MOVE_PART_BYTES) {
-		const put = await deps.write(
-			connectionId,
-			{ op: "putObject", key, size: total },
-			await file.part(0, total),
-		);
-		if (!succeeded(put)) throw writeFailed(put);
+		const put = async (ifNoneMatch: boolean) =>
+			deps.write(
+				connectionId,
+				{ op: "putObject", key, size: total, ...(ifNoneMatch && { ifNoneMatch }) },
+				await file.part(0, total),
+			);
+		let answer = await put(true);
+		if (nameTaken(answer)) return "taken";
+		if (conditionUnsupported(answer)) answer = await put(false);
+		if (!succeeded(answer)) throw writeFailed(answer);
 		onProgress?.({ step: "writing", done: total, total });
-		return;
+		return "stored";
 	}
 	const created = await deps.write(connectionId, { op: "createMultipartUpload", key }, null);
 	const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(created.body)?.[1];
@@ -200,17 +214,29 @@ async function writeFile(
 			parts.push({ partNumber, etag: sent.etag });
 			onProgress?.({ step: "writing", done: offset + length, total });
 		}
-		const done = await deps.write(
-			connectionId,
-			{ op: "completeMultipartUpload", key, uploadId, parts },
-			null,
-		);
+		const complete = (ifNoneMatch: boolean) =>
+			deps.write(
+				connectionId,
+				{
+					op: "completeMultipartUpload",
+					key,
+					uploadId,
+					parts,
+					...(ifNoneMatch && { ifNoneMatch }),
+				},
+				null,
+			);
+		let done = await complete(true);
+		if (nameTaken(done)) throw failed(TAKEN);
+		if (conditionUnsupported(done)) done = await complete(false);
 		// S3 can answer 200 with an error in the body once the parts are joined.
 		if (!succeeded(done) || /<Error>/.test(done.body)) throw writeFailed(done);
+		return "stored";
 	} catch (err) {
 		await deps
 			.write(connectionId, { op: "abortMultipartUpload", key, uploadId }, null)
 			.catch(() => {});
+		if (err instanceof Error && err.message === TAKEN) return "taken";
 		throw err;
 	}
 }
@@ -236,16 +262,18 @@ export async function moveToConnection(
 	const source = await deps.source(connectionId);
 	if (source.kind !== "s3") throw failed("MOVE_REFUSED");
 
-	const { key, isThere } = await placeFor(
-		source,
-		folderIn(source, folder),
-		(n) => fileNameFor(book.title, extension, n),
-		sha256,
-		file.size,
-		signal,
-	);
+	const into = folderIn(source, folder);
+	const name = (n: number) => fileNameFor(book.title, extension, n);
+	let place = await placeFor(source, into, name, sha256, file.size, 1, signal);
+	while (
+		!place.isThere &&
+		(await writeFile(deps, connectionId, place.key, file, { signal, onProgress })) === "taken"
+	) {
+		if (signal?.aborted) throw failed("CANCELLED");
+		place = await placeFor(source, into, name, sha256, file.size, place.n + 1, signal);
+	}
+	const { key, isThere } = place;
 	if (!isThere) {
-		await writeFile(deps, connectionId, key, file, { signal, onProgress });
 		const written = await fingerprintRemoteFile(source, fileIn(source, key), {
 			signal,
 			onBytes: (done, total) => onProgress?.({ step: "checking", done, total }),
@@ -253,10 +281,8 @@ export async function moveToConnection(
 			if (err instanceof Error && err.message === "CANCELLED") throw err;
 			throw failed("MOVE_CHECK_FAILED");
 		});
-		if (written.sha256 !== sha256) {
-			await deps.write(connectionId, { op: "deleteObject", key }, null).catch(() => {});
-			throw failed("MOVE_MISMATCH");
-		}
+		// Never removed: on a storage that ignores only-if-new, the file there may be another book's.
+		if (written.sha256 !== sha256) throw failed("MOVE_MISMATCH");
 	}
 	if (signal?.aborted) throw failed("CANCELLED");
 

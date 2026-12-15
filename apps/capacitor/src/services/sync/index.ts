@@ -120,7 +120,11 @@ import {
 	setServerContentIds,
 } from "./server-content-cache";
 import { ServerOlderError, setServerOlder } from "./server-older";
-import { setServerMovesPlaces } from "./server-place-moves";
+import {
+	getServerMovesPlaces,
+	serverMovesPlacesNow,
+	setServerMovesPlaces,
+} from "./server-place-moves";
 import { setServerSharesConnectors } from "./server-shares";
 import { setServerYieldsTextOriginals } from "./server-text-originals";
 import {
@@ -718,7 +722,7 @@ function storagePlaceToSync(
 	book: Book,
 ): Pick<SyncBook, "sourceConnectorId" | "sourcePath" | "placeUpdatedAt"> {
 	const placed = !!book.sourceConnectorId && !!book.sourcePath;
-	if (_serverMovesPlaces && book.placeUpdatedAt > 0 && !book.isCopy) {
+	if (serverMovesPlacesNow() && book.placeUpdatedAt > 0 && !book.isCopy) {
 		return {
 			sourceConnectorId: placed ? book.sourceConnectorId : null,
 			sourcePath: placed ? book.sourcePath : null,
@@ -792,12 +796,7 @@ export function _setServerTakesConnectorsForTests(value: boolean): void {
 	_serverTakesConnectors = value;
 }
 
-/** As `_serverTakesCollectionEntries`: an older server keeps the first place, whatever revision it gets. */
-let _serverMovesPlaces = false;
-
-export function _setServerMovesPlacesForTests(value: boolean): void {
-	_serverMovesPlaces = value;
-}
+export { _setServerMovesPlacesForTests } from "./server-place-moves";
 
 /** As `_serverTakesCollectionEntries`. */
 let _serverTakesFolderWatch = false;
@@ -1000,7 +999,6 @@ export async function pullSync(): Promise<Set<string>> {
 		_serverTakesPageMarks = takesPageMarks(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
-		_serverMovesPlaces = serverMovesPlaces(data.serverCapabilities);
 		_serverReadsAllOriginalFormats = serverReadsAllOriginalFormats(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
@@ -1018,7 +1016,7 @@ export async function pullSync(): Promise<Set<string>> {
 			() => {},
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
-		await setServerMovesPlaces(_serverMovesPlaces).catch(() => {});
+		await setServerMovesPlaces(serverMovesPlaces(data.serverCapabilities)).catch(() => {});
 		await setServerYieldsTextOriginals(serverYieldsTextOriginals(data.serverCapabilities)).catch(
 			() => {},
 		);
@@ -1355,6 +1353,8 @@ async function push(
 		// defaults; pushing it would overwrite what the account holds.
 		const hasAdoptedSettings = await hasAdoptedServerSettings();
 		const mergedLists = await getMergedLists();
+		// Loads the remembered place-moves flag, so a push before this run's first pull sends place revisions.
+		await getServerMovesPlaces().catch(() => false);
 
 		const [
 			books,
@@ -1642,10 +1642,11 @@ async function push(
 
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
-		// Only a place sent with its revision re-points the server; an older one's push leaves it as it was.
+		// Only a place the server says it kept: another device's newer move wins there.
+		const placed = new Set(stamps?.placedBookIds ?? []);
 		reachedServer = new Map(
 			booksWithContent
-				.filter((b) => b.placeUpdatedAt != null)
+				.filter((b) => b.placeUpdatedAt != null && placed.has(b.bookId))
 				.map((b) => [b.bookId, b.sourceConnectorId ?? null]),
 		);
 	});

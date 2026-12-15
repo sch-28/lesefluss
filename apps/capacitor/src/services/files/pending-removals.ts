@@ -107,7 +107,9 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 				if (entry.device) await stopKeepingOffline(entry.bookId);
 				if (entry.oldFile) await removeOldFile(entry.bookId, entry.oldFile);
 			}
-			save(pendingRemovals().filter((e) => e.bookId !== entry.bookId || e.sha256 !== entry.sha256));
+			// Only this entry: a move of the same book meanwhile wrote its own, still to come.
+			const done = JSON.stringify(entry);
+			save(pendingRemovals().filter((e) => JSON.stringify(e) !== done));
 		} catch (err) {
 			log.warn("files", `old copy of ${entry.bookId} stays for the next sync:`, err);
 		}

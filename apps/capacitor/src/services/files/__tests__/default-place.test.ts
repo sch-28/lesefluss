@@ -3,21 +3,33 @@ import { makeBook } from "../../../test/book-fixture";
 import type { Book } from "../../db/schema";
 
 const state = vi.hoisted(() => ({ book: null as Book | null }));
+const write = vi.hoisted(() => ({
+	toCloud: vi.fn(async (_book: Book) => {}),
+	toConnection: vi.fn(async (_id: string, _c: string, _o: unknown): Promise<unknown> => "moved"),
+}));
 vi.mock("../../db/queries/books", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../db/queries/books")>()),
-	getBook: async () => state.book,
+	getBook: async (id: string) => (state.book ? { ...state.book, id } : null),
+}));
+vi.mock("../move", () => ({
+	moveToConnection: (id: string, c: string, o: unknown) => write.toConnection(id, c, o),
+}));
+vi.mock("../../sync/original-upload", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../sync/original-upload")>()),
+	startOriginalUpload: (book: Book) => write.toCloud(book),
 }));
 
-const {
-	_resetNewBookMovesForTests,
-	effectivePlace,
-	moveNewBook,
-	newBookMoveView,
-	newBooksPlace,
-	placeNewImport,
-	setNewBooksPlace,
-} = await import("../default-place");
+const { effectivePlace, newBooksPlace, placeNewImport, setNewBooksPlace } = await import(
+	"../default-place"
+);
+const { _resetMovesForTests, cancelMove, moveView, startMove } = await import("../moves");
 type PlaceDeps = import("../default-place").PlaceDeps;
+
+const failedAt = (place: unknown, code: string) => ({
+	phase: "failed",
+	move: { kind: "new-book", place },
+	failure: { code },
+});
 
 const SHA = "a".repeat(64);
 const own = { id: "c1", kind: "s3", sharedBy: null, connectedHere: true };
@@ -30,10 +42,7 @@ function deps(over: Partial<PlaceDeps> = {}) {
 		listConnections: vi.fn(async () => [own]),
 		serverMovesPlaces: vi.fn(async () => true),
 		pushSync: vi.fn(async () => {}),
-		toCloud: vi.fn(async (_id: string) => {}),
 		queueTextOriginal: vi.fn(async (_id: string) => {}),
-		toConnection: vi.fn(async (_id: string, _c: string, _o: unknown) => "moved"),
-		invalidateBooks: vi.fn(),
 		...over,
 	};
 	return d satisfies PlaceDeps;
@@ -42,7 +51,9 @@ function deps(over: Partial<PlaceDeps> = {}) {
 beforeEach(() => {
 	localStorage.clear();
 	localStorage.setItem("lesefluss:connector-write:c1", "store-and-remove");
-	_resetNewBookMovesForTests();
+	_resetMovesForTests();
+	write.toCloud.mockReset().mockResolvedValue(undefined);
+	write.toConnection.mockReset().mockResolvedValue("moved");
 	state.book = makeBook({
 		id: "b1",
 		positionUnit: "page",
@@ -85,13 +96,12 @@ describe("the default place for new books (LESE-397.5)", () => {
 		setNewBooksPlace(toBucket);
 		const d = deps();
 		await placeNewImport("b1", d);
-		expect(d.toConnection).toHaveBeenCalledWith(
+		expect(write.toConnection).toHaveBeenCalledWith(
 			"b1",
 			"c1",
-			expect.objectContaining({ folder: "books/new/" }),
+			expect.objectContaining({ folder: "books/new/", keepDeviceCopy: true }),
 		);
-		expect(d.invalidateBooks).toHaveBeenCalled();
-		expect(newBookMoveView("b1")).toBeNull();
+		expect(moveView("b1")).toBeNull();
 	});
 
 	it("starts the Lesefluss cloud upload once the server knows the book", async () => {
@@ -101,9 +111,9 @@ describe("the default place for new books (LESE-397.5)", () => {
 			pushSync: vi.fn(async () => {
 				order.push("push");
 			}),
-			toCloud: vi.fn(async () => {
-				order.push("upload");
-			}),
+		});
+		write.toCloud.mockImplementation(async () => {
+			order.push("upload");
 		});
 		await placeNewImport("b1", d);
 		expect(order).toEqual(["push", "upload"]);
@@ -119,7 +129,7 @@ describe("the default place for new books (LESE-397.5)", () => {
 		const d = deps();
 		await placeNewImport("b1", d);
 		expect(d.queueTextOriginal).toHaveBeenCalledWith("b1");
-		expect(d.toCloud).not.toHaveBeenCalled();
+		expect(write.toCloud).not.toHaveBeenCalled();
 		expect(d.listConnections).not.toHaveBeenCalled();
 	});
 
@@ -128,7 +138,7 @@ describe("the default place for new books (LESE-397.5)", () => {
 		setNewBooksPlace({ kind: "cloud" });
 		const d = deps();
 		await placeNewImport("b1", d);
-		expect(d.toCloud).toHaveBeenCalledWith("b1");
+		expect(write.toCloud).toHaveBeenCalledWith(expect.objectContaining({ id: "b1" }));
 		expect(d.queueTextOriginal).not.toHaveBeenCalled();
 	});
 
@@ -139,77 +149,63 @@ describe("the default place for new books (LESE-397.5)", () => {
 		await placeNewImport("b1", d);
 		state.book = makeBook({ ...state.book, filePath: `originals/${SHA}.pdf` });
 		await placeNewImport("b1", deps({ listConnections: vi.fn(async () => []) }));
-		expect(d.toConnection).not.toHaveBeenCalled();
-		expect(newBookMoveView("b1")).toBeNull();
+		expect(write.toConnection).not.toHaveBeenCalled();
+		expect(moveView("b1")).toBeNull();
 	});
 
 	it.each([
 		["offline", { isOnline: vi.fn(async () => false) }, "OFFLINE"],
 		["a server that can't move places", { serverMovesPlaces: vi.fn(async () => false) }, "NOT_YET"],
-		[
-			"a key the storage refuses",
-			{
-				toConnection: vi.fn(async () => {
-					throw new Error("MOVE_REFUSED");
-				}),
-			},
-			"MOVE_REFUSED",
-		],
+		["a key the storage refuses", {}, "MOVE_REFUSED"],
 	])("records why it stopped when %s, and the book stays here", async (_why, over, code) => {
 		setNewBooksPlace(toBucket);
+		if (code === "MOVE_REFUSED") write.toConnection.mockRejectedValue(new Error("MOVE_REFUSED"));
 		await placeNewImport("b1", deps(over));
-		expect(newBookMoveView("b1")).toEqual({ kind: "failed", failure: { place: toBucket, code } });
-		_resetNewBookMovesForTests();
-		expect(newBookMoveView("b1")).toEqual({ kind: "failed", failure: { place: toBucket, code } });
+		expect(moveView("b1")).toEqual(failedAt(toBucket, code));
+		_resetMovesForTests();
+		expect(moveView("b1")).toEqual(failedAt(toBucket, code));
 	});
 
 	it("records a cloud upload that could not start", async () => {
 		setNewBooksPlace({ kind: "cloud" });
-		await placeNewImport(
-			"b1",
-			deps({
-				toCloud: vi.fn(async () => {
-					throw new Error("FILE_NOT_SYNCABLE");
-				}),
-			}),
-		);
-		expect(newBookMoveView("b1")).toEqual({
-			kind: "failed",
-			failure: { place: { kind: "cloud" }, code: "FILE_NOT_SYNCABLE" },
-		});
+		write.toCloud.mockRejectedValue(new Error("FILE_NOT_SYNCABLE"));
+		await placeNewImport("b1", deps());
+		expect(moveView("b1")).toEqual(failedAt({ kind: "cloud" }, "FILE_NOT_SYNCABLE"));
 	});
 
 	it("tries again from the failure and forgets it once stored", async () => {
 		setNewBooksPlace(toBucket);
 		await placeNewImport("b1", deps({ isOnline: vi.fn(async () => false) }));
-		const d = deps();
-		await moveNewBook("b1", toBucket, d);
-		expect(d.toConnection).toHaveBeenCalled();
-		expect(newBookMoveView("b1")).toBeNull();
+		// biome-ignore lint/style/noNonNullAssertion: set in beforeEach.
+		await startMove(state.book!, { kind: "new-book", place: toBucket }, deps());
+		expect(write.toConnection).toHaveBeenCalled();
+		expect(moveView("b1")).toBeNull();
 	});
 
 	it("shows the move while it runs and forgets a cancelled one", async () => {
 		setNewBooksPlace(toBucket);
 		let stop = (_err: Error) => {};
-		const d = deps({
-			toConnection: vi.fn(
-				(_id: string, _c: string, options: { onProgress: (p: never) => void }) =>
-					new Promise<string>((_resolve, reject) => {
-						options.onProgress({ step: "writing", done: 5, total: 10 } as never);
-						stop = reject;
-					}),
-			),
-		});
-		const run = placeNewImport("b1", d);
-		await vi.waitFor(() => expect(d.toConnection).toHaveBeenCalled());
-		expect(newBookMoveView("b1")).toEqual({
-			kind: "storing",
-			connectionId: "c1",
+		write.toConnection.mockImplementation(
+			(_id, _c, options) =>
+				new Promise((_resolve, reject) => {
+					(options as { onProgress: (p: unknown) => void }).onProgress({
+						step: "writing",
+						done: 5,
+						total: 10,
+					});
+					stop = reject;
+				}),
+		);
+		const run = placeNewImport("b1", deps());
+		await vi.waitFor(() => expect(write.toConnection).toHaveBeenCalled());
+		expect(moveView("b1")).toEqual({
+			phase: "storing",
+			move: { kind: "new-book", place: toBucket },
 			progress: { step: "writing", done: 5, total: 10 },
 		});
 		stop(new Error("CANCELLED"));
 		await run;
-		expect(newBookMoveView("b1")).toBeNull();
+		expect(moveView("b1")).toBeNull();
 	});
 });
 
@@ -218,36 +214,70 @@ describe("moves after a batch import (LESE-397.5)", () => {
 		setNewBooksPlace(toBucket);
 		let active = 0;
 		let most = 0;
-		const d = deps({
-			toConnection: vi.fn(async () => {
-				active++;
-				most = Math.max(most, active);
-				await new Promise((r) => setTimeout(r, 5));
-				active--;
-				return "moved";
-			}),
+		write.toConnection.mockImplementation(async () => {
+			active++;
+			most = Math.max(most, active);
+			await new Promise((r) => setTimeout(r, 5));
+			active--;
+			return "moved";
 		});
-		await Promise.all(["b1", "b2", "b3"].map((id) => placeNewImport(id, d)));
-		expect(d.toConnection).toHaveBeenCalledTimes(3);
+		await Promise.all(["b1", "b2", "b3"].map((id) => placeNewImport(id, deps())));
+		expect(write.toConnection).toHaveBeenCalledTimes(3);
 		expect(most).toBe(1);
 	});
 
 	it("leaves a Try again behind when the app dies mid-move", async () => {
 		setNewBooksPlace(toBucket);
-		const d = deps({ toConnection: vi.fn(() => new Promise<string>(() => {})) });
-		void placeNewImport("b1", d);
-		await vi.waitFor(() => expect(d.toConnection).toHaveBeenCalled());
-		_resetNewBookMovesForTests();
-		expect(newBookMoveView("b1")).toEqual({
-			kind: "failed",
-			failure: { place: toBucket, code: "INTERRUPTED" },
-		});
+		write.toConnection.mockImplementation(() => new Promise(() => {}));
+		void placeNewImport("b1", deps());
+		await vi.waitFor(() => expect(write.toConnection).toHaveBeenCalled());
+		_resetMovesForTests();
+		expect(moveView("b1")).toEqual(failedAt(toBucket, "INTERRUPTED"));
+	});
+
+	it("shows no failure once the user cancels a move after import (LESE-413.2)", async () => {
+		setNewBooksPlace(toBucket);
+		write.toConnection.mockImplementation(() => new Promise(() => {}));
+		void placeNewImport("b1", deps());
+		await vi.waitFor(() => expect(write.toConnection).toHaveBeenCalled());
+		cancelMove("b1", SHA);
+		expect(moveView("b1")).toBeNull();
+		_resetMovesForTests();
+		expect(moveView("b1")).toBeNull();
 	});
 
 	it("does not start a second move of the same book", async () => {
 		setNewBooksPlace(toBucket);
 		const d = deps();
-		await Promise.all([moveNewBook("b1", toBucket, d), moveNewBook("b1", toBucket, d)]);
-		expect(d.toConnection).toHaveBeenCalledTimes(1);
+		const move = { kind: "new-book", place: toBucket } as const;
+		// biome-ignore lint/style/noNonNullAssertion: set in beforeEach.
+		await Promise.all([startMove(state.book!, move, d), startMove(state.book!, move, d)]);
+		expect(write.toConnection).toHaveBeenCalledTimes(1);
+	});
+
+	it("queues a manual move behind an import's move: one write at a time (LESE-413.2)", async () => {
+		setNewBooksPlace(toBucket);
+		let release = () => {};
+		write.toConnection.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					release = () => resolve("moved");
+				}),
+		);
+		const imported = placeNewImport("b1", deps());
+		await vi.waitFor(() => expect(write.toConnection).toHaveBeenCalledTimes(1));
+		const manual = startMove(
+			// biome-ignore lint/style/noNonNullAssertion: set in beforeEach.
+			{ ...state.book!, id: "b2" },
+			{ kind: "to-connection", connectionId: "c1", fromStorage: false, removeOld: false },
+		);
+		await new Promise((r) => setTimeout(r, 10));
+		expect(write.toConnection).toHaveBeenCalledTimes(1);
+		expect(moveView("b2")).toMatchObject({ phase: "storing" });
+		release();
+		await Promise.all([imported, manual]);
+		expect(write.toConnection).toHaveBeenLastCalledWith("b2", "c1", expect.anything());
+		expect(moveView("b1")).toBeNull();
+		expect(moveView("b2")).toBeNull();
 	});
 });
