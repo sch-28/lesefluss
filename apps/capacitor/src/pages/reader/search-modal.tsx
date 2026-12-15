@@ -3,12 +3,14 @@ import { BOOK_KIND_LABEL } from "@/components/search/kinds";
 import { SearchSheet } from "@/components/search/search-sheet";
 import type { Highlight } from "@/services/db/schema";
 import { searchBookHighlights } from "@/services/search/book-search";
+import { BOOK_HIT_LIMIT, findInText, type TextHit } from "@/services/search/find-in-text";
 import type {
 	SearchResult as Hit,
 	SearchGroup,
 	SearchKind,
 } from "@/services/search/library-search";
-import { normalizeQuery } from "@/services/search/marked";
+import { type Marked, normalizeQuery } from "@/services/search/marked";
+import { SNIPPET_CHARS, snippetAround, withoutHeadingMarkers } from "@/services/search/text-marks";
 import { formatPercent } from "@/utils/format-percent";
 
 export interface SearchModalProps {
@@ -30,94 +32,48 @@ export interface SearchModalProps {
 	onCloseAutoFocus?: (event: Event) => void;
 }
 
-interface SearchResult {
-	/** JS char offset of the match start in content */
-	offset: number;
-	/** 0 to 100 percentage position in the book */
-	pct: number;
-	parts: { text: string; highlight: boolean }[];
-}
+const SNIPPET_LEAD = 80;
 
-export const MAX_RESULTS = 100;
-const SNIPPET_BEFORE = 40;
-const SNIPPET_AFTER = 60;
-
-const HEADING_MARKER = /(^|\n)#{1,6} /g;
-
-/** The text without `# ` line markers: in an old book the readers hide them; elsewhere such a line is rare enough to drop from a snippet. */
-function snippetText(content: string, from: number, to: number): string {
-	const atLineStart = from === 0 || content[from - 1] === "\n";
-	return content
-		.slice(from, to)
-		.replace(HEADING_MARKER, (marker, lead: string, at: number) =>
-			at === 0 && !atLineStart ? marker : lead,
-		);
-}
-
-export function buildResults(content: string, query: string): SearchResult[] {
-	if (!query) return [];
-	const lower = content.toLowerCase();
-	const lowerQuery = query.toLowerCase();
-	const qLen = query.length;
-	const contentLen = content.length;
-	const results: SearchResult[] = [];
-
-	let pos = 0;
-	while (pos < contentLen && results.length < MAX_RESULTS) {
-		const idx = lower.indexOf(lowerQuery, pos);
-		if (idx === -1) break;
-
-		const snippetStart = Math.max(0, idx - SNIPPET_BEFORE);
-		const snippetEnd = Math.min(contentLen, idx + qLen + SNIPPET_AFTER);
-		const before = (snippetStart > 0 ? "…" : "") + snippetText(content, snippetStart, idx);
-		const match = content.slice(idx, idx + qLen);
-		const after =
-			snippetText(content, idx + qLen, snippetEnd) + (snippetEnd < contentLen ? "…" : "");
-
-		results.push({
-			offset: idx,
-			pct: Math.round((idx / contentLen) * 100),
-			parts: [
-				{ text: before, highlight: false },
-				{ text: match, highlight: true },
-				{ text: after, highlight: false },
-			],
-		});
-
-		pos = idx + qLen;
-	}
-
-	return results;
+/** A hit's line, from a little before its first word, its words marked and heading markers dropped. */
+export function hitSnippet(content: string, hit: TextHit): Marked {
+	const from = Math.max(0, hit.start - SNIPPET_LEAD);
+	const to = Math.min(content.length, hit.start + SNIPPET_CHARS);
+	const slice: Marked = {
+		text: content.slice(from, to),
+		matches: hit.matches.filter(([, end]) => end <= to).map(([s, e]) => [s - from, e - from]),
+	};
+	const clean = withoutHeadingMarkers(slice, from === 0 || content[from - 1] === "\n");
+	const line = snippetAround(clean);
+	return from > 0 && !line.text.startsWith("…")
+		? { text: `…${line.text}`, matches: line.matches.map(([s, e]) => [s + 1, e + 1]) }
+		: line;
 }
 
 /** The text hits as rows, each at its char offset (its id) and where it is. */
-function textGroup(
-	content: string,
-	query: string,
-	placeOf: (r: SearchResult) => string,
-): SearchGroup | null {
-	const found = buildResults(content, query);
+function textGroup(content: string, query: string, placeOf: (offset: number) => string) {
+	const found = findInText(content, query);
 	if (found.length === 0) return null;
-	const items = found.map((r): Hit => {
-		const [before, match] = r.parts;
-		const from = before?.text.length ?? 0;
-		return {
+	const items = found.map(
+		(hit): Hit => ({
 			kind: "text",
-			id: String(r.offset),
+			id: String(hit.start),
 			bookId: null,
 			bookTitle: null,
-			title: {
-				text: r.parts.map((p) => p.text).join(""),
-				matches: [[from, from + (match?.text.length ?? 0)]],
-			},
+			title: hitSnippet(content, hit),
 			sub: null,
 			detail: null,
 			word: null,
-			place: placeOf(r),
+			place: placeOf(hit.start),
 			date: null,
-		};
-	});
-	return { kind: "text", count: items.length, isCapped: items.length === MAX_RESULTS, items };
+		}),
+	);
+	const group: SearchGroup = {
+		kind: "text",
+		count: items.length,
+		isCapped: items.length === BOOK_HIT_LIMIT,
+		items,
+	};
+	return group;
 }
 
 /** Search inside the open book: its text, and its highlights and notes. */
@@ -142,8 +98,8 @@ export default function SearchModal(props: SearchModalProps) {
 	const query = normalizeQuery(input);
 	const { placeOf } = props;
 	const groups = useMemo(() => {
-		const text = textGroup(content, query, (r) =>
-			placeOf ? placeOf.char(r.offset) : formatPercent(r.pct),
+		const text = textGroup(content, query, (offset) =>
+			placeOf ? placeOf.char(offset) : formatPercent(Math.round((offset / content.length) * 100)),
 		);
 		const found = searchBookHighlights(highlights, query, wordCount);
 		const marks = placeOf
@@ -183,7 +139,7 @@ export default function SearchModal(props: SearchModalProps) {
 			note={
 				isCapped && (
 					<p className="m-0 pt-3 text-muted-foreground text-xs">
-						Only the first {MAX_RESULTS} hits in the text are listed.
+						Only the first {BOOK_HIT_LIMIT} hits in the text are listed.
 					</p>
 				)
 			}

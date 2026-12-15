@@ -25,12 +25,23 @@ export function useSearchHits(
 			searchable && show(searchHits(searchable.text, searchable.wordChars, query, charOffset)),
 		[searchable, show],
 	);
+	/** A library text hit opened here: its words marked from `word` on; false when none are here. */
+	const startAtWord = useCallback(
+		(word: number, query: string) => {
+			if (!searchable) return false;
+			const at = searchable.wordChars[word] ?? 0;
+			const found = searchHits(searchable.text, searchable.wordChars, query, at);
+			show(found);
+			return !!found;
+		},
+		[searchable, show],
+	);
 	const step = useCallback((by: 1 | -1) => hits && show(stepHit(hits, by)), [hits, show]);
 	const close = useCallback(() => setHits(null), []);
 
-	const spans = hits?.spans;
-	useEffect(() => decorations?.set("search", spans ?? []), [decorations, spans]);
-	return { hits, start, step, close };
+	const marks = hits?.marks;
+	useEffect(() => decorations?.set("search", marks ?? []), [decorations, marks]);
+	return { hits, start, startAtWord, step, close };
 }
 
 export type SearchHitNav = ReturnType<typeof useSearchHits>;

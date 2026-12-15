@@ -21,10 +21,12 @@ export default function ReaderShell({
 	id,
 	isRsvpStart = false,
 	at,
+	query,
 }: {
 	id: string;
 	isRsvpStart?: boolean;
 	at?: number;
+	query?: string;
 }) {
 	// A pull that swaps the text waits until the reader lets go; an upgrade is refused meanwhile (§17 N13b).
 	useEffect(() => holdBookText(id), [id]);
@@ -34,7 +36,7 @@ export default function ReaderShell({
 	const shellRef = useRef<HTMLDivElement>(null);
 	useWindowPageColor(shellRef, theme);
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
-	const jumpRequest = useJumpRequest(at);
+	const jumpRequest = useJumpRequest(at, query);
 	const view = useReaderView(id);
 	// RSVP and a jump to a word run on the text only, so either turns a PDF shown as pages to text for good.
 	const isTextWanted =

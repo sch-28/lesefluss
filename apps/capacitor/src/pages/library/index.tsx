@@ -20,6 +20,7 @@ import {
 	Plus,
 	RefreshCcw,
 	Rows3,
+	Search,
 	SearchX,
 	SquareCheck,
 	Trash2,
@@ -594,7 +595,10 @@ const Library: React.FC = () => {
 	const shelfIsEdited =
 		!!activeShelf?.filter &&
 		serializeTree(filterToTree(activeFilter)) !== serializeTree(filterToTree(activeShelf.filter));
-	const isNarrowed = filterCount > 0 || searchTextOf(search).trim() !== "";
+	const typedSearch = searchTextOf(search).trim();
+	const isNarrowed = filterCount > 0 || typedSearch !== "";
+	const openSearchEverywhere = (q: string) =>
+		navigate({ to: "/tabs/library/search", search: q ? { q } : {} });
 	const isCollectionEmpty = !!collectionId && membersQuery.isSuccess && scopedItems.length === 0;
 	const shownItems = useMemo(
 		() => displayOrder(visibleItems, groups, collapsedGroups),
@@ -854,7 +858,7 @@ const Library: React.FC = () => {
 						options={options}
 						inputRef={searchInputRef}
 						onEscape={closeSearch}
-						onSearchEverywhere={(q) => navigate({ to: "/tabs/library/search", search: { q } })}
+						onSearchEverywhere={openSearchEverywhere}
 					/>
 				</div>
 			) : (
@@ -1043,6 +1047,14 @@ const Library: React.FC = () => {
 						// 12px apart, so each icon's 44px hit area stays whole between its neighbours.
 						<div className="flex items-center gap-3">
 							<HeaderGoalRing />
+							<HeaderAction
+								onClick={() => openSearchEverywhere("")}
+								aria-label="Search everywhere"
+								title="Search everywhere: words inside books, highlights, bookmarks, glossary"
+								data-testid="library-search-everywhere"
+							>
+								<Search />
+							</HeaderAction>
 							{headerActions}
 							{!IS_WEB && <BLEIndicator />}
 							{showSync && (
@@ -1259,15 +1271,26 @@ const Library: React.FC = () => {
 						action={
 							isNarrowed &&
 							!activeShelf && (
-								<Button
-									variant="outline"
-									onClick={() => {
-										setFilter({});
-										closeSearch();
-									}}
-								>
-									Clear search and filters
-								</Button>
+								<>
+									{typedSearch && (
+										<Button
+											className="max-w-[calc(100vw-3rem)]"
+											onClick={() => openSearchEverywhere(typedSearch)}
+										>
+											<Search />
+											<span className="truncate">Search everywhere for “{typedSearch}”</span>
+										</Button>
+									)}
+									<Button
+										variant="outline"
+										onClick={() => {
+											setFilter({});
+											closeSearch();
+										}}
+									>
+										Clear search and filters
+									</Button>
+								</>
 							)
 						}
 					>

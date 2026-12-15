@@ -8,7 +8,12 @@ import { formatKey } from "../commands/keys";
 import { paletteGroups } from "../commands/palette-results";
 import { type Command, useCommandKey, useCommands } from "../commands/registry";
 
-const CommandPalette: React.FC = () => {
+type Props = {
+	/** Offered for any typed text, below the matching commands. */
+	onSearchEverywhere?: (query: string) => void;
+};
+
+const CommandPalette: React.FC<Props> = ({ onSearchEverywhere }) => {
 	const isOpen = paletteOpen.useValue();
 	const commands = useCommands();
 	const [query, setQuery] = useState("");
@@ -16,16 +21,22 @@ const CommandPalette: React.FC = () => {
 	const ranCommandRef = useRef(false);
 	const listId = useId();
 
-	const groups = useMemo(
-		() =>
-			isOpen
-				? paletteGroups(
-						commands.filter((c) => c.when?.() ?? true),
-						query,
-					)
-				: [],
-		[isOpen, commands, query],
-	);
+	const groups = useMemo(() => {
+		if (!isOpen) return [];
+		const matches = paletteGroups(
+			commands.filter((c) => c.when?.() ?? true),
+			query,
+		);
+		const text = query.trim();
+		if (!onSearchEverywhere || !text) return matches;
+		const everywhere: Command = {
+			id: "palette.search-everywhere",
+			title: `Search everywhere for “${text}”`,
+			scope: "library",
+			run: () => onSearchEverywhere(text),
+		};
+		return [...matches, { label: "Search", commands: [everywhere] }];
+	}, [isOpen, commands, query, onSearchEverywhere]);
 	const rows = useMemo(() => groups.flatMap((g) => g.commands), [groups]);
 	const active = rows[Math.min(activeIndex, rows.length - 1)];
 

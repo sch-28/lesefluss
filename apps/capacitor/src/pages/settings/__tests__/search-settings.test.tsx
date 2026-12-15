@@ -57,7 +57,9 @@ describe("Settings > Search", () => {
 		const page = await renderPage();
 		expect(page.text()).toContain("Search inside book text");
 		expect(page.text()).toContain("12 of 40 books");
-		expect(page.text()).toContain("Indexing in the background");
+		expect(page.text()).toContain(
+			"Search finds words inside these so far; the rest are indexed in the background",
+		);
 		expect(page.text()).toMatch(/3\.\d MB/);
 	});
 
@@ -68,8 +70,8 @@ describe("Settings > Search", () => {
 			counts: { books: { searchable: 40, total: 40 }, chapters: { searchable: 5, total: 9 } },
 		});
 		const page = await renderPage();
-		expect(page.text()).toContain("40 of 40 books, 5 of 9 chapters");
-		expect(page.text()).toContain("Up to date");
+		expect(page.text()).toContain("40 of 40 books, 5 of 9 series chapters");
+		expect(page.text()).toContain("Search finds words inside these so far");
 	});
 
 	it("turns the index off from the switch", async () => {

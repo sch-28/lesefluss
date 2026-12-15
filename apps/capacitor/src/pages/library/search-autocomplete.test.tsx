@@ -117,7 +117,7 @@ describe("SearchAutocomplete", () => {
 		expect(view.container.querySelector('[role="option"]')).toBeNull();
 		type("tag:fan");
 		const rows = [...view.container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-		expect(rows[0]?.textContent).toBe('Search everywhere for "tag:fan"');
+		expect(rows[0]?.textContent).toBe("Search everywhere for “tag:fan”");
 		expect(rows[1]?.textContent).toContain("fantasy");
 		type("dune");
 		expect(state.text).toBe("dune");

@@ -329,7 +329,7 @@ function textGroup(query: string): SearchGroup {
 		passage: markMatches(`long passage with ${query} inside ${id}`, query),
 	});
 	const items = [
-		hit("t1", "b1", 10, 2),
+		hit("t1", "b1", 10, 4),
 		hit("t2", "b1", 20),
 		hit("t3", "b1", 30),
 		hit("t4", "b1", 40),
@@ -338,12 +338,12 @@ function textGroup(query: string): SearchGroup {
 		kind: "text",
 		count: 6,
 		items: [...items, hit("t5", "b1", 50), hit("t6", "b2", 5)],
-		overview: [...items.slice(0, 3), hit("t6", "b2", 5)],
+		overview: [items[0], hit("t6", "b2", 5)],
 	};
 }
 
 describe("text inside books in the search view (LESE-9.3)", () => {
-	it("shows passages after books, at most three per book in All, with their place", async () => {
+	it("shows passages after books, one per book in All, with their place (LESE-413.9)", async () => {
 		search.answer = groupsFor;
 		text.answer = textGroup;
 		await open("/tabs/library/search?q=spice");
@@ -358,13 +358,8 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 				"[data-testid=search-group-text] [data-testid=search-result]",
 			) ?? []),
 		];
-		expect(passages.map((r) => r.textContent?.match(/passage (t\d)/)?.[1])).toEqual([
-			"t1",
-			"t2",
-			"t3",
-			"t6",
-		]);
-		expect(passages[0]?.textContent).toContain("Chapter Two · 37% · +2 in this book");
+		expect(passages.map((r) => r.textContent?.match(/passage (t\d)/)?.[1])).toEqual(["t1", "t6"]);
+		expect(passages[0]?.textContent).toContain("Chapter Two · 37% · +4 more passages");
 		expect(passages[0]?.querySelector("mark")?.textContent).toBe("spice");
 		expect(view?.getButton("Show all 6")).toBeTruthy();
 	});
@@ -377,7 +372,7 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 		await click(rows().find((r) => r.textContent?.includes("passage t6")) as HTMLElement);
 		await flush();
 		expect(router.state.location.pathname).toBe("/tabs/reader/b2");
-		expect(router.state.location.search).toEqual({ at: 1005 });
+		expect(router.state.location.search).toEqual({ at: 1005, q: "spice" });
 	});
 
 	it("previews the whole passage on a wide screen", async () => {
@@ -386,16 +381,16 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 		text.answer = textGroup;
 		const router = await open("/tabs/library/search?q=spice");
 		await flush();
-		await click(rows().find((r) => r.textContent?.includes("passage t2")) as HTMLElement);
+		await click(rows().find((r) => r.textContent?.includes("passage t6")) as HTMLElement);
 		await flush();
 		const preview = view?.container.querySelector("[data-testid=search-preview]");
-		expect(preview?.textContent).toContain("long passage with spice inside t2");
+		expect(preview?.textContent).toContain("long passage with spice inside t6");
 		expect(preview?.textContent).toContain("Chapter Two · 37%");
 		// The app's one card surface, never a hand-built border box.
 		expect(preview?.className).toContain("bg-card");
 		await click(view?.getButton("Open here") as HTMLButtonElement);
 		await flush();
-		expect(router.state.location.search).toEqual({ at: 1020 });
+		expect(router.state.location.search).toEqual({ at: 1005, q: "spice" });
 	});
 
 	it("keeps the other kinds when book text fails, and Try again searches it again", async () => {

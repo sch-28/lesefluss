@@ -11,8 +11,8 @@ import { markTokens, snippetAround } from "./text-marks";
 
 /** Passages read per query; a count at the cap means at least that many. */
 export const TEXT_LIMIT = 300;
-/** Passages per book in the All view. */
-export const OVERVIEW_PER_BOOK = 3;
+/** Passages per book in the All view: one, so a book is listed once there; Show all lists them all. */
+export const OVERVIEW_PER_BOOK = 1;
 
 const ASTRAL = "*[\u{10000}-\u{10FFFF}]*";
 

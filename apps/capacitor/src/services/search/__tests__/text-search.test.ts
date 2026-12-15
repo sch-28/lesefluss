@@ -18,6 +18,7 @@ const { searchText, OVERVIEW_PER_BOOK } = await import("../text-search");
 const { ftsMatch } = await import("../fts-query");
 const { wordAtChar, textPlace } = await import("../text-place");
 const { markTokens, snippetAround, SNIPPET_CHARS } = await import("../text-marks");
+const { findInText } = await import("../find-in-text");
 const { dropIndex } = await import("../text-index-store");
 const { readLongText, LONG_TEXT_CHUNK } = await import("../../db/long-text");
 const { bookContent } = await import("../../db/schema");
@@ -138,14 +139,14 @@ describe("searchText", () => {
 		expect(await hitBooks("(alpha) beta")).toEqual(["a1"]);
 	});
 
-	it("shows at most three passages per book in the overview and counts the rest", async () => {
+	it("lists a book once in the overview and counts the rest (LESE-413.9)", async () => {
 		const passage = `${"word ".repeat(380)}needle `;
 		await library({ a1: passage.repeat(5), a2: "one needle" });
 		const group = await searchText("needle");
 		expect(group?.count).toBe(6);
 		const ofA1 = group?.overview?.filter((r) => r.bookId === "a1") ?? [];
 		expect(ofA1).toHaveLength(OVERVIEW_PER_BOOK);
-		expect(ofA1.map((r) => r.more)).toEqual([2, undefined, undefined]);
+		expect(ofA1.map((r) => r.more)).toEqual([4]);
 		expect(group?.overview?.some((r) => r.bookId === "a2")).toBe(true);
 	});
 
@@ -202,6 +203,22 @@ describe("searchText", () => {
 		h.query("UPDATE book_content SET content = 'other shared text' WHERE book_id = 'a2'");
 		h.query("UPDATE books SET content_rev = content_rev + 1 WHERE id = 'a2'");
 		expect(await searchText("shared")).toBeNull();
+	});
+
+	it("finds what the open book's search finds: accents, case and word order ignored (LESE-413.9)", async () => {
+		const text = `${"filler words here ".repeat(150)}Ein Café am Fluss. The dog was running home.`;
+		await library({ a1: text });
+		for (const query of ["cafe", "CAFÉ", "running dog", "dog run"]) {
+			const group = await searchText(query);
+			const inBook = findInText(text, query);
+			expect(inBook).toHaveLength(1);
+			expect(group?.items.map((r) => r.char)).toEqual([inBook[0]?.matches[0]?.[0]]);
+			expect(marked(group?.items[0] as never)).toEqual(
+				inBook[0]?.matches.map(([s, e]) => text.slice(s, e)),
+			);
+		}
+		expect(await searchText("dogs")).toBeNull();
+		expect(findInText(text, "dogs")).toEqual([]);
 	});
 
 	it("is empty without an index", async () => {

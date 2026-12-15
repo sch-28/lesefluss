@@ -1,27 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 
-export type JumpRequest = { word: number | null; done: () => void };
+/** `query` is the library search a text hit was opened from, whose words the reader marks. */
+export type JumpRequest = { word: number | null; query?: string; done: () => void };
 
 /** The route clears `?at=` at once, before the book is up, so the word is latched above the book until a view takes it. */
-export function useJumpRequest(at: number | undefined): JumpRequest {
-	const [word, setWord] = useState(at ?? null);
+export function useJumpRequest(at: number | undefined, query?: string): JumpRequest {
+	const [jump, setJump] = useState(at === undefined ? null : { word: at, query });
 	useEffect(() => {
-		if (at !== undefined) setWord(at);
-	}, [at]);
-	const done = useCallback(() => setWord(null), []);
-	return { word, done };
+		if (at !== undefined) setJump({ word: at, query });
+	}, [at, query]);
+	const done = useCallback(() => setJump(null), []);
+	return { word: jump?.word ?? null, query: jump?.query, done };
 }
 
-/** Takes a ready view to the requested word once, as a jump: the saved place stays until Read here. */
+/** Takes a ready view to the requested word once, as a jump that saves nothing until Read here; with a query, as `markHits`' hit there when it has one. */
 export function useJumpStart(
 	request: JumpRequest | undefined,
 	goToWord: ((word: number) => void) | null,
+	markHits?: RefObject<(word: number, query: string) => boolean>,
 ) {
-	const word = request?.word ?? null;
-	const done = request?.done;
+	const { word, query, done } = request ?? { word: null };
 	useEffect(() => {
 		if (word === null || !goToWord || !done) return;
 		done();
-		goToWord(word);
-	}, [word, goToWord, done]);
+		if (!query || !markHits?.current(word, query)) goToWord(word);
+	}, [word, query, goToWord, done, markHits]);
 }

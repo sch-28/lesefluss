@@ -48,6 +48,7 @@ export function RenderedBook({
 	const highlightRef = useRef<(word: number) => WordSelection | null>(() => null);
 	const wordTapRef = useRef<(word: number) => void>(() => {});
 	const searchRef = useRef<(query: string) => void>(() => {});
+	const jumpSearchRef = useRef<(word: number, query: string) => boolean>(() => false);
 	const view = useLayoutView(hostRef, session, {
 		paginationStyle,
 		pageTurnAnimation,
@@ -96,7 +97,7 @@ export function RenderedBook({
 		onSearch: (word) => searchRef.current(word),
 	});
 	wordTapRef.current = wordTaps.wordTap;
-	useJumpStart(jumpRequest, api?.goToWord ?? null);
+	useJumpStart(jumpRequest, api?.goToWord ?? null, jumpSearchRef);
 	useRsvpStart(rsvpRequest, playback, !!view, jumpRequest?.word != null);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
@@ -146,6 +147,7 @@ export function RenderedBook({
 			seriesNav={chapter.headerNav}
 			glossary={taps.glossary}
 			searchRef={searchRef}
+			jumpSearchRef={jumpSearchRef}
 			pause={pause}
 		>
 			<MiniBanner mini={mini} />

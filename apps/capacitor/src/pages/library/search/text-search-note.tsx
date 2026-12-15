@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { isAllSearchable, searchableLine } from "@/services/search/text-coverage";
 import type { TextIndexCoverage } from "@/services/search/text-index";
-import { formatCount } from "@/utils/format-number";
 import { IS_BROWSER } from "@/utils/platform";
 
 const NOTE = "m-0 text-muted-foreground text-sm";
@@ -41,11 +41,13 @@ export function TextSearchNote({
 				</Link>
 			</p>
 		);
-	const { books } = coverage.counts;
-	if (books.searchable >= books.total) return null;
+	if (isAllSearchable(coverage.counts)) return null;
 	return (
 		<p className={NOTE} data-testid="text-search-note">
-			Text searched in {formatCount(books.searchable)} of {formatCount(books.total)} books so far.
+			Text searched in {searchableLine(coverage.counts)} so far.{" "}
+			<Link to="/tabs/settings/search" className={ACTION}>
+				Search settings
+			</Link>
 		</p>
 	);
 }

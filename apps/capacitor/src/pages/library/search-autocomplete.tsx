@@ -148,7 +148,7 @@ export const SearchAutocomplete: React.FC<Props> = ({
 			ref={inputRef}
 			value={value}
 			className="flow-root"
-			placeholder="Search title, author…"
+			placeholder="Filter title, author…"
 			aria-label="Search library"
 			role="combobox"
 			aria-expanded={rows.length > 0}
@@ -193,7 +193,7 @@ export const SearchAutocomplete: React.FC<Props> = ({
 							{row.type === "everywhere" ? (
 								<span className="flex min-w-0 items-center gap-2" data-testid="search-everywhere">
 									<Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-									<span className="truncate">Search everywhere for "{row.query}"</span>
+									<span className="truncate">Search everywhere for “{row.query}”</span>
 								</span>
 							) : (
 								<>

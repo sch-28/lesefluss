@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { type TextPlace, textPlace, textPlaceKey } from "@/services/search/text-place";
+import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 
 const PLACE_GC_MS = 5 * 60_000;
 
-/** A text hit's book, its chapter and how far into the book once its word is known; "+n in this book" at once. */
+/** A text hit's book, its chapter and how far into the book once its word is known; "+n more passages" at once. */
 export function TextHitPlace({
 	bookId,
 	char,
@@ -32,6 +33,6 @@ export function textHitPlaceLine(
 	const parts = [book, ...(place ? [place.chapter, formatPercent(place.share)] : [])].filter(
 		(part): part is string => !!part,
 	);
-	if (more) parts.push(`+${more} in this book`);
+	if (more) parts.push(`+${formatCount(more)} more ${more === 1 ? "passage" : "passages"}`);
 	return parts.join(" · ");
 }

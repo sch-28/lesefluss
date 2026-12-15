@@ -31,10 +31,10 @@ const COMMANDS: Command[] = [
 	},
 ];
 
-function App() {
+function App({ onSearchEverywhere }: { onSearchEverywhere?: (q: string) => void }) {
 	useCommandDispatcher();
 	useRegisterCommands(COMMANDS);
-	return <CommandPalette />;
+	return <CommandPalette onSearchEverywhere={onSearchEverywhere} />;
 }
 
 let view: Rendered | null = null;
@@ -113,5 +113,24 @@ describe("CommandPalette", () => {
 		await key(window, "k", { ctrlKey: true });
 		await type("zzzz");
 		expect(palette()?.textContent).toContain("No commands match “zzzz”");
+	});
+
+	it("LESE-413.9: offers Search everywhere for the typed text, below the matching commands", async () => {
+		vi.useFakeTimers();
+		try {
+			const everywhere = vi.fn();
+			view = await render(<App onSearchEverywhere={everywhere} />);
+			await key(window, "k", { ctrlKey: true });
+			expect(options()).not.toContain(expect.stringContaining("Search everywhere"));
+			await type(" long ");
+			expect(options()).toEqual(["Go to: The Long Night", "Search everywhere for “long”"]);
+			await type("zzzz");
+			expect(options()).toEqual(["Search everywhere for “zzzz”"]);
+			await key(input(), "Enter");
+			await act(async () => vi.runAllTimers());
+			expect(everywhere).toHaveBeenCalledWith("zzzz");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

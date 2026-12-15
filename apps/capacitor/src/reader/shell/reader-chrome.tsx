@@ -48,6 +48,7 @@ type Props = {
 	glossary: GlossaryInput;
 	/** Set to open search for a word, as the dictionary's Search in book does. */
 	searchRef: RefObject<(query: string) => void>;
+	jumpSearchRef: RefObject<(word: number, query: string) => boolean>;
 	pause: SessionPause;
 };
 
@@ -94,6 +95,7 @@ export function ReaderChrome({
 	);
 	const sheets = useSheets(chapters.length > 0, selection.clear);
 	props.searchRef.current = sheets.searchFor;
+	props.jumpSearchRef.current = search.startAtWord;
 	const fullscreen = useReaderFullscreen(playback, view);
 	const isReady = !!api && !!outline;
 	const { column, isMultiColumn, isWide } = chromeColumn(appearance, readerWidth, !!rsvp);

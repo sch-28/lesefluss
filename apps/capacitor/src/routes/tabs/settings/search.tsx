@@ -8,22 +8,15 @@ import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB, LIST_ROW_VALUE } from "@/compon
 import { PageBody } from "@/components/page-body";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { textIndexKeys } from "@/services/db/hooks/query-keys";
-import { type TextIndexStatus, textIndex } from "@/services/search/text-index";
+import { searchableLine, searchableState } from "@/services/search/text-coverage";
+import { textIndex } from "@/services/search/text-index";
 import { formatBytes } from "@/utils/format-bytes";
-import { formatCount } from "@/utils/format-number";
 import { log } from "@/utils/log";
 import { IS_BROWSER } from "@/utils/platform";
 
 export const Route = createFileRoute("/tabs/settings/search")({
 	component: SearchSettings,
 });
-
-function searchableLine(status: TextIndexStatus): string {
-	const { books, chapters } = status.counts;
-	const line = `${formatCount(books.searchable)} of ${formatCount(books.total)} books`;
-	if (chapters.total === 0) return line;
-	return `${line}, ${formatCount(chapters.searchable)} of ${formatCount(chapters.total)} chapters`;
-}
 
 function SearchSettings() {
 	const queryClient = useQueryClient();
@@ -80,12 +73,10 @@ function SearchSettings() {
 									!status
 										? undefined
 										: !enabled
-											? "Off"
-											: status.building
-												? "Indexing in the background"
-												: "Up to date"
+											? "Off: search finds titles, highlights, bookmarks and glossary, not words inside books"
+											: searchableState(status.counts, status.building)
 								}
-								value={status ? searchableLine(status) : null}
+								value={status ? searchableLine(status.counts) : null}
 							/>
 							<StatusRow label="Index size" value={status ? formatBytes(status.sizeBytes) : null} />
 						</>
@@ -96,18 +87,22 @@ function SearchSettings() {
 	);
 }
 
+/** With a `sub`, the value goes under the label: beside it, a long value crushes the sub on a phone. */
 function StatusRow({ label, sub, value }: { label: string; sub?: string; value: string | null }) {
+	const shown =
+		value === null ? (
+			<Loader2 className="size-4 animate-spin text-muted-foreground" />
+		) : (
+			<span className={LIST_ROW_VALUE}>{value}</span>
+		);
 	return (
 		<div className={LIST_ROW}>
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className={LIST_ROW_LABEL}>{label}</span>
+				{sub && value !== null && shown}
 				{sub && <span className={LIST_ROW_SUB}>{sub}</span>}
 			</span>
-			{value === null ? (
-				<Loader2 className="size-4 animate-spin text-muted-foreground" />
-			) : (
-				<span className={LIST_ROW_VALUE}>{value}</span>
-			)}
+			{(!sub || value === null) && shown}
 		</div>
 	);
 }

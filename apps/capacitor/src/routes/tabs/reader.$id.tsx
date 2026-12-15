@@ -10,6 +10,7 @@ import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
 import { readerAtParam } from "@/services/reader-at";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
+import { QUERY_MAX } from "@/services/search/marked";
 
 type Shell = typeof import("@/reader/shell/reader-shell").default;
 let loadedShell: Shell | null = null;
@@ -23,9 +24,10 @@ const LazyShell = lazy(loadShell);
 /**
  * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
  * `at` opens it at that word as a jump, the saved place kept until Read here;
+ * `q` is the library search that jump came from, its words marked as search hits;
  * `collection` is the ordered collection it was opened from, whose next book the end of the book offers.
  */
-export type ReaderSearch = { mode?: "rsvp"; at?: number; collection?: string };
+export type ReaderSearch = { mode?: "rsvp"; at?: number; q?: string; collection?: string };
 
 export const Route = createFileRoute("/tabs/reader/$id")({
 	validateSearch: (search: Record<string, unknown>): ReaderSearch => {
@@ -34,6 +36,9 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 		return {
 			...(search.mode === "rsvp" ? { mode: "rsvp" as const } : {}),
 			...(at !== undefined ? { at } : {}),
+			...(at !== undefined && typeof search.q === "string" && search.q.trim()
+				? { q: search.q.slice(0, QUERY_MAX) }
+				: {}),
 			...(collection ? { collection } : {}),
 		};
 	},
@@ -76,12 +81,12 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 
 function ReaderRoute() {
 	const { id } = Route.useParams();
-	const { mode, at, collection } = Route.useSearch();
+	const { mode, at, q, collection } = Route.useSearch();
 	useReaderWindow();
 	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
 	return (
 		<ReaderCollectionContext.Provider value={collection}>
-			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} at={at} />
+			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} at={at} query={q} />
 		</ReaderCollectionContext.Provider>
 	);
 }
@@ -99,13 +104,23 @@ function ClearModeOnCommit({ isOneShot }: { isOneShot: boolean }) {
 	return null;
 }
 
-function ReaderBody({ id, isRsvpStart, at }: { id: string; isRsvpStart: boolean; at?: number }) {
+function ReaderBody({
+	id,
+	isRsvpStart,
+	at,
+	query,
+}: {
+	id: string;
+	isRsvpStart: boolean;
+	at?: number;
+	query?: string;
+}) {
 	const bookActions = useBookActions({ surface: "reader" });
 	const ReaderShell = loadedShell ?? LazyShell;
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<ReaderShell id={id} isRsvpStart={isRsvpStart} at={at} />
+				<ReaderShell id={id} isRsvpStart={isRsvpStart} at={at} query={query} />
 				<ClearModeOnCommit isOneShot={isRsvpStart || at !== undefined} />
 			</Suspense>
 			{bookActions.overlays}

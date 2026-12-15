@@ -31,24 +31,42 @@ function book() {
 }
 
 describe("search hits", () => {
-	it("marks each match's words, a match across words spanning them all", () => {
+	it("marks each hit's words, a hit of several words spanning them all", () => {
 		const model = book();
-		const across = searchHits(model.text, model.wordChars, "p1w8 p1w9", -1);
+		const across = searchHits(model.text, model.wordChars, "p1w9 P1W8", -1);
 		expect(across?.spans).toEqual([{ start: 18, end: 20 }]);
-		const part = searchHits(model.text, model.wordChars, "w3", -1);
-		expect(part?.spans.map((s) => s.start)).toEqual([3, 13, 23]);
-		expect(part?.spans.every((s) => s.end === s.start + 1)).toBe(true);
+		expect(across?.marks).toEqual([
+			{ start: 18, end: 19 },
+			{ start: 19, end: 20 },
+		]);
+		const apart = searchHits(model.text, model.wordChars, "p1w2 p1w7", -1);
+		expect(apart?.spans).toEqual([{ start: 12, end: 18 }]);
+		expect(apart?.marks).toEqual([
+			{ start: 12, end: 13 },
+			{ start: 17, end: 18 },
+		]);
+		const prefix = searchHits(model.text, model.wordChars, "p1", -1);
+		expect(prefix?.spans.map((s) => s.start)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+		expect(searchHits(model.text, model.wordChars, "w3", -1)).toBeNull();
 	});
 
-	it("starts at the match the search list opened, and steps round both ends", () => {
+	it("starts at the hit the search list opened, and steps round both ends", () => {
 		const model = book();
-		const at = model.text.indexOf("p1w3") + 2;
-		const hits = searchHits(model.text, model.wordChars, "w3", at);
-		expect(hits?.index).toBe(1);
+		const hits = searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p1w3"));
+		expect(hits?.index).toBe(3);
 		if (!hits) return;
-		expect(stepHit(stepHit(hits, 1), 1).index).toBe(0);
-		expect(stepHit({ ...hits, index: 0 }, -1).index).toBe(2);
+		expect(stepHit({ ...hits, index: 9 }, 1).index).toBe(0);
+		expect(stepHit({ ...hits, index: 0 }, -1).index).toBe(9);
 		expect(hits.isCapped).toBe(false);
+	});
+
+	it("starts a jump from inside or past the hits at the next hit, else the last", () => {
+		const model = book();
+		const inside = model.text.indexOf("p1w3") + 2;
+		expect(searchHits(model.text, model.wordChars, "p1", inside)?.index).toBe(3);
+		expect(searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p2w0"))?.index).toBe(
+			9,
+		);
 	});
 
 	it("has no hits without a match", () => {

@@ -346,6 +346,14 @@ describe("RSVP on the reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("opened at a library text hit, it marks the query's words there and saves nothing (LESE-413.9)", async () => {
+		view = await settle(await render(<ReaderShell id={bookId} at={4} query="CHAPTER" />));
+		expect(view.text()).toContain("Hit 2 of 2");
+		expect(controller()?.kept().word).toBe(4);
+		expect(savedWords()).toEqual([]);
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("opens in RSVP from ?mode=rsvp with the default mode standard", async () => {
 		view = await settle(await render(<ReaderShell id={bookId} isRsvpStart />));
 		expect(controller()?.playback()).toBe("rsvp");

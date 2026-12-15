@@ -79,10 +79,12 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 			target.char === undefined
 				? target.at
 				: await wordOfChar(queryClient, target.bookId, target.char);
+		// A text hit carries the query, so the reader marks its words there.
+		const marks = target.char === undefined ? {} : { q: normalizeQuery(query) };
 		void navigate({
 			to: "/tabs/reader/$id",
 			params: { id: target.bookId },
-			search: at === undefined ? {} : { at },
+			search: at === undefined ? {} : { at, ...marks },
 		});
 	};
 
@@ -106,7 +108,7 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 						className="min-w-0 flex-[999]"
 						value={input}
 						onValueChange={(v) => setInput(v.slice(0, QUERY_MAX))}
-						placeholder="Search books, highlights, notes, bookmarks, glossary"
+						placeholder="Search books and highlights"
 						aria-label="Search everywhere"
 						maxLength={QUERY_MAX}
 						autoFocus
@@ -116,8 +118,8 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 			<PageBody width="grid">
 				{!hasQuery ? (
 					<EmptyState icon={Search} title="Search everywhere" page>
-						Find books by title or author, words inside your books, and words in your highlights,
-						notes, bookmarks and glossary.
+						Find books by title or author, words inside your books, and words in your highlights and
+						their notes, bookmarks and glossary.
 					</EmptyState>
 				) : isLoading ? (
 					<div
