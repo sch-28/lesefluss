@@ -35,7 +35,7 @@ export function useChapterNav(
 	const hasNext = book.chapterIndex != null && total != null && book.chapterIndex < total - 1;
 	const [isAtEnd, setAtEnd] = useState(false);
 	const isSerial = book.seriesId != null;
-	const finish = useBookFinish(book.id, book.finishedAt);
+	const finish = useBookFinish(book.id, book.finishedAt, controller);
 	useFinishOnReadEnd(finish, controller, view, wordCount);
 	const endOffer = useTextEnd(book, view, isTextShown, finish);
 

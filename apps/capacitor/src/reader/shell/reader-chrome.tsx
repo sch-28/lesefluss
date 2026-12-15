@@ -87,7 +87,7 @@ export function ReaderChrome({
 	);
 	const tracked = useTrackedView(api, controller, !!rsvp, goToWord);
 	const chapters = useMemo(() => outline?.chapters ?? [], [outline]);
-	const search = useSearchHits(goToWord, view?.decorations ?? null, outline?.searchable);
+	const search = useSearchHits(goToWord, view?.decorations, outline?.searchable, controller);
 	const bookmarks = useReaderBookmarks(book.id, tracked.api ?? NO_API, !!tracked.api);
 	const rows = useMemo(
 		() => outline?.rowsOf(bookmarks.bookmarks) ?? [],

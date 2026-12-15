@@ -115,7 +115,7 @@ export function usePageEnd(
 	positions: PagePositions | null,
 	shownAs: "strip" | "pages" = "strip",
 ) {
-	const finish = useBookFinish(book.id, book.finishedAt);
+	const finish = useBookFinish(book.id, book.finishedAt, controller);
 	useFinishOnLastPage(finish, controller, positions, shownAs);
 	const offer = useCollectionNext(book);
 	useEndStatsEarly(book);

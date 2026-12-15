@@ -226,6 +226,11 @@ export type PassageHit = {
 	length: number;
 	/** Changes whenever the book is indexed again, so facts about its text can be kept by it. */
 	indexedAs: string;
+	/**
+	 * About where the reader's saved place sits in the text, in UTF-16 offsets: the saved word's
+	 * share of the words applied to the indexed text's length, as the text itself is not read here.
+	 */
+	readerChar: number;
 };
 
 /**
@@ -234,9 +239,13 @@ export type PassageHit = {
  * back. `match` must come from `ftsMatch`, never from user input directly.
  */
 export async function searchPassages(match: string, limit: number): Promise<PassageHit[]> {
-	const rows = await db.values<[string, string, number, number, string]>(sql`
+	const rows = await db.values<[string, string, number, number, string, number]>(sql`
 		SELECT c.book_id AS book_id, b.title AS title, c.start_char AS start_char, c.length AS length,
-			s.content_sig || '@' || s.indexed_at AS indexed_as
+			s.content_sig || '@' || s.indexed_at AS indexed_as,
+			CASE WHEN b.word_count > 0
+				THEN min(b.word_position, b.word_count) * 1.0 / b.word_count *
+					(SELECT max(t.start_char + t.length) FROM book_text_chunks t WHERE t.book_id = b.id)
+				ELSE 0 END AS reader_char
 		FROM ${sql.raw(FTS_TABLE)}
 		JOIN book_text_chunks c ON c.id = ${sql.raw(FTS_TABLE)}.rowid
 		JOIN books b ON b.id = c.book_id
@@ -245,11 +254,12 @@ export async function searchPassages(match: string, limit: number): Promise<Pass
 		WHERE ${sql.raw(FTS_TABLE)} MATCH ${match} AND ${ELIGIBLE}
 		ORDER BY bm25(${sql.raw(FTS_TABLE)})
 		LIMIT ${limit}`);
-	return rows.map(([bookId, bookTitle, start, length, indexedAs]) => ({
+	return rows.map(([bookId, bookTitle, start, length, indexedAs, readerChar]) => ({
 		bookId,
 		bookTitle,
 		start: Number(start),
 		length: Number(length),
 		indexedAs: String(indexedAs),
+		readerChar: Math.floor(Number(readerChar) || 0),
 	}));
 }

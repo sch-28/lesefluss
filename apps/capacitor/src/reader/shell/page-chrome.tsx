@@ -100,7 +100,7 @@ export function PageChrome({
 	);
 	const drawing = usePageDrawing(book, fullscreen, pageComment);
 	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
-	const search = usePageSearch(searchSource, { book, view, pageOf, sheets });
+	const search = usePageSearch(searchSource, { book, view, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Decorations } from "../decorations/decorations";
 import type { BookModel } from "../model/book-model";
-import { type SearchHits, searchHits, stepHit } from "./search-hits";
+import { type HitsController, useHitSteps } from "./hit-steps";
+import { type SearchHits, searchHits } from "./search-hits";
 
 /**
  * The search modal's matches, marked in the book and stepped through. Each step
@@ -9,8 +10,9 @@ import { type SearchHits, searchHits, stepHit } from "./search-hits";
  */
 export function useSearchHits(
 	goToWord: (word: number) => void,
-	decorations: Decorations | null,
+	decorations: Decorations | null | undefined,
 	searchable: Pick<BookModel, "text" | "wordChars"> | null | undefined,
+	controller?: HitsController | null,
 ) {
 	const [hits, setHits] = useState<SearchHits | null>(null);
 	const show = useCallback(
@@ -36,7 +38,7 @@ export function useSearchHits(
 		},
 		[searchable, show],
 	);
-	const step = useCallback((by: 1 | -1) => hits && show(stepHit(hits, by)), [hits, show]);
+	const step = useHitSteps(controller, hits, show, setHits);
 	const close = useCallback(() => setHits(null), []);
 
 	const marks = hits?.marks;

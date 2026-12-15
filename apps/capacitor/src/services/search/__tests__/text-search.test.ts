@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { WordIndex } from "@lesefluss/core";
+import { WordIndex, wordPos } from "@lesefluss/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFtsTestDb } from "./fts-test-db";
 
@@ -148,6 +148,32 @@ describe("searchText", () => {
 		expect(ofA1).toHaveLength(OVERVIEW_PER_BOOK);
 		expect(ofA1.map((r) => r.more)).toEqual([4]);
 		expect(group?.overview?.some((r) => r.bookId === "a2")).toBe(true);
+	});
+
+	it("shows as a book's example the first hit at or after the reader's place, else its first (LESE-414.3)", async () => {
+		const passage = `${"word ".repeat(380)}needle `;
+		const text = passage.repeat(5);
+		const needles = [...text.matchAll(/needle/g)].map((m) => m.index);
+		await books.addBookWithContent(
+			{ ...bookRow("mid"), wordPosition: wordPos(2 * 381 + 10) },
+			text,
+		);
+		await books.addBookWithContent({ ...bookRow("end"), wordPosition: wordPos(5 * 381) }, text);
+		await books.addBookWithContent(bookRow("new"), text);
+		const umlauts = `${"Größe ".repeat(380)}needle `.repeat(5);
+		const umlautNeedles = [...umlauts.matchAll(/needle/g)].map((m) => m.index);
+		await books.addBookWithContent(
+			{ ...bookRow("de"), wordPosition: wordPos(3 * 381 - 20) },
+			umlauts,
+		);
+		await library({});
+		const group = await searchText("needle");
+		const example = (id: string) => group?.overview?.find((r) => r.bookId === id);
+		expect(example("de")?.char).toBe(umlautNeedles[2]);
+		expect(example("mid")?.char).toBe(needles[2]);
+		expect(example("mid")?.more).toBe(4);
+		expect(example("end")?.char).toBe(needles[0]);
+		expect(example("new")?.char).toBe(needles[0]);
 	});
 
 	it("points at the matched word through umlauts, emoji and long texts", async () => {

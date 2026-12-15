@@ -6,7 +6,14 @@ import { wordAtOrAfterChar } from "../model/book-model";
  * The search modal's hits as word spans, one per hit, and the one on screen;
  * `marks` are the matched words themselves, which a hit of several words spread apart holds.
  */
-export type SearchHits = { spans: WordSpan[]; marks: WordSpan[]; index: number; isCapped: boolean };
+export type SearchHits = {
+	spans: WordSpan[];
+	marks: WordSpan[];
+	index: number;
+	isCapped: boolean;
+	/** The current hit lies past the place on screen, so the next step shows it rather than the one after. */
+	isAhead?: boolean;
+};
 
 /** The word whose text holds `char`. */
 export const wordHolding = (wordChars: Int32Array, char: number) =>
@@ -37,10 +44,4 @@ export function searchHits(
 		index: exact >= 0 ? exact : after >= 0 ? after : found.length - 1,
 		isCapped: found.length === BOOK_HIT_LIMIT,
 	};
-}
-
-/** The next or previous hit, wrapping at the ends. */
-export function stepHit(hits: SearchHits, by: 1 | -1): SearchHits {
-	const count = hits.spans.length;
-	return { ...hits, index: (hits.index + by + count) % count };
 }

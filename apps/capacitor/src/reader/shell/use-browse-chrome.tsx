@@ -3,9 +3,9 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@lesefluss/ui/
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
-import { formatPercent } from "@/utils/format-percent";
 import type { PositionController } from "../position/types";
-import { BROWSING_LABEL, BrowseBarRow, BrowseStrip, wordPercent } from "./browse-strip";
+import { BROWSING_LABEL, BrowseBarRow, BrowseStrip } from "./browse-strip";
+import { percentOf, spotsToAsk } from "./leave-spots";
 import type { BookOutline } from "./outline";
 
 type Controller = Pick<PositionController, "kept" | "browseAnchor" | "back" | "readFromHere">;
@@ -32,11 +32,11 @@ export function useBrowseChrome(
 		setSpots(null);
 		goBack(router, "/tabs/library");
 	};
-	const percent = placeOf ?? ((word: number) => formatPercent(wordPercent(word, wordCount)));
+	const percent = placeOf ?? percentOf(wordCount);
 	const ask = () => {
-		const anchor = controller?.browseAnchor();
-		if (!controller || !anchor || !browsing) return leave();
-		setSpots({ browsed: percent(controller.kept().word), saved: percent(anchor.word) });
+		const asked = browsing ? spotsToAsk(controller, wordCount, placeOf) : null;
+		if (asked) setSpots(asked);
+		else leave();
 	};
 	const shown = browsing && isStripShown ? controller : undefined;
 	const strip = shown && !isPaged && <BrowseStrip controller={shown} placeOf={percent} />;

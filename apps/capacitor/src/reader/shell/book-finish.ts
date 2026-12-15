@@ -4,17 +4,27 @@ import { toast } from "@/components/toast";
 import { requestSyncPush } from "@/pages/reader/position-write";
 import { bookKeys, serialKeys, statsKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
+import type { PositionController } from "../position/types";
 
 export type BookFinish = {
 	isFinished: boolean;
-	/** Mark as finished / Mark as not finished: the user's word, which reading never overrides on this visit. */
+	/**
+	 * Mark as finished / Mark as not finished: the user's word, which reading never overrides on this
+	 * visit. Mark as finished while browsing saves the browsed end as the place, as Read here would.
+	 */
 	set(isFinished: boolean): void;
 	/** The end was read: finishes the book once, unless it is finished or the user set it on this visit. */
 	byReading(): void;
 };
 
-export function useBookFinish(bookId: string, finishedAt: number | null): BookFinish {
+export function useBookFinish(
+	bookId: string,
+	finishedAt: number | null,
+	controller?: Pick<PositionController, "browseAnchor" | "readFromHere">,
+): BookFinish {
 	const qc = useQueryClient();
+	const controllerRef = useRef(controller);
+	controllerRef.current = controller;
 	const [isFinished, setFinished] = useState(finishedAt != null);
 	const live = useRef({ isFinished, isUserSet: false, writes: 0, hasReadEnd: false });
 	const seen = useRef(finishedAt);
@@ -46,6 +56,8 @@ export function useBookFinish(bookId: string, finishedAt: number | null): BookFi
 		return {
 			set: (on: boolean) => {
 				live.current.isUserSet = true;
+				const browsing = controllerRef.current;
+				if (on && browsing?.browseAnchor()) browsing.readFromHere();
 				write(on);
 			},
 			byReading: () => {

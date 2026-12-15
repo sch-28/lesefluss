@@ -8,8 +8,9 @@ import {
 	chaptersOf,
 	lastIndexAtOrBefore,
 } from "../shell/book-outline";
+import { stepHit } from "../shell/hit-steps";
 import { type BackState, backStep } from "../shell/reader-back";
-import { searchHits, stepHit } from "../shell/search-hits";
+import { searchHits } from "../shell/search-hits";
 
 /** Three paragraphs of ten words `p<i>w<j>`, each paragraph a chapter after the first. */
 function book() {

@@ -448,6 +448,8 @@ const BUDGETS: Record<string, number> = {
 	"shell/scrub-track.tsx": 115,
 	"shell/search-hit-bar.tsx": 40,
 	"shell/search-hits.ts": 50,
+	"shell/hit-steps.ts": 45,
+	"shell/leave-spots.ts": 45,
 	"shell/selection-bar.tsx": 160,
 	"shell/selection-marks.tsx": 130,
 	"shell/use-selected-highlight.ts": 20,

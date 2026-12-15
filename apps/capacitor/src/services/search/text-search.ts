@@ -87,18 +87,24 @@ function textResult(hit: PassageHit, passage: string, tokens: readonly string[])
 	};
 }
 
-/** At most `OVERVIEW_PER_BOOK` hits per book in rank order; a book's first hit counts the rest. */
-export function overviewOf(items: readonly SearchResult[]): SearchResult[] {
-	const total = new Map<string | null, number>();
-	for (const item of items) total.set(item.bookId, (total.get(item.bookId) ?? 0) + 1);
-	const shown = new Map<string | null, number>();
+/**
+ * One example hit per book, books in the rank order of their best hit: the first hit at or after
+ * the reader's place (`readerChar`), else the book's first hit; it counts the book's other hits.
+ */
+export function overviewOf(
+	items: readonly SearchResult[],
+	readerChar: (bookId: string | null) => number = () => 0,
+): SearchResult[] {
+	const byBook = new Map<string | null, SearchResult[]>();
+	for (const item of items) byBook.set(item.bookId, [...(byBook.get(item.bookId) ?? []), item]);
 	const out: SearchResult[] = [];
-	for (const item of items) {
-		const n = (shown.get(item.bookId) ?? 0) + 1;
-		if (n > OVERVIEW_PER_BOOK) continue;
-		shown.set(item.bookId, n);
-		const rest = (total.get(item.bookId) ?? 0) - OVERVIEW_PER_BOOK;
-		out.push(n === 1 && rest > 0 ? { ...item, more: rest } : item);
+	for (const [bookId, hits] of byBook) {
+		const place = readerChar(bookId);
+		const inText = [...hits].sort((a, b) => (a.char ?? 0) - (b.char ?? 0));
+		const from = inText.findIndex((hit) => (hit.char ?? 0) >= place);
+		const shown = inText.slice(Math.max(0, from), Math.max(0, from) + OVERVIEW_PER_BOOK);
+		const rest = hits.length - shown.length;
+		out.push(...shown.map((item, n) => (n === 0 && rest > 0 ? { ...item, more: rest } : item)));
 	}
 	return out;
 }
@@ -122,6 +128,7 @@ export async function searchText(raw: string, signal?: AbortSignal): Promise<Sea
 		for (const [i, p] of passages.entries()) texts.set(p, read[i] ?? "");
 		signal?.throwIfAborted();
 	}
+	const readerChars = new Map(hits.map((hit) => [hit.bookId as string | null, hit.readerChar]));
 	const tokens = queryTokens(raw);
 	const items = hits.map((hit) => textResult(hit, texts.get(hit) ?? "", tokens));
 	return {
@@ -129,6 +136,6 @@ export async function searchText(raw: string, signal?: AbortSignal): Promise<Sea
 		count: items.length,
 		isCapped: hits.length === TEXT_LIMIT,
 		items,
-		overview: overviewOf(items),
+		overview: overviewOf(items, (bookId) => readerChars.get(bookId) ?? 0),
 	};
 }

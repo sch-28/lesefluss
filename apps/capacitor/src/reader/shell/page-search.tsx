@@ -6,6 +6,7 @@ import { queryHooks } from "@/services/db/hooks";
 import type { Book, Highlight } from "@/services/db/schema";
 import type { PageMap } from "@/services/page-maps/build";
 import type { PageSearchHits } from "../pages/page-search-hits";
+import type { PositionController } from "../position/types";
 import type { PageNav } from "./layout-views/pages";
 import { SearchHitBar } from "./search-hit-bar";
 import { wordHolding } from "./search-hits";
@@ -42,6 +43,7 @@ const pagePlace = (page: number) => `Page ${page + 1}`;
 export function usePageSearch(
 	source: PageSearchSource | null,
 	on: { book: Book; view: PageNav | null; pageOf: (word: number) => number; sheets: Sheets },
+	controller: PositionController,
 ) {
 	const { book, view, pageOf, sheets } = on;
 	const [hasOpened, setOpened] = useState(false);
@@ -55,7 +57,7 @@ export function usePageSearch(
 		return { text: index.text, wordChars };
 	}, [index, hasOpened]);
 	const goToWord = useCallback((word: number) => view?.api.goToWord(word), [view]);
-	const nav = useSearchHits(goToWord, null, searchable);
+	const nav = useSearchHits(goToWord, null, searchable, controller);
 	const shown = nav.hits;
 	const hits = useMemo<PageSearchHits | null>(
 		() => shown && { spans: shown.spans, marks: shown.marks, current: shown.index },

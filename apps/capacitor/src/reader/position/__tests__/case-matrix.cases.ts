@@ -625,7 +625,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C9k: in the paged view 40 rapid taps" },
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",
-			title: "a page book in the strip finishes on its last page, a one-page book on open",
+			title:
+				"a page book in the strip finishes on its last page; a one-page book only by Mark as finished",
 		},
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",
