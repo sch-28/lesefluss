@@ -1,6 +1,7 @@
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { copySelection } from "@/pages/reader/copy-selection";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
+import { lookupText } from "@/pages/reader/lookup-text";
 import SelectionToolbar from "@/pages/reader/selection-toolbar";
 import { placeHandle, placeToolbar } from "@/pages/reader/toolbar-position";
 import { markBarPress } from "./bar-presses";
@@ -123,12 +124,11 @@ export function PageSelectionBar({
 				<SelectionToolbar
 					ref={toolbarRef}
 					{...highlight.toolbar}
-					isSingleWord={start === end}
 					onCopy={() => {
 						void copySelection(chosen);
 						onClose();
 					}}
-					onLookup={() => setLookup(chosen.replace(/[^\p{L}\p{N}'’-]/gu, ""))}
+					onLookup={() => setLookup(lookupText(chosen) || null)}
 				/>
 				{/* A highlight running on past the page keeps its ends: a handle here would cut it to the page. */}
 				{selection.opened?.isWhole !== false && handle("start", startRef)}

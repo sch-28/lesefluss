@@ -1,4 +1,5 @@
 import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
+import { WIKIPEDIA_SUMMARY_SOURCE } from "../../../../packages/core/src/wikipedia";
 
 // The policy app:// sends, based on the website's /app policy (apps/web/vite.config.ts):
 // - the sync server is listed, since it is cross-origin here (same-origin on the web);
@@ -46,7 +47,7 @@ export function buildAppCsp({ syncUrl, catalogUrl, storageOrigin }: CspOrigins):
 		`media-src 'self' blob:${remote(sync)}`,
 		// Synced book images move through presigned URLs on the object store's own host.
 		// original: is the book files on this computer, read by ranges (LESE-126.6).
-		`connect-src 'self' original:${remote(sync, catalog, storage, EXPORT_FONT_SOURCE)}`,
+		`connect-src 'self' original:${remote(sync, catalog, storage, EXPORT_FONT_SOURCE, WIKIPEDIA_SUMMARY_SOURCE)}`,
 		"worker-src 'self' blob:",
 		"frame-src 'self' blob:",
 		"object-src 'none'",
