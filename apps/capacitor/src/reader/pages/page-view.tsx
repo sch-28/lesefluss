@@ -192,7 +192,7 @@ export function PageView(props: Props) {
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
 								hasControls={layers.hasControls}
-								detail={detailOf(part.index)}
+								details={detailOf(part.index)}
 								overlay={layers.over(part.index, part.index === index ? here : null)}
 							/>
 						))}

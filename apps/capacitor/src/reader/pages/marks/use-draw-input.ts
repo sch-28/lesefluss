@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { isShownAt } from "../crop-box";
 import { type DrawArbiter, type DrawPress, drawArbiter } from "./draw-arbiter";
 import { beginGesture, type DrawSurface, type ToolGesture } from "./mark-tools";
 import { useActiveDrawing } from "./page-drawing";
@@ -12,6 +13,7 @@ function surfaceAt(root: HTMLElement, at: Point): DrawSurface | null {
 		const rect = element.getBoundingClientRect();
 		if (rect.width <= 0 || rect.height <= 0) continue;
 		if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) continue;
+		if (!isShownAt(element, at)) continue;
 		return { page: Number(element.getAttribute(MARKS_SURFACE)), rect, element };
 	}
 	return null;

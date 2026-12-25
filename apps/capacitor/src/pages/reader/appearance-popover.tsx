@@ -56,10 +56,14 @@ interface Props {
 	/** A page book's own options: the last row then opens them, and Settings moves in there. */
 	pageOptions?: React.ReactNode;
 	/** Page view's colours, contrast and brightness: a row in More page options opens them. */
-	pageLook?: { label: string; summary: string; rows: React.ReactNode } | null;
+	pageLook?: PageEntry | null;
+	/** Pairing options that would push More page options past five rows: a row there opens them. */
+	pageOrder?: PageEntry | null;
 	/** The reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
 	hasLayoutView?: boolean;
 }
+
+type PageEntry = { label: string; summary: string; rows: React.ReactNode };
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
 
@@ -77,11 +81,12 @@ const AppearancePopover: React.FC<Props> = ({
 	viewRow = null,
 	pageOptions = null,
 	pageLook = null,
+	pageOrder = null,
 	hasLayoutView = false,
 }) => {
-	const [subView, setSubView] = useState<"font" | "page" | "look" | "brightness" | "layout" | null>(
-		null,
-	);
+	const [subView, setSubView] = useState<
+		"font" | "page" | "look" | "order" | "brightness" | "layout" | null
+	>(null);
 	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setSubView(null);
@@ -183,6 +188,13 @@ const AppearancePopover: React.FC<Props> = ({
 						</div>
 						<BrightnessControl labelClassName="text-sm" />
 					</div>
+				) : subView === "order" && pageOrder ? (
+					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-page-order">
+						<div className="-ml-2">
+							<SubViewTitle title={pageOrder.label} onBack={() => setSubView("page")} />
+						</div>
+						{pageOrder.rows}
+					</div>
 				) : subView === "look" && pageLook ? (
 					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-page-look">
 						<div className="-ml-2">
@@ -195,18 +207,12 @@ const AppearancePopover: React.FC<Props> = ({
 						<div className="-ml-2">
 							<SubViewTitle title="More page options" onBack={() => setSubView(null)} />
 						</div>
+						{pageOrder && (
+							<EntryRow entry={pageOrder} row="page-order" onClick={() => setSubView("order")} />
+						)}
 						{pageOptions}
 						{pageLook && (
-							<button
-								type="button"
-								onClick={() => setSubView("look")}
-								data-appearance-row="page-look"
-								className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
-							>
-								<span className="flex-1">{pageLook.label}</span>
-								<span className="truncate text-muted-foreground">{pageLook.summary}</span>
-								<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-							</button>
+							<EntryRow entry={pageLook} row="page-look" onClick={() => setSubView("look")} />
 						)}
 						<MoreRow label="Reader settings" onClick={onOpenAllSettings} />
 					</div>
@@ -370,6 +376,21 @@ function SubViewTitle({ title, onBack }: { title: string; onBack: () => void }) 
 			</IconButton>
 			<span className="font-semibold text-sm">{title}</span>
 		</div>
+	);
+}
+
+function EntryRow({ entry, row, onClick }: { entry: PageEntry; row: string; onClick: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			data-appearance-row={row}
+			className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+		>
+			<span className="flex-1">{entry.label}</span>
+			<span className="truncate text-muted-foreground">{entry.summary}</span>
+			<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+		</button>
 	);
 }
 

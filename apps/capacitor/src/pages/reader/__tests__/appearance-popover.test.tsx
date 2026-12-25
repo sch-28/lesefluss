@@ -91,6 +91,7 @@ async function mount(
 		viewRow?: React.ReactNode;
 		hasTextRows?: boolean;
 		pageOptions?: React.ReactNode;
+		pageOrder?: { label: string; summary: string; rows: React.ReactNode };
 		hasLayoutView?: boolean;
 	} = {},
 ) {
@@ -325,6 +326,27 @@ describe("AppearancePopover", () => {
 		if (!back) throw new Error("no back button");
 		await click(back);
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("opens a page book's Page order from More page options and comes back there (LESE-284)", async () => {
+		const body = await mount({
+			hasTextRows: false,
+			pageOptions: <div data-appearance-row="rotation" />,
+			pageOrder: {
+				label: "Page order",
+				summary: "",
+				rows: <div data-appearance-row="direction" />,
+			},
+		});
+		await click(buttonByText(body, "More page options"));
+		expect(body.querySelector('[data-appearance-row="direction"]')).toBeNull();
+		await click(buttonByText(body, "Page order"));
+		const order = body.querySelector('[data-testid="appearance-page-order"]');
+		expect(order?.querySelector('[data-appearance-row="direction"]')).not.toBeNull();
+		const back = body.querySelector<HTMLElement>('[data-testid="appearance-page-order"] button');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-page-options"]')).not.toBeNull();
 	});
 
 	it("picks a font from the font list and returns to the rows", async () => {

@@ -1,5 +1,6 @@
 import type { PageRotation } from "@lesefluss/core";
 import type { RefObject } from "react";
+import { isShownAt } from "./crop-box";
 import type { LinkLayer } from "./page-links";
 import { DraftMark, PinMark } from "./page-pin-marks";
 import { rotatedRect } from "./rotated-renderer";
@@ -52,6 +53,7 @@ export function spotAt(
 		const box = surface.getBoundingClientRect();
 		if (box.width <= 0 || box.height <= 0) continue;
 		if (at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) continue;
+		if (!isShownAt(surface, at)) continue;
 		const shown = {
 			x: clamp01((at.x - box.left) / box.width),
 			y: clamp01((at.y - box.top) / box.height),

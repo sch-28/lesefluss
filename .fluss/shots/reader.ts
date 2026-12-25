@@ -427,6 +427,37 @@ const SPECS: ReaderSpec[] = [
 			await page.getByRole("group", { name: "Read as", exact: true }).waitFor({ timeout: TIMEOUT });
 		},
 	},
+	{
+		id: "reader-new-pdf-crop",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: async (page) => {
+			await openAppearance(page);
+			await appearancePopover(page).getByRole("button", { name: "More page options" }).click();
+			const crop = appearancePopover(page).getByRole("switch", { name: /Crop margins/ });
+			const has = await crop.waitFor({ timeout: 3_000 }).then(
+				() => true,
+				() => false,
+			);
+			if (!has) return;
+			await crop.scrollIntoViewIfNeeded();
+			await crop.click();
+			await appearancePopover(page)
+				.locator('[role=switch][aria-checked=true][aria-label="Crop margins"]')
+				.waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) =>
+			page
+				.getByRole("switch", { name: /Crop margins/ })
+				.waitFor({ timeout: 3_000 })
+				.then(
+					() => true,
+					() => false,
+				),
+	},
 ];
 
 function bookOf(ctx: ShotContext, book: ReaderBook): string {

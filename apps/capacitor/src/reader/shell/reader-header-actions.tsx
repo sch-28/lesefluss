@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
 import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import { usePageLayout } from "@/services/page-layout";
+import { CropRow } from "./crop-row";
 import { DrawStartButton } from "./draw-header-actions";
 import { FitRow } from "./fit-row";
 import { PageCommentButton } from "./page-comment-button";
@@ -30,6 +31,7 @@ export function ReaderHeaderActions({
 	const viewRow = useViewRow(book);
 	const layout = usePageLayout(book.id);
 	const isScroll = layout === "scroll";
+	const isDouble = layout === "double";
 	const pageLook = usePageLookEntry(book);
 	return (
 		<>
@@ -52,11 +54,25 @@ export function ReaderHeaderActions({
 				pageOptions={
 					words ? null : (
 						<>
-							<DirectionRow book={book} />
-							{layout === "double" && <SpreadRows book={book} />}
+							{!isDouble && <DirectionRow book={book} />}
 							<RotationRow book={book} />
+							<CropRow book={book} />
 						</>
 					)
+				}
+				pageOrder={
+					!words && isDouble
+						? {
+								label: "Page order",
+								summary: "",
+								rows: (
+									<>
+										<DirectionRow book={book} />
+										<SpreadRows book={book} />
+									</>
+								),
+							}
+						: null
 				}
 				pageLook={words ? null : pageLook}
 				onOpenAllSettings={() => {

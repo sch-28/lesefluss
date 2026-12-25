@@ -71,6 +71,13 @@ describe("a book's page rotation", () => {
 		expect(parsePageOptions(JSON.stringify(hidden))).toEqual({ ...base, marksHidden: true });
 		expect(PageOptionsSchema.safeParse({ ...base, marksHidden: "yes" }).success).toBe(false);
 	});
+
+	it("keeps Crop margins only while it is on, and refuses anything but a boolean (LESE-284)", () => {
+		expect(storedPageOptions({ ...base, cropMargins: false })).toEqual(base);
+		const cropped = storedPageOptions({ ...base, cropMargins: true });
+		expect(parsePageOptions(JSON.stringify(cropped))).toEqual({ ...base, cropMargins: true });
+		expect(PageOptionsSchema.safeParse({ ...base, cropMargins: 1 }).success).toBe(false);
+	});
 });
 
 describe("a page option a newer build added", () => {

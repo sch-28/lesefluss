@@ -5,9 +5,14 @@ import { type Rendered, render } from "../../../test/render";
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: () => {} }) }));
 vi.mock("@/pages/reader/appearance-popover", () => ({
-	default: (props: { viewRow: ReactNode; pageOptions: ReactNode }) => (
+	default: (props: {
+		viewRow: ReactNode;
+		pageOptions: ReactNode;
+		pageOrder: { rows: ReactNode } | null;
+	}) => (
 		<div>
 			{props.viewRow}
+			{props.pageOrder && <div data-appearance-row="page-order">{props.pageOrder.rows}</div>}
 			{props.pageOptions}
 		</div>
 	),
@@ -21,6 +26,7 @@ vi.mock("../fit-row", () => ({
 	),
 }));
 vi.mock("../rotation-row", () => ({ RotationRow: () => <div data-appearance-row="rotation" /> }));
+vi.mock("../crop-row", () => ({ CropRow: () => <div data-appearance-row="crop-margins" /> }));
 vi.mock("../page-option-rows", () => ({
 	LayoutRow: () => <div data-appearance-row="page-layout" />,
 	DirectionRow: () => <div data-appearance-row="direction" />,
@@ -77,14 +83,34 @@ async function rowsOf(book: Book) {
 
 describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
 	it("shows Layout and Direction, as for an image PDF", async () => {
-		expect(await rowsOf(textPdf)).toEqual(["page-layout", "fit", "direction", "rotation"]);
+		expect(await rowsOf(textPdf)).toEqual([
+			"page-layout",
+			"fit",
+			"direction",
+			"rotation",
+			"crop-margins",
+		]);
 	});
 
-	it("in Double adds the spread rows; in Scroll keeps Fit in place, disabled", async () => {
+	it("in Double moves Direction and the spread rows into Page order, keeping five rows (LESE-284); in Scroll keeps Fit in place, disabled", async () => {
 		setPageLayout(textPdf.id, "double");
-		expect(await rowsOf(textPdf)).toContain("spreads");
+		expect(await rowsOf(textPdf)).toEqual([
+			"page-layout",
+			"fit",
+			"page-order",
+			"direction",
+			"spreads",
+			"rotation",
+			"crop-margins",
+		]);
 		view?.unmount();
 		setPageLayout(textPdf.id, "scroll");
-		expect(await rowsOf(textPdf)).toEqual(["page-layout", "fit-disabled", "direction", "rotation"]);
+		expect(await rowsOf(textPdf)).toEqual([
+			"page-layout",
+			"fit-disabled",
+			"direction",
+			"rotation",
+			"crop-margins",
+		]);
 	});
 });

@@ -72,6 +72,8 @@ const KnownPageOptionsSchema = z.object({
 	rotation: z.union([z.literal(0), ...PAGE_ROTATIONS.map((turn) => z.literal(turn))]).optional(),
 	/** The marks drawn on the pages are kept but not shown. */
 	marksHidden: z.boolean().optional(),
+	/** Each page's empty border is trimmed on screen; the file is never changed. */
+	cropMargins: z.boolean().optional(),
 });
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set(Object.keys(KnownPageOptionsSchema.shape));
@@ -129,6 +131,7 @@ export function storedPageOptions({
 	brightness,
 	rotation,
 	marksHidden,
+	cropMargins,
 	...rest
 }: PageOptions): PageOptions {
 	return {
@@ -139,6 +142,7 @@ export function storedPageOptions({
 		...(brightness !== undefined && brightness !== 100 && { brightness }),
 		...(rotation && { rotation }),
 		...(marksHidden && { marksHidden }),
+		...(cropMargins && { cropMargins }),
 	};
 }
 

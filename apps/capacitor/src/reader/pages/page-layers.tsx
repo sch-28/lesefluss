@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { CropBox, wholeSize } from "./crop-box";
 import { HereMark, type HereWord } from "./here-mark";
 import { PageMarksLayer } from "./marks/page-marks-layer";
 import { useDrawInput } from "./marks/use-draw-input";
@@ -38,14 +39,14 @@ export function usePageLayers(
 		draw,
 		hasControls: !!links || !!pins,
 		over: (index: number, here?: HereWord | null) => (
-			<>
+			<CropBox crop={renderer.cropOf?.(index) ?? null}>
 				{select.highlights?.over(index)}
-				<PageMarksLayer index={index} size={renderer.size(index)} />
+				<PageMarksLayer index={index} size={wholeSize(renderer, index)} />
 				{text && <PageTextLayer text={text} index={index} selection={select.selection} />}
 				{text && here && <HereMark text={text} index={index} here={here} />}
 				{links?.over(index)}
 				{pins?.over(index)}
-			</>
+			</CropBox>
 		),
 		press,
 		onContextMenu: menuDropOf(!!draw, !!select.input),

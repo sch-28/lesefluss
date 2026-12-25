@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isShownAt } from "./crop-box";
 import type { PageRect } from "./page-content";
 import type { OpenedHighlight } from "./page-highlights";
 import { keptSpot } from "./page-pins";
@@ -110,6 +111,7 @@ export function wordAt(host: HTMLElement | null, text: PageText, at: Point): Wor
 	for (const surface of surfacesIn(host)) {
 		const box = surface.getBoundingClientRect();
 		if (at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) continue;
+		if (!isShownAt(surface, at)) continue;
 		const page = Number(surface.dataset.textSurface);
 		const words = text.words(page);
 		const spot = spotOn(box, at, text);

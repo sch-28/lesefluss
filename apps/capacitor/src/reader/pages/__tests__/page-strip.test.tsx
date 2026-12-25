@@ -891,10 +891,10 @@ describe("the scroll strip zoomed", () => {
 		expect(onFit, "a wheel back to fit re-aims nothing").not.toHaveBeenCalled();
 	});
 
-	it("draws the sharp detail of the zoomed part only once the fingers lift, again once a scroll ends, and none at fit (LESE-347)", async () => {
+	it("draws the sharp tiles of the zoomed part only once the fingers lift, again once a scroll ends, and none at fit (LESE-347, LESE-281)", async () => {
 		vi.stubGlobal("devicePixelRatio", 2);
 		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
-		const drawArea = vi.fn(() => new Promise<null>(() => {}));
+		const drawArea = vi.fn(async () => null);
 		const zoom = createPageZoom();
 		let strip: StripHandle | null = null;
 		await render(
@@ -938,11 +938,16 @@ describe("the scroll strip zoomed", () => {
 		expect(zoom.get().zoom).toBe(3);
 		expect(drawArea, "nothing drawn sharper while the pinch runs").not.toHaveBeenCalled();
 		touch("touchend", []);
-		expect(drawArea, "the detail starts as the fingers lift, with no wait").toHaveBeenCalledOnce();
-		const [index, scale, area] = drawArea.mock.calls[0] as unknown as [number, number, PageRect];
-		expect(index).toBe(0);
-		expect(scale).toBeGreaterThan(2);
-		expect(area.width * area.height, "only the part in view").toBeLessThan(0.5);
+		expect(
+			drawArea,
+			"the tiles start as the fingers lift, two at once, with no wait",
+		).toHaveBeenCalledTimes(2);
+		for (const call of drawArea.mock.calls as unknown as [number, number, PageRect][]) {
+			const [index, scale, area] = call;
+			expect(index).toBe(0);
+			expect(scale).toBeGreaterThan(2);
+			expect(area.width * area.height, "a tile of the part in view").toBeLessThan(0.5);
+		}
 		expect(viewport.className, "zoomed, a diagonal drag pans both ways (LESE-346)").toContain(
 			"[scroll-axis-lock:none]",
 		);
@@ -953,11 +958,10 @@ describe("the scroll strip zoomed", () => {
 			viewport.dispatchEvent(new Event("scrollend"));
 			await new Promise((r) => setTimeout(r, 150));
 		});
-		const after = drawArea.mock.calls.slice(1) as unknown as [number][];
-		expect(
-			after.map(([page]) => page),
-			"the two pages now in view",
-		).toEqual([0, 1]);
+		const after = drawArea.mock.calls.slice(2) as unknown as [number][];
+		expect(new Set(after.map(([page]) => page)), "tiles of the two pages now in view").toEqual(
+			new Set([0, 1]),
+		);
 		act(() => zoom.reset());
 		expect(viewport.className).not.toContain("scroll-axis-lock");
 	});

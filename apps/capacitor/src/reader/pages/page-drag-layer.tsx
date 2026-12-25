@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { PageFit } from "@/services/page-fit";
+import { CropBox, wholeSize } from "./crop-box";
 import { fitPage } from "./layout/fit";
 import { shownParts } from "./layout/shown-parts";
 import { spreadSize } from "./layout/spread-plan";
@@ -62,7 +63,11 @@ export function PageDragLayer({
 						onRetry={() => {}}
 						onReadAsText={null}
 						isTurnCopy
-						overlay={<PageMarksLayer index={part.index} size={part} isCopy />}
+						overlay={
+							<CropBox crop={renderer.cropOf?.(part.index) ?? null}>
+								<PageMarksLayer index={part.index} size={wholeSize(renderer, part.index)} isCopy />
+							</CropBox>
+						}
 					/>
 				))}
 			</div>

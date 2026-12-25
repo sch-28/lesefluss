@@ -8,6 +8,8 @@ import { useAttachedPage } from "./use-attached-page";
 import { useLate } from "./use-late";
 import type { PageDetail } from "./use-page-detail";
 
+const NO_DETAILS: readonly PageDetail[] = [];
+
 /**
  * One page at its fitted size, its pixels as drawn under the book's page look;
  * the area around it takes the app theme.
@@ -23,7 +25,7 @@ export function PageFrame({
 	isFlush = false,
 	look = ORIGINAL_LOOK,
 	hasControls = false,
-	detail = null,
+	details = NO_DETAILS,
 	spinsAtOnce = false,
 	isTurnCopy = false,
 }: {
@@ -40,8 +42,8 @@ export function PageFrame({
 	look?: PageLook;
 	/** The overlay holds controls, the page's links. */
 	hasControls?: boolean;
-	/** Part of the page drawn sharper than the whole, over it. */
-	detail?: PageDetail | null;
+	/** Tiles of the page drawn sharper than the whole, over it. */
+	details?: readonly PageDetail[];
 	/** The spinner with no wait: a fling passes pages faster than they draw, and a bare screen reads as broken (LESE-349). */
 	spinsAtOnce?: boolean;
 	/** A page beside the shown one while a turn moves both; not the page on show. */
@@ -65,7 +67,10 @@ export function PageFrame({
 			data-status={state.status}
 		>
 			<div ref={holder} className="absolute inset-0" style={filter ? { filter } : undefined} />
-			{drawn && detail && <PageDetailLayer detail={detail} filter={filter} />}
+			{drawn &&
+				details.map((detail) => (
+					<PageDetailLayer key={detail.id} detail={detail} filter={filter} />
+				))}
 			{isPaper && look.colours === "sepia" && (
 				<div
 					aria-hidden

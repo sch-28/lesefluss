@@ -164,7 +164,7 @@ export function PageStrip(props: Props) {
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={props.onReadAsText ?? null}
 								hasControls={layers.hasControls}
-								detail={detailOf(index)}
+								details={detailOf(index)}
 								overlay={layers.over(index)}
 							/>
 						</div>

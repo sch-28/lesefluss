@@ -15,6 +15,7 @@ import type { SpreadOptions } from "../pages/use-spreads";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { usePageLook } from "./use-page-look";
+import { pageOptionsOf } from "./use-page-options";
 
 type Props = {
 	book: Book;
@@ -52,8 +53,8 @@ export function FileView(props: Props) {
 	};
 	return "mount" in view ? (
 		<PageStrip
-			// A turn changes every page's height; the strip opens again at the shown page.
-			key={rotation}
+			// A turn or a trim changes every page's height; the strip opens again at the shown page.
+			key={`${rotation}:${pageOptionsOf(book).cropMargins === true}`}
 			{...shared}
 			startPage={page}
 			onMount={view.mount}

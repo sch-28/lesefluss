@@ -19,6 +19,7 @@ vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: fals
 
 const { DirectionRow, LayoutRow } = await import("../page-option-rows");
 const { RotationRow } = await import("../rotation-row");
+const { CropRow } = await import("../crop-row");
 const { SpreadRows } = await import("../spread-option-rows");
 const { FitRow } = await import("../fit-row");
 
@@ -41,6 +42,7 @@ async function mountRows() {
 			<DirectionRow book={book} />
 			<SpreadRows book={book} />
 			<RotationRow book={book} />
+			<CropRow book={book} />
 		</div>,
 	);
 	return view.container;
@@ -122,6 +124,21 @@ describe("the rotation row", () => {
 		expect(mutate).toHaveBeenCalledExactlyOnceWith({
 			id: "comic",
 			options: expect.objectContaining({ rotation: 90 }),
+		});
+	});
+});
+
+describe("the Crop margins row (LESE-284)", () => {
+	it("starts off and keeps the crop with the book, not the position", async () => {
+		const rows = await mountRows();
+		const row = rows.querySelector("[data-appearance-row=crop-margins]");
+		expect(row?.textContent).toContain("Crop margins");
+		const toggle = row?.querySelector<HTMLButtonElement>('[role="switch"]');
+		expect(toggle?.getAttribute("aria-checked")).toBe("false");
+		await act(async () => toggle?.click());
+		expect(mutate).toHaveBeenCalledExactlyOnceWith({
+			id: "comic",
+			options: expect.objectContaining({ cropMargins: true }),
 		});
 	});
 });

@@ -82,7 +82,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	const { direction } = pageOptionsOf(book);
 	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	const { search, ...words } = usePdfWords(file, book, { rotation, map, shown, positions });
-	const wordTops = useWordTops(words.text);
+	const wordTops = useWordTops(words.text, renderer);
 	useEffect(() => {
 		if (!controller || !positions || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept word: nothing is saved.
