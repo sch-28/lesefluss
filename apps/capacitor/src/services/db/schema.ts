@@ -70,6 +70,10 @@ export const settings = sqliteTable("settings", {
 	readerFontFamily: text("reader_font_family").notNull().default("sans"),
 	readerBold: integer("reader_bold", { mode: "boolean" }).notNull().default(false),
 	readerTextAlign: text("reader_text_align").notNull().default("left"),
+	// Null = never set; see hyphenates().
+	readerHyphenation: integer("reader_hyphenation", { mode: "boolean" }),
+	// Device-only: an added font (`custom_fonts`) shown in place of readerFontFamily while it is here.
+	readerCustomFont: text("reader_custom_font"),
 	readerRuler: integer("reader_ruler", { mode: "boolean" }).notNull().default(false),
 	readerRulerLines: integer("reader_ruler_lines").notNull().default(1),
 	readerLineSpacing: real("reader_line_spacing").notNull().default(1.8),
@@ -716,6 +720,21 @@ export const customThemes = sqliteTable("custom_themes", {
 });
 
 export type CustomThemeRow = typeof customThemes.$inferSelect;
+
+/**
+ * A reader font the user added from a file, device-only. `id` is the sha256 of the bytes,
+ * so adding the same file twice keeps one; `data` is the file as base64.
+ */
+export const customFonts = sqliteTable("custom_fonts", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	format: text("format").$type<CustomFontFormat>().notNull(),
+	data: text("data").notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+export type CustomFontFormat = "ttf" | "otf" | "woff2";
+export type CustomFontRow = typeof customFonts.$inferSelect;
 
 /**
  * A title saved from Explore without importing it. `ref` is what the import

@@ -1,6 +1,6 @@
 import { tokenizerVersionOf, type WordIndex } from "@lesefluss/core";
 import { memo, useCallback, useLayoutEffect } from "react";
-import { readerFontFamilyFor, type TextAlign } from "@/hooks/use-appearance-settings";
+import { type TextAlign, useReaderFont } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import RsvpView from "@/pages/reader/rsvp-view";
 import { queryHooks } from "@/services/db/hooks";
@@ -48,6 +48,7 @@ export function webLinkAt(
 export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: Props) {
 	const { bridge, handle } = rsvp;
 	const { data: settings } = queryHooks.useSettings();
+	const contextFont = useReaderFont(settings) ?? undefined;
 	const { updateSetting } = useAutoSaveSettings();
 	const rsvpSettings = useRsvpSettings();
 	const changeWpm = useCallback((wpm: number) => updateSetting("wpm", wpm), [updateSetting]);
@@ -83,7 +84,8 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 				onPlayingChange={rsvp.setPlaying}
 				linkHrefAt={(word) => props.model && webLinkAt(props.model, word)}
 				onLinkTap={openBookLink}
-				contextFontFamily={readerFontFamilyFor(settings?.readerFontFamily)}
+				contextFontFamily={contextFont}
+				contextHyphenation={settings?.readerHyphenation}
 				contextTextAlign={props.textAlign}
 			/>
 			{sheets}

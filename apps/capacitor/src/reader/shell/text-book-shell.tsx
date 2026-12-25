@@ -1,4 +1,4 @@
-import { readerFontFamilyFor, readerFontStack } from "@/hooks/use-appearance-settings";
+import { readerFontStack, useReaderFont } from "@/hooks/use-appearance-settings";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useUpgradeOnOpen } from "@/pages/reader/use-upgrade-on-open";
@@ -28,7 +28,7 @@ export function TextBookShell({
 	useUpgradeOnOpen(book, content, !!wordIndex);
 	const { data: images, isError: imagesFailed } = queryHooks.useBookImages(id);
 	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
-	const family = readerFontFamilyFor(settings?.readerFontFamily);
+	const family = useReaderFont(settings);
 	const font = useLoadedReaderFont(
 		settings || settingsFailed ? family : null,
 		settings?.readerBold ?? false,

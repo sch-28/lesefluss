@@ -222,6 +222,7 @@ let typography: Typography = {
 	wordSpacing: 0,
 	paragraphSpacing: 0.9,
 	isJustified: false,
+	hyphenation: null,
 	columnPx: 640,
 	marginPx: 16,
 	lang: "en",

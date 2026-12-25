@@ -40,7 +40,7 @@ import { SHOW_WHATS_NEW_EVENT } from "@/components/whats-new-modal";
 import { useBLE } from "@/contexts/ble-context";
 import { useSyncContext } from "@/contexts/sync-context";
 import { APPEARANCE_MODE_LABELS, useTheme } from "@/contexts/theme-context";
-import { FONT_FAMILIES, useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { BLEConnectionState } from "@/services/ble";
 import { queryHooks } from "@/services/db/hooks";
 import { areRemindersSupported } from "@/services/goal-reminders";
@@ -83,7 +83,7 @@ function SettingsLanding() {
 			.catch(() => {});
 	}, []);
 
-	const { paginationStyle } = useAppearanceSettings();
+	const { paginationStyle, font } = useAppearanceSettings();
 
 	const isConnected = connectionState === BLEConnectionState.CONNECTED;
 	const isTransitioning =
@@ -97,7 +97,7 @@ function SettingsLanding() {
 		? "E-ink display"
 		: `${APPEARANCE_MODE_LABELS[appearanceMode]} mode · ${/\btheme$/i.test(themeLabel) ? themeLabel : `${themeLabel} theme`}`;
 	const readerSubtitle = settings
-		? `${FONT_FAMILIES.find((f) => f.value === settings.readerFontFamily)?.label ?? "Sans"} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
+		? `${font.label} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
 		: "Loading...";
 	const deviceSubtitle = isConnected
 		? connectedDevice?.name || "Connected"

@@ -118,6 +118,7 @@ export interface RsvpViewProps {
 	/** The reader's font and alignment, for the paused context around the word. */
 	contextFontFamily?: string;
 	contextTextAlign?: TextAlign;
+	contextHyphenation?: boolean | null;
 }
 
 const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
@@ -139,6 +140,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		onPlayingChange,
 		contextFontFamily,
 		contextTextAlign = "left",
+		contextHyphenation,
 	},
 	ref,
 ) {
@@ -488,7 +490,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 										// The context peeks above and below are bounded by it (monochrome.css).
 										"--rsvp-word-height": `${fontSize * FOCAL_FONT_MULTIPLIER * 1.2}px`,
 										"--rsvp-context-font": contextFontFamily && readerFontStack(contextFontFamily),
-										...textAlignVars(contextTextAlign),
+										...textAlignVars(contextTextAlign, contextHyphenation),
 									} as React.CSSProperties
 								}
 							>

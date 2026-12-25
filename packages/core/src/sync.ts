@@ -290,6 +290,8 @@ export const SyncSettingsSchema = z.object({
 	readerFontFamily: z.enum(["sans", "serif", "atkinson", "opendyslexic", "literata"]),
 	readerBold: z.boolean(),
 	readerTextAlign: z.enum(["left", "justify"]),
+	// Optional: a backup or server from before the switch keeps the device's choice.
+	readerHyphenation: z.boolean().nullable().optional(),
 	readerRuler: z.boolean(),
 	readerRulerLines: z
 		.number()

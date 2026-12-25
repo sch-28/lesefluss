@@ -1,12 +1,17 @@
 import { SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
+import { registerCustomFont, unregisterCustomFont } from "../../theme/custom-fonts";
+import type { FontFamily } from "../../theme/reader-fonts";
 import {
 	DEFAULT_TEXT_SPACING,
 	effectiveTextAlign,
+	fontPickPatch,
+	hyphenates,
 	pageTurnStyleFor,
 	percentOfFont,
 	readerColumnsFor,
 	readerFontFamilyFor,
+	readerFontFor,
 	readerFontStack,
 	readerLayoutFor,
 	readingRulerFor,
@@ -161,12 +166,54 @@ describe("textAlignFor", () => {
 });
 
 describe("textAlignVars", () => {
-	it("sets alignment and hyphenation only for justify, so left renders unhyphenated", () => {
-		expect(textAlignVars("left")).toEqual({});
-		expect(textAlignVars("justify")).toEqual({
+	it("hyphenates justified text and leaves left text whole while the switch was never set", () => {
+		expect(textAlignVars("left", null)).toEqual({});
+		expect(textAlignVars("justify", null)).toEqual({
 			"--reader-text-align": "justify",
 			"--reader-hyphens": "auto",
 		});
+	});
+
+	it("follows the switch once set, whatever the alignment", () => {
+		expect(textAlignVars("left", true)).toEqual({ "--reader-hyphens": "auto" });
+		expect(textAlignVars("justify", false)).toEqual({ "--reader-text-align": "justify" });
+	});
+});
+
+describe("hyphenates", () => {
+	it("follows Justify until the user sets the switch", () => {
+		expect(hyphenates(null, true)).toBe(true);
+		expect(hyphenates(undefined, false)).toBe(false);
+		expect(hyphenates(false, true)).toBe(false);
+		expect(hyphenates(true, false)).toBe(true);
+	});
+});
+
+describe("readerFontFor", () => {
+	const added = [{ value: "font:abc", label: "Added", stack: '"x", sans-serif' }] as FontFamily[];
+
+	it("shows an added font while it is on this device", () => {
+		expect(
+			readerFontFor({ readerFontFamily: "literata", readerCustomFont: "font:abc" }, added),
+		).toBe("font:abc");
+	});
+
+	it("falls back to the synced built-in font when the added one is gone", () => {
+		expect(
+			readerFontFor({ readerFontFamily: "literata", readerCustomFont: "font:gone" }, added),
+		).toBe("literata");
+		expect(readerFontFor({ readerFontFamily: "literata", readerCustomFont: "font:abc" }, [])).toBe(
+			"literata",
+		);
+	});
+
+	it("waits for the font list only when an added font is chosen", () => {
+		expect(
+			readerFontFor({ readerFontFamily: "literata", readerCustomFont: "font:abc" }, undefined),
+		).toBeNull();
+		expect(readerFontFor({ readerFontFamily: "literata", readerCustomFont: null }, undefined)).toBe(
+			"literata",
+		);
 	});
 });
 
@@ -255,5 +302,44 @@ describe("pageTurnStyleFor", () => {
 		expect(pageTurnStyleFor("curl")).toBe("slide");
 		expect(pageTurnStyleFor("page")).toBe("page");
 		expect(pageTurnStyleFor("cover"), "an older build's name for Page").toBe("slide");
+	});
+});
+
+describe("fontPickPatch", () => {
+	const onBuiltIn = { readerFontFamily: "literata", readerCustomFont: null };
+	const onAdded = { readerFontFamily: "literata", readerCustomFont: "font:abc" };
+
+	it("keeps an added font on this device, never in the synced built-in pick", () => {
+		expect(fontPickPatch("font:abc", onBuiltIn)).toEqual({ readerCustomFont: "font:abc" });
+		expect(fontPickPatch("font:abc", onAdded)).toBeNull();
+	});
+
+	it("drops the added font when a built-in one is picked", () => {
+		expect(fontPickPatch("serif", onAdded)).toEqual({
+			readerFontFamily: "serif",
+			readerCustomFont: null,
+		});
+		expect(fontPickPatch("literata", onAdded)).toEqual({ readerCustomFont: null });
+		expect(fontPickPatch("serif", onBuiltIn)).toEqual({ readerFontFamily: "serif" });
+		expect(fontPickPatch("literata", onBuiltIn)).toBeNull();
+	});
+});
+
+describe("an added font in the reader", () => {
+	it("lays text out in its own face while registered, and in the app sans once removed", () => {
+		const id = "font:0123456789abcdef";
+		registerCustomFont({ id, name: "Mine", format: "ttf" }, new ArrayBuffer(16));
+		expect(readerFontStack(id)).toBe('"LF Custom 0123456789ab", sans-serif');
+		unregisterCustomFont(id);
+		expect(readerFontStack(id)).toBeUndefined();
+	});
+});
+
+describe("reader text size", () => {
+	it("steps up to 40 px for low vision and no further", () => {
+		const size = SETTING_CONSTRAINTS.READER_FONT_SIZE;
+		expect(size.max).toBe(40);
+		expect(stepSetting(39, 1, size, (n) => n)).toBe(40);
+		expect(stepSetting(40, 1, size, (n) => n)).toBe(40);
 	});
 });

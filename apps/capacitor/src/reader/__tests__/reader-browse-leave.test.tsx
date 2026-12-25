@@ -71,7 +71,7 @@ vi.mock("@/contexts/sync-context-value", () => ({
 }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light", isEinkMode: false, customThemes: [] }),
+	useTheme: () => ({ theme: "light", isEinkMode: false, customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({

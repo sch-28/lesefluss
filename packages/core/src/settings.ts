@@ -74,7 +74,7 @@ export const DEFAULT_SETTINGS = {
 	BRIGHTNESS: 100, // Backlight brightness % (10-100)
 	// Reader appearance (stored in DB, applied in-app only)
 	READER_THEME: "dark", // 'dark' | 'sepia' | 'light' | 'high-contrast'
-	READER_FONT_SIZE: 16, // px (12–28)
+	READER_FONT_SIZE: 16, // px (12–40)
 	READER_FONT_FAMILY: "sans", // 'sans' | 'serif' | 'atkinson' | 'opendyslexic' | 'literata'
 	READER_BOLD: false, // bold body text in the scroll and page reader
 	READER_TEXT_ALIGN: "left", // 'left' | 'justify'
@@ -140,7 +140,7 @@ export const SETTING_CONSTRAINTS = {
 	DISPLAY_OFF_TIMEOUT: { min: 10, max: 300, step: 10 },
 	DEEP_SLEEP_TIMEOUT: { min: 10, max: 300, step: 10 },
 	BRIGHTNESS: { min: 10, max: 100, step: 5 },
-	READER_FONT_SIZE: { min: 12, max: 28, step: 2 },
+	READER_FONT_SIZE: { min: 12, max: 40, step: 2 },
 	READER_LINE_SPACING: { min: 1.2, max: 2.4, step: 0.1 },
 	READER_MARGIN: { min: 8, max: 48, step: 4 },
 	// Grids put WCAG 1.4.12's text spacing (0.12 / 0.16 / 2 em) exactly on a step.
@@ -176,6 +176,7 @@ export const SYNCED_SETTING_KEYS = [
 	"readerFontFamily",
 	"readerBold",
 	"readerTextAlign",
+	"readerHyphenation",
 	"readerRuler",
 	"readerRulerLines",
 	"readerLineSpacing",

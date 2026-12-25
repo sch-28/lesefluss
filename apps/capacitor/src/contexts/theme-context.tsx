@@ -22,6 +22,7 @@ import {
 	deriveThemeTokens,
 	isCustomThemeId,
 } from "../theme/custom-theme";
+import { useSystemThemes } from "../theme/material-you";
 import {
 	DEFAULT_THEME_BY_MODE,
 	EINK_BACKGROUND,
@@ -97,16 +98,17 @@ export type SideTheme = {
 	custom: CustomTheme | null;
 };
 
-/** A custom id that is missing (deleted, not synced yet) or of the other side shows the side's default. */
+/**
+ * A custom id that is missing (deleted, not synced yet) or of the other side shows the side's default;
+ * so does a Material You id on a device without dynamic colours.
+ */
 export function resolveSideTheme(
 	side: ThemeSide,
 	raw: string | undefined,
 	customThemes: readonly CustomTheme[],
 ): SideTheme {
-	if (raw && isCustomThemeId(raw)) {
-		const custom = customThemes.find((t) => t.id === raw && t.mode === side);
-		if (custom) return { id: custom.id, base: DEFAULT_THEME_BY_MODE[side], custom };
-	}
+	const custom = raw ? customThemes.find((t) => t.id === raw && t.mode === side) : undefined;
+	if (custom) return { id: custom.id, base: DEFAULT_THEME_BY_MODE[side], custom };
 	const base = sideThemeFor(side, raw);
 	return { id: base, base, custom: null };
 }
@@ -305,6 +307,8 @@ interface ThemeContextValue {
 	themeLight: string;
 	themeDark: string;
 	customThemes: readonly CustomTheme[];
+	/** Material You, light and dark, where the device has dynamic colours; else empty. */
+	systemThemes: readonly CustomTheme[];
 	/** On this device only: Light, Dark, System (the device's light or dark) or Scheduled. */
 	appearanceMode: AppearanceMode;
 	/** On this device only: dark from `scheduleFrom` until `scheduleTo`, local time. */
@@ -332,16 +336,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const { data: settings } = queryHooks.useSettings();
 	const { data: loadedCustomThemes } = queryHooks.useCustomThemes();
 	const customThemes = loadedCustomThemes ?? NO_CUSTOM_THEMES;
+	const loadedSystemThemes = useSystemThemes();
+	const systemThemes = loadedSystemThemes ?? NO_CUSTOM_THEMES;
+	const themeChoices = useMemo(
+		() => [...systemThemes, ...customThemes],
+		[systemThemes, customThemes],
+	);
 	const saveMutation = queryHooks.useSaveSettings();
 
 	// Until settings load, trust what index.html already painted from the cache.
 	const isEinkMode = settings ? settings.einkMode : readCachedEinkMode();
 	// A custom theme chosen before the list loads would otherwise flash its side's default.
-	const isLoaded = settings !== undefined && loadedCustomThemes !== undefined;
+	const isLoaded =
+		settings !== undefined && loadedCustomThemes !== undefined && loadedSystemThemes !== undefined;
 	const themeMode = themeModeFor(settings?.themeMode);
 	const manualSide = themeSideFor(settings?.themeManual);
-	const lightSide = resolveSideTheme("light", settings?.themeLight, customThemes);
-	const darkSide = resolveSideTheme("dark", settings?.themeDark, customThemes);
+	const lightSide = resolveSideTheme("light", settings?.themeLight, themeChoices);
+	const darkSide = resolveSideTheme("dark", settings?.themeDark, themeChoices);
 	const prefersDark = useSyncExternalStore(subscribeColorScheme, prefersDarkScheme);
 	const scheduleFrom = settings?.themeScheduleFrom ?? DEFAULT_SETTINGS.THEME_SCHEDULE_FROM;
 	const scheduleTo = settings?.themeScheduleTo ?? DEFAULT_SETTINGS.THEME_SCHEDULE_TO;
@@ -358,9 +369,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 	const [armedId, setArmedId] = useState<string | null>(null);
 	const setTheme = useCallback(
 		(id: string, added?: CustomTheme) => {
-			const custom = added?.id === id ? added : customThemes.find((t) => t.id === id);
+			const custom = added?.id === id ? added : themeChoices.find((t) => t.id === id);
 			if (!custom && !isAppTheme(id)) return;
-			setArmedId(custom ? id : null);
+			setArmedId(isCustomThemeId(id) ? id : null);
 			const side = custom ? custom.mode : themeDefinition(id as AppTheme).mode;
 			const legacy = custom ? custom.mode : legacyThemeFor(id as AppTheme);
 			const patch = {
@@ -369,7 +380,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 			};
 			saveMutation.mutate(patch);
 		},
-		[saveMutation, rawReaderTheme, customThemes],
+		[saveMutation, rawReaderTheme, themeChoices],
 	);
 	const setAppearanceMode = useCallback(
 		(mode: AppearanceMode) => {
@@ -477,6 +488,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 				themeLight: lightSide.id,
 				themeDark: darkSide.id,
 				customThemes,
+				systemThemes,
 				appearanceMode,
 				scheduleFrom,
 				scheduleTo,

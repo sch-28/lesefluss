@@ -20,6 +20,8 @@ const db = vi.hoisted(() => ({
 }));
 const font = vi.hoisted(() => ({ resolve: () => {}, load: vi.fn() }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: true,
 	fontSize: 18,

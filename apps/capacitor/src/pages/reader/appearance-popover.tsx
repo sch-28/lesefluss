@@ -14,6 +14,7 @@ import {
 	ThemeCards,
 	themeCardActionClass,
 } from "../../components/appearance-pickers";
+import { AddFontButton, AddFontLabel } from "../../components/custom-fonts";
 import {
 	ColumnsControl,
 	layoutSummary,
@@ -23,7 +24,6 @@ import {
 import { PAGINATION_STYLE_OPTIONS } from "../../components/rsvp-pickers";
 import { useTheme } from "../../contexts/theme-context";
 import {
-	FONT_FAMILIES,
 	type SpacingPreset,
 	spacingPresetOf,
 	useAppearanceSettings,
@@ -92,9 +92,17 @@ const AppearancePopover: React.FC<Props> = ({
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { selectedTheme, activeSide, setTheme, appearanceMode, setAppearanceMode, customThemes } =
-		useTheme();
-	const customsFor = (side: ThemeSide) => customThemes.filter((t) => t.mode === side);
+	const {
+		selectedTheme,
+		activeSide,
+		setTheme,
+		appearanceMode,
+		setAppearanceMode,
+		customThemes,
+		systemThemes,
+	} = useTheme();
+	const customsFor = (side: ThemeSide) =>
+		[...systemThemes, ...customThemes].filter((t) => t.mode === side);
 	const navigate = useNavigate();
 	const openAppearanceSettings = () => {
 		handleOpenChange(false);
@@ -103,6 +111,8 @@ const AppearancePopover: React.FC<Props> = ({
 	const {
 		fontSize,
 		fontFamily,
+		font,
+		fontChoices,
 		lineSpacing,
 		letterSpacing,
 		wordSpacing,
@@ -129,7 +139,6 @@ const AppearancePopover: React.FC<Props> = ({
 			disabled={isEinkMode}
 		/>
 	);
-	const font = FONT_FAMILIES.find((f) => f.value === fontFamily) ?? FONT_FAMILIES[0];
 	const spacingPreset = spacingPresetOf({
 		line: lineSpacing,
 		letter: letterSpacing,
@@ -219,7 +228,7 @@ const AppearancePopover: React.FC<Props> = ({
 				) : subView === "font" ? (
 					<div className="flex flex-col gap-1 p-2" data-testid="appearance-fonts">
 						<SubViewTitle title="Font" onBack={() => setPickingFont(false)} />
-						{FONT_FAMILIES.map((f) => (
+						{fontChoices.map((f) => (
 							<button
 								key={f.value}
 								type="button"
@@ -235,6 +244,12 @@ const AppearancePopover: React.FC<Props> = ({
 								{f.value === fontFamily && <Check className="size-4 text-primary" />}
 							</button>
 						))}
+						<AddFontButton
+							onAdded={() => setPickingFont(false)}
+							className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-base text-muted-foreground hover:bg-muted"
+						>
+							<AddFontLabel compact />
+						</AddFontButton>
 					</div>
 				) : (
 					<div className="flex flex-col gap-4 px-4 pt-3" data-testid="appearance-rows">

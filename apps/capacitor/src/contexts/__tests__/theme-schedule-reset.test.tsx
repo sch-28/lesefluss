@@ -23,7 +23,8 @@ vi.mock("../../services/db/hooks", () => ({
 	},
 }));
 vi.mock("@capacitor/core", () => ({
-	Capacitor: { isNativePlatform: () => false },
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+	registerPlugin: () => ({}),
 	SystemBars: { setStyle: vi.fn() },
 	SystemBarsStyle: { Dark: "DARK", Light: "LIGHT" },
 }));

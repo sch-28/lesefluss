@@ -3,8 +3,11 @@ import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
 import { APPEARANCE_MODE_LABELS, type AppearanceMode } from "../contexts/theme-context";
 import { FONT_FAMILIES } from "../hooks/use-appearance-settings";
+import { isCustomFontId } from "../theme/custom-fonts";
 import type { CustomTheme } from "../theme/custom-theme";
+import type { FontFamily } from "../theme/reader-fonts";
 import type { ThemeDefinition } from "../theme/registry";
+import { AddFontButton, AddFontLabel, RemoveFontButton } from "./custom-fonts";
 import { customSwatchStyle } from "./settings/custom-themes";
 
 /** Light, Dark and System; Scheduled only while it is the mode, as Appearance alone sets its times. */
@@ -152,43 +155,67 @@ export function themeCardActionClass(compact = false) {
 export function FontCards({
 	value,
 	onChange,
+	fonts = FONT_FAMILIES,
+	canAdd = false,
+	canRemove = false,
 	compact = false,
 }: {
 	value: string;
 	onChange: (font: string) => void;
+	fonts?: readonly FontFamily[];
+	/** Ends the grid with an Add font card. */
+	canAdd?: boolean;
+	/** Gives each added font's card a remove button. */
+	canRemove?: boolean;
 	compact?: boolean;
 }) {
+	const count = fonts.length + (canAdd ? 1 : 0);
+	const spansRow = (i: number) => count % 2 === 1 && i === count - 1 && "col-span-2";
 	return (
 		<div className={cn("grid w-full grid-cols-2", compact ? "gap-2" : "gap-3")}>
-			{FONT_FAMILIES.map((f) => (
-				<button
-					key={f.value}
-					type="button"
-					onClick={() => onChange(f.value)}
-					aria-pressed={value === f.value}
-					aria-label={f.name}
+			{fonts.map((f, i) => (
+				<div key={f.value} className={cn("relative flex min-w-0", spansRow(i))}>
+					<button
+						type="button"
+						onClick={() => onChange(f.value)}
+						aria-pressed={value === f.value}
+						aria-label={f.name}
+						className={cn(
+							cardClass(value === f.value, compact),
+							"min-w-0 flex-1",
+							compact ? "flex-row justify-center gap-2" : "gap-1",
+						)}
+					>
+						<span
+							className={cn("font-semibold text-foreground", compact ? "text-base" : "text-2xl")}
+							style={{ fontFamily: f.stack }}
+						>
+							Aa
+						</span>
+						<span
+							className={cn(
+								"wrap-anywhere max-w-full font-medium text-foreground",
+								compact ? "text-xs" : "text-sm",
+							)}
+						>
+							{f.label}
+						</span>
+					</button>
+					{canRemove && isCustomFontId(f.value) && <RemoveFontButton font={f} />}
+				</div>
+			))}
+			{canAdd && (
+				<AddFontButton
 					className={cn(
-						cardClass(value === f.value, compact),
-						"min-w-0 [&:last-child:nth-child(odd)]:col-span-2",
+						cardClass(false, compact),
+						"min-w-0 border-dashed text-muted-foreground",
+						spansRow(count - 1),
 						compact ? "flex-row justify-center gap-2" : "gap-1",
 					)}
 				>
-					<span
-						className={cn("font-semibold text-foreground", compact ? "text-base" : "text-2xl")}
-						style={{ fontFamily: f.stack }}
-					>
-						Aa
-					</span>
-					<span
-						className={cn(
-							"wrap-anywhere max-w-full font-medium text-foreground",
-							compact ? "text-xs" : "text-sm",
-						)}
-					>
-						{f.label}
-					</span>
-				</button>
-			))}
+					<AddFontLabel compact={compact} />
+				</AddFontButton>
+			)}
 		</div>
 	);
 }
