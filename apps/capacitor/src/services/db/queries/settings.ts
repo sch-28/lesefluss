@@ -57,6 +57,8 @@ export async function getSettings(): Promise<Settings> {
 		readerFontFamily: DEFAULT_SETTINGS.READER_FONT_FAMILY,
 		readerBold: DEFAULT_SETTINGS.READER_BOLD,
 		readerTextAlign: DEFAULT_SETTINGS.READER_TEXT_ALIGN,
+		readerHyphenation: null,
+		readerCustomFont: null,
 		readerRuler: DEFAULT_SETTINGS.READER_RULER,
 		readerRulerLines: DEFAULT_SETTINGS.READER_RULER_LINES,
 		readerLineSpacing: DEFAULT_SETTINGS.READER_LINE_SPACING,

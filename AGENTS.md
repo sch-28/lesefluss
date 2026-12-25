@@ -124,7 +124,7 @@ Both the ESP32 firmware and the companion app (when implemented) must use the sa
 | `ble_on` | bool | true | Enable BLE server |
 | `brightness` | 10–100 | 100 | Backlight brightness (%) |
 | `reader_theme` | dark/sepia/light/high-contrast | dark | Reading theme |
-| `reader_font_size` | 12–28 | 17 | Reader font size (px) |
+| `reader_font_size` | 12–40 | 17 | Reader font size (px) |
 | `reader_font_family` | sans/serif/atkinson/opendyslexic/literata | sans | Reader font family |
 | `reader_line_spacing` | 1.2–2.4 | 1.8 | Reader line height multiplier |
 | `reader_margin` | 8–48 | 20 | Reader horizontal padding (px) |

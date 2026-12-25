@@ -34,6 +34,7 @@ export function useTypography(
 		marginPx: margin,
 		lang: hyphenationLang(language),
 		formatting,
+		hyphenation: appearance.hyphenation,
 	};
 	const key = JSON.stringify({ ...base, textWidth });
 	const align = appearance.textAlign;

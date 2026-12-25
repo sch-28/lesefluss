@@ -225,6 +225,7 @@ export const syncSettings = pgTable(
 		readerFontFamily: text("reader_font_family").notNull().default("sans"),
 		readerBold: boolean("reader_bold").notNull().default(false),
 		readerTextAlign: text("reader_text_align").notNull().default("left"),
+		readerHyphenation: boolean("reader_hyphenation"),
 		readerRuler: boolean("reader_ruler").notNull().default(false),
 		readerRulerLines: integer("reader_ruler_lines").notNull().default(1),
 		readerLineSpacing: real("reader_line_spacing").notNull().default(1.8),

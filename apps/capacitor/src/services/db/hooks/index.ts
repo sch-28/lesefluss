@@ -31,6 +31,7 @@ import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
 import { connectorHooks } from "./use-connectors";
+import { useCustomFontMutations, useCustomFonts } from "./use-custom-fonts";
 import { useCustomThemeMutations, useCustomThemes } from "./use-custom-themes";
 import { dangerZoneHooks } from "./use-danger-zone";
 import { glossaryHooks } from "./use-glossary";
@@ -118,6 +119,10 @@ export const queryHooks = {
 	/** The user's custom themes, without tombstones. */
 	useCustomThemes,
 	useCustomThemeMutations,
+
+	/** Fonts the user added on this device, registered for the reader. */
+	useCustomFonts,
+	useCustomFontMutations,
 
 	// ── Highlights ─────────────────────────────────────────────────────────
 	/** All highlights for a book, ordered by position. */

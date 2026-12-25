@@ -10,6 +10,7 @@ const base: Typography = {
 	wordSpacing: 0,
 	paragraphSpacing: 1.1,
 	isJustified: false,
+	hyphenation: null,
 	columnPx: 616,
 	marginPx: 20,
 	lang: "de",
@@ -33,6 +34,15 @@ describe("applyTypography", () => {
 		expect(style.getPropertyValue("--lf-margin")).toBe("20px");
 		expect(host.lang).toBe("de");
 		expect(host.dataset.formatting).toBe("full");
+	});
+
+	it("lets the hyphenation switch override what the alignment implies", () => {
+		const host = document.createElement("div");
+		applyTypography(host, { ...base, isJustified: true, hyphenation: false });
+		expect(host.style.getPropertyValue("--reader-text-align")).toBe("justify");
+		expect(host.style.getPropertyValue("--reader-hyphens")).toBe("");
+		applyTypography(host, { ...base, isJustified: false, hyphenation: true });
+		expect(host.style.getPropertyValue("--reader-hyphens")).toBe("auto");
 	});
 
 	it("clears what a later change turns off", () => {

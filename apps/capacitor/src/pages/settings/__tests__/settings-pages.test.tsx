@@ -51,6 +51,7 @@ const themeState = vi.hoisted(() => ({
 	theme: "dark",
 	themeLabel: "Dark",
 	customThemes: [],
+	systemThemes: [],
 	activeSide: "dark",
 	themeLight: "light",
 	themeDark: "dark",
@@ -100,7 +101,7 @@ vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: platf
 vi.mock("@/components/read-aloud/voice-sheet", () => ({ VoiceSheet: () => null }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useAppearanceSettings: () => ({ paginationStyle: "scroll" }),
+	useAppearanceSettings: () => ({ paginationStyle: "scroll", font: { label: "Literata" } }),
 }));
 vi.mock("@/services/telemetry", () => ({
 	getDeviceDiagnostics: () => Promise.resolve(null),
@@ -239,6 +240,7 @@ beforeEach(() => {
 		theme: "dark",
 		themeLabel: "Dark",
 		customThemes: [],
+		systemThemes: [],
 		activeSide: "dark",
 		themeLight: "light",
 		themeDark: "dark",
@@ -435,6 +437,42 @@ describe("Appearance page", () => {
 		expect(view.container.querySelector("[data-testid=theme-import-file]")).not.toBeNull();
 		await click(card as HTMLElement);
 		expect(themeState.setTheme).toHaveBeenCalledWith(dusk.id, undefined);
+	});
+
+	it("offers Material You on each side where the device has its colours, after the built-in themes", async () => {
+		const materialYou = (mode: "light" | "dark") => ({
+			id: `material-you-${mode}`,
+			name: "Material You",
+			mode,
+			colors: {
+				background: mode === "light" ? "#fefbff" : "#1a1b20",
+				foreground: mode === "light" ? "#1a1b20" : "#e2e2e9",
+				surface: mode === "light" ? "#f1f0f7" : "#2f3036",
+				accent: mode === "light" ? "#475d92" : "#b0c6ff",
+			},
+		});
+		Object.assign(themeState, {
+			systemThemes: [materialYou("light"), materialYou("dark")],
+			themeDark: "material-you-dark",
+		});
+		view = await renderPage(appearancePage);
+		const dark = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-dark]");
+		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
+		const darkCards = [...(dark?.querySelectorAll<HTMLElement>("[data-theme-card]") ?? [])];
+		expect(darkCards.at(-1)?.dataset.themeCard).toBe("material-you-dark");
+		expect(darkCards.at(-1)?.getAttribute("aria-pressed")).toBe("true");
+		const lightCard = light?.querySelector<HTMLElement>("[data-theme-card='material-you-light']");
+		expect(lightCard?.getAttribute("aria-label")).toBe(
+			"Material You, light theme, colours from your device",
+		);
+		expect(lightCard?.getAttribute("aria-pressed")).toBe("false");
+		await click(lightCard as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("material-you-light", undefined);
+	});
+
+	it("offers no Material You where the device gives no colours", async () => {
+		view = await renderPage(appearancePage);
+		expect(view.container.querySelector("[data-theme-card^='material-you']")).toBeNull();
 	});
 
 	it("sets the mode from the segmented control", async () => {

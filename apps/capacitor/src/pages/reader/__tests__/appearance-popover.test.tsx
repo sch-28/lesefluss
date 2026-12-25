@@ -5,6 +5,12 @@ import { click, type Rendered, render } from "../../../test/render";
 const appearance = vi.hoisted(() => ({
 	fontSize: 18,
 	fontFamily: "literata",
+	font: { value: "literata", label: "Literata", stack: "Literata, serif" },
+	fontChoices: [
+		{ value: "literata", label: "Literata", stack: "Literata, serif" },
+		{ value: "sans", label: "Sans", stack: "sans-serif" },
+	],
+	hyphenation: null,
 	isBold: false,
 	textAlign: "left",
 	readingRuler: { isOn: false, lines: 1 },
@@ -44,6 +50,7 @@ const themeState = vi.hoisted(() => ({
 	activeSide: "light",
 	appearanceMode: "system",
 	customThemes: [] as unknown[],
+	systemThemes: [] as unknown[],
 	setTheme: vi.fn(),
 	setAppearanceMode: vi.fn(),
 }));

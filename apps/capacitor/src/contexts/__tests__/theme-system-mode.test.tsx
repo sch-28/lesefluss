@@ -14,8 +14,13 @@ vi.mock("../../services/db/hooks", () => ({
 		useCustomThemes: () => ({ data: state.customThemes }),
 	},
 }));
+const native = vi.hoisted(() => ({
+	platform: "web",
+	getColors: vi.fn(),
+}));
 vi.mock("@capacitor/core", () => ({
-	Capacitor: { isNativePlatform: () => false },
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => native.platform },
+	registerPlugin: () => ({ getColors: native.getColors }),
 	SystemBars: { setStyle: vi.fn() },
 	SystemBarsStyle: { Dark: "DARK", Light: "LIGHT" },
 }));
@@ -192,6 +197,75 @@ describe("Custom themes", () => {
 		state.customThemes = [dusk];
 		state.settings = { ...state.settings, themeDark: dusk.id, einkMode: true };
 		await mount();
+		setDeviceDark(true);
+		expect(theme?.customTheme).toBeNull();
+		expect(html().style.getPropertyValue("--background")).toBe("");
+	});
+});
+
+describe("Material You", () => {
+	const colors = {
+		light: { background: "#fef7ff", foreground: "#1d1b20", surface: "#f3edf7", accent: "#65558f" },
+		dark: { background: "#1d1b20", foreground: "#e6e0e9", surface: "#322f35", accent: "#d0bcff" },
+	};
+	const html = () => document.documentElement;
+	afterEach(() => {
+		native.platform = "web";
+		native.getColors.mockReset();
+	});
+
+	it("paints the device's colours where Android has them, through the theme tokens", async () => {
+		native.platform = "android";
+		native.getColors.mockResolvedValue(colors);
+		state.settings = { ...state.settings, themeDark: "material-you-dark" };
+		await mount();
+		await act(async () => {});
+		setDeviceDark(true);
+		expect(theme?.systemThemes.map((t) => t.id)).toEqual([
+			"material-you-light",
+			"material-you-dark",
+		]);
+		expect(theme?.selectedTheme).toBe("material-you-dark");
+		expect(theme?.themeLabel).toBe("Material You");
+		expect(html().style.getPropertyValue("--background")).toBe("#1d1b20");
+		expect(document.body.style.getPropertyValue("--primary")).toBe("#d0bcff");
+	});
+
+	it("saves a pick on its side without the hard-to-read guard's arming", async () => {
+		native.platform = "android";
+		native.getColors.mockResolvedValue(colors);
+		await mount();
+		await act(async () => {});
+		act(() => theme?.setTheme("material-you-light"));
+		expect(state.save).toHaveBeenCalledWith({ themeLight: "material-you-light" });
+	});
+
+	it("falls back to the side's default below Android 12 and on the web", async () => {
+		native.platform = "android";
+		native.getColors.mockResolvedValue({});
+		state.settings = { ...state.settings, themeDark: "material-you-dark" };
+		await mount();
+		await act(async () => {});
+		setDeviceDark(true);
+		expect(theme?.systemThemes).toEqual([]);
+		expect(theme?.customTheme).toBeNull();
+		expect(theme?.theme).toBe("dark");
+		expect(html().style.getPropertyValue("--background")).toBe("");
+
+		view?.unmount();
+		native.platform = "web";
+		await mount();
+		setDeviceDark(true);
+		expect(native.getColors).toHaveBeenCalledTimes(1);
+		expect(theme?.customTheme).toBeNull();
+	});
+
+	it("keeps its own grey palette in e-ink mode", async () => {
+		native.platform = "android";
+		native.getColors.mockResolvedValue(colors);
+		state.settings = { ...state.settings, themeDark: "material-you-dark", einkMode: true };
+		await mount();
+		await act(async () => {});
 		setDeviceDark(true);
 		expect(theme?.customTheme).toBeNull();
 		expect(html().style.getPropertyValue("--background")).toBe("");

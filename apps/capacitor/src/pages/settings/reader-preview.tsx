@@ -21,6 +21,7 @@ export default function ReaderPreview() {
 		fontFamily,
 		isBold,
 		textAlign,
+		hyphenation,
 		lineSpacing,
 		margin,
 		letterSpacing,
@@ -67,7 +68,7 @@ export default function ReaderPreview() {
 							word: wordSpacing,
 							paragraph: paragraphSpacing,
 						}),
-						...textAlignVars(align),
+						...textAlignVars(align, hyphenation),
 					} as CSSProperties
 				}
 			>

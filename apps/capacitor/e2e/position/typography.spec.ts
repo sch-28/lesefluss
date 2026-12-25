@@ -22,12 +22,14 @@ const START = sectionStart(20, WORDS) + 2;
 
 const CHANGES: [string, Record<string, unknown>][] = [
 	["a larger font size", { fontSizePx: 26 }],
+	["the largest font size", { fontSizePx: 40 }],
 	["a smaller font size", { fontSizePx: 14 }],
 	["line spacing", { lineHeight: 2.3 }],
 	["letter and word spacing", { letterSpacing: 0.12, wordSpacing: 0.3 }],
 	["paragraph spacing", { paragraphSpacing: 2.6 }],
 	["another font", { fontFamily: "'Courier New', monospace" }],
 	["justify with hyphenation", { isJustified: true, lang: "en" }],
+	["justify without hyphenation", { isJustified: true, hyphenation: false, lang: "en" }],
 	["a narrower column and wider margins", { columnPx: 420, marginPx: 40 }],
 	["Book formatting off", { formatting: "off" }],
 	["Book formatting reduced", { formatting: "reduced" }],

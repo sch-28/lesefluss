@@ -24,6 +24,8 @@ import { StatusLineRows } from "@/components/settings/status-line-rows";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { TextSpacingRows } from "@/components/settings/text-spacing-rows";
 import {
+	FONT_FAMILIES,
+	hyphenates,
 	PAGE_TURN_REDUCE_MOTION_HINT,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
@@ -55,8 +57,10 @@ function ReaderSettings() {
 	const {
 		fontSize,
 		fontFamily,
+		fontChoices,
 		isBold,
 		textAlign,
+		hyphenation,
 		readingRuler,
 		lineSpacing,
 		margin,
@@ -79,6 +83,7 @@ function ReaderSettings() {
 		setFontFamily,
 		setBold,
 		setTextAlign,
+		setHyphenation,
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,
@@ -101,7 +106,18 @@ function ReaderSettings() {
 
 				<SettingsSection title="Text">
 					<SettingsRow stacked>
-						<FontCards value={fontFamily} onChange={setFontFamily} />
+						<FontCards
+							value={fontFamily}
+							onChange={setFontFamily}
+							fonts={fontChoices}
+							canAdd
+							canRemove
+						/>
+						{fontChoices.length > FONT_FAMILIES.length && (
+							<span className="text-muted-foreground text-xs">
+								Added fonts stay on this device.
+							</span>
+						)}
 					</SettingsRow>
 					<ToggleRow
 						id="reader-bold"
@@ -112,9 +128,16 @@ function ReaderSettings() {
 					<ToggleRow
 						id="reader-justify"
 						title="Justify text"
-						subtitle="Straight edges on both sides. Hyphenates long words."
+						subtitle="Straight edges on both sides."
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
+					/>
+					<ToggleRow
+						id="reader-hyphenation"
+						title="Hyphenate"
+						subtitle="Breaks long words at the end of a line."
+						checked={hyphenates(hyphenation, textAlign === "justify")}
+						onCheckedChange={setHyphenation}
 					/>
 					<BookFormattingRow />
 					<StepperRow

@@ -119,6 +119,11 @@ export const connectorKeys = {
 	all: ["settings", "connectors"] as const,
 };
 
+/** Outside `["settings"]`: added fonts are device-only, so a sync pull never re-reads them. */
+export const customFontKeys = {
+	all: ["custom-fonts"] as const,
+};
+
 /** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
 export const storageFileKeys = {
 	size: (bookId: string) => ["storage-file", "size", bookId] as const,

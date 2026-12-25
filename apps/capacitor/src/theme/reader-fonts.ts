@@ -22,7 +22,7 @@ export type FontFamily = {
 	name: string;
 	/** CSS font-family; undefined inherits the app's sans. */
 	stack?: string;
-	/** The bundled face (`FACES`) to load before laying text out in it. */
+	/** The face to load before laying text out in it: a bundled one (`FACES`) or an added font's. */
 	face?: string;
 };
 

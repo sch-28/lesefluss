@@ -603,6 +603,13 @@
       "when": 1788566400000,
       "tag": "0100_original_yields",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1788652800000,
+      "tag": "0101_reader_hyphenation",
+      "breakpoints": true
     }
   ]
 }

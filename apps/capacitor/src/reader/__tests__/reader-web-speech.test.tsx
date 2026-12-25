@@ -63,6 +63,8 @@ const db = vi.hoisted(() => ({
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: false,
 	fontSize: 18,
@@ -81,7 +83,7 @@ const mini = vi.hoisted(() => ({
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light", customThemes: [] }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title, right }: { title: string; right?: React.ReactNode }) => (
