@@ -13,6 +13,8 @@ export type SearchHits = {
 	isCapped: boolean;
 	/** The current hit lies past the place on screen, so the next step shows it rather than the one after. */
 	isAhead?: boolean;
+	/** The place lies past the last loaded hit of a capped list: no hit is current. */
+	isPast?: boolean;
 };
 
 /** The word whose text holds `char`. */

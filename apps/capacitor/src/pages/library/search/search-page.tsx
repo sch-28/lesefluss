@@ -90,7 +90,8 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 
 	const visible = (shownKind ? groups?.filter((g) => g.kind === shownKind) : groups) ?? [];
 	const results = visible.flatMap((g) => g.items);
-	const picked = isWide ? (results.find((r) => r.id === pickedId) ?? results[0] ?? null) : null;
+	const first = shownKind ? results[0] : (visible[0]?.overview ?? visible[0]?.items)?.[0];
+	const picked = isWide ? (results.find((r) => r.id === pickedId) ?? first ?? null) : null;
 	const hasQuery = normalizeQuery(input) !== "";
 	const isTyping = normalizeQuery(input) !== normalizeQuery(query);
 	const textNote = <TextSearchNote coverage={coverage} failed={text.failed} onRetry={text.retry} />;

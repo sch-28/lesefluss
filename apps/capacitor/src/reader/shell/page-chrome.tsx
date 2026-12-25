@@ -95,9 +95,9 @@ export function PageChrome({
 	const fullscreen = useReaderFullscreen(NO_PLAYBACK, view);
 	const browsing = useBrowsing(controller);
 	const { column, isWindowWide, headerColumn } = usePageColumns(appearance, spreadWidthPx);
-	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, (word) =>
-		pageLabel(pageOf(word), pageCount),
-	);
+	const placeOf = (word: number) => pageLabel(pageOf(word), pageCount);
+	const shown = pageLabel(page, pageCount);
+	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
 	const drawing = usePageDrawing(book, fullscreen, pageComment);
 	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, pageOf, sheets }, controller);

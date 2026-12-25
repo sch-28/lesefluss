@@ -22,8 +22,9 @@ export function useBrowseChrome(
 	/** False while RSVP shows, which never browses, or the voice's own bar says where it is. */
 	isStripShown: boolean,
 	isPaged: boolean,
-	/** Names places in pages where the view shows pages; text names them in percent. */
+	/** Names places, and the page on screen, in pages where the view shows pages; text in percent. */
 	placeOf?: (word: number) => string,
+	shownPlace?: string,
 ) {
 	const wordCount = outline?.wordCount ?? 0;
 	const router = useRouter();
@@ -34,9 +35,8 @@ export function useBrowseChrome(
 	};
 	const percent = placeOf ?? percentOf(wordCount);
 	const ask = () => {
-		const asked = browsing ? spotsToAsk(controller, wordCount, placeOf) : null;
-		if (asked) setSpots(asked);
-		else leave();
+		const asked = browsing ? spotsToAsk(controller, wordCount, placeOf, shownPlace) : null;
+		return asked ? setSpots(asked) : leave();
 	};
 	const shown = browsing && isStripShown ? controller : undefined;
 	const strip = shown && !isPaged && <BrowseStrip controller={shown} placeOf={percent} />;
@@ -56,7 +56,7 @@ export function useBrowseChrome(
 					}}
 				>
 					<DialogTitle>You're browsing</DialogTitle>
-					<DialogFooter>
+					<DialogFooter className="sm:flex-wrap">
 						<Button variant="ghost" onClick={() => setSpots(null)}>
 							Stay in the book
 						</Button>

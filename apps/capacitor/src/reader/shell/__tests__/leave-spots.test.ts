@@ -46,6 +46,15 @@ describe("hitAtWord (LESE-414.3)", () => {
 		expect(stepHit(hitAtWord(hits, 51), 1).index).toBe(2);
 	});
 
+	it("names no hit when the place lies past every loaded hit of a capped list (LESE-414)", () => {
+		const back = hitAtWord({ ...hits, isCapped: true }, 95);
+		expect(back).toMatchObject({ index: 2, isPast: true });
+		expect(stepHit(back, -1)).toMatchObject({ index: 2, isPast: false });
+		expect(stepHit(back, 1)).toMatchObject({ index: 0, isPast: false });
+		expect(hitAtWord({ ...hits, isCapped: true }, 30).isPast).toBeFalsy();
+		expect(hitAtWord(hits, 95).isPast).toBe(false);
+	});
+
 	it("makes current the hit at or after the word, else the last", () => {
 		expect(hitAtWord(hits, 0).index).toBe(0);
 		expect(hitAtWord(hits, 51).index).toBe(1);

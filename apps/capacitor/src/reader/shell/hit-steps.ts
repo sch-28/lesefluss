@@ -4,18 +4,20 @@ import type { SearchHits } from "./search-hits";
 
 export type HitsController = Pick<PositionController, "onBrowse">;
 
-/** The hits with the one current that ends after `word`, else the last: where Back to the saved place lands. */
+/** The hits with the one current that ends after `word`, else the last (past a capped list: none, see isPast). */
 export function hitAtWord(hits: SearchHits, word: number): SearchHits {
 	const after = hits.spans.findIndex((span) => span.end > word);
-	if (after < 0) return { ...hits, index: hits.spans.length - 1, isAhead: false };
+	if (after < 0)
+		return { ...hits, index: hits.spans.length - 1, isAhead: false, isPast: hits.isCapped };
 	return { ...hits, index: after, isAhead: hits.spans[after].start > word };
 }
 
 /** The next or previous hit, wrapping at the ends. */
 export function stepHit(hits: SearchHits, by: 1 | -1): SearchHits {
 	if (by === 1 && hits.isAhead) return { ...hits, isAhead: false };
+	if (by === -1 && hits.isPast) return { ...hits, isPast: false };
 	const count = hits.spans.length;
-	return { ...hits, index: (hits.index + by + count) % count, isAhead: false };
+	return { ...hits, index: (hits.index + by + count) % count, isAhead: false, isPast: false };
 }
 
 /**

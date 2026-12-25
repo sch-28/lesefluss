@@ -393,6 +393,20 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 		expect(router.state.location.search).toEqual({ at: 1005, q: "spice" });
 	});
 
+	it("on a wide screen previews the passage the All list shows first, not the best ranked (LESE-414)", async () => {
+		wide.on = true;
+		search.answer = () => [];
+		text.answer = (query) => {
+			const group = textGroup(query);
+			return { ...group, overview: [group.items[2], group.items[5]] };
+		};
+		await open("/tabs/library/search?q=spice");
+		await flush();
+		await flush();
+		const preview = view?.container.querySelector("[data-testid=search-preview]");
+		expect(preview?.textContent).toContain("long passage with spice inside t3");
+	});
+
 	it("keeps the other kinds when book text fails, and Try again searches it again", async () => {
 		search.answer = groupsFor;
 		text.fail = true;

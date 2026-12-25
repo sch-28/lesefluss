@@ -13,6 +13,9 @@ import { block, markupOf } from "../dom/__tests__/fixture";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	markBookFinished: vi.fn(async () => true),
+	markBookNotFinished: vi.fn(async () => {}),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
 	loadBookWordIndex: vi.fn(),
@@ -398,6 +401,62 @@ describe("the reader's features", () => {
 		await click(view.getButton("Close search"));
 		expect(hitStatus(view)).toBeNull();
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("after a jump and Back to the saved place, names the hit at or after it and steps on from there (LESE-414.3)", async () => {
+		db.getBook.mockResolvedValue({ ...(await db.getBook()), wordPosition: 20 });
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[0],
+		);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view)).toContain("Hit 1 of 4");
+		await click(view.getButton(/^Back to .*the saved place$/));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view), "the needles sit at words 5, 17, 29, 41; the place at 20").toContain(
+			"Hit 3 of 4",
+		);
+		await click(view.getButton("Next hit"));
+		expect(hitStatus(view), "Next shows the hit just past the place first").toContain("Hit 3 of 4");
+		await click(view.getButton("Previous hit"));
+		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("Mark as finished while browsing at the end saves the end as the place and ends the browse (LESE-414.1)", async () => {
+		view = await openReady();
+		await click(await menuItem(view, "Contents and annotations"));
+		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
+		if (!field) throw new Error("no percent field");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "100");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => {
+			field.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		});
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		await click(view.getButton("Mark as finished"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() =>
+			expect(
+				db.writeReaderPosition.mock.calls.length + db.updateBook.mock.calls.length,
+				"the browsed end is saved as the place",
+			).toBeGreaterThan(0),
+		);
+		const write = db.writeReaderPosition.mock.calls.at(-1) as unknown as
+			| [string, { wordPosition: number }]
+			| undefined;
+		expect(write?.[1].wordPosition, "75% would be word 36; the end is past it").toBeGreaterThan(36);
+		expect(view.queryButton("Read here, save this place"), "the browse ended").toBeNull();
 	});
 
 	it("closes the search hit bar on Escape", async () => {

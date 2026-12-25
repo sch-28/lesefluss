@@ -366,6 +366,24 @@ describe("finishing and leaving a PDF (LESE-414.1)", () => {
 		expect(goBack).not.toHaveBeenCalled();
 	});
 
+	it("leaving from an unlinked page a jump showed asks, naming the page on screen", async () => {
+		maps.unlinked.add(3);
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("browse-unlinked", { wordCount: 5 * WORDS_PER_PAGE, wordPosition: 1000 });
+		await goToPage(view, "Page 1 of 5, go to page", "4");
+		expect(isBrowsing(view)).toBe(true);
+		await click(view.getButton("Leave the book"));
+		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+			"Stay in the book",
+			"Keep Page 1 of 5",
+			"Save Page 4 of 5",
+		]);
+		const footer = dialog()?.querySelector("[data-slot=dialog-footer]");
+		// Page labels outgrow one row of the dialog from the sm breakpoint up.
+		expect(footer?.className).toContain("sm:flex-wrap");
+		expect(goBack).not.toHaveBeenCalled();
+	});
+
 	it("a search jump inside a one-page PDF leaves without two identical choices", async () => {
 		const renderer = fakePdf(1);
 		renderer.textLines = async () => [{ top: 0.1, bottom: 0.15, text: "w0 w1 needle w3" }];
