@@ -38,4 +38,5 @@ export * from "./sync-page-marks";
 export * from "./theme-file";
 export * from "./utf8";
 export * from "./web-storage-hosts";
+export * from "./wikipedia";
 export * from "./word-index";

@@ -316,7 +316,7 @@ The scrub bar (`reader/shell/scrub-bar.tsx`) scrubs and jumps; `pages/reader/per
 Long-press any word to enter selection mode (haptic tick via `services/haptics.ts`); keep the finger down and drag to extend, or drag the two handles afterwards. Desktop: mouse-drag across words.
 
 The floating toolbar has two steps:
-- **actions** (unsaved selection): Highlight, Note, Look up (single word only, disabled otherwise), Glossary, Comment (buddy read only). Highlight and Note save with the last-used colour (`localStorage` `lesefluss:highlight-color`); Note saves first so a note is never lost.
+- **actions** (unsaved selection): Highlight, Note, Look up (any selection; it opens the lookup drawer), Glossary, Comment (buddy read only). Highlight and Note save with the last-used colour (`localStorage` `lesefluss:highlight-color`); Note saves first so a note is never lost.
 - **styled** (saved highlight): colour swatches, Note, Share (buddy read only), Delete.
 
 Tapping a saved highlight, or long-pressing it, selects it in the styled step; dragging a handle then resizes it (committed on release). There is no close button: tapping outside dismisses, and a saved highlight stays saved. The Highlights tab of the annotations sheet lists all highlights; tap to jump.
@@ -329,7 +329,11 @@ Tapping a saved highlight, or long-pressing it, selects it in the styled step; d
 
 ### Dictionary lookup
 
-Tap the marked word a second time → opens a bottom-sheet with the definition from the catalog's `GET /dictionary` endpoint, backed by our own Wiktionary-derived data. Results cached permanently by react-query, keyed by word *and* book language.
+Tap the marked word a second time, or Look up on a selection → opens the lookup drawer (`pages/reader/dictionary-modal.tsx`). Its top row holds Translate (Google Translate page, source auto, target the device language), Search the web (DuckDuckGo) and Search Wikipedia, all opened through `openLink`; nothing leaves the device before one is tapped. Below it are sections, one per source, each loading and failing on its own: the Dictionary, then Wikipedia (`pages/reader/lookup-wikipedia-section.tsx`). A selection is trimmed of its surrounding punctuation but keeps its inner spaces (`lookupText` in `pages/reader/lookup-text.ts`), so a phrase is looked up whole; over `MAX_LOOKUP_WORDS` (6) words it is a passage, and the drawer queries nothing and keeps only the action row. A lookup opens at one fixed height (`h-[min(36rem,85vh)]`) with a scrolling body, and each section reserves its answer's height while loading, so no answer arriving moves the bottom-anchored drawer; a new section follows the same rule.
+
+The Dictionary section reads the catalog's `GET /dictionary` endpoint, backed by our own Wiktionary-derived data. Results cached permanently by react-query, keyed by word *and* book language.
+
+The Wikipedia section fetches the REST page summary (`services/wikipedia/client.ts`) from the edition of the book's language (device language without one), with no cookies and no referrer; only the looked-up text is in the request. It shows the extract with "Read on Wikipedia" and the CC BY-SA line, says when the title is ambiguous, has no article, or Wikipedia was not reached. The web and desktop CSPs allow only that summary path (`WIKIPEDIA_SUMMARY_SOURCE` in `packages/core`).
 
 The word is sent with its original casing and no normalisation — the server owns the lookup-key rule, so there is one definition of it rather than two that can drift, and casing disambiguates German homographs ("Bäume" the trees vs "bäume" the verb).
 

@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { copySelection } from "@/pages/reader/copy-selection";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import { HighlightNoteDrawer } from "@/pages/reader/highlight-note-drawer";
+import { lookupText } from "@/pages/reader/lookup-text";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
 import type { Book } from "@/services/db/schema";
 import type { ShownSelection } from "../input/selection";
@@ -85,12 +86,11 @@ export function SelectionBar({
 					ref={ref}
 					step={savedId ? "styled" : "actions"}
 					selectedColor={(savedRow?.color as HighlightColor | undefined) ?? null}
-					isSingleWord={words.start === words.end}
 					onHighlight={() => void (savedId ?? saved.create("yellow"))}
 					onCopy={thenDone(() => void copySelection(textOf(model, words)))}
 					onColorChange={saved.recolor}
 					onNote={() => setNote(savedRow?.note ?? "")}
-					onLookup={() => setLookup(textOf(model, words).replace(/[^\p{L}\p{N}'’-]/gu, ""))}
+					onLookup={() => setLookup(lookupText(textOf(model, words)) || null)}
 					onAddToGlossary={() => addToGlossary(textOf(model, words))}
 					onDelete={thenDone(saved.remove)}
 					onComment={onComment && thenDone(() => onComment(passage))}

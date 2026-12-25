@@ -37,8 +37,6 @@ export type SelectionToolbarStep = "actions" | "styled";
 interface SelectionToolbarProps {
 	step: SelectionToolbarStep;
 	selectedColor: HighlightColor | null;
-	/** Look up takes one word, so it is disabled (not hidden, to keep the bar steady) for phrases. */
-	isSingleWord: boolean;
 	onHighlight?: () => void;
 	/** Why this selection cannot be saved: Highlight and Note stay in place, disabled with it. */
 	unsavableHint?: string;
@@ -89,7 +87,6 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 		{
 			step,
 			selectedColor,
-			isSingleWord,
 			onHighlight,
 			unsavableHint,
 			onCopy,
@@ -125,13 +122,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 						/>
 					)}
 					<Action icon={Copy} label="Copy" onClick={onCopy} />
-					<Action
-						icon={Search}
-						label="Look up"
-						onClick={onLookup}
-						disabled={!isSingleWord}
-						disabledHint="Look up works on one word"
-					/>
+					<Action icon={Search} label="Look up" onClick={onLookup} />
 					{onAddToGlossary && (
 						<Action icon={BookMarked} label="Glossary" onClick={onAddToGlossary} />
 					)}

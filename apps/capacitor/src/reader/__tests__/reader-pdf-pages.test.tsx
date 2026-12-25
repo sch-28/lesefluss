@@ -808,6 +808,25 @@ describe("a PDF's pages in the reader", () => {
 			nothingSaved();
 		});
 
+		it("Look up takes a selection of several words whole, as a phrase (LESE-292)", async () => {
+			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
+			view = await openPdf("pdf-phrase", { wordPosition: WORDS_PER_PAGE });
+			await wait(100);
+			const area = pageArea(view) as HTMLElement;
+			await press(area, "pointerdown", atPage(0.14, 0.12), "touch");
+			await wait(LONG_PRESS_MS + 50);
+			await press(area, "pointerup", atPage(0.14, 0.12), "touch");
+			const handle = view.container.querySelector(
+				"[data-testid=selection-handle-end]",
+			) as HTMLElement;
+			const below = (x: number, y: number) => ({ clientX: 400 * x, clientY: 600 * y + 24 });
+			await press(handle, "pointerdown", below(0.14, 0.12), "touch");
+			await press(handle, "pointermove", below(0.19, 0.12), "touch");
+			await press(handle, "pointerup", below(0.19, 0.12), "touch");
+			await click(view.getButton("Look up"));
+			expect(document.querySelector("[data-testid=dictionary]")?.textContent).toBe("long sentence");
+		});
+
 		it("in the scroll strip, pressing the bar's Copy copies; it is no tap that closes the selection first", async () => {
 			setPageLayout("pdf-strip-select", "scroll");
 			pdf.open.mockResolvedValue(hyphenated(fakePdf(3)));
