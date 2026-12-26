@@ -42,8 +42,12 @@ export function useSearchResults(query: string): {
 	const textState = { failed: text.isError, retry: () => void text.refetch() };
 	if (!enabled) return { groups: [], isStale: false, text: textState };
 	const textGroup = text.isError ? null : text.data;
-	if (like.data === undefined || textGroup === undefined)
-		return { groups: null, isStale: false, text: textState };
+	if (like.data === undefined) return { groups: null, isStale: false, text: textState };
+	// The other kinds show while book text is still searched, unless they found nothing yet to show.
+	if (textGroup === undefined)
+		return like.data.length
+			? { groups: like.data, isStale: true, text: textState }
+			: { groups: null, isStale: false, text: textState };
 	const groups = textGroup ? [...like.data] : like.data;
 	if (textGroup) groups.splice(groups[0]?.kind === "book" ? 1 : 0, 0, textGroup);
 	return {

@@ -92,7 +92,7 @@ export function usePageSearch(
 				initialQuery={sheets.sheets.query}
 				onClose={() => sheets.setSheets(CLOSED)}
 				onJump={nav.start}
-				onJumpWord={goToWord}
+				onJumpWord={nav.jumpToWord}
 				placeOf={placeOf}
 			/>
 		),

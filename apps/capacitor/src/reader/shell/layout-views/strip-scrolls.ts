@@ -58,10 +58,12 @@ export function watchStripScrolls(
 		isScrolling: () => moving,
 		endScroll: onScrollEnd,
 	});
-	const stopHold = handle.onHold(() => {
-		if (!moving) return;
-		moving = false;
-		on.dropped();
+	const stopHold = handle.onHold({
+		hold() {
+			if (!moving) return;
+			moving = false;
+			on.dropped();
+		},
 	});
 	viewport.addEventListener("scroll", onScroll, { passive: true });
 	viewport.addEventListener("scrollend", onScrollEnd);

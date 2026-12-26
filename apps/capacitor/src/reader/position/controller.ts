@@ -339,7 +339,7 @@ export function createPositionController(options: {
 			if (aside) keep(browse.anchor);
 			commit("adopted");
 		},
-		jump(word, offered = false) {
+		jump(word, offered, offsetPx) {
 			if (owner.kind === "rsvp") return;
 			endAuto();
 			const target = at(word);
@@ -348,7 +348,7 @@ export function createPositionController(options: {
 			if (owner.kind === "voice" && (owner.playing || !offered))
 				return navigate(target.word, "jump", undefined, true);
 			if (!browse && target.word !== kept.word) startBrowse(kept, owner.kind === "voice");
-			show(target.word, undefined, true);
+			show(target.word, offsetPx, offsetPx === undefined ? true : undefined);
 			endDroppedTail();
 		},
 		jumpAside() {

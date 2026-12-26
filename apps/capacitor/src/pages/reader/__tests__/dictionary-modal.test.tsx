@@ -323,7 +323,7 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		await open("the dark tower");
 		expect(openLink).not.toHaveBeenCalled();
 		await click(bodyButton("Translate") as HTMLElement);
-		expect(openLink).toHaveBeenCalledOnce();
+		await vi.waitFor(() => expect(openLink).toHaveBeenCalledOnce());
 		const url = new URL(openLink.mock.calls[0][0]);
 		expect(url.host).toBe("translate.google.com");
 		expect(url.searchParams.get("text")).toBe("the dark tower");

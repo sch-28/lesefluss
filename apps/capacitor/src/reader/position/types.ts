@@ -62,8 +62,8 @@ export type PositionController = import("./jump-history").JumpHistory &
 		tapWord(word: number): void;
 		/** A newer position from another device: while browsing it moves only the anchor, the view stays; an aside browse's kept word moves with it, so Read here saves no older word. */
 		adopt(word: number): void;
-		/** A search, contents or link jump: browses there, saving nothing until the reader reads there. `offered` (Go there) browses with the voice paused too. */
-		jump(word: number, offered?: boolean): void;
+		/** A search, contents or link jump: browses there, saving nothing until the reader reads there. `offered` (Go there) browses with the voice paused too; `offsetPx`: the view shows the word there already, so nothing scrolls. */
+		jump(word: number, offered?: boolean, offsetPx?: number): void;
 		/** A jump to a page no word marks: browses with the position as it was, so Back returns and Read here saves nothing. False unless the view owns the position (not while RSVP or the voice holds it, playing or paused). */
 		jumpAside(): boolean;
 		/** Ends browse at the anchor; nothing is saved. */

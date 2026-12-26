@@ -19,31 +19,31 @@ export function useSearchHits(
 		(next: SearchHits | null) => {
 			setHits(next);
 			if (next) goToWord(next.spans[next.index].start);
+			return !!next;
 		},
 		[goToWord],
 	);
 	const start = useCallback(
 		(charOffset: number, query: string) =>
-			searchable && show(searchHits(searchable.text, searchable.wordChars, query, charOffset)),
+			!!searchable && show(searchHits(searchable.text, searchable.wordChars, query, charOffset)),
 		[searchable, show],
 	);
 	/** A library text hit opened here: its words marked from `word` on; false when none are here. */
-	const startAtWord = useCallback(
-		(word: number, query: string) => {
-			if (!searchable) return false;
-			const at = searchable.wordChars[word] ?? 0;
-			const found = searchHits(searchable.text, searchable.wordChars, query, at);
-			show(found);
-			return !!found;
-		},
-		[searchable, show],
-	);
+	const startAtWord = (word: number, query: string) =>
+		start(searchable?.wordChars[word] ?? 0, query);
 	const step = useHitSteps(controller, hits, show, setHits);
 	const close = useCallback(() => setHits(null), []);
-
+	/** A highlight or note hit: an earlier text hit's bar would step away from it. */
+	const jumpToWord = useCallback(
+		(word: number) => {
+			setHits(null);
+			goToWord(word);
+		},
+		[goToWord],
+	);
 	const marks = hits?.marks;
 	useEffect(() => decorations?.set("search", marks ?? []), [decorations, marks]);
-	return { hits, start, startAtWord, step, close };
+	return { hits, start, startAtWord, step, close, jumpToWord };
 }
 
 export type SearchHitNav = ReturnType<typeof useSearchHits>;

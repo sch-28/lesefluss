@@ -21,8 +21,9 @@ import { wikipediaEdition, wikipediaSearchUrl } from "../../services/wikipedia/c
 import { openLink } from "../../utils/open-link";
 import { hyphenationLang } from "./hyphenation-lang";
 import { OfflineDictionarySection, useOfflineLookup } from "./lookup-offline-sections";
-import { MAX_LOOKUP_WORDS, translateUrl, webSearchUrl, wordCount } from "./lookup-text";
+import { MAX_LOOKUP_WORDS, webSearchUrl, wordCount } from "./lookup-text";
 import { WikipediaSection } from "./lookup-wikipedia-section";
+import { openTranslation } from "./open-translation";
 
 export interface DictionaryModalProps {
 	/** Original casing, as the text appears in the book; a phrase keeps its spaces. */
@@ -114,11 +115,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-6">
 					{/* Nothing leaves the device for these until their tap. */}
 					<div className="flex flex-wrap gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => word && openLink(translateUrl(word))}
-						>
+						<Button variant="outline" size="sm" onClick={() => word && void openTranslation(word)}>
 							<Languages />
 							Translate
 						</Button>

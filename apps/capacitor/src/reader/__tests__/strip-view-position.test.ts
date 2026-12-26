@@ -178,6 +178,7 @@ function openZoomable(
 		controller,
 		view,
 		viewport,
+		handle,
 		saves,
 		settle,
 		zoom: {
@@ -438,7 +439,7 @@ describe("the scroll strip on the position controller", () => {
 		expect(saves).toEqual([{ word: 1800, source: "browse" }]);
 	});
 
-	it("LESE-413.8 ac-4: drawing scrolls the strip freely and writes nothing; Done brings the reading place back", async () => {
+	it("LESE-413.8 ac-4: drawing scrolls the strip freely and writes nothing; Done with no scroll keeps the reading place", async () => {
 		const { controller, view, viewport, handle, saves, shown, userScroll, settle } = open();
 		userScroll(1500);
 		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
@@ -452,25 +453,116 @@ describe("the scroll strip on the position controller", () => {
 		expect(controller.word()).toBe(1250);
 		await controller.flush();
 		expect(saves).toHaveLength(1);
+		userScroll(1500);
 		handle.release();
 		settle();
-		expect(viewport.scrollTop, "back where it was read").toBe(1500);
+		expect(viewport.scrollTop, "where it was read").toBe(1500);
+		expect(controller.browseAnchor(), "no browse").toBeNull();
 		expect(saves).toHaveLength(1);
 		userScroll(1700);
 		expect(saves.at(-1), "reading on saves again").toEqual({ word: 1350, source: "settle" });
 	});
 
+	it("C12b: Done after drawing scrolled away stays where the user drew, browsing, and saves nothing; Back returns", async () => {
+		const { controller, viewport, handle, saves, shown, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		for (const top of [1900, 2400, 2700]) userScroll(top);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the view stays where the user drew").toBe(2700);
+		expect(shown, "the page drawn on shows").toHaveBeenLastCalledWith(1850);
+		expect(controller.browseAnchor()?.word, "browsing, the saved place kept").toBe(1250);
+		await controller.flush();
+		expect(saves, "the drawn place is not saved").toEqual([{ word: 1250, source: "settle" }]);
+		controller.back();
+		settle();
+		expect(viewport.scrollTop, "Back returns to the saved place").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toHaveLength(1);
+	});
+
+	it("C12b: Read here after Done saves the place drawn on", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		userScroll(2700);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop).toBe(2700);
+		controller.readFromHere();
+		expect(saves.at(-1)).toEqual({ word: 1850, source: "browse" });
+		expect(controller.browseAnchor()).toBeNull();
+	});
+
+	it("C12b: drawing that ends on the saved word, or with a voice playing, stays no browse", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		userScroll(2700);
+		userScroll(1500.5);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "back on the kept place").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		controller.voice(() => {});
+		handle.hold();
+		userScroll(2700);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the voice holds the place: Done comes back").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+	});
+
+	it("C12b: Done on a page the text does not hold stays there, browsing with the saved word kept", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = openZoomable(
+			50,
+			undefined,
+			{
+				positions: linkedPages(
+					HEIGHTS.length,
+					{ starts: [0, 100, null, 200], status: ["lead", "lead", "unlinked", "lead"] },
+					300,
+				),
+				wordCount: 300,
+			},
+		);
+		expect(viewport.scrollTop).toBe(500);
+		handle.hold();
+		userScroll(3100);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the figure page stays").toBe(3100);
+		expect(controller.browseAnchor()?.word).toBe(50);
+		expect(controller.word()).toBe(50);
+		controller.back();
+		expect(viewport.scrollTop).toBe(500);
+		expect(saves).toEqual([]);
+	});
+
 	it("LESE-413.8 ac-4: a jump while drawing moves the place Done brings back, and writes nothing", () => {
-		const { view, viewport, handle, saves, userScroll, settle } = open({ word: 1250 });
+		const { viewport, handle, saves, view, settle } = open({ word: 1250 });
 		handle.hold();
 		view.jumpTo(3);
-		userScroll(600);
-		expect(viewport.scrollTop, "the drawing view stays where it was scrolled").toBe(600);
+		expect(viewport.scrollTop, "the drawing view stays where it was").toBe(1500);
 		handle.release();
 		settle();
 		expect(viewport.scrollTop, "the jump's page, as far down as the strip goes").toBe(
 			3800 - VIEWPORT,
 		);
+		expect(saves).toEqual([]);
+	});
+
+	it("C12b: a jump while drawing, then a scroll, stays where the user drew and keeps the browse's saved place", () => {
+		const { controller, view, viewport, handle, saves, userScroll, settle } = open({ word: 1250 });
+		handle.hold();
+		view.jumpTo(3);
+		userScroll(600);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the user's scroll is the last move").toBe(600);
+		expect(controller.browseAnchor()?.word).toBe(1250);
 		expect(saves).toEqual([]);
 	});
 
@@ -492,8 +584,6 @@ describe("the scroll strip on the position controller", () => {
 		expect(viewport.scrollTo, "the glide stops where it is").toHaveBeenLastCalledWith({
 			top: 1900,
 		});
-		viewport.scrollTop = 2300;
-		settle();
 		handle.release();
 		settle();
 		expect(viewport.scrollTop, "Done shows where drawing began").toBe(1900);

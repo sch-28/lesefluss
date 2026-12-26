@@ -22,15 +22,19 @@ export function TextHitPlace({
 		queryFn: () => textPlace(bookId, char),
 		gcTime: PLACE_GC_MS,
 	});
-	return <>{textHitPlaceLine(data ?? null, more, book) || " "}</>;
+	const place = textHitPlaceLine(data ?? null, more);
+	if (!book) return <span className="min-w-0 truncate">{place || " "}</span>;
+	// The place gets its room first: a long title must not push the chapter and "+n" out of a narrow row.
+	return (
+		<>
+			<span className="min-w-0 truncate">{book}</span>
+			{place && <span className="max-w-[65%] shrink-0 truncate ps-1">· {place}</span>}
+		</>
+	);
 }
 
-export function textHitPlaceLine(
-	place: TextPlace | null,
-	more?: number,
-	book?: string | null,
-): string {
-	const parts = [book, ...(place ? [place.chapter, formatPercent(place.share)] : [])].filter(
+export function textHitPlaceLine(place: TextPlace | null, more?: number): string {
+	const parts = (place ? [place.chapter, formatPercent(place.share)] : []).filter(
 		(part): part is string => !!part,
 	);
 	if (more) parts.push(`+${formatCount(more)} more ${more === 1 ? "passage" : "passages"}`);

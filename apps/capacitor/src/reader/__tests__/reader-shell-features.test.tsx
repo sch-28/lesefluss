@@ -723,6 +723,45 @@ describe("the reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("LESE-412.2 ac-2: opening a highlight or note hit closes an earlier text-hit bar", async () => {
+		db.getHighlightsByBook.mockResolvedValue([
+			{
+				id: "h1",
+				bookId,
+				startWord: 36,
+				startCharInWord: 0,
+				endWord: 37,
+				endCharInWord: 0,
+				color: "yellow",
+				text: "p3w0 p3w1",
+				note: "another needle",
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		] as never);
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		const textHit = document.querySelector<HTMLButtonElement>(
+			"[data-testid=search-result][data-kind=text]",
+		);
+		await click(textHit as HTMLButtonElement);
+		expect(hitStatus(view)).toContain("Hit 1 of 4");
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(view.getButton(/^Highlights and notes/));
+		const highlight = document.querySelector<HTMLButtonElement>(
+			"[data-testid=search-result][data-kind=highlight]",
+		);
+		await click(highlight as HTMLButtonElement);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text()).toContain("p3w0");
+		expect(hitStatus(view), "the text hits' bar is gone").toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("gives the focus back to the book after a jump from search or contents, so the keys page it (LESE-255)", async () => {
 		db.getBookmarksByBook.mockResolvedValue([
 			{ id: "b1", bookId: "x", word: 30, label: "Marked", createdAt: 1, updatedAt: 1 },

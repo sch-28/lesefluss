@@ -20,7 +20,7 @@ type Props = {
 	wordCount: number;
 	/** A jump preview: the saved position stays until the user reads there. */
 	goToWord: (word: number) => void;
-	onSearchJump: (charOffset: number, query: string) => void;
+	searchHits: { start(charOffset: number, query: string): void; jumpToWord(word: number): void };
 	glossary: GlossaryInput;
 	hostRef: { readonly current: HTMLElement | null };
 };
@@ -41,10 +41,10 @@ export function ReaderSheets(props: Props) {
 				isOpen={sheets.search}
 				onClose={close}
 				content={props.text}
-				onJump={props.onSearchJump}
+				onJump={props.searchHits.start}
 				highlights={highlights}
 				wordCount={props.wordCount}
-				onJumpWord={goToWord}
+				onJumpWord={props.searchHits.jumpToWord}
 				initialQuery={sheets.query}
 				onCloseAutoFocus={refocus}
 			/>
@@ -63,7 +63,7 @@ export function ReaderSheets(props: Props) {
 				onRenameBookmark={(id, label) => rename({ id, bookId: book.id, label })}
 				onDeleteBookmark={(id) => remove({ id, bookId: book.id })}
 				highlights={highlights}
-				onJumpHighlight={(h) => goToWord(h.startWord)}
+				onJumpHighlight={(h) => props.searchHits.jumpToWord(h.startWord)}
 				glossary={glossary}
 				currentBookId={book.id}
 				onOpenEntry={(entry) => {

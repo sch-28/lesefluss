@@ -284,6 +284,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N24c: { test: UNMADE, title: "N24c:" },
 	C11: { test: SAMPLE_ANCHOR, title: "C11:" },
 	C12: { test: "src/reader/pages/__tests__/use-page-pointers.test.tsx", title: "C12:" },
+	C12b: { test: STRIP_VIEW, title: "C12b:" },
 	N24: [
 		{ test: UNMADE, title: "N24:" },
 		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N24:" },

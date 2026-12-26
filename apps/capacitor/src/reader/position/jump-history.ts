@@ -29,9 +29,9 @@ export function withJumpHistory(base: Base): PositionController {
 	const canStep = () => base.browseAnchor() !== null && base.playback() === null;
 	return {
 		...base,
-		jump(word, offered) {
+		jump(word, offered, offsetPx) {
 			const from = base.kept();
-			base.jump(word, offered);
+			base.jump(word, offered, offsetPx);
 			const to = base.kept();
 			if (base.browseAnchor() === null || to === from || to.word === from.word) return;
 			earlier.push(from);

@@ -70,7 +70,11 @@ describe("search layout", () => {
 		await flush();
 		const row = r.container.querySelector("[data-testid=search-result]");
 		expect(row?.children).toHaveLength(2);
-		expect(r.text()).toContain("A Rather Long Book Title For A Phone · Two · 50%");
+		const [book, place] = [...(row?.children[1].children[1].children ?? [])];
+		expect(book?.textContent).toBe("A Rather Long Book Title For A Phone");
+		expect(place?.textContent).toBe("· Two · 50%");
+		expect(book?.className, "LESE-412.2: a long title truncates first").toContain("min-w-0");
+		expect(place?.className, "the place keeps its room").toContain("shrink-0");
 	});
 
 	it("says Show all N+ for a capped group", async () => {

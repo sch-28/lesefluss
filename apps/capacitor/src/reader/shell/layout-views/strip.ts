@@ -1,5 +1,6 @@
 import { stripBrowsePace } from "../../../pages/reader/browse-detector";
 import { insetPerJump } from "../../layouts/jump-target";
+import type { StripPlace } from "../../pages/strip-geometry";
 import type { HeldStrip } from "../../pages/strip-hold";
 import type { KeptWord, PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
@@ -91,6 +92,18 @@ export function attachStripView(
 		browsePace: stripBrowsePace(screensBetween),
 	};
 
+	// Done after drawing in Scroll stays where the user drew; away from the place it browses there (C12b).
+	const browseWhereDrawn = (on: HeldStrip, held: StripPlace) => {
+		if (strip !== on || controller.playback() !== null) return false;
+		const { page, word } = topOf(on);
+		if (page === held.page && word === wordAt(held)) return false;
+		turned = null;
+		if (word !== null) controller.jump(word, true, offsetAt(on, word));
+		else if (!controller.jumpAside()) return false;
+		show(page, word);
+		return true;
+	};
+
 	let unmount: (() => void) | null = null;
 	const mount = (handle: HeldStrip) => {
 		unmount?.();
@@ -107,10 +120,12 @@ export function attachStripView(
 			dropped: () => controller.dropScroll(),
 		});
 		const detach = controller.attach(view);
+		const stopStay = handle.onHold({ stay: (held) => browseWhereDrawn(handle, held) });
 		const done = () => {
 			if (unmount !== done) return;
 			unmount = null;
 			detach();
+			stopStay();
 			stopScrolls();
 			strip = null;
 		};

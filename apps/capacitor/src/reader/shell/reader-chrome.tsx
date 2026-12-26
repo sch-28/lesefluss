@@ -214,7 +214,7 @@ export function ReaderChrome({
 					viewWord={tracked.word ?? 0}
 					wordCount={outline.wordCount}
 					goToWord={goToWord}
-					onSearchJump={search.start}
+					searchHits={search}
 					glossary={props.glossary}
 					hostRef={props.hostRef}
 				/>

@@ -58,7 +58,7 @@ export function SearchResultRow({ result, cover, isSelected = false, onOpen }: P
 					<MarkedText value={result.title} />
 				</span>
 				{lookup ? (
-					<span className={cn(LIST_ROW_SUB, "truncate")}>
+					<span className={cn(LIST_ROW_SUB, "flex min-w-0")}>
 						<TextHitPlace
 							bookId={lookup.bookId}
 							char={lookup.char}

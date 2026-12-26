@@ -27,6 +27,7 @@ vi.mock("@/services/search/library-search", async (importOriginal) => ({
 const text = vi.hoisted(() => ({
 	answer: null as ((query: string) => SearchGroup | null) | null,
 	fail: false,
+	hold: null as Promise<void> | null,
 	calls: 0,
 	coverage: {
 		available: true,
@@ -39,6 +40,7 @@ vi.mock("@/services/search/text-search", () => ({
 	searchText: async (query: string) => {
 		text.calls++;
 		if (text.fail) throw new Error("fts5: syntax error");
+		if (text.hold) await text.hold;
 		return text.answer?.(query) ?? null;
 	},
 }));
@@ -422,6 +424,28 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 		expect(text.calls).toBe(before + 1);
 		expect(view?.text()).not.toContain("Search failed");
 		expect(view?.container.querySelector("[data-testid=search-group-text]")).not.toBeNull();
+	});
+
+	it("LESE-412.2: shows the other kinds while book text is still searched, then adds the passages", async () => {
+		search.answer = groupsFor;
+		text.answer = textGroup;
+		let release = () => {};
+		text.hold = new Promise((resolve) => {
+			release = resolve;
+		});
+		try {
+			await open("/tabs/library/search?q=spice");
+			await flush();
+			expect(rows()[0]?.textContent).toContain("spice book");
+			expect(view?.container.querySelector("[data-testid=search-group-text]")).toBeNull();
+			expect(view?.container.querySelector("[aria-busy=true]"), "still searching").not.toBeNull();
+			release();
+			await flush();
+			expect(view?.container.querySelector("[data-testid=search-group-text]")).not.toBeNull();
+			expect(view?.container.querySelector("[aria-busy=true]")).toBeNull();
+		} finally {
+			text.hold = null;
+		}
 	});
 
 	it("says Search failed, not Nothing found, when only book text could have matched", async () => {
