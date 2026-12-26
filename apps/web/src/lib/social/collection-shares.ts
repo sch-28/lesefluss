@@ -8,6 +8,7 @@ import {
 	type CollectionShareSnapshot,
 	type CollectionShares,
 	collectionShareMatcher,
+	SHA256_HEX,
 	SHARE_DAILY_LIMIT,
 	SHARE_TTL_DAYS,
 } from "@lesefluss/core";
@@ -23,13 +24,16 @@ import {
 	ne,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	type SocialCollectionShare,
+	type StoredCollectionShareEntry,
 	socialCollectionShare,
 	socialCollectionTakedown,
 	socialShareConsent,
+	syncBooks,
 	syncCollectionBooks,
 	syncCollectionEntries,
 	syncCollections,
@@ -59,18 +63,111 @@ function storageOf(
 async function digestEntries(
 	key: string,
 	entries: CollectionShareBody["entries"],
-): Promise<CollectionShareEntry[]> {
+): Promise<StoredCollectionShareEntry[]> {
 	const digest = await collectionShareMatcher(key);
-	const out: CollectionShareEntry[] = [];
+	const out: StoredCollectionShareEntry[] = [];
 	for (const entry of entries) {
 		out.push({
 			title: entry.title,
 			number: entry.number ?? null,
 			matchKey: entry.sourceSha256 ? await digest(entry.sourceSha256) : null,
 			...storageOf(entry),
+			...(!entry.sourceSha256 && entry.bookId ? { waitingBookId: entry.bookId } : {}),
 		});
 	}
 	return out;
+}
+
+const waitingBookIdsOf = (entries: readonly StoredCollectionShareEntry[] | null | undefined) =>
+	(entries ?? []).flatMap((e) => (e.waitingBookId ? [e.waitingBookId] : []));
+
+/**
+ * Keys the places of the sender's open shares that went out before their
+ * book's file hash was read, once that hash is on the server: friends' copies
+ * then link up without a new version of the list.
+ */
+export async function keyWaitingShareEntries(tx: Tx, senderId: string): Promise<void> {
+	const shares = await tx
+		.select({
+			id: socialCollectionShare.id,
+			matchKey: socialCollectionShare.matchKey,
+			entries: socialCollectionShare.entries,
+			appliedList: socialCollectionShare.appliedList,
+		})
+		.from(socialCollectionShare)
+		.where(
+			and(
+				eq(socialCollectionShare.senderId, senderId),
+				inArray(socialCollectionShare.status, ["pending", "accepted"]),
+				isNotNull(socialCollectionShare.matchKey),
+				or(
+					sql`jsonb_path_exists(${socialCollectionShare.entries}, '$[*].waitingBookId')`,
+					sql`jsonb_path_exists(${socialCollectionShare.appliedList}, '$.entries[*].waitingBookId')`,
+				),
+			),
+		)
+		// A re-share, an answer or an end committed meanwhile would otherwise be written over.
+		.for("update");
+	const waiting = [
+		...new Set(
+			shares.flatMap((s) => [
+				...waitingBookIdsOf(s.entries),
+				...waitingBookIdsOf(s.appliedList?.entries),
+			]),
+		),
+	];
+	if (waiting.length === 0) return;
+	const hashed = await tx
+		.select({ bookId: syncBooks.bookId, sourceSha256: syncBooks.sourceSha256 })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, senderId),
+				inArray(syncBooks.bookId, waiting),
+				eq(syncBooks.deleted, false),
+				isNotNull(syncBooks.sourceSha256),
+			),
+		);
+	const shaOf = new Map(
+		hashed.flatMap((b) =>
+			b.sourceSha256 && SHA256_HEX.test(b.sourceSha256.toLowerCase())
+				? [[b.bookId, b.sourceSha256.toLowerCase()] as const]
+				: [],
+		),
+	);
+	if (shaOf.size === 0) return;
+	for (const share of shares) {
+		if (!share.matchKey) continue;
+		const digest = await collectionShareMatcher(share.matchKey);
+		const keyed = async (entries: StoredCollectionShareEntry[]) => {
+			let changed = false;
+			const out: StoredCollectionShareEntry[] = [];
+			for (const entry of entries) {
+				const sha = entry.waitingBookId ? shaOf.get(entry.waitingBookId) : undefined;
+				if (!sha) {
+					out.push(entry);
+					continue;
+				}
+				const { waitingBookId: _, ...rest } = entry;
+				out.push({ ...rest, matchKey: await digest(sha) });
+				changed = true;
+			}
+			return changed ? out : null;
+		};
+		const entries = share.entries ? await keyed(share.entries) : null;
+		const applied = share.appliedList ? await keyed(share.appliedList.entries) : null;
+		if (!entries && !applied) continue;
+		// updatedAt stays: it counts against the sender's daily share limit.
+		await tx
+			.update(socialCollectionShare)
+			.set({
+				...(entries ? { entries } : {}),
+				...(applied && share.appliedList
+					? { appliedList: { ...share.appliedList, entries: applied } }
+					: {}),
+			})
+			.where(eq(socialCollectionShare.id, share.id));
+	}
 }
 
 async function isCollectionTakenDown(

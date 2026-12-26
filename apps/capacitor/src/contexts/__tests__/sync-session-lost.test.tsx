@@ -5,6 +5,9 @@ import { type Rendered, render } from "../../test/render";
 const toastError = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Set<() => void>());
 const abandonBackup = vi.hoisted(() => vi.fn(async () => {}));
+const scheduleSharedCopyLinks = vi.hoisted(() => vi.fn());
+const stopFingerprintQueue = vi.hoisted(() => vi.fn());
+const startFingerprintQueue = vi.hoisted(() => vi.fn(() => stopFingerprintQueue));
 
 vi.mock("@capacitor/app", () => ({
 	App: {
@@ -27,6 +30,8 @@ vi.mock("../../services/social/cache", () => ({
 	invalidateAfterSync: vi.fn(),
 	useIsOnline: () => true,
 }));
+vi.mock("../../services/social/collection-shares", () => ({ scheduleSharedCopyLinks }));
+vi.mock("../../services/connectors/storage-fingerprint-queue", () => ({ startFingerprintQueue }));
 vi.mock("../../services/sync/original-upload", () => ({
 	resumeOriginalUploads: vi.fn(async () => {}),
 }));
@@ -78,6 +83,9 @@ afterEach(() => {
 	view?.unmount();
 	view = null;
 	toastError.mockClear();
+	scheduleSharedCopyLinks.mockClear();
+	startFingerprintQueue.mockClear();
+	stopFingerprintQueue.mockClear();
 	vi.mocked(adoptSyncIdentity).mockClear();
 	vi.unstubAllGlobals();
 });
@@ -141,5 +149,26 @@ describe("SyncProvider signing out", () => {
 		expect(abandonBackup.mock.invocationCallOrder[0]).toBeLessThan(
 			vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
 		);
+	});
+});
+
+describe("SyncProvider and lists shared with this library (LESE-418)", () => {
+	it("starts fingerprinting and links shared places once signed in, and stops on leaving", async () => {
+		serveSession({ email: "a@b.c" });
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(startFingerprintQueue).toHaveBeenCalledOnce();
+		expect(scheduleSharedCopyLinks).toHaveBeenCalled();
+		view.unmount();
+		view = null;
+		expect(stopFingerprintQueue).toHaveBeenCalledOnce();
+	});
+
+	it("does neither for a web user who is not signed in", async () => {
+		serveSession(null);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(startFingerprintQueue).not.toHaveBeenCalled();
+		expect(scheduleSharedCopyLinks).not.toHaveBeenCalled();
 	});
 });

@@ -424,11 +424,7 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 		},
 	];
 
-	it("fingerprints the book before the list goes out, so its place carries the match", async () => {
-		let open = () => {};
-		state.gate = new Promise((resolve) => {
-			open = resolve;
-		});
+	it("sends the list at once without reading the file; the place names the book for the server to key later (LESE-418)", async () => {
 		view = await render(
 			<ShareCollectionSheet
 				isOpen
@@ -442,43 +438,19 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 		await act(async () =>
 			view?.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click(),
 		);
-		expect(view.text()).toContain("Reading the file from your storage once");
-		expect(view.getButton("Share with Anna").disabled).toBe(true);
-		open();
-		state.gate = null;
-		await settle(() => view?.getButton("Share with Anna").disabled === false);
+		expect(view.text()).not.toContain("Reading the file from your storage once");
 		await click(view.getButton("Share with Anna"));
 		const [sent] = state.shared as Array<{
 			readTogether?: boolean;
-			entries: Array<{ title: string; sourceSha256: string | null }>;
+			entries: Array<{ title: string; sourceSha256: string | null; bookId?: string }>;
 		}>;
 		expect(sent?.readTogether).toBe(true);
-		expect(sent?.entries.map((e) => [e.title, e.sourceSha256])).toEqual([
-			["Runaways", sha256Of(state.file)],
-			["Pride", "c".repeat(64)],
+		expect(sent?.entries.map((e) => [e.title, e.sourceSha256, e.bookId])).toEqual([
+			["Runaways", null, "runaways"],
+			["Pride", "c".repeat(64), undefined],
 		]);
-		expect(state.events).toEqual(["push", "share"]);
-	});
-
-	it("holds the share on a failed read until Retry finds the file", async () => {
-		state.failNext = "SOURCE_NOT_FOUND";
-		view = await render(
-			<ShareCollectionSheet
-				isOpen
-				onClose={() => {}}
-				collectionId="c1"
-				collectionName="Runaways"
-				slots={slots()}
-			/>,
-		);
-		await act(async () =>
-			view?.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click(),
-		);
-		await settle(() => view?.queryButton("Retry") !== null);
-		expect(view.text()).toContain("This file is no longer there.");
-		expect(view.getButton("Share with Anna").disabled).toBe(true);
-		await click(view.getButton("Retry"));
-		await settle(() => view?.getButton("Share with Anna").disabled === false);
+		expect(state.asked).toEqual([]);
+		expect(state.events).toEqual(["share"]);
 	});
 });
 

@@ -30,11 +30,7 @@ import { entryTitle } from "@/utils/entry-title";
 import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet";
 import { CARD_TITLE } from "../../components/card";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
-import {
-	needsStorageFingerprint,
-	StorageFingerprintNote,
-	useStorageFingerprints,
-} from "../../components/connectors/storage-fingerprint-note";
+import { needsStorageFingerprint } from "../../components/connectors/storage-fingerprint-note";
 import CoverImage from "../../components/cover-image";
 import { useDownloadSizeConfirm } from "../../components/download-size-confirm";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../../components/list-row";
@@ -43,6 +39,7 @@ import { CollectionReadCards } from "../../components/social/collection-read-car
 import { TintedCover } from "../../components/tinted-cover";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
+import { prioritiseFingerprints } from "../../services/connectors/storage-fingerprint-queue";
 import { hasStoragePlace, storageReachOf } from "../../services/connectors/streamed-book";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
@@ -143,9 +140,17 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const shown = isReordering ? movable : slots;
 	const sharing = useCollectionSharing(collection, slots);
 	// Reading the list together matches both readers' books by their files' fingerprints.
-	const unfingerprinted =
-		sharing.together.length > 0 ? memberBooks.filter(needsStorageFingerprint).map((b) => b.id) : [];
-	const fingerprints = useStorageFingerprints(unfingerprinted, unfingerprinted.length > 0);
+	const unfingerprintedKey =
+		sharing.together.length > 0
+			? memberBooks
+					.filter(needsStorageFingerprint)
+					.map((b) => b.id)
+					.join("\n")
+			: "";
+	useEffect(() => {
+		if (unfingerprintedKey)
+			void prioritiseFingerprints(unfingerprintedKey.split("\n"), { retry: false }).catch(() => {});
+	}, [unfingerprintedKey]);
 	const listPlaces = useSharedListPlaces(sharing.heldShare, entries);
 	const senderName = sharing.heldShare?.sender?.name ?? "your friend";
 
@@ -443,18 +448,6 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			{sharing.updateBanner}
 			<WatchedFolderNote collection={collection} />
 			<CollectionOfflineCard collection={collection} books={memberBooks} />
-			{fingerprints.state.kind !== "ready" && (
-				<div className="mt-6" data-testid="collection-read-fingerprint">
-					<StorageFingerprintNote
-						state={fingerprints.state}
-						onRetry={fingerprints.retry}
-						failedLead={(bookId) => {
-							const title = memberBooks.find((b) => b.id === bookId)?.title;
-							return title ? `For reading together, "${title}" couldn't be read.` : undefined;
-						}}
-					/>
-				</div>
-			)}
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}

@@ -124,6 +124,27 @@ export async function setPageBookFingerprint(id: string, sourceSha256: string): 
 		.where(and(eq(books.id, id), eq(books.deleted, false), isNull(books.sourceSha256)));
 }
 
+/** Own page books read from the user's storage whose file has no fingerprint yet, oldest first. */
+export async function listUnfingerprintedStorageBooks(): Promise<
+	{ id: string; connectorId: string }[]
+> {
+	const rows = await db
+		.select({ id: books.id, connectorId: books.sourceConnectorId, path: books.sourcePath })
+		.from(books)
+		.where(
+			and(
+				eq(books.deleted, false),
+				eq(books.positionUnit, "page"),
+				eq(books.isCopy, false),
+				isNull(books.sourceSha256),
+			),
+		)
+		.orderBy(asc(books.addedAt), asc(books.id));
+	return rows.flatMap((r) =>
+		r.connectorId && r.path ? [{ id: r.id, connectorId: r.connectorId }] : [],
+	);
+}
+
 /** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */
 export type PageBookPair = { keep: Book; drop: Book };
 

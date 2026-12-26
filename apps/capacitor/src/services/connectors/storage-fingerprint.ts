@@ -35,6 +35,7 @@ export function subscribeFingerprintRuns(listener: () => void): () => void {
 export function _resetFingerprintRunsForTests(): void {
 	runs.clear();
 	inFlight.clear();
+	reads.clear();
 	version++;
 }
 
@@ -50,7 +51,9 @@ export function fingerprintStorageBook(bookId: string): Promise<string> {
 	if (running) return running;
 	set(bookId, { kind: "running", read: 0, total: null });
 	const run = (async () => {
-		const sha256 = (await getBook(bookId))?.sourceSha256 || (await readFingerprint(bookId));
+		const sha256 = await readStorageFingerprint(bookId, (read, total) =>
+			set(bookId, { kind: "running", read, total }),
+		);
 		try {
 			await pushSync();
 		} catch {
@@ -76,7 +79,33 @@ export function fingerprintStorageBook(bookId: string): Promise<string> {
 	return run;
 }
 
-async function readFingerprint(bookId: string): Promise<string> {
+const reads = new Map<string, Promise<string>>();
+
+/**
+ * The book's fingerprint, read from the user's storage when it has none yet,
+ * and saved on the book but not synced. A read of the same book under way is joined.
+ */
+export function readStorageFingerprint(
+	bookId: string,
+	onBytes?: (read: number, total: number | null) => void,
+): Promise<string> {
+	const running = reads.get(bookId);
+	if (running) return running;
+	const read = (async () =>
+		(await getBook(bookId))?.sourceSha256 || (await readFingerprint(bookId, onBytes)))();
+	reads.set(bookId, read);
+	void read
+		.catch(() => {})
+		.finally(() => {
+			reads.delete(bookId);
+		});
+	return read;
+}
+
+async function readFingerprint(
+	bookId: string,
+	onBytes?: (read: number, total: number | null) => void,
+): Promise<string> {
 	const book = await getBook(bookId);
 	if (!book || !hasStoragePlace(book) || book.isCopy) throw new Error("SOURCE_NOT_FOUND");
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
@@ -85,9 +114,7 @@ async function readFingerprint(bookId: string): Promise<string> {
 	// page count are the book's; a replaced file at the same path is another book.
 	const staged = await stageStreamedFile(source, file);
 	if (staged?.payload.pageCount !== pageCountOf(book)) throw new Error("FINGERPRINT_OTHER_FILE");
-	const { sha256, format } = await fingerprintRemoteFile(source, file, {
-		onBytes: (read, total) => set(bookId, { kind: "running", read, total }),
-	});
+	const { sha256, format } = await fingerprintRemoteFile(source, file, { onBytes });
 	const known = knownFormatOf(book);
 	if (known !== null && known !== format) throw new Error("FINGERPRINT_OTHER_FILE");
 	await setPageBookFingerprint(bookId, sha256);

@@ -35,6 +35,7 @@ import { readBodyCapped } from "~/lib/public-form";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
+import { keyWaitingShareEntries } from "~/lib/social/collection-shares";
 import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
@@ -310,6 +311,7 @@ export const Route = createFileRoute("/api/sync")({
 						new Date(),
 						revisions.textRevs,
 					);
+					if (books.some((b) => b.sourceSha256)) await keyWaitingShareEntries(tx, userId);
 
 					// --- Series: batched upsert ---
 					if (payload.series && payload.series.length > 0) {

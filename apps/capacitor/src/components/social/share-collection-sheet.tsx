@@ -18,14 +18,13 @@ import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-	LONGEST_FINGERPRINT_FAILURE,
-	needsStorageFingerprint,
-	StorageFingerprintNote,
-	useStorageFingerprints,
-} from "@/components/connectors/storage-fingerprint-note";
+import { needsStorageFingerprint } from "@/components/connectors/storage-fingerprint-note";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
+import {
+	fingerprintsGivenUp,
+	prioritiseFingerprints,
+} from "@/services/connectors/storage-fingerprint-queue";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
@@ -45,27 +44,6 @@ function stopSharingConsequence(share: SentCollectionShare): string {
 			? `${name} keeps their copy of the list as it is now, but gets no more updates from you. If you share it again and ${name} accepts, that copy is updated.`
 			: `The offer is withdrawn; ${name} can no longer add the list.`;
 	return share.together ? `${copy} Reading it together ends too.` : copy;
-}
-
-const withFingerprints = (
-	slots: readonly CollectionSlot[],
-	shas: ReadonlyMap<string, string>,
-): readonly CollectionSlot[] =>
-	slots.map((slot) => {
-		if (slot.kind !== "book" || slot.row.book.sourceSha256) return slot;
-		const sha = shas.get(slot.row.book.id);
-		if (!sha) return slot;
-		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: sha } } };
-	});
-
-function longestTitledBook(slots: readonly CollectionSlot[], ids: readonly string[]): string {
-	let longest = { id: "", length: -1 };
-	for (const s of slots) {
-		if (s.kind !== "book" || !ids.includes(s.row.book.id)) continue;
-		if (s.row.book.title.length > longest.length)
-			longest = { id: s.row.book.id, length: s.row.book.title.length };
-	}
-	return longest.id;
 }
 
 /** Shares a collection as a list, in the order it shows, with one friend, or sends them its newer state. */
@@ -98,33 +76,25 @@ export function ShareCollectionSheet({
 			),
 		[slots],
 	);
-	// A friend's copy matches a place only by its file's fingerprint, so books
-	// streamed from storage get theirs before the list goes out.
-	const fingerprints = useStorageFingerprints(unfingerprinted, isOpen);
-	// Books that got their fingerprint drop out of the list, but their read's height stays held.
-	const [readShapeCount, setReadShapeCount] = useState(0);
-	if (unfingerprinted.length > readShapeCount) setReadShapeCount(unfingerprinted.length);
-	const [readShapeBookId, setReadShapeBookId] = useState("");
-	const longestUnread = longestTitledBook(
-		slots,
-		readShapeBookId ? [...unfingerprinted, readShapeBookId] : unfingerprinted,
-	);
-	if (longestUnread !== readShapeBookId) setReadShapeBookId(longestUnread);
-	const failedLeadOf = (bookId: string) => {
-		const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
-		return slot?.kind === "book" ? `Couldn't read "${slot.row.book.title}".` : undefined;
-	};
-	const isFingerprinted = fingerprints.state.kind === "ready";
-	const sharedSlots = useMemo(
-		() => withFingerprints(slots, fingerprints.shas),
-		[slots, fingerprints.shas],
-	);
+	const [givenUp, setGivenUp] = useState<readonly string[]>([]);
+	const unfingerprintedKey = unfingerprinted.join("\n");
+	useEffect(() => {
+		if (!unfingerprintedKey) return setGivenUp([]);
+		let isCurrent = true;
+		fingerprintsGivenUp(unfingerprintedKey.split("\n"))
+			.then((ids) => isCurrent && setGivenUp(ids))
+			.catch(() => {});
+		return () => {
+			isCurrent = false;
+		};
+	}, [unfingerprintedKey]);
+	const linksLater = unfingerprinted.length - givenUp.length;
 	const withStorage = useMemo(
-		() => sharedEntriesOf(sharedSlots, ownConnectionIds),
-		[sharedSlots, ownConnectionIds],
+		() => sharedEntriesOf(slots, ownConnectionIds),
+		[slots, ownConnectionIds],
 	);
 	const canIncludeStorage = withStorage?.some((e) => e.storage) ?? false;
-	const plainEntries = useMemo(() => sharedEntriesOf(sharedSlots), [sharedSlots]);
+	const plainEntries = useMemo(() => sharedEntriesOf(slots), [slots]);
 	const entries = includeStorage && canIncludeStorage ? withStorage : plainEntries;
 	const relationships = useRelationships(isOpen && entries !== null);
 	const shares = useCollectionShares(isOpen && entries !== null);
@@ -147,7 +117,6 @@ export function ShareCollectionSheet({
 		setIncludeStorage(false);
 		setError(null);
 		setIsConfirmingStop(false);
-		setReadShapeCount(0);
 	}, [isOpen, collectionId]);
 
 	const friends = relationships.data?.friends ?? [];
@@ -160,11 +129,10 @@ export function ShareCollectionSheet({
 	const isBusy = share.isPending || revoke.isPending;
 	// An older server does not say; its 428 on the first share asks instead.
 	const asksConsent = needsConsent || shares.data?.rightsConfirmed === false;
-	const canSubmit =
-		recipient !== null && !isBusy && isFingerprinted && (!asksConsent || confirmRights);
+	const canSubmit = recipient !== null && !isBusy && (!asksConsent || confirmRights);
 	const canAskTogether = !existing?.together;
 	const missing =
-		isBusy || canSubmit || !isFingerprinted
+		isBusy || canSubmit
 			? null
 			: recipient === null
 				? "Pick a friend to share with."
@@ -184,6 +152,8 @@ export function ShareCollectionSheet({
 			},
 			{
 				onSuccess: () => {
+					// A friend's copy matches a place only by its file's fingerprint: these are read first.
+					void prioritiseFingerprints(unfingerprinted, { retry: false }).catch(() => {});
 					toast.success(
 						existing
 							? `Update sent to ${recipient.name}.`
@@ -261,6 +231,38 @@ export function ShareCollectionSheet({
 								per entry so their own files link up. No files, no pictures, and no storage links
 								unless you include them below. Later edits reach them only when you share again.
 							</p>
+							{linksLater > 0 && (
+								<p
+									className="m-0 text-muted-foreground text-sm"
+									data-testid="share-collection-later"
+								>
+									{linksLater === 1
+										? "One book from your storage links up for your friend a little later, once this device has read it."
+										: `${formatCount(linksLater)} books from your storage link up for your friend a little later, once this device has read them.`}
+								</p>
+							)}
+							{givenUp.length > 0 && (
+								<div
+									className="flex items-center justify-between gap-3"
+									data-testid="share-collection-unread"
+								>
+									<p className="m-0 text-muted-foreground text-sm">
+										{givenUp.length === 1
+											? "One book could not be read from your storage, so it does not link up for your friend."
+											: `${formatCount(givenUp.length)} books could not be read from your storage, so they do not link up for your friend.`}
+									</p>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											void prioritiseFingerprints(givenUp).catch(() => {});
+											setGivenUp([]);
+										}}
+									>
+										Retry
+									</Button>
+								</div>
+							)}
 							<RadioGroup
 								aria-label="Share with"
 								value={recipient?.userId ?? ""}
@@ -379,52 +381,13 @@ export function ShareCollectionSheet({
 											: "Stop sharing"}
 								</span>
 							</Button>
-							{/* The hint line takes the read's note's place over its hidden shape, so the sheet keeps its height when the read ends. */}
-							<div className="grid *:col-start-1 *:row-start-1">
-								{readShapeCount > 0 && (
-									<div
-										aria-hidden="true"
-										inert
-										className="invisible grid *:col-start-1 *:row-start-1"
-										data-testid="share-collection-read-shape"
-									>
-										<StorageFingerprintNote
-											state={{
-												kind: "running",
-												percent: 0,
-												done: readShapeCount - 1,
-												count: readShapeCount,
-											}}
-											onRetry={() => {}}
-										/>
-										{/* A failed read adds its Retry; the longest title's failure holds that height too. */}
-										<StorageFingerprintNote
-											state={{
-												kind: "failed",
-												code: LONGEST_FINGERPRINT_FAILURE,
-												bookId: readShapeBookId,
-											}}
-											onRetry={() => {}}
-											failedLead={failedLeadOf}
-										/>
-									</div>
-								)}
-								{isFingerprinted ? (
-									<p
-										className="m-0 min-h-5 text-muted-foreground text-sm"
-										data-testid="share-collection-missing"
-										aria-live="polite"
-									>
-										{missing}
-									</p>
-								) : (
-									<StorageFingerprintNote
-										state={fingerprints.state}
-										onRetry={fingerprints.retry}
-										failedLead={failedLeadOf}
-									/>
-								)}
-							</div>
+							<p
+								className="m-0 min-h-5 text-muted-foreground text-sm"
+								data-testid="share-collection-missing"
+								aria-live="polite"
+							>
+								{missing}
+							</p>
 							{error && (
 								<p className="m-0 text-destructive text-sm" role="alert">
 									{error}

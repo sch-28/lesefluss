@@ -364,6 +364,12 @@ async function importEach({
 			byName: source.sortsByName,
 		});
 	}
+	if (bookIds.length > 0) {
+		// Lazy: the queue sends through sync, which the import path must not load.
+		void import("./storage-fingerprint-queue")
+			.then((queue) => queue.kickFingerprintQueue())
+			.catch(() => {});
+	}
 	return {
 		imported: run.succeeded - alreadyHad,
 		alreadyHad,

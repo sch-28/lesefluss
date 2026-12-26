@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { holdFingerprintQueue } from "@/services/connectors/storage-fingerprint-queue";
 import { pageCountOf } from "@/services/page-books";
 import { reportPageViewFailed } from "@/services/telemetry/reader-events";
 import { openBookPages } from "../pages/open-pages";
@@ -16,6 +17,7 @@ type Opened =
 export function useBookPages(file: PagesFile, pageBook?: { wordCount: number }): Opened {
 	const pageCount = pageBook && pageCountOf(pageBook);
 	const [opened, setOpened] = useState<Opened>({ status: "opening" });
+	useEffect(() => (file.isStreamed ? holdFingerprintQueue() : undefined), [file.isStreamed]);
 	useEffect(() => {
 		let isLive = true;
 		let renderer: PageRenderer | null = null;

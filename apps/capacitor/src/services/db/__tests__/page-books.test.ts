@@ -25,6 +25,7 @@ const {
 	findPageBookBySource,
 	findBookCopy,
 	keepPageDirectionHint,
+	listUnfingerprintedStorageBooks,
 	setPageOptions,
 } = await import("../queries/page-books");
 
@@ -105,6 +106,25 @@ describe("finding the page book a picked file belongs to", () => {
 	it("names a book of words with the file as the copy too, as a text PDF read as text (LESE-310)", async () => {
 		await insert(pageBook({ id: "words", positionUnit: "word", filePath: "originals/z.pdf" }));
 		expect((await findBookCopy(SHA))?.id).toBe("words");
+	});
+});
+
+describe("the storage books still waiting for their file's fingerprint (LESE-418)", () => {
+	it("lists own live page books from storage without a fingerprint, oldest added first", async () => {
+		const stored = { sourceConnectorId: "c1", sourcePath: "/comics/a.cbz", sourceSha256: null };
+		await insert(
+			pageBook({ ...stored, id: "later", addedAt: 2_000 }),
+			pageBook({ ...stored, id: "first", addedAt: 1_000 }),
+			pageBook({ ...stored, id: "hashed", sourceSha256: SHA }),
+			pageBook({ ...stored, id: "gone", deleted: true }),
+			pageBook({ ...stored, id: "copy", isCopy: true }),
+			pageBook({ ...stored, id: "words", positionUnit: "word" }),
+			pageBook({ ...stored, id: "imported", sourceConnectorId: null, sourcePath: null }),
+		);
+		expect(await listUnfingerprintedStorageBooks()).toEqual([
+			{ id: "first", connectorId: "c1" },
+			{ id: "later", connectorId: "c1" },
+		]);
 	});
 });
 

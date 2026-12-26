@@ -1233,6 +1233,9 @@ export const COLLECTION_SHARE_STATUSES = [
 ] as const;
 export type CollectionShareStatus = (typeof COLLECTION_SHARE_STATUSES)[number];
 
+/** `waitingBookId`: the sender's book whose file hash the place waits on; never read out to anyone. */
+export type StoredCollectionShareEntry = CollectionShareEntry & { waitingBookId?: string };
+
 /**
  * An ordered collection shared as a list: one row per sender, recipient and
  * collection, rewritten in place when the sender shares again. It holds titles,
@@ -1258,7 +1261,7 @@ export const socialCollectionShare = pgTable(
 		 * recipient. Null with `entries` once the share is over.
 		 */
 		matchKey: text("match_key"),
-		entries: jsonb("entries").$type<CollectionShareEntry[]>(),
+		entries: jsonb("entries").$type<StoredCollectionShareEntry[]>(),
 		entryCount: integer("entry_count").notNull().default(0),
 		/** The version the recipient's copy holds. */
 		appliedVersion: integer("applied_version"),
@@ -1272,7 +1275,7 @@ export const socialCollectionShare = pgTable(
 		 */
 		appliedList: jsonb("applied_list").$type<{
 			version: number;
-			entries: CollectionShareEntry[];
+			entries: StoredCollectionShareEntry[];
 		}>(),
 		/** Who asked to read the list together; the read runs once `readTogetherAt` is set. */
 		readTogetherBy: text("read_together_by"),

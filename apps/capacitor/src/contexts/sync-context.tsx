@@ -17,10 +17,12 @@ import { authCallbackParams } from "../services/app-variant";
 import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { checkWatchedFoldersOnOpen, watchSummaryToast } from "../services/connectors/folder-watch";
+import { startFingerprintQueue } from "../services/connectors/storage-fingerprint-queue";
 import { getLaunchUrls, onAppUrlOpen, onResume } from "../services/platform/app-events";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
 import { invalidateAfterSync, useIsOnline } from "../services/social/cache";
+import { scheduleSharedCopyLinks } from "../services/social/collection-shares";
 import {
 	adoptSyncIdentity,
 	consumeAuthLoginHandoffState,
@@ -242,6 +244,8 @@ function useResumeSync(setLastSynced: Dispatch<SetStateAction<number | null>>) {
 			await fullSync();
 			invalidateAfterSync();
 			setLastSynced(Date.now());
+			// A friend's list may have been keyed while the app was away: link its places up.
+			scheduleSharedCopyLinks();
 		} catch (err) {
 			log.warn("sync", "resume sync failed:", err);
 		}
@@ -259,6 +263,7 @@ function useWebResumeSync(
 				await fullSync();
 				invalidateAfterSync();
 				setLastSynced(Date.now());
+				scheduleSharedCopyLinks();
 			} catch (err) {
 				log.warn("sync", "web resume sync failed:", err);
 			}
@@ -390,6 +395,12 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		resumeOriginalUploads().catch((err) => log.warn("sync", "could not resume file uploads:", err));
 		// lastSynced: a book that had not reached the server may have now.
 	}, [isLoggedIn, isOnline, lastSynced]);
+
+	useEffect(() => {
+		if (!SYNC_ENABLED || !isLoggedIn) return;
+		scheduleSharedCopyLinks();
+		return startFingerprintQueue();
+	}, [isLoggedIn]);
 
 	const isPushSyncEnabled = isLoggedIn && !IS_WEB_BUILD;
 	const handleSyncPush = useCallback(() => {

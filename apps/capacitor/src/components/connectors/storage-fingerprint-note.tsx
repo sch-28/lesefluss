@@ -147,42 +147,19 @@ export const fingerprintFailureText = (code: string) => {
 	return reason ? `${reason}.` : "Couldn't read the file from your storage. Try again.";
 };
 
-const READ_FAILURE_CODES = [
-	...Object.keys(FINGERPRINT_FAILURES),
-	"SOURCE_NOT_SET_UP",
-	"SOURCE_UNREACHABLE",
-	"SOURCE_LOGIN_NEEDED",
-	"SOURCE_LOGIN_REJECTED",
-	"SOURCE_NO_PERMISSION",
-	"SOURCE_NOT_FOUND",
-	"SOURCE_BAD_ANSWER",
-	"SOURCE_REFUSED",
-	"",
-];
-
-/** The code whose failure text is longest, for a hidden note that holds the height a failure takes. */
-export const LONGEST_FINGERPRINT_FAILURE = READ_FAILURE_CODES.reduce((longest, code) =>
-	fingerprintFailureText(code).length > fingerprintFailureText(longest).length ? code : longest,
-);
-
 /** The quiet line while the file is read, or what went wrong with a Retry; nothing once ready. */
 export function StorageFingerprintNote({
 	state,
 	onRetry,
-	failedLead,
 }: {
 	state: FingerprintsState;
 	onRetry: () => void;
-	/** Before the failure, e.g. which book it is when the note stands for several. */
-	failedLead?: (bookId: string) => string | undefined;
 }) {
 	if (state.kind === "ready") return null;
 	if (state.kind === "failed") {
-		const lead = failedLead?.(state.bookId);
 		return (
 			<div className="flex flex-col gap-2" data-testid="storage-fingerprint-failed">
 				<p className="m-0 text-muted-foreground text-sm" role="alert">
-					{lead ? `${lead} ` : ""}
 					{fingerprintFailureText(state.code)}
 				</p>
 				<Button variant="outline" size="sm" className="md:self-start" onClick={onRetry}>
