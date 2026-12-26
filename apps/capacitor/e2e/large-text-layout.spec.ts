@@ -19,6 +19,7 @@ const SETTINGS_PAGES = [
 	"",
 	"general",
 	"reader",
+	"dictionaries",
 	"read-aloud",
 	"rsvp",
 	"export",
@@ -113,6 +114,8 @@ for (const scale of SCALES) {
 				const route = `/tabs/settings/${sub}`;
 				await page.goto(route);
 				await expect(page.locator("header h1").first()).toBeVisible();
+				if (sub === "dictionaries")
+					await expect(page.getByTestId("dictionaries-empty")).toBeVisible();
 				await expectFits(page, route, undefined);
 			}
 		});

@@ -1,5 +1,6 @@
 import { SETTING_CONSTRAINTS, type TapZonePreset } from "@lesefluss/core";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
+import { WRAPPING_SEGMENTS } from "@/components/reader-columns-pickers";
 import { useReaderInputSettings } from "@/hooks/use-reader-input-settings";
 import { SettingsRow } from "./settings-row";
 import { SettingsSection } from "./settings-section";
@@ -32,6 +33,7 @@ export function ReaderInputSection() {
 					value={tapZones}
 					onValueChange={setTapZones}
 					options={TAP_ZONE_OPTIONS}
+					{...WRAPPING_SEGMENTS}
 				/>
 			</SettingsRow>
 			<StepperRow
