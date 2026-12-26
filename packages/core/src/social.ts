@@ -236,11 +236,14 @@ export const RespondToRequestBodySchema = z.object({
 });
 export const RequestIdBodySchema = z.object({ requestId: uuidField });
 export const InviteTokenBodySchema = z.object({ token: z.string().min(1).max(200) });
+// Any text up to a little over a handle: the server answers a malformed one as unknown.
+export const AddFriendByHandleBodySchema = z.object({ handle: z.string().max(64) });
 
 export type UserIdBody = z.infer<typeof UserIdBodySchema>;
 export type RespondToRequestBody = z.infer<typeof RespondToRequestBodySchema>;
 export type RequestIdBody = z.infer<typeof RequestIdBodySchema>;
 export type InviteTokenBody = z.infer<typeof InviteTokenBodySchema>;
+export type AddFriendByHandleBody = z.infer<typeof AddFriendByHandleBodySchema>;
 
 /** The identity card of another user, plus the id every social endpoint keys on. */
 export type SocialIdentity = {
@@ -252,6 +255,23 @@ export type SocialIdentity = {
 
 /** What the caller's side of a relationship looks like. */
 export type RelationshipState = "none" | "pending_outgoing" | "pending_incoming" | "friends";
+
+/** "now_friends": they had already asked the caller, so asking back accepted it. */
+export type AddFriendByHandleOutcome =
+	| "sent"
+	| "already_pending"
+	| "already_friends"
+	| "now_friends"
+	| "own_handle";
+
+export type AddFriendByHandleResult =
+	| { outcome: "own_handle" }
+	| { outcome: Exclude<AddFriendByHandleOutcome, "own_handle">; person: SocialIdentity };
+
+/** Strips a leading @ and surrounding space; case is left to the server's lookup. */
+export function handleFromInput(raw: string): string {
+	return raw.trim().replace(/^@/, "");
+}
 
 export type SocialRelationships = {
 	friends: (SocialIdentity & {
@@ -295,6 +315,7 @@ export const SOCIAL_API = {
 	avatarSource: "/api/social/avatar-source",
 	relationships: "/api/social/relationships",
 	friendRequest: "/api/social/friend-request",
+	friendRequestByHandle: "/api/social/friend-request-by-handle",
 	friendRequestRespond: "/api/social/friend-request-respond",
 	friendRequestCancel: "/api/social/friend-request-cancel",
 	friendRemove: "/api/social/friend-remove",

@@ -85,6 +85,7 @@ import { Route as ApiSocialFeedRouteImport } from './routes/api/social/feed'
 import { Route as ApiSocialFeedDeleteRouteImport } from './routes/api/social/feed-delete'
 import { Route as ApiSocialFriendRemoveRouteImport } from './routes/api/social/friend-remove'
 import { Route as ApiSocialFriendRequestRouteImport } from './routes/api/social/friend-request'
+import { Route as ApiSocialFriendRequestByHandleRouteImport } from './routes/api/social/friend-request-by-handle'
 import { Route as ApiSocialFriendRequestCancelRouteImport } from './routes/api/social/friend-request-cancel'
 import { Route as ApiSocialFriendRequestRespondRouteImport } from './routes/api/social/friend-request-respond'
 import { Route as ApiSocialHandleRouteImport } from './routes/api/social/handle'
@@ -532,6 +533,12 @@ const ApiSocialFriendRequestRoute = ApiSocialFriendRequestRouteImport.update({
   path: '/api/social/friend-request',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSocialFriendRequestByHandleRoute =
+  ApiSocialFriendRequestByHandleRouteImport.update({
+    id: '/api/social/friend-request-by-handle',
+    path: '/api/social/friend-request-by-handle',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSocialFriendRequestCancelRoute =
   ApiSocialFriendRequestCancelRouteImport.update({
     id: '/api/social/friend-request-cancel',
@@ -818,6 +825,7 @@ export interface FileRoutesByFullPath {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
@@ -936,6 +944,7 @@ export interface FileRoutesByTo {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
@@ -1056,6 +1065,7 @@ export interface FileRoutesById {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
@@ -1176,6 +1186,7 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
@@ -1294,6 +1305,7 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
@@ -1413,6 +1425,7 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
@@ -1532,6 +1545,7 @@ export interface RootRouteChildren {
   ApiSocialFeedDeleteRoute: typeof ApiSocialFeedDeleteRoute
   ApiSocialFriendRemoveRoute: typeof ApiSocialFriendRemoveRoute
   ApiSocialFriendRequestRoute: typeof ApiSocialFriendRequestRoute
+  ApiSocialFriendRequestByHandleRoute: typeof ApiSocialFriendRequestByHandleRoute
   ApiSocialFriendRequestCancelRoute: typeof ApiSocialFriendRequestCancelRoute
   ApiSocialFriendRequestRespondRoute: typeof ApiSocialFriendRequestRespondRoute
   ApiSocialHandleRoute: typeof ApiSocialHandleRoute
@@ -2094,6 +2108,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialFriendRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/social/friend-request-by-handle': {
+      id: '/api/social/friend-request-by-handle'
+      path: '/api/social/friend-request-by-handle'
+      fullPath: '/api/social/friend-request-by-handle'
+      preLoaderRoute: typeof ApiSocialFriendRequestByHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/social/friend-request-cancel': {
       id: '/api/social/friend-request-cancel'
       path: '/api/social/friend-request-cancel'
@@ -2515,6 +2536,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSocialFeedDeleteRoute: ApiSocialFeedDeleteRoute,
   ApiSocialFriendRemoveRoute: ApiSocialFriendRemoveRoute,
   ApiSocialFriendRequestRoute: ApiSocialFriendRequestRoute,
+  ApiSocialFriendRequestByHandleRoute: ApiSocialFriendRequestByHandleRoute,
   ApiSocialFriendRequestCancelRoute: ApiSocialFriendRequestCancelRoute,
   ApiSocialFriendRequestRespondRoute: ApiSocialFriendRequestRespondRoute,
   ApiSocialHandleRoute: ApiSocialHandleRoute,

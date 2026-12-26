@@ -1,11 +1,15 @@
 import {
+	type AddFriendByHandleResult,
 	DECLINE_COOLDOWN_DAYS,
 	FRIEND_REQUEST_TTL_DAYS,
+	handleFromInput,
 	MAX_FRIENDS,
 	MAX_PENDING_OUTGOING_REQUESTS,
+	normalizeHandle,
 	type RelationshipState,
 	type RespondToRequestBody,
 	type SocialRelationships,
+	validateHandle,
 } from "@lesefluss/core";
 import { and, count, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
@@ -15,6 +19,7 @@ import {
 	socialBlock,
 	socialFriendRequest,
 	socialFriendship,
+	socialProfile,
 } from "~/db/schema";
 import { sharesActiveBuddyRead } from "./buddy-read-eligibility";
 import { SocialError } from "./errors";
@@ -113,6 +118,73 @@ export async function createFriendship(tx: Tx, a: string, b: string, now: Date):
 	if (inserted.length > 0) await runHooks(socialHooks.onFriendshipCreated, tx, low, high);
 }
 
+type RequestOutcome = "sent" | "already_pending" | "already_friends" | "now_friends";
+
+/**
+ * Asks `targetId` for a friendship inside a transaction that already locked
+ * both users. A genuinely new request to a non-friend needs a shared active
+ * buddy read unless `knowsHandle`: typing someone's exact handle stands in for
+ * having met them.
+ */
+async function requestWithin(
+	tx: Tx,
+	me: string,
+	targetId: string,
+	now: Date,
+	knowsHandle: boolean,
+): Promise<RequestOutcome> {
+	if (!(await canInteract(tx, me, targetId, now))) throw new SocialError("not_found");
+	await cleanupPair(tx, me, targetId, now);
+	if (await friendshipExists(tx, me, targetId)) return "already_friends";
+
+	const rows = await tx.select().from(socialFriendRequest).where(betweenPair(me, targetId));
+	const theirs = rows.find((r) => r.requesterId === targetId && r.state === "pending");
+	if (theirs) {
+		await createFriendship(tx, me, targetId, now);
+		return "now_friends";
+	}
+	const mine = rows.find((r) => r.requesterId === me);
+	if (mine?.state === "pending") return "already_pending";
+	if (mine?.state === "declined") {
+		// Inside the decline cooldown the sender must see exactly what a request
+		// still waiting would show, and the addressee is not bothered again.
+		if (mine.createdAt > requestCutoff(now)) return "already_pending";
+		await tx.delete(socialFriendRequest).where(eq(socialFriendRequest.id, mine.id));
+		await tx.insert(socialFriendRequest).values({
+			requesterId: me,
+			addresseeId: targetId,
+			state: "declined",
+			createdAt: now,
+			resolvedAt: mine.resolvedAt,
+		});
+		return "sent";
+	}
+
+	// Only a genuinely new request needs the shared buddy read; an existing
+	// relationship stays reportable after the buddy read has ended.
+	if (!knowsHandle && !(await sharesActiveBuddyRead(tx, me, targetId, now))) {
+		throw new SocialError("not_found");
+	}
+	const [outgoing] = await tx
+		.select({ n: count() })
+		.from(socialFriendRequest)
+		.where(
+			and(
+				eq(socialFriendRequest.requesterId, me),
+				eq(socialFriendRequest.state, "pending"),
+				gt(socialFriendRequest.createdAt, requestCutoff(now)),
+			),
+		);
+	if ((outgoing?.n ?? 0) >= MAX_PENDING_OUTGOING_REQUESTS) throw new SocialError("limit_reached");
+
+	const [request] = await tx
+		.insert(socialFriendRequest)
+		.values({ requesterId: me, addresseeId: targetId, state: "pending", createdAt: now })
+		.returning();
+	if (request) await runHooks(socialHooks.onRequestCreated, tx, request);
+	return "sent";
+}
+
 export async function sendFriendRequest(
 	me: string,
 	targetId: string,
@@ -120,49 +192,51 @@ export async function sendFriendRequest(
 ): Promise<RelationshipState> {
 	return db.transaction(async (tx) => {
 		await lockUsers(tx, me, targetId);
-		if (!(await canInteract(tx, me, targetId, now))) throw new SocialError("not_found");
-		await cleanupPair(tx, me, targetId, now);
-		if (await friendshipExists(tx, me, targetId)) return "friends";
+		const outcome = await requestWithin(tx, me, targetId, now, false);
+		return outcome === "already_friends" || outcome === "now_friends"
+			? "friends"
+			: "pending_outgoing";
+	});
+}
 
-		const rows = await tx.select().from(socialFriendRequest).where(betweenPair(me, targetId));
-		const theirs = rows.find((r) => r.requesterId === targetId && r.state === "pending");
-		if (theirs) {
-			await createFriendship(tx, me, targetId, now);
-			return "friends";
-		}
-		const mine = rows.find((r) => r.requesterId === me);
-		if (mine?.state === "pending") return "pending_outgoing";
-		if (mine?.state === "declined") {
-			// Inside the decline cooldown: the sender sees a fresh "pending", the
-			// addressee is not bothered again.
-			await tx
-				.update(socialFriendRequest)
-				.set({ createdAt: now })
-				.where(eq(socialFriendRequest.id, mine.id));
-			return "pending_outgoing";
-		}
+async function handleOwner(exec: DbExecutor, handle: string): Promise<string | null> {
+	const [row] = await exec
+		.select({ userId: socialProfile.userId })
+		.from(socialProfile)
+		.where(eq(socialProfile.handle, handle));
+	return row?.userId ?? null;
+}
 
-		// Only a genuinely new request needs the shared buddy read; an existing
-		// relationship stays reportable after the buddy read has ended.
-		if (!(await sharesActiveBuddyRead(tx, me, targetId, now))) throw new SocialError("not_found");
-		const [outgoing] = await tx
-			.select({ n: count() })
-			.from(socialFriendRequest)
-			.where(
-				and(
-					eq(socialFriendRequest.requesterId, me),
-					eq(socialFriendRequest.state, "pending"),
-					gt(socialFriendRequest.createdAt, requestCutoff(now)),
-				),
-			);
-		if ((outgoing?.n ?? 0) >= MAX_PENDING_OUTGOING_REQUESTS) throw new SocialError("limit_reached");
+/**
+ * A friend request to whoever holds this exact handle now. Every case that
+ * must not tell the sender more (no such handle, a malformed one, a block
+ * either way, a banned owner) is the same `not_found`.
+ */
+export async function sendFriendRequestByHandle(
+	me: string,
+	rawHandle: string,
+	now = new Date(),
+): Promise<AddFriendByHandleResult> {
+	const typed = handleFromInput(rawHandle);
+	if (!validateHandle(typed).ok) throw new SocialError("not_found");
+	const handle = normalizeHandle(typed);
+	const [own] = await db
+		.select({ handle: socialProfile.handle })
+		.from(socialProfile)
+		.where(eq(socialProfile.userId, me));
+	if (!own?.handle) throw new SocialError("handle_required");
+	if (own.handle === handle) return { outcome: "own_handle" };
 
-		const [request] = await tx
-			.insert(socialFriendRequest)
-			.values({ requesterId: me, addresseeId: targetId, state: "pending", createdAt: now })
-			.returning();
-		if (request) await runHooks(socialHooks.onRequestCreated, tx, request);
-		return "pending_outgoing";
+	const targetId = await handleOwner(db, handle);
+	if (!targetId) throw new SocialError("not_found");
+	return db.transaction(async (tx) => {
+		await lockUsers(tx, me, targetId);
+		// The handle may have moved to someone else before the lock.
+		if ((await handleOwner(tx, handle)) !== targetId) throw new SocialError("not_found");
+		const outcome = await requestWithin(tx, me, targetId, now, true);
+		const target = (await loadSocialUsers(tx, [targetId])).get(targetId);
+		if (!target) throw new SocialError("not_found");
+		return { outcome, person: identityOf(target) };
 	});
 }
 
@@ -229,18 +303,32 @@ export async function cancelRequest(
 			.where(and(eq(socialFriendRequest.id, requestId), eq(socialFriendRequest.requesterId, me)));
 		if (!peek) throw new SocialError("not_found");
 		await lockUsers(tx, me, peek.addresseeId);
+		// A declined row keeps its cooldown: it only leaves the sender's list, so
+		// cancelling it cannot clear the way for a fresh request and push.
+		const [hidden] = await tx
+			.update(socialFriendRequest)
+			.set({ createdAt: new Date(0) })
+			.where(
+				and(
+					eq(socialFriendRequest.id, requestId),
+					eq(socialFriendRequest.requesterId, me),
+					eq(socialFriendRequest.state, "declined"),
+				),
+			)
+			.returning({ id: socialFriendRequest.id });
+		if (hidden) return;
 		const [request] = await tx
 			.delete(socialFriendRequest)
 			.where(
 				and(
 					eq(socialFriendRequest.id, requestId),
 					eq(socialFriendRequest.requesterId, me),
-					inArray(socialFriendRequest.state, ["pending", "declined"]),
+					eq(socialFriendRequest.state, "pending"),
 				),
 			)
 			.returning();
 		if (!request) throw new SocialError("not_found");
-		if (request.state === "pending" && request.createdAt > requestCutoff(now)) {
+		if (request.createdAt > requestCutoff(now)) {
 			await runHooks(socialHooks.onRequestRemoved, tx, request, "cancelled");
 		}
 	});

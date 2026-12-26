@@ -196,8 +196,8 @@ function PrivacyPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">Friends and invite links</h2>
 				<p>
 					Nobody can look you up. Other users reach you only through a personal invite link you hand
-					out yourself, or by sending a request while you read a book together. To run this we
-					store:
+					out yourself, by sending a request while you read a book together, or by typing your exact
+					handle. To run this we store:
 				</p>
 				<ul className="mt-3 space-y-2 text-sm">
 					<li className="flex gap-2">

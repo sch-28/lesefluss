@@ -150,7 +150,8 @@ The mode can be switched at any time. A switch, or a new target date or daily pe
 A user's unique, human-readable social identity, shown as `@handle`. 3 to 20 characters from
 `[a-z0-9_]`, stored lowercase, unique case-insensitively (the `social_handle` primary key). A user
 without a handle is invisible to every other user and cannot use social features. Handles are not
-searchable and appear in no URL; people connect only through invite links and in-app requests.
+searchable and appear in no URL; people connect only through invite links and in-app requests,
+including one sent to an exact handle the sender already knows.
 Changeable once every 30 days. A released handle (change, account deletion, admin reset) is held for
 90 days, during which only the previous owner may reclaim it, and not even they after an admin reset.
 
@@ -177,8 +178,9 @@ gate; there is no follow relationship and no public friend list.
 
 ### Friend request
 
-A pending ask from one user to another, sent only to a co-participant of a shared active buddy
-read. Expires 30 days after it was sent. Declining is silent: the sender keeps seeing "pending"
+A pending ask from one user to another, sent to a co-participant of a shared active buddy read or
+to an exact handle the sender typed (no search, no suggestions; an unknown, blocked or banned handle
+reads as "No one with that handle"). Both ways share one rate limit. Expires 30 days after it was sent. Declining is silent: the sender keeps seeing "pending"
 until expiry and a repeat request within 90 days of the decline is accepted but never shown to the
 addressee. Mutual requests become a friendship without an accept.
 
@@ -194,8 +196,8 @@ share stay with their recipient.
 A user's single personal URL (`/invite/<token>`) that anyone can open to become their friend.
 Multi-use, expires after 14 days, revocable, and replaced whenever a new one is created. Opening it
 shows only the owner's [identity card](#identity-card); confirming creates an accepted friendship
-at once, because the owner consented by handing the link out. It is the only way to reach a user
-outside a shared buddy read: there is no search and no directory.
+at once, because the owner consented by handing the link out. Besides a request to an exact handle,
+it is the only way to reach a user outside a shared buddy read: there is no search and no directory.
 
 ### Inbox
 
