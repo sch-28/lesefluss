@@ -8,10 +8,11 @@ import { DrawStartButton } from "./draw-header-actions";
 import { FitRow } from "./fit-row";
 import { PageCommentButton } from "./page-comment-button";
 import { usePageLookEntry } from "./page-look-rows";
-import { DirectionRow, LayoutRow } from "./page-option-rows";
+import { DirectionRow, directionLabel, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
 import { RotationRow } from "./rotation-row";
 import { SpreadRows } from "./spread-option-rows";
+import { pageOptionsOf } from "./use-page-options";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
 
@@ -64,7 +65,7 @@ export function ReaderHeaderActions({
 					!words && isDouble
 						? {
 								label: "Page order",
-								summary: "",
+								summary: directionLabel(pageOptionsOf(book).direction),
 								rows: (
 									<>
 										<DirectionRow book={book} />

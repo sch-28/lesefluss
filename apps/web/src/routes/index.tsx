@@ -250,7 +250,7 @@ function Home() {
 							<h2 className="mb-5 font-bold text-3xl leading-tight">Your library in your pocket</h2>
 							<p className="mb-8 text-muted-foreground leading-relaxed">
 								Import EPUB, PDF, HTML, Markdown, or plain text. Browse thousands of free classics.
-								Read at up to 1000 WPM, fully offline. Optional cloud sync keeps your position
+								Read at up to 1000 WPM, fully offline. Optional Lesefluss cloud keeps your position
 								across devices.
 							</p>
 							<div className="flex justify-center lg:justify-start">
@@ -407,8 +407,8 @@ function Home() {
 						No subscription needed.
 					</h2>
 					<p className="mx-auto mb-10 max-w-lg text-background/65 leading-relaxed">
-						The app is free. Read, import books, and sync your device. No account required, optional
-						cloud sync available.
+						The app is free. Read, import books, and sync your device. No account required,
+						Lesefluss cloud is optional.
 					</p>
 					<div className="flex justify-center">
 						<a

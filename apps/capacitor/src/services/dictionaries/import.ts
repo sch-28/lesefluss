@@ -6,6 +6,7 @@ import {
 	type ZipEntry,
 } from "@lesefluss/book-import/utils/zip";
 import { formatBytes } from "../../utils/format-bytes";
+import { vacuumDb } from "../db";
 import {
 	addDictionaryWords,
 	addImportingDictionary,
@@ -286,9 +287,11 @@ async function gatherZip(file: File, ctx: Context): Promise<Gathered> {
  */
 async function gatherTar(file: File, gzipped: boolean, ctx: Context): Promise<Gathered> {
 	const raw = streamOf(
-		fileChunks(file, (bytes) =>
-			ctx.onProgress({ phase: "copying", fraction: bytes / Math.max(1, file.size) }),
-		),
+		fileChunks(file, (bytes) => {
+			// Skipped members never reach the visitor's checks; a big one would outlast Cancel.
+			ctx.checkCancel();
+			ctx.onProgress({ phase: "copying", fraction: bytes / Math.max(1, file.size) });
+		}),
 	);
 	const stream = gzipped ? inflateStream(raw, "gzip") : raw;
 
@@ -573,7 +576,10 @@ export async function importDictionary(
 		await markDictionaryReady(ctx.id);
 		return { id: ctx.id, name: row.name };
 	} catch (err) {
-		if (added) await deleteDictionaryRows(ctx.id).catch(() => undefined);
+		if (added) {
+			await deleteDictionaryRows(ctx.id).catch(() => undefined);
+			void vacuumDb().catch(() => undefined);
+		}
 		await removeStoredFiles(ctx.store, ctx.id);
 		if (options.signal?.aborted) throw new DictionaryError("CANCELLED");
 		throw err;

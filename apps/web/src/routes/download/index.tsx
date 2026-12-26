@@ -148,7 +148,7 @@ function DownloadPage() {
 						))}
 					</div>
 					<p className="mt-6 text-muted-foreground text-sm">
-						The app works entirely offline. An ESP32 device and cloud account are optional.
+						The app works entirely offline. An ESP32 device and Lesefluss cloud are optional.
 					</p>
 				</div>
 			</section>

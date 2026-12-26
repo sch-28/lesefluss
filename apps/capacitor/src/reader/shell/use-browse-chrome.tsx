@@ -44,7 +44,7 @@ export function useBrowseChrome(
 			{spots && (
 				<DialogContent
 					data-testid="leave-browse-dialog"
-					className="max-w-[min(24rem,calc(100%-2rem))] sm:max-w-sm"
+					className="max-w-[min(24rem,calc(100%-2rem))] sm:max-w-md"
 					showCloseButton={false}
 					aria-describedby={undefined}
 					// Neither button first: Enter right after it opens must not leave the book.

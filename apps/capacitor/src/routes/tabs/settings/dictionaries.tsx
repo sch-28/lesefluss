@@ -309,11 +309,17 @@ function ImportRow({ state }: { state: Extract<DictionaryImportState, { status: 
 			<span className="flex min-w-0 flex-1 flex-col gap-2">
 				<span className={`${LIST_ROW_LABEL} truncate`}>{state.label}</span>
 				<span className={LIST_ROW_SUB}>
-					{phase}… {percent}%
+					{state.cancelling ? "Cancelling…" : `${phase}… ${percent}%`}
 				</span>
 				<Progress value={percent} aria-label="Dictionary import progress" />
 			</span>
-			<Button variant="outline" size="sm" onClick={state.cancel} data-testid="dictionary-cancel">
+			<Button
+				variant="outline"
+				size="sm"
+				onClick={state.cancel}
+				disabled={state.cancelling}
+				data-testid="dictionary-cancel"
+			>
 				Cancel
 			</Button>
 		</div>

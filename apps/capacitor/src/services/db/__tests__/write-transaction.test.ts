@@ -13,6 +13,9 @@ function fakeDriver() {
 		run: async (s: string) => {
 			calls.push(s);
 		},
+		execute: async (s: string) => {
+			calls.push(`execute ${s}`);
+		},
 		query: async (s: string) => {
 			calls.push(s);
 			return [{ n: 1 }];
@@ -83,5 +86,25 @@ describe("a write transaction", () => {
 			}),
 		).rejects.toThrow("no");
 		expect(calls).toEqual(["BEGIN", "UPDATE a", "ROLLBACK"]);
+	});
+});
+
+describe("vacuum", () => {
+	it("runs outside a transaction, once the write in progress ended (LESE-412.5)", async () => {
+		const { driver, calls } = fakeDriver();
+		const { writeTransaction, vacuum } = createDrizzleAdapter(() => driver);
+		let release = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		const tx = writeTransaction(async (t) => {
+			await t.run(sql`DELETE FROM a`);
+			await gate;
+		});
+		const vacuumed = vacuum();
+		await Promise.resolve();
+		release();
+		await Promise.all([tx, vacuumed]);
+		expect(calls).toEqual(["BEGIN", "DELETE FROM a", "COMMIT", "execute VACUUM"]);
 	});
 });

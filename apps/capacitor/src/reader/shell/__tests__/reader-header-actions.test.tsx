@@ -8,11 +8,15 @@ vi.mock("@/pages/reader/appearance-popover", () => ({
 	default: (props: {
 		viewRow: ReactNode;
 		pageOptions: ReactNode;
-		pageOrder: { rows: ReactNode } | null;
+		pageOrder: { summary: string; rows: ReactNode } | null;
 	}) => (
 		<div>
 			{props.viewRow}
-			{props.pageOrder && <div data-appearance-row="page-order">{props.pageOrder.rows}</div>}
+			{props.pageOrder && (
+				<div data-appearance-row="page-order" data-summary={props.pageOrder.summary}>
+					{props.pageOrder.rows}
+				</div>
+			)}
 			{props.pageOptions}
 		</div>
 	),
@@ -27,7 +31,8 @@ vi.mock("../fit-row", () => ({
 }));
 vi.mock("../rotation-row", () => ({ RotationRow: () => <div data-appearance-row="rotation" /> }));
 vi.mock("../crop-row", () => ({ CropRow: () => <div data-appearance-row="crop-margins" /> }));
-vi.mock("../page-option-rows", () => ({
+vi.mock("../page-option-rows", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../page-option-rows")>()),
 	LayoutRow: () => <div data-appearance-row="page-layout" />,
 	DirectionRow: () => <div data-appearance-row="direction" />,
 }));
@@ -112,5 +117,16 @@ describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
 			"rotation",
 			"crop-margins",
 		]);
+	});
+
+	it("names the book's direction on the Page order row in Double (LESE-284 d-3)", async () => {
+		setPageLayout(textPdf.id, "double");
+		const rtl = { ...textPdf, pageOptions: JSON.stringify({ direction: "rtl", coverAlone: true }) };
+		await rowsOf(rtl as Book);
+		expect(
+			view?.container
+				.querySelector("[data-appearance-row=page-order]")
+				?.getAttribute("data-summary"),
+		).toBe("Right to left");
 	});
 });

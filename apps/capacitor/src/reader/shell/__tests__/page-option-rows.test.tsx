@@ -68,6 +68,9 @@ describe("page option labels", () => {
 		expect(rows.querySelector("[data-appearance-row=spread-offset]")?.textContent).toContain(
 			"Pairs the pages one later",
 		);
+		expect(rows.querySelector("[data-appearance-row=crop-margins]")?.textContent).toContain(
+			"This book",
+		);
 	});
 
 	it("signed in, say the book's options sync", async () => {
@@ -76,7 +79,7 @@ describe("page option labels", () => {
 		expect(rows.querySelector("[data-appearance-row=direction]")?.textContent).toContain(
 			"Direction · syncs with the book",
 		);
-		for (const row of ["cover-alone", "spread-offset"]) {
+		for (const row of ["cover-alone", "spread-offset", "crop-margins"]) {
 			expect(rows.querySelector(`[data-appearance-row=${row}]`)?.textContent).toContain(
 				"Syncs with the book",
 			);

@@ -6,6 +6,8 @@ export type DictionaryImportState =
 			status: "running";
 			label: string;
 			progress: DictionaryImportProgress | null;
+			/** Cancel was pressed; the import stops at its next check and cleans up. */
+			cancelling: boolean;
 			cancel: () => void;
 	  };
 

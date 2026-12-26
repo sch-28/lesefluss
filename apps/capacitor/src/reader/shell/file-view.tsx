@@ -40,6 +40,7 @@ export function FileView(props: Props) {
 	const { pageTurnAnimation, pageTurnStyle } = useAppearanceSettings();
 	const fit = usePageFit(book.id);
 	const pins = props.pins ? { ...props.pins, rotation } : null;
+	const isCropped = pageOptionsOf(book).cropMargins === true;
 	const shared = {
 		renderer,
 		isEink: isEinkMode,
@@ -54,8 +55,9 @@ export function FileView(props: Props) {
 	return "mount" in view ? (
 		<PageStrip
 			// A turn or a trim changes every page's height; the strip opens again at the shown page.
-			key={`${rotation}:${pageOptionsOf(book).cropMargins === true}`}
+			key={`${rotation}:${isCropped}`}
 			{...shared}
+			isCropped={isCropped}
 			startPage={page}
 			onMount={view.mount}
 			onStep={view.step}

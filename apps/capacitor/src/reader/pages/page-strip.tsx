@@ -50,6 +50,8 @@ type Props = {
 	onReadAsText?: (() => void) | null;
 	/** The pages' words, for a PDF with text: they can be selected. */
 	text?: PageText | null;
+	/** Crop margins trims the paper edge that showed where one page ends and the next begins. */
+	isCropped?: boolean;
 };
 
 /**
@@ -167,6 +169,14 @@ export function PageStrip(props: Props) {
 								details={detailOf(index)}
 								overlay={layers.over(index)}
 							/>
+							{/* Muted grey shows on paper in every theme and page look; an overlay keeps the geometry, and with it the place. */}
+							{props.isCropped && index > 0 && (
+								<div
+									aria-hidden
+									className="absolute inset-x-0 top-0 h-px bg-muted-foreground/60"
+									data-page-break
+								/>
+							)}
 						</div>
 					))}
 				</div>

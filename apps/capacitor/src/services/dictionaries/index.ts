@@ -1,4 +1,5 @@
 import { log } from "../../utils/log";
+import { vacuumDb } from "../db";
 import { importedDictionaryKeys } from "../db/hooks/query-keys";
 import {
 	deleteDictionaryRows,
@@ -27,8 +28,12 @@ export async function addDictionary(files: readonly File[]): Promise<DictionaryI
 		return { ok: false, cancelled: false, message: new DictionaryError("UNSUPPORTED").message };
 	const controller = new AbortController();
 	const label = files.length === 1 ? (files[0]?.name ?? "") : `${files.length} files`;
-	const cancel = () => controller.abort();
-	setDictionaryImport({ status: "running", label, progress: null, cancel });
+	const cancel = () => {
+		controller.abort();
+		const current = dictionaryImport.get();
+		if (current.status === "running") setDictionaryImport({ ...current, cancelling: true });
+	};
+	setDictionaryImport({ status: "running", label, progress: null, cancelling: false, cancel });
 	try {
 		// The clean-up removes every file no ready dictionary owns, this import's included.
 		await cleanup;
@@ -99,4 +104,6 @@ export async function removeDictionary(id: string): Promise<void> {
 	} finally {
 		void queryClient.invalidateQueries({ queryKey: importedDictionaryKeys.all });
 	}
+	// The words were most of the database; without this the file keeps their size.
+	void vacuumDb().catch((err) => log.warn("dictionaries", "giving the space back failed:", err));
 }

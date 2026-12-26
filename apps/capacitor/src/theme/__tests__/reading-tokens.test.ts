@@ -78,3 +78,11 @@ describe("the reader takes no theme class of its own", () => {
 		expect(css).not.toMatch(/reader-theme-|--reader-(text|heading|bg|progress-[a-z]+)(?![\w-])/);
 	});
 });
+
+describe("e-ink and the default-colour rows", () => {
+	it("gives .theme-safe rows the e-ink palette, not the coloured defaults (LESE-298.4 d-2)", () => {
+		const rule = eink.match(/(^|\n)([^{}/]*)\{[^}]*--background:\s*#ffffff;/);
+		const selectors = rule?.[2].split(",").map((s) => s.trim());
+		expect(selectors).toEqual(expect.arrayContaining(["html.eink", "html.eink .theme-safe"]));
+	});
+});

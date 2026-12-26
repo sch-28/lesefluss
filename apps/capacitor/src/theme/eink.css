@@ -9,7 +9,9 @@ html.eink *::after {
 
 /* The effective theme is `light` while e-ink mode is on, so only the light
  * palette needs overriding. Greys are kept to levels a 16-grey panel renders
- * without dithering text. */
+ * without dithering text. `.theme-safe` re-declares the default palette on its
+ * own element (the way back from a hard-to-read theme), so it is named too. */
+html.eink .theme-safe,
 html.eink {
 	--background: #ffffff;
 	--foreground: #000000;

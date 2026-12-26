@@ -229,6 +229,7 @@ describe("Settings > Dictionaries", () => {
 			status: "running",
 			label: "obst.zip",
 			progress: { phase: "words", fraction: 0.42 },
+			cancelling: false,
 			cancel,
 		} as DictionaryImportState;
 		const page = await renderPage();
@@ -238,6 +239,21 @@ describe("Settings > Dictionaries", () => {
 		expect(page.getButton("Add dictionary").disabled).toBe(true);
 		await click(page.getButton("Cancel"));
 		expect(cancel).toHaveBeenCalledOnce();
+	});
+
+	it("says Cancelling once Cancel was pressed, and takes no second press (LESE-412.5)", async () => {
+		state.dictionaries = [];
+		state.importing = {
+			status: "running",
+			label: "obst.tar",
+			progress: { phase: "copying", fraction: 0.3 },
+			cancelling: true,
+			cancel: vi.fn(),
+		} as DictionaryImportState;
+		const page = await renderPage();
+		expect(page.text()).toContain("Cancelling…");
+		expect(page.text()).not.toContain("Copying… 30%");
+		expect(page.getButton("Cancel").disabled).toBe(true);
 	});
 
 	it("names a refusal in a toast, and says nothing on cancel", async () => {

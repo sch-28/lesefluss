@@ -115,6 +115,39 @@ describe("the scroll strip as pages' sizes land", () => {
 		}
 	});
 
+	it("with Crop margins marks each break between pages without moving any page (LESE-284 d-2)", async () => {
+		const tallies: { breaks: number; tops: string[] }[] = [];
+		for (const isCropped of [false, true]) {
+			const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+			const view = await render(
+				<PageStrip
+					renderer={renderer}
+					startPage={0}
+					isEink={false}
+					onMount={() => () => {}}
+					onMiddleTap={() => {}}
+					onStep={() => {}}
+					zoom={createPageZoom()}
+					onFit={() => {}}
+					isCropped={isCropped}
+				/>,
+			);
+			await land();
+			const pages = [
+				...view.container.querySelectorAll<HTMLElement>('[data-testid="page-view-page"]'),
+			];
+			tallies.push({
+				breaks: view.container.querySelectorAll("[data-page-break]").length,
+				tops: pages.map((page) => (page.parentElement as HTMLElement).style.top),
+			});
+			view.unmount();
+		}
+		expect(tallies[1].tops.length).toBeGreaterThan(1);
+		expect(tallies[0].breaks).toBe(0);
+		expect(tallies[1].breaks).toBe(tallies[1].tops.length - 1);
+		expect(tallies[1].tops).toEqual(tallies[0].tops);
+	});
+
 	it("C9y: keeps the place when the strip gets shorter than the top it was at, which the browser clamps first", async () => {
 		const { handle, land } = await mount([500, 500, 3000, 500, 500], 2);
 		handle.scrollTo(handle.yOf({ page: 3, fraction: 0 }));

@@ -15,6 +15,9 @@ const DIRECTION_OPTIONS = [
 	{ value: "rtl", label: "Right to left" },
 ] as const satisfies readonly { value: PageDirection; label: string }[];
 
+export const directionLabel = (direction: PageDirection) =>
+	DIRECTION_OPTIONS.find((o) => o.value === direction)?.label ?? "";
+
 /**
  * The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device (LESE-263.3).
  * Every layout has a note and Fit stays (disabled in Scroll), so the rows below never move.

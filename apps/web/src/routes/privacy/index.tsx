@@ -21,7 +21,7 @@ function PrivacyPage() {
 					Lesefluss is designed to collect as little as possible. The Android app works fully
 					offline - no account needed. This website uses cookieless analytics and sets no tracking
 					cookies. The only cookie you may receive is a login session cookie, and only if you sign
-					in to use cloud sync.
+					in to use Lesefluss cloud.
 				</p>
 			</section>
 
@@ -45,7 +45,7 @@ function PrivacyPage() {
 
 				<h3 className="mt-6 mb-2 font-medium text-foreground">Session cookies</h3>
 				<p>
-					If you sign in (cloud sync), a session cookie is set by{" "}
+					If you sign in (Lesefluss cloud), a session cookie is set by{" "}
 					<a
 						href="https://better-auth.com"
 						target="_blank"
@@ -90,7 +90,7 @@ function PrivacyPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">
 					What we store when you sign in
 				</h2>
-				<p>Cloud sync is opt-in. When you create an account, we store:</p>
+				<p>Lesefluss cloud is opt-in. When you create an account, we store:</p>
 				<ul className="mt-3 space-y-2 text-sm">
 					<li className="flex gap-2">
 						<span className="shrink-0 text-muted-foreground/50">-</span>
@@ -397,7 +397,7 @@ function PrivacyPage() {
 				<p>
 					The Chrome/Firefox extension is optional and only works after you sign in. It stores your
 					Lesefluss session token and account email in browser extension storage so it can import
-					articles into your cloud library without asking you to sign in every time.
+					articles into your library in Lesefluss cloud without asking you to sign in every time.
 				</p>
 				<p className="mt-4">
 					When you click <strong className="text-foreground">Save this page</strong> or use the
@@ -546,8 +546,8 @@ function PrivacyPage() {
 					<li className="flex gap-2">
 						<span className="shrink-0 text-muted-foreground/50">-</span>
 						<span>
-							Authenticate you and maintain your signed-in session so cloud sync (books, settings,
-							highlights) works across devices.
+							Authenticate you and maintain your signed-in session so Lesefluss cloud (books,
+							settings, highlights) works across devices.
 						</span>
 					</li>
 					<li className="flex gap-2">

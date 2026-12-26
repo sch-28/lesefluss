@@ -10,6 +10,9 @@ vi.mock("../../db/index", () => ({
 	get db() {
 		return db;
 	},
+	vacuumDb: async () => {
+		vacuums++;
+	},
 	writeTransaction: async <T>(fn: (tx: typeof db) => Promise<T>) => {
 		raw.exec("BEGIN");
 		try {
@@ -23,6 +26,7 @@ vi.mock("../../db/index", () => ({
 	},
 }));
 afterAll(close);
+let vacuums = 0;
 
 const { importDictionary } = await import("../import");
 const { getDictionaries } = await import("../../db/queries/dictionaries");
@@ -300,6 +304,37 @@ describe("refusals keep nothing", () => {
 		nothingKept();
 	});
 
+	it("stops on cancel while a tar skips a member it does not need (LESE-412.5)", async () => {
+		const fixture = buildStardict({ words });
+		const entries = await Promise.all(
+			filesOf(fixture).map(async (file) => ({ name: file.name, bytes: await bytesOf(file) })),
+		);
+		entries.unshift({ name: "scans/cover.bin", bytes: new Uint8Array(4 * 1024 * 1024) });
+		const bytes = tar(entries);
+		const archive = new File([bytes], "big.tar");
+		let read = 0;
+		Object.defineProperty(archive, "stream", {
+			value: () =>
+				new ReadableStream<Uint8Array>({
+					pull(controller) {
+						if (read >= bytes.byteLength) return controller.close();
+						controller.enqueue(bytes.slice(read, read + 64 * 1024));
+						read += 64 * 1024;
+					},
+				}),
+		});
+		const controller = new AbortController();
+		const promise = run([archive], {
+			signal: controller.signal,
+			onProgress: (p) => {
+				if (p.phase === "copying" && p.fraction > 0.1) controller.abort();
+			},
+		});
+		expect(await codeOf(promise)).toBe("CANCELLED");
+		expect(read).toBeLessThan(bytes.byteLength / 2);
+		nothingKept();
+	});
+
 	it("refuses too little free space before anything is written", async () => {
 		const fixture = buildStardict({ words });
 		const promise = run(filesOf(fixture), { freeBytes: async () => 10 });
@@ -330,8 +365,10 @@ describe("refusals keep nothing", () => {
 				if (p.phase === "words") controller.abort();
 			},
 		});
+		vacuums = 0;
 		expect(await codeOf(promise)).toBe("CANCELLED");
 		nothingKept();
+		expect(vacuums).toBe(1);
 	});
 
 	it("gives up after the time limit", async () => {

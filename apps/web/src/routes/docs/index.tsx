@@ -37,6 +37,10 @@ function DocsPage() {
 		});
 	};
 
+	// The chips scroll in one row on phones; a deep link to a later tab would leave its chip off-screen.
+	const revealChip = (chip: HTMLButtonElement | null) =>
+		chip?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
 	return (
 		<div className="mx-auto w-full max-w-5xl px-6 py-12">
 			<div className="mb-10">
@@ -64,7 +68,10 @@ function DocsPage() {
 					</aside>
 
 					<main className="min-w-0 flex-1">
-						<div className="mb-6 flex flex-wrap gap-2 lg:hidden" role="tablist">
+						<div
+							className="-mx-6 mb-6 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] lg:hidden"
+							role="tablist"
+						>
 							{docsSections.map((s) => (
 								<button
 									key={s.id}
@@ -72,7 +79,8 @@ function DocsPage() {
 									role="tab"
 									aria-selected={active === s.id}
 									onClick={() => setActive(s.id)}
-									className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm transition-colors ${
+									ref={active === s.id ? revealChip : undefined}
+									className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-medium text-sm transition-colors ${
 										active === s.id
 											? "bg-muted text-foreground"
 											: "border border-border bg-transparent text-muted-foreground hover:text-foreground"

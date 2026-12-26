@@ -10,7 +10,11 @@ vi.mock("../../db/index", () => ({
 		return db;
 	},
 	writeTransaction: async <T>(fn: (tx: typeof db) => Promise<T>) => fn(db),
+	vacuumDb: async () => {
+		vacuums++;
+	},
 }));
+let vacuums = 0;
 const store = memoryStore();
 vi.mock("../store", async (original) => ({
 	...(await original<typeof import("../store")>()),
@@ -105,7 +109,9 @@ describe("removeDictionary (LESE-142.3)", () => {
 		if (!gone || !keep) throw new Error("not added");
 		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(true);
 
+		vacuums = 0;
 		await removeDictionary(gone.id);
+		await vi.waitFor(() => expect(vacuums).toBe(1));
 		expect((await getDictionaries()).map((d) => d.id)).not.toContain(gone.id);
 		expect(wordCount(gone.id)).toEqual({ n: 0 });
 		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(false);

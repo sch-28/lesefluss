@@ -135,6 +135,8 @@ export const db = adapter.db;
 
 export const writeTransaction = adapter.writeTransaction;
 
+export const vacuumDb = adapter.vacuum;
+
 // Recovery wipe — each step is independent so a partial failure still leaves the app launchable.
 export async function resetAppData(): Promise<void> {
 	// Drain any in-flight init so closeConnection doesn't race createConnection/open.
