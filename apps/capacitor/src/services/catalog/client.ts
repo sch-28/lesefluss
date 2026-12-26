@@ -7,20 +7,47 @@ export const CATALOG_URL = (
 export const CATALOG_ENABLED = !!CATALOG_URL;
 
 /**
- * Wrap an upstream image URL through the catalog `/proxy/image` endpoint on web
- * builds, where the strict CSP allows `img-src` only for `self` and the catalog
- * origin. Native WebView loads remote images directly with no CSP enforcement,
- * so we return the URL unchanged there to skip the extra hop.
+ * The catalog's cover cache keeps web-novel covers from these hosts (the catalog's
+ * `WEB_NOVEL_COVER_HOSTS`). AO3 works carry no covers.
+ */
+const WEB_NOVEL_COVER_HOSTS: Record<string, readonly string[]> = {
+	royalroad: ["royalroadcdn.com", "royalroad.com"],
+	scribblehub: ["scribblehub.com"],
+	wuxiaworld: ["wuxiaworld.com"],
+};
+
+function webNovelCoverProvider(url: string): string | null {
+	let parsed: URL;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== "https:") return null;
+	const host = parsed.hostname.toLowerCase();
+	for (const [provider, hosts] of Object.entries(WEB_NOVEL_COVER_HOSTS)) {
+		if (hosts.some((h) => host === h || host.endsWith(`.${h}`))) return provider;
+	}
+	return null;
+}
+
+/**
+ * Where an upstream image loads from. A web-novel cover comes from the catalog's
+ * cover cache on every platform, so it loads once from the provider and survives
+ * a slow or blocking provider. Any other image goes through the catalog
+ * `/proxy/image` endpoint on web builds, where the strict CSP allows `img-src`
+ * only for `self` and the catalog origin; native WebView loads it directly.
  *
  * Pass-through cases (no proxy needed): empty/null, `data:` URIs, `blob:` URIs,
  * and any URL already pointed at the catalog origin.
  */
 export function proxyImageUrl(url: string | null | undefined): string | null {
 	if (!url) return null;
-	if (Capacitor.isNativePlatform()) return url;
 	if (url.startsWith("data:") || url.startsWith("blob:")) return url;
-	if (CATALOG_URL && url.startsWith(CATALOG_URL)) return url;
-	if (!CATALOG_URL) return url;
+	if (!CATALOG_URL || url.startsWith(CATALOG_URL)) return url;
+	const provider = webNovelCoverProvider(url);
+	if (provider) return `${CATALOG_URL}/covers/web/${provider}?url=${encodeURIComponent(url)}`;
+	if (Capacitor.isNativePlatform()) return url;
 	return `${CATALOG_URL}/proxy/image?url=${encodeURIComponent(url)}`;
 }
 

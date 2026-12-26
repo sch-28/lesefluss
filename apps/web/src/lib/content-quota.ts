@@ -62,7 +62,7 @@ export const markupBytesOf = (column: unknown) => bytesOf(sql`${column}::text`);
 const storedMarkupBytes = sql<number>`COALESCE(${syncBooks.markupBytes}, octet_length(${syncBooks.markup}::text), 0)`;
 
 /** What one `sync_books` row counts against the quota. */
-export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes})`;
+export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes} + ${bytesOf(syncBooks.customCover)})`;
 
 /**
  * Serialises every write that can grow one account's usage, so two concurrent
@@ -173,7 +173,8 @@ export function newRowBlobBytes(row: typeof syncBooks.$inferInsert): number {
 		utf8Bytes(row.coverImage) +
 		utf8Bytes(row.chapters) +
 		utf8Bytes(row.linkRanges) +
-		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0)
+		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0) +
+		utf8Bytes(row.customCover)
 	);
 }
 
@@ -184,13 +185,19 @@ export type StoredBlobBytes = {
 	chapters: number;
 	linkRanges: number;
 	markup: number;
+	customCover: number;
 };
 
 const storedTotal = (s: StoredBlobBytes) =>
-	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup;
+	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup + s.customCover;
 
 function carriesBlobs(book: SyncBook): boolean {
-	return book.content != null || book.coverImage != null || book.chapters != null;
+	return (
+		book.content != null ||
+		book.coverImage != null ||
+		book.chapters != null ||
+		book.customCover != null
+	);
 }
 
 /**
@@ -223,7 +230,12 @@ function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefine
 		largest("coverImage", stored?.coverImage ?? 0) +
 		largest("chapters", stored?.chapters ?? 0) +
 		largest("linkRanges", stored?.linkRanges ?? 0) +
-		largest("markup", stored?.markup ?? 0)
+		largest("markup", stored?.markup ?? 0) +
+		// The cover merges on its own revision, so a reset or an older picture may not land: never credit it.
+		Math.max(
+			stored?.customCover ?? 0,
+			...live.map((book) => (book.customCover ? utf8Bytes(book.customCover) : 0)),
+		)
 	);
 }
 
@@ -263,7 +275,12 @@ export function planContentQuota(
 
 /** A refused book keeps none of its blobs, nor what describes the refused text. */
 function withoutRejectedContent(book: SyncBook): SyncBook {
-	return { ...withoutContent(book), coverImage: undefined };
+	return {
+		...withoutContent(book),
+		coverImage: undefined,
+		customCover: undefined,
+		customCoverUpdatedAt: undefined,
+	};
 }
 
 /**
@@ -307,6 +324,7 @@ export async function fitPushToContentQuota(
 			chapters: bytesOf(syncBooks.chapters),
 			linkRanges: bytesOf(syncBooks.linkRanges),
 			markup: storedMarkupBytes,
+			customCover: bytesOf(syncBooks.customCover),
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, relevantIds)));
@@ -320,6 +338,7 @@ export async function fitPushToContentQuota(
 				chapters: Number(r.chapters),
 				linkRanges: Number(r.linkRanges),
 				markup: Number(r.markup),
+				customCover: Number(r.customCover),
 			},
 		]),
 	);

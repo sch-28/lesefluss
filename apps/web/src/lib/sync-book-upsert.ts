@@ -101,6 +101,9 @@ export function bookInsertValues(
 		pageOptions: book.deleted ? null : (book.pageOptions ?? null),
 		pageOptionsUpdatedAt:
 			book.pageOptionsUpdatedAt != null ? new Date(Math.min(book.pageOptionsUpdatedAt, now)) : null,
+		customCover: book.deleted ? null : (book.customCover ?? null),
+		customCoverUpdatedAt:
+			book.customCoverUpdatedAt != null ? new Date(Math.min(book.customCoverUpdatedAt, now)) : null,
 	};
 }
 
@@ -203,6 +206,9 @@ const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
 
 const PAGE_OPTIONS_NEWER =
 	"excluded.page_options_updated_at IS NOT NULL AND (sync_books.page_options_updated_at IS NULL OR excluded.page_options_updated_at > sync_books.page_options_updated_at)";
+
+const CUSTOM_COVER_NEWER =
+	"excluded.custom_cover_updated_at IS NOT NULL AND (sync_books.custom_cover_updated_at IS NULL OR excluded.custom_cover_updated_at > sync_books.custom_cover_updated_at)";
 
 /** A client that pre-dates place moves sends no revision, so it can only fill a missing place. */
 const PLACE_NEWER =
@@ -357,6 +363,10 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 		`CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${PAGE_OPTIONS_NEWER} THEN excluded.page_options ELSE sync_books.page_options END`,
 	),
 	pageOptionsUpdatedAt: sql`GREATEST(excluded.page_options_updated_at, sync_books.page_options_updated_at)`,
+	customCover: sql.raw(
+		`CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${CUSTOM_COVER_NEWER} THEN excluded.custom_cover ELSE sync_books.custom_cover END`,
+	),
+	customCoverUpdatedAt: sql`GREATEST(excluded.custom_cover_updated_at, sync_books.custom_cover_updated_at)`,
 	// Once a row is deleted on the server, content stays null — no client push can refill it.
 	// Chapter rows (series_id set) are re-derivable from upstream; never store body content
 	// for them, regardless of what an old client pushes or what was there before.

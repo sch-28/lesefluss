@@ -52,6 +52,8 @@ type Props = {
 	series?: React.ReactNode;
 	/** What the detail page's hero shows while the book has no description of its own. */
 	catalogDescription?: string | null;
+	/** Under the facts: the controls that change the cover. */
+	coverControls?: React.ReactNode;
 };
 
 /** Label beside the field on desktop, above it on a phone. */
@@ -78,6 +80,7 @@ export const BookEditFields: React.FC<Props> = ({
 	progress,
 	series,
 	catalogDescription,
+	coverControls,
 }) => {
 	const { values, set } = form;
 	// Friends see a profile only with an account; signed out the switch has no effect to show.
@@ -98,6 +101,7 @@ export const BookEditFields: React.FC<Props> = ({
 					</div>
 					<div className="flex min-w-0 flex-col justify-center gap-2">
 						<Facts format={format} facts={facts} />
+						{coverControls}
 					</div>
 				</div>
 				<BasicsFields

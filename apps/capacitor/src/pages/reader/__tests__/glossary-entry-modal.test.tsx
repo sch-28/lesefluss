@@ -16,6 +16,19 @@ vi.mock("@lesefluss/ui/drawer", () => {
 	};
 });
 
+const prepareGlossaryImage = vi.hoisted(() =>
+	vi.fn(
+		async (_file: Blob): Promise<{ ok: true; image: string } | { ok: false; reason: string }> => ({
+			ok: false,
+			reason: "unset",
+		}),
+	),
+);
+vi.mock("../../../services/covers/collection-cover-image", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	prepareGlossaryImage,
+}));
+
 const { default: GlossaryEntryModal } = await import("../glossary-entry-modal");
 
 const mother = {
@@ -122,5 +135,53 @@ describe("GlossaryEntryModal outside a book (LESE-9.1)", () => {
 		const area = await typeNotes("a note");
 		await act(async () => area.blur());
 		expect(onSave).toHaveBeenCalledWith("g1", { notes: "a note" });
+	});
+});
+
+describe("GlossaryEntryModal picture", () => {
+	const PICTURE = "data:image/webp;base64,UElDVA==";
+
+	async function pickFile() {
+		const input = view?.container.querySelector<HTMLInputElement>(
+			'[data-testid="glossary-image-file"]',
+		);
+		if (!input) throw new Error("No picture file input");
+		const file = new File(["x"], "face.png", { type: "image/png" });
+		Object.defineProperty(input, "files", { value: [file], configurable: true });
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	}
+
+	const button = (name: string) =>
+		[...(view?.container.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent?.trim() === name,
+		);
+
+	it("saves a picked picture, and the avatar shows it", async () => {
+		prepareGlossaryImage.mockResolvedValueOnce({ ok: true, image: PICTURE });
+		const onSave = vi.fn();
+		view = await render(modal(mother, onSave));
+		await pickFile();
+		expect(onSave).toHaveBeenCalledWith("g1", { image: PICTURE });
+
+		await view.rerender(modal({ ...mother, image: PICTURE }, onSave));
+		expect(view.container.querySelector(`img[src="${PICTURE}"]`)).not.toBeNull();
+	});
+
+	it("removes the picture", async () => {
+		const onSave = vi.fn();
+		view = await render(modal({ ...mother, image: PICTURE }, onSave));
+		await act(async () => button("Remove picture")?.click());
+		expect(onSave).toHaveBeenCalledWith("g1", { image: null });
+	});
+
+	it("shows why a file was refused and saves nothing", async () => {
+		prepareGlossaryImage.mockResolvedValueOnce({ ok: false, reason: "Not an image." });
+		const onSave = vi.fn();
+		view = await render(modal(mother, onSave));
+		await pickFile();
+		expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("Not an image.");
+		expect(onSave).not.toHaveBeenCalled();
 	});
 });

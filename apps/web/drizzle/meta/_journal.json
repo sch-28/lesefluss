@@ -610,6 +610,20 @@
       "when": 1788652800000,
       "tag": "0101_reader_hyphenation",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1788739200000,
+      "tag": "0102_custom_cover",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1788825600000,
+      "tag": "0103_glossary_image",
+      "breakpoints": true
     }
   ]
 }

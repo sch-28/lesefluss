@@ -71,6 +71,8 @@ export type BookMergeUpdate = Partial<
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
+		| "customCover"
+		| "customCoverUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
 		| "placeUpdatedAt"
@@ -87,7 +89,7 @@ export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit 
 	return serverBook.positionUnit === "page" && local.size === 0 ? "page" : "word";
 }
 
-/** The page-book fields a merge writes, each on its own rule and never on the position's stamp. */
+/** The page-book fields and the picked cover a merge writes, each on its own rule and never on the position's stamp. */
 function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMergeUpdate {
 	const update: BookMergeUpdate = {};
 	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
@@ -126,6 +128,13 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 	) {
 		update.pageOptions = serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null;
 		update.pageOptionsUpdatedAt = serverBook.pageOptionsUpdatedAt;
+	}
+	if (
+		serverBook.customCoverUpdatedAt != null &&
+		serverBook.customCoverUpdatedAt > local.customCoverUpdatedAt
+	) {
+		update.customCover = serverBook.customCover ?? null;
+		update.customCoverUpdatedAt = serverBook.customCoverUpdatedAt;
 	}
 	return update;
 }

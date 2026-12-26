@@ -87,6 +87,48 @@ export const BOOK_SERIES_VOLUME_MAX = 20;
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
 
+/**
+ * A custom collection picture as the client re-encoded it: a base64 WebP,
+ * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
+ */
+export const COLLECTION_COVER_MAX_CHARS = 64_000;
+const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isCollectionCoverImage(value: string): boolean {
+	return isInlineImage(value, COLLECTION_COVER_MAX_CHARS);
+}
+
+/** A book cover the reader picked, encoded like a collection picture. */
+export const BOOK_CUSTOM_COVER_MAX_CHARS = COLLECTION_COVER_MAX_CHARS;
+
+/** A glossary entry's picture: a small square, a few KB once re-encoded. */
+export const GLOSSARY_IMAGE_MAX_CHARS = 16_000;
+
+/**
+ * A base64 WebP, JPEG or PNG data URL of at most `maxChars` whose bytes start
+ * as its type says. Never SVG.
+ */
+export function isInlineImage(value: string, maxChars: number): boolean {
+	if (value.length > maxChars) return false;
+	const match = COVER_DATA_URL.exec(value);
+	if (!match) return false;
+	let head: string;
+	try {
+		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
+	} catch {
+		return false;
+	}
+	if (match[1] === "png") return head.startsWith("\x89PNG");
+	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
+	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
+}
+
+const inlineImage = (maxChars: number) =>
+	z
+		.string()
+		.max(maxChars)
+		.refine((value) => isInlineImage(value, maxChars), "Not an image");
+
 /** A book entry's fields, without the page-book shape check: a backup restores a
  *  malformed page book rather than losing it, and the push then leaves it out. */
 export const SyncBookFieldsSchema = z.object({
@@ -213,6 +255,13 @@ export const SyncBookFieldsSchema = z.object({
 	/** Merged on `pageOptionsUpdatedAt`, never on the position revision. */
 	pageOptions: PageOptionsSchema.nullable().optional(),
 	pageOptionsUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
+	/**
+	 * A cover the reader picked, shown instead of the file's `coverImage`; null
+	 * once reset. Merged on `customCoverUpdatedAt` alone. Optional: a client
+	 * without the field sends neither, and the stored cover stays.
+	 */
+	customCover: inlineImage(BOOK_CUSTOM_COVER_MAX_CHARS).nullable().optional(),
+	customCoverUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
 	/**
 	 * On a page book's tombstone only: the live page book of the same file it was
 	 * merged into. A device that still holds this book carries its progress there
@@ -387,6 +436,8 @@ export const SyncGlossaryEntrySchema = z.object({
 	color: z.string().max(32),
 	// Optional for backwards compat with clients that pre-date the field; absent → false.
 	hideMarker: z.boolean().optional().default(false),
+	/** The entry's picture, null when it has none. Absent from an older client: the stored one stays. */
+	image: inlineImage(GLOSSARY_IMAGE_MAX_CHARS).nullable().optional(),
 	deleted: z.boolean(),
 	createdAt: z.number().int().nonnegative(),
 	updatedAt: z.number().int().nonnegative(),
@@ -461,30 +512,7 @@ export const SHELF_VIEW_MAX = 2048;
 /** Optional on the wire like `ordered`: a push without it leaves the stored view alone. */
 const shelfView = () => z.string().min(2).max(SHELF_VIEW_MAX).nullable().optional();
 
-/**
- * A custom collection picture as the client re-encoded it: a base64 WebP,
- * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
- */
-export const COLLECTION_COVER_MAX_CHARS = 64_000;
-const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
-
-export function isCollectionCoverImage(value: string): boolean {
-	if (value.length > COLLECTION_COVER_MAX_CHARS) return false;
-	const match = COVER_DATA_URL.exec(value);
-	if (!match) return false;
-	let head: string;
-	try {
-		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
-	} catch {
-		return false;
-	}
-	if (match[1] === "png") return head.startsWith("\x89PNG");
-	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
-	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
-}
-
-const collectionCoverImage = () =>
-	z.string().max(COLLECTION_COVER_MAX_CHARS).refine(isCollectionCoverImage, "Not a cover image");
+const collectionCoverImage = () => inlineImage(COLLECTION_COVER_MAX_CHARS);
 
 export const SyncCollectionSchema = z.object({
 	collectionId: z.string().min(1).max(64),

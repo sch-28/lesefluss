@@ -68,6 +68,8 @@ export const queryHooks = {
 	useBookContent: bookHooks.useBookContent,
 	/** One book's stored cover, for a screen without the library's covers map. */
 	useBookCover: bookHooks.useBookCover,
+	/** The cover from the book's file, ignoring a picked one: the cover a reset goes back to. */
+	useBookFileCover: bookHooks.useBookFileCover,
 	/** The stored chapters alone, for a view that never loads the text. */
 	useStoredChapters: bookHooks.useStoredChapters,
 
@@ -99,6 +101,8 @@ export const queryHooks = {
 	/** Mutation: save reader-edited book metadata. */
 	useUpdateBook: bookHooks.useUpdateBook,
 	useSetPageOptions: bookHooks.useSetPageOptions,
+	/** Mutation: pick a book's cover, or `null` to go back to the file's. Syncs. */
+	useSetBookCustomCover: bookHooks.useSetBookCustomCover,
 
 	/** Mutation: delete a book (disk + DB). */
 	useDeleteBook: bookHooks.useDeleteBook,

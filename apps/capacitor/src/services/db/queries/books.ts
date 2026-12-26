@@ -122,22 +122,23 @@ export async function getBooksForSync(): Promise<Book[]> {
 }
 
 /**
- * Fetch cover images for all books. Returns a map of bookId → coverImage (base64 data URL).
- * Only fetches the cover_image column - avoids loading the full content text.
+ * The cover each book shows: the one the reader picked, else the file's. Returns a
+ * map of bookId → base64 data URL. Reads only the cover columns, never the text.
  */
 export async function getBookCovers(): Promise<Map<string, string>> {
 	const rows = await db
 		.select({
-			bookId: bookContent.bookId,
+			bookId: books.id,
+			customCover: books.customCover,
 			coverImage: bookContent.coverImage,
 		})
-		.from(bookContent);
+		.from(books)
+		.leftJoin(bookContent, eq(bookContent.bookId, books.id));
 
 	const map = new Map<string, string>();
 	for (const row of rows) {
-		if (row.coverImage) {
-			map.set(row.bookId, row.coverImage);
-		}
+		const cover = row.customCover ?? row.coverImage;
+		if (cover) map.set(row.bookId, cover);
 	}
 	return map;
 }
@@ -921,6 +922,8 @@ export async function applyBookMerge(
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		customCover,
+		customCoverUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
 		placeUpdatedAt,
@@ -939,6 +942,8 @@ export async function applyBookMerge(
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		customCover,
+		customCoverUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
 		placeUpdatedAt,
@@ -1026,6 +1031,8 @@ async function applyPageBookMerge(
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
+		| "customCover"
+		| "customCoverUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
 		| "placeUpdatedAt"
@@ -1084,6 +1091,17 @@ async function applyPageBookMerge(
 			},
 			undefined,
 			{ ...local, onlyIf: lt(books.pageOptionsUpdatedAt, update.pageOptionsUpdatedAt) },
+		);
+	}
+	if (update.customCoverUpdatedAt !== undefined) {
+		await updateBook(
+			id,
+			{
+				customCover: update.customCover ?? null,
+				customCoverUpdatedAt: update.customCoverUpdatedAt,
+			},
+			undefined,
+			{ ...local, onlyIf: lt(books.customCoverUpdatedAt, update.customCoverUpdatedAt) },
 		);
 	}
 }

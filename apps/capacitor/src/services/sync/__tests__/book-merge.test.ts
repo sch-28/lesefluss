@@ -21,6 +21,8 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
+		customCover: null,
+		customCoverUpdatedAt: 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		isCopy: false,
@@ -510,5 +512,35 @@ describe("finishToAdopt (LESE-327)", () => {
 	it("reads a server without the finish revision as revision 0", () => {
 		expect(finishToAdopt(local(null, 0), {})).toBeNull();
 		expect(finishToAdopt(local(500, 200), {})).toBeNull();
+	});
+});
+
+describe("buildBookMergeUpdate: the custom cover merges on its own revision", () => {
+	const PICTURE = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
+
+	it("takes a newer picture or reset", () => {
+		const local = makeLocal({ customCover: null, customCoverUpdatedAt: 1000 });
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: PICTURE, customCoverUpdatedAt: 2000 })),
+		).toMatchObject({ customCover: PICTURE, customCoverUpdatedAt: 2000 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ customCover: PICTURE, customCoverUpdatedAt: 1000 }),
+				makeServer({ customCover: null, customCoverUpdatedAt: 2000 }),
+			),
+		).toMatchObject({ customCover: null, customCoverUpdatedAt: 2000 });
+	});
+
+	it("keeps the local cover against an older, equal or missing revision", () => {
+		const local = makeLocal({ customCover: PICTURE, customCoverUpdatedAt: 2000 });
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: null, customCoverUpdatedAt: 2000 })),
+		).toBeNull();
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: null, customCoverUpdatedAt: 1500 })),
+		).toBeNull();
+		expect(buildBookMergeUpdate(local, makeServer({ metadataUpdatedAt: 3000 }))).not.toHaveProperty(
+			"customCover",
+		);
 	});
 });

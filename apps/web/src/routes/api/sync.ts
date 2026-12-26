@@ -421,11 +421,19 @@ export const Route = createFileRoute("/api/sync")({
 					}
 
 					// --- Glossary entries: batched upsert + tombstone missing ---
-					if (glossaryEntries.length > 0) {
+					// A device that predates pictures sends no `image`, which keeps the stored one.
+					for (const [entries, image] of [
+						[glossaryEntries.filter((e) => e.image !== undefined), sql`excluded.image`],
+						[
+							glossaryEntries.filter((e) => e.image === undefined),
+							sql`CASE WHEN excluded.deleted THEN NULL ELSE sync_glossary_entries.image END`,
+						],
+					] as const) {
+						if (entries.length === 0) continue;
 						await tx
 							.insert(syncGlossaryEntries)
 							.values(
-								glossaryEntries.map((e) => ({
+								entries.map((e) => ({
 									userId,
 									entryId: e.entryId,
 									bookId: e.bookId,
@@ -433,6 +441,7 @@ export const Route = createFileRoute("/api/sync")({
 									notes: e.notes,
 									color: e.color,
 									hideMarker: e.hideMarker,
+									image: e.deleted ? null : (e.image ?? null),
 									deleted: e.deleted,
 									createdAt: toDate(e.createdAt),
 									updatedAt: toDate(e.updatedAt),
@@ -446,6 +455,7 @@ export const Route = createFileRoute("/api/sync")({
 									notes: sql`excluded.notes`,
 									color: sql`excluded.color`,
 									hideMarker: sql`excluded.hide_marker`,
+									image,
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
@@ -456,7 +466,7 @@ export const Route = createFileRoute("/api/sync")({
 						const pushIds = glossaryEntries.map((e) => e.entryId);
 						await tx
 							.update(syncGlossaryEntries)
-							.set({ deleted: true, updatedAt: new Date() })
+							.set({ deleted: true, image: null, updatedAt: new Date() })
 							.where(
 								and(
 									eq(syncGlossaryEntries.userId, userId),

@@ -70,15 +70,36 @@ function hslToHex(h: number, s: number, l: number): string {
 interface GlossaryAvatarProps {
 	label: string;
 	color: string;
+	/** Drawn instead of the initials when set. */
+	image?: string | null;
 	size?: number;
 	className?: string;
 }
 
-const GlossaryAvatar: React.FC<GlossaryAvatarProps> = ({ label, color, size = 32, className }) => {
+const GlossaryAvatar: React.FC<GlossaryAvatarProps> = ({
+	label,
+	color,
+	image,
+	size = 32,
+	className,
+}) => {
+	const classes = className ? `glossary-avatar ${className}` : "glossary-avatar";
+	if (image) {
+		return (
+			<img
+				src={image}
+				alt=""
+				draggable={false}
+				className={`${classes} object-cover`}
+				style={{ background: color, width: size, height: size }}
+				aria-hidden="true"
+			/>
+		);
+	}
 	const initials = initialsFromLabel(label);
 	return (
 		<span
-			className={className ? `glossary-avatar ${className}` : "glossary-avatar"}
+			className={classes}
 			style={{
 				background: color,
 				width: size,

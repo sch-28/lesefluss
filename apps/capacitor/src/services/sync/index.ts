@@ -1,5 +1,6 @@
 import { Preferences } from "@capacitor/preferences";
 import {
+	BOOK_CUSTOM_COVER_MAX_CHARS,
 	type ContentQuotaExceeded,
 	DELETE_ACCOUNT_REFUSAL_MESSAGES,
 	DELETE_SESSIONS_BATCH_MAX,
@@ -8,7 +9,9 @@ import {
 	DeletedSessionIdsSchema,
 	formatHaveRevs,
 	formatSyncCapabilities,
+	GLOSSARY_IMAGE_MAX_CHARS,
 	isDeleteAccountRefusal,
+	isInlineImage,
 	isRevisionRefusal,
 	isSyncEligible,
 	MAX_SYNCED_CONTENT_BYTES,
@@ -697,6 +700,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
 		...pageBookToSync(book),
+		...customCoverToSync(book),
 		...(book.deleted && book.mergedInto && unitOf(book) === "page"
 			? { mergedInto: book.mergedInto }
 			: {}),
@@ -730,6 +734,19 @@ function storagePlaceToSync(
 		};
 	}
 	return placed ? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath } : {};
+}
+
+/**
+ * The reader's picked cover, only once picked or reset. One the schema would refuse
+ * stays local rather than failing the whole push; a tombstone sends no picture.
+ */
+export function customCoverToSync(
+	book: Pick<Book, "customCover" | "customCoverUpdatedAt" | "deleted">,
+): Pick<SyncBook, "customCover" | "customCoverUpdatedAt"> {
+	if (book.deleted || !(book.customCoverUpdatedAt > 0)) return {};
+	const cover = book.customCover;
+	if (cover !== null && !isInlineImage(cover, BOOK_CUSTOM_COVER_MAX_CHARS)) return {};
+	return { customCover: cover, customCoverUpdatedAt: book.customCoverUpdatedAt };
 }
 
 /** The page-book fields, each only when the server would take it: one bad field refuses the whole push. */
@@ -898,6 +915,10 @@ export function entryToSync(e: GlossaryEntry): SyncGlossaryEntry {
 		notes: e.notes,
 		color: e.color,
 		hideMarker: e.hideMarker,
+		// One the schema would refuse stays local rather than failing the whole push.
+		...(e.image === null || isInlineImage(e.image, GLOSSARY_IMAGE_MAX_CHARS)
+			? { image: e.image }
+			: {}),
 		deleted: false,
 		createdAt: e.createdAt,
 		updatedAt: e.updatedAt,

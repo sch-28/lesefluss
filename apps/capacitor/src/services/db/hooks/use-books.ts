@@ -72,10 +72,19 @@ function useBookContent(id: string) {
 	});
 }
 
-/** One book's stored cover, without the library's covers map. Under `covers`, so a cover change refreshes it. */
+/** The cover one book shows, without the library's covers map. Under `covers`, so a cover change refreshes it. */
 function useBookCover(id: string) {
 	return useQuery({
 		queryKey: bookKeys.cover(id),
+		queryFn: () => queries.getBookDisplayCover(id),
+		enabled: !!id,
+	});
+}
+
+/** The cover the book's file brought, whatever the reader picked. */
+function useBookFileCover(id: string) {
+	return useQuery({
+		queryKey: bookKeys.fileCover(id),
 		queryFn: () => queries.getStoredCover({ table: "book", id }),
 		enabled: !!id,
 	});
@@ -251,6 +260,22 @@ function useSetPageOptions() {
 	});
 }
 
+/** The cover the reader picked for a book, or null to show the file's again. Synced. */
+function useSetBookCustomCover() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, image }: { id: string; image: string | null }) =>
+			queries.setBookCustomCover(id, image),
+		onSuccess: (_data, { id }) => {
+			qc.invalidateQueries({ queryKey: bookKeys.detail(id), exact: true });
+			qc.invalidateQueries({ queryKey: bookKeys.all });
+			qc.invalidateQueries({ queryKey: bookKeys.covers });
+			scheduleSyncPush();
+		},
+		onError: () => toast.error("Couldn't change the cover"),
+	});
+}
+
 /** Reset a book to its first word and Automatic status, off Currently reading. */
 function useResetBookProgress() {
 	const qc = useQueryClient();
@@ -323,6 +348,7 @@ export const bookHooks = {
 	useBook,
 	useBookContent,
 	useBookCover,
+	useBookFileCover,
 	useStoredChapters,
 	useBookImages,
 	useBookWordIndex,
@@ -335,6 +361,7 @@ export const bookHooks = {
 	useImportSharedFile,
 	useUpdateBook,
 	useSetPageOptions,
+	useSetBookCustomCover,
 	useDeleteBook,
 	useResetBookProgress,
 	useSetBookFinished,

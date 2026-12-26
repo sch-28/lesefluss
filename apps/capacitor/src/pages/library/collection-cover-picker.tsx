@@ -4,7 +4,7 @@ import type React from "react";
 import { useId, useRef, useState } from "react";
 import CoverImage from "../../components/cover-image";
 import {
-	COLLECTION_COVER_ACCEPT,
+	IMAGE_UPLOAD_ACCEPT,
 	prepareCollectionCoverImage,
 } from "../../services/covers/collection-cover-image";
 import type { CollectionCover } from "../../services/db/queries/collections";
@@ -91,7 +91,7 @@ export const CollectionCoverPicker: React.FC<Props> = ({ value, onChange, books,
 			<input
 				ref={fileInput}
 				type="file"
-				accept={COLLECTION_COVER_ACCEPT}
+				accept={IMAGE_UPLOAD_ACCEPT}
 				className="hidden"
 				data-testid="collection-cover-file"
 				onChange={(e) => {

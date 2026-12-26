@@ -36,7 +36,10 @@ export async function addEntry(entry: NewGlossaryEntry): Promise<string> {
 export async function updateEntry(
 	id: string,
 	data: Partial<
-		Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker" | "updatedAt">
+		Pick<
+			GlossaryEntry,
+			"label" | "notes" | "color" | "bookId" | "hideMarker" | "image" | "updatedAt"
+		>
 	>,
 ): Promise<void> {
 	await db.update(glossaryEntries).set(data).where(eq(glossaryEntries.id, id));

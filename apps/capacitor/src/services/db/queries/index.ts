@@ -129,7 +129,13 @@ import {
 	tombstoneConnector,
 	upsertConnectors,
 } from "./connectors";
-import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
+import {
+	getBookDisplayCover,
+	getOversizedCovers,
+	getStoredCover,
+	replaceStoredCover,
+	setBookCustomCover,
+} from "./covers";
 import { getAllCustomThemesForSync, upsertCustomThemes } from "./custom-themes";
 import {
 	getDeviceBookRevision,
@@ -334,6 +340,8 @@ export const queries = {
 	// Covers
 	getOversizedCovers,
 	getStoredCover,
+	getBookDisplayCover,
+	setBookCustomCover,
 	replaceStoredCover,
 
 	// Highlights

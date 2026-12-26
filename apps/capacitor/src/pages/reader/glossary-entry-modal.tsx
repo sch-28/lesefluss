@@ -17,9 +17,11 @@ import {
 import { InputHitArea } from "@lesefluss/ui/input";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
-import { Trash2 } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { ImagePickControls } from "../../components/image-pick-controls";
+import { prepareGlossaryImage } from "../../services/covers/collection-cover-image";
 import type { GlossaryEntry } from "../../services/db/schema";
 import GlossaryAvatar, { colorFromLabel } from "./glossary-avatar";
 
@@ -47,7 +49,9 @@ export interface GlossaryEntryModalProps {
 	onClose: () => void;
 	onSave: (
 		id: string,
-		patch: Partial<Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker">>,
+		patch: Partial<
+			Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker" | "image">
+		>,
 	) => void;
 	onDelete: (id: string) => void;
 	onJumpFirst: (label: string) => void;
@@ -171,7 +175,12 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 
 				<div className="flex flex-col gap-4 overflow-y-auto px-5 pb-6">
 					<div className="flex items-center gap-3">
-						<GlossaryAvatar label={effectiveLabel} color={effectiveColor} size={48} />
+						<GlossaryAvatar
+							label={effectiveLabel}
+							color={effectiveColor}
+							image={entry?.image}
+							size={48}
+						/>
 						{isEditingLabel ? (
 							<InputHitArea className="min-w-0 flex-1">
 								<input
@@ -231,6 +240,13 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 							);
 						})}
 					</div>
+
+					{entry && (
+						<GlossaryImagePicker
+							hasImage={!!entry.image}
+							onPick={(image) => onSave(entry.id, { image })}
+						/>
+					)}
 
 					{currentBookId !== null && (
 						<div className="flex items-start justify-between gap-3 border-border border-b py-3">
@@ -303,5 +319,20 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 		</Drawer>
 	);
 };
+
+/** A picture for the entry, cropped square; it replaces the initials in every marker. */
+const GlossaryImagePicker: React.FC<{
+	hasImage: boolean;
+	onPick: (image: string | null) => void;
+}> = ({ hasImage, onPick }) => (
+	<ImagePickControls
+		pickLabel={hasImage ? "Change picture" : "Add picture"}
+		hint="A JPEG, PNG, WebP or GIF, cropped square and synced."
+		prepare={prepareGlossaryImage}
+		onPick={onPick}
+		reset={hasImage ? { label: "Remove picture", icon: X } : undefined}
+		testId="glossary-image-file"
+	/>
+);
 
 export default GlossaryEntryModal;

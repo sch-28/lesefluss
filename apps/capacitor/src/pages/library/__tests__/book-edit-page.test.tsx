@@ -21,6 +21,20 @@ const book = makeBook({
 });
 const updateBook = vi.fn(async (_vars: unknown) => {});
 const saveSeries = vi.fn(async (_vars: unknown) => {});
+const setCustomCover = vi.fn(async (_vars: unknown) => {});
+const PICKED = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
+const prepareBookCoverImage = vi.hoisted(() =>
+	vi.fn(
+		async (_file: Blob): Promise<{ ok: true; image: string } | { ok: false; reason: string }> => ({
+			ok: false,
+			reason: "unset",
+		}),
+	),
+);
+vi.mock("../../../services/covers/collection-cover-image", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	prepareBookCoverImage,
+}));
 
 const sync = vi.hoisted(() => ({ isLoggedIn: true }));
 vi.mock("../../../contexts/sync-context", () => ({ useSyncContext: () => sync }));
@@ -63,6 +77,8 @@ vi.mock("../../../services/db/hooks", () => ({
 		useBooks: () => ({ data: { covers: new Map() } }),
 		useUpdateBook: () => ({ mutateAsync: updateBook, isPending: false }),
 		useSaveBookSeries: () => ({ mutateAsync: saveSeries, isPending: false }),
+		useSetBookCustomCover: () => ({ mutateAsync: setCustomCover, isPending: false }),
+		useBookFileCover: () => ({ data: null }),
 	},
 }));
 
@@ -124,10 +140,22 @@ async function type(id: string, text: string) {
 	});
 }
 
+async function pickCover() {
+	const input = document.querySelector<HTMLInputElement>('[data-testid="book-cover-file"]');
+	if (!input) throw new Error("No cover file input");
+	const file = new File(["x"], "cover.png", { type: "image/png" });
+	Object.defineProperty(input, "files", { value: [file], configurable: true });
+	await act(async () => {
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+	});
+	await flush();
+}
+
 beforeEach(async () => {
 	sync.isLoggedIn = true;
 	updateBook.mockClear();
 	saveSeries.mockClear();
+	setCustomCover.mockClear();
 	router = makeRouter();
 	rendered = await render(<RouterProvider router={router} />);
 	await flush();
@@ -197,8 +225,24 @@ describe("BookEditPage", () => {
 				add: { kind: "collection", collectionId: "series-red-rising", index: 2 },
 			},
 		});
+		expect(setCustomCover).not.toHaveBeenCalled();
 		expect(body()).not.toContain("Discard changes?");
 		expect(path()).toBe("/tabs/library/book/b1");
+	});
+
+	it("stores a picked cover on Save", async () => {
+		prepareBookCoverImage.mockResolvedValueOnce({ ok: true, image: PICKED });
+		await pickCover();
+		expect(document.querySelector(`img[src="${PICKED}"]`)).not.toBeNull();
+		await click(button("Save"));
+		expect(setCustomCover).toHaveBeenCalledWith({ id: "b1", image: PICKED });
+	});
+
+	it("shows the reason for a refused file and keeps the old cover", async () => {
+		prepareBookCoverImage.mockResolvedValueOnce({ ok: false, reason: "That file is no picture." });
+		await pickCover();
+		expect(document.querySelector('[role="alert"]')?.textContent).toBe("That file is no picture.");
+		expect(button("Save").disabled).toBe(true);
 	});
 
 	it("removes the book from its series on Save", async () => {

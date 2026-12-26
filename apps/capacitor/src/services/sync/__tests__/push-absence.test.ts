@@ -72,6 +72,7 @@ const entry = {
 	notes: null,
 	color: "blue",
 	hideMarker: false,
+	image: null,
 	createdAt: 1_000,
 	updatedAt: 1_000,
 } as unknown as GlossaryEntry;

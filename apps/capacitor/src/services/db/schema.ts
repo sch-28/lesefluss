@@ -190,6 +190,9 @@ export const books = sqliteTable("books", {
 	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
 	pageOptions: text("page_options"),
 	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),
+	/** A cover the reader picked (base64 data URL), shown instead of the file's; stamped by `customCoverUpdatedAt`. */
+	customCover: text("custom_cover"),
+	customCoverUpdatedAt: integer("custom_cover_updated_at").notNull().default(0),
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
 	lastRead: integer("last_read"),
@@ -566,6 +569,8 @@ export const glossaryEntries = sqliteTable("glossary_entries", {
 	// marker (avatar) is rendered. The global `readerGlossaryUnderline` setting
 	// still gates the whole feature; this only narrows the visual within "on" mode.
 	hideMarker: integer("hide_marker", { mode: "boolean" }).notNull().default(false),
+	/** A square picture (base64 data URL) drawn instead of the initials avatar. */
+	image: text("image"),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),
 });

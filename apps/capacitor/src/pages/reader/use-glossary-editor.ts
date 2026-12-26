@@ -5,7 +5,7 @@ import { colorFromLabel } from "./glossary-avatar";
 import { generateGlossaryId, normalizeGlossaryLabel } from "./glossary-utils";
 
 type GlossaryPatch = Partial<
-	Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker">
+	Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker" | "image">
 >;
 
 const newEntry = (bookId: string, label: string): GlossaryEntry => {
@@ -17,6 +17,7 @@ const newEntry = (bookId: string, label: string): GlossaryEntry => {
 		notes: null,
 		color: colorFromLabel(label),
 		hideMarker: false,
+		image: null,
 		createdAt: now,
 		updatedAt: now,
 	};

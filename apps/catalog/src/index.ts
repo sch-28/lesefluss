@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,10 +9,11 @@ import { db } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
 import { catalogBooks } from "./db/schema.js";
 import { env } from "./env.js";
-import { createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
-import { diskCoverStore } from "./lib/cover-store.js";
+import { createCoverFetcher, createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
+import { diskCoverStore, MAX_WEB_COVER_CACHE_BYTES } from "./lib/cover-store.js";
 import { captureException, flushErrorTracking } from "./lib/error-tracking.js";
 import { warmGenreCounts } from "./lib/genre-counts.js";
+import { WEB_NOVEL_COVER_HOST_LIST, webNovelCoverUrlOf } from "./lib/web-novel-covers.js";
 import { coversRateLimit, dictRateLimit, rateLimit } from "./middleware/rate-limit.js";
 import { adminRoute } from "./routes/admin.js";
 import { booksRoute } from "./routes/books.js";
@@ -48,6 +50,7 @@ async function main() {
 		);
 	}
 	const coverStore = diskCoverStore(env.COVER_CACHE_DIR);
+	const webCoverStore = diskCoverStore(join(env.COVER_CACHE_DIR, "web"), MAX_WEB_COVER_CACHE_BYTES);
 
 	const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -112,7 +115,14 @@ async function main() {
 	app.use("/covers/*", coversRateLimit);
 	app.route(
 		"/covers",
-		createCoversRoute(createCoverService(bookCoverUrl, coverStore, fetchCoverImage)),
+		createCoversRoute(
+			createCoverService(bookCoverUrl, coverStore, fetchCoverImage),
+			createCoverService(
+				webNovelCoverUrlOf,
+				webCoverStore,
+				createCoverFetcher(WEB_NOVEL_COVER_HOST_LIST),
+			),
+		),
 	);
 
 	// Image proxy shares the cover-image use case (web-novel search grids fire

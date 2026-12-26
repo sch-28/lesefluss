@@ -246,11 +246,10 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		);
 	}
 
-	const cover = content?.coverImage
-		? content.coverImage
-		: book.catalogId
-			? getCoverUrl(book.catalogId)
-			: null;
+	const cover =
+		book.customCover ||
+		content?.coverImage ||
+		(book.catalogId ? getCoverUrl(book.catalogId) : null);
 	const externalUrl = book.sourceUrl
 		? book.sourceUrl
 		: book.catalogId

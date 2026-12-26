@@ -44,6 +44,11 @@ import { db } from "../index";
 import { bookContent, books, readingSessions, series } from "../schema";
 import { getLatestPlausibleSpeedTest, getSpeedTests } from "./speed-tests";
 
+/** The cover a book shows: the one the reader picked, else the file's. Aliased for native SQLite. */
+const shownCover = sql<string | null>`coalesce(${books.customCover}, ${bookContent.coverImage})`.as(
+	"shown_cover",
+);
+
 /** Sittings saved under the one-minute bar before it existed stay out of every
  *  total, list and streak, as Stats › Sessions never lists them. */
 function isRealSittingSql(): SQL {
@@ -217,9 +222,10 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			: [],
 		standaloneIds.length > 0
 			? db
-					.select({ bookId: bookContent.bookId, coverImage: bookContent.coverImage })
-					.from(bookContent)
-					.where(inArray(bookContent.bookId, standaloneIds))
+					.select({ bookId: books.id, coverImage: shownCover })
+					.from(books)
+					.leftJoin(bookContent, eq(bookContent.bookId, books.id))
+					.where(inArray(books.id, standaloneIds))
 			: [],
 	]);
 
@@ -354,9 +360,10 @@ export async function getFinishedBooks(): Promise<FinishedBooks> {
 async function coversFor(ids: string[]): Promise<Map<string, string | null>> {
 	if (ids.length === 0) return new Map();
 	const rows = await db
-		.select({ bookId: bookContent.bookId, coverImage: bookContent.coverImage })
-		.from(bookContent)
-		.where(inArray(bookContent.bookId, ids));
+		.select({ bookId: books.id, coverImage: shownCover })
+		.from(books)
+		.leftJoin(bookContent, eq(bookContent.bookId, books.id))
+		.where(inArray(books.id, ids));
 	return new Map(rows.map((row) => [row.bookId, row.coverImage]));
 }
 

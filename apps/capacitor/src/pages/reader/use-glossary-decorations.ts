@@ -31,6 +31,8 @@ export interface GlossaryRange {
 	/** When true, the range is still tracked (so taps still open the entry) but
 	 *  the inline avatar marker is suppressed in the renderer. */
 	hideMarker: boolean;
+	/** The entry's picture, drawn in the marker instead of its initial. */
+	image: string | null;
 }
 
 const WORD_CHAR = "[\\p{L}\\p{N}_]";
@@ -96,6 +98,7 @@ export function useGlossaryDecorations({
 							color: entry.color,
 							label: entry.label,
 							hideMarker: entry.hideMarker,
+							image: entry.image,
 						});
 					}
 				}

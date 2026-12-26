@@ -142,6 +142,9 @@ export const syncBooks = pgTable(
 		pageOptions: jsonb("page_options").$type<PageOptions>(),
 		// Revision of page_options alone, never of the position.
 		pageOptionsUpdatedAt: timestamp("page_options_updated_at"),
+		// The cover the reader picked (inline image data URL) and its own revision.
+		customCover: text("custom_cover"),
+		customCoverUpdatedAt: timestamp("custom_cover_updated_at"),
 		// On a page book's tombstone: the same-file page book it was merged into.
 		// Set only by upsertSyncBooks after checking that target.
 		mergedInto: text("merged_into"),
@@ -310,6 +313,8 @@ export const syncGlossaryEntries = pgTable(
 		notes: text("notes"),
 		color: text("color").notNull(),
 		hideMarker: boolean("hide_marker").notNull().default(false),
+		// Inline image data URL; null keeps the initials avatar.
+		image: text("image"),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),

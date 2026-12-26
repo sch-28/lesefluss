@@ -708,6 +708,20 @@
       "when": 1789259200000,
       "tag": "0115_reader_type",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "6",
+      "when": 1789345600000,
+      "tag": "0116_custom_cover",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "6",
+      "when": 1789400000000,
+      "tag": "0117_glossary_image",
+      "breakpoints": true
     }
   ]
 }

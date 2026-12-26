@@ -4,7 +4,7 @@ import { blockOf } from "./block-of";
 import { createDiscussionMarkers, type DiscussionMarkers } from "./discussion-markers";
 import { createReadingRuler, type ReadingRuler } from "./reading-ruler";
 
-export type Badge = { word: number; color: string; initial: string };
+export type Badge = { word: number; color: string; initial: string; image?: string | null };
 export type GoalMark = { word: number; label: string; isMet: boolean };
 
 export type Overlays = {
@@ -49,9 +49,11 @@ export function createOverlays(
 		if (!range || !rect) return null;
 		const el = doc.createElement("span");
 		el.className = "glossary-inline-avatar lf-badge";
-		el.dataset.initial = badge.initial;
 		el.dataset.word = String(badge.word);
-		el.style.background = badge.color;
+		el.style.background = badge.image
+			? `center / cover no-repeat url(${JSON.stringify(badge.image)}), ${badge.color}`
+			: badge.color;
+		if (!badge.image) el.dataset.initial = badge.initial;
 		keepBadgeInClip(el, rect, range.startContainer.parentElement?.closest(".lf-chunk"));
 		return at(el, rect, origin);
 	};

@@ -152,7 +152,7 @@ const BUDGETS: Record<string, number> = {
 	"overlays/block-end.ts": 50,
 	"overlays/block-of.ts": 15,
 	"overlays/discussion-markers.ts": 120,
-	"overlays/overlays.ts": 122,
+	"overlays/overlays.ts": 124,
 	"overlays/badge-edges.ts": 20,
 	"overlays/reading-ruler.ts": 120,
 	"pages/comic-pages.ts": 30,

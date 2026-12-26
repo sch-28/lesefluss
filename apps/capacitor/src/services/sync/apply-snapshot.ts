@@ -190,6 +190,8 @@ export function buildBookRowFromServer(
 		mergedInto: null,
 		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
 		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,
+		customCover: serverBook.customCover ?? null,
+		customCoverUpdatedAt: serverBook.customCoverUpdatedAt ?? 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		size: serverBook.fileSize ?? 0,
@@ -635,6 +637,9 @@ export async function applySnapshot(
 			);
 			if (unrouted.length > 0) reportEvent("book_merge_unrouted", { extra: { keys: unrouted } });
 			if (skippedPosition) reportMissedPosition(serverBook.bookId, skippedPosition);
+			if (update.customCoverUpdatedAt !== undefined) {
+				queryClient.invalidateQueries({ queryKey: bookKeys.covers });
+			}
 			changed = true;
 			if (!serverBook.seriesId) counts.booksUpdated++;
 			if (update.wordPosition !== undefined && !skippedPosition) counts.positionsUpdated++;
@@ -780,6 +785,7 @@ export async function applySnapshot(
 					notes: serverEntry.notes,
 					color: serverEntry.color,
 					hideMarker: serverEntry.hideMarker,
+					image: serverEntry.image ?? null,
 					createdAt: serverEntry.createdAt,
 					updatedAt: serverEntry.updatedAt,
 				});
@@ -792,6 +798,8 @@ export async function applySnapshot(
 					color: serverEntry.color,
 					bookId: serverEntry.bookId,
 					hideMarker: serverEntry.hideMarker,
+					// Absent: a server or device that predates pictures said nothing about it.
+					...(serverEntry.image !== undefined ? { image: serverEntry.image } : {}),
 					updatedAt: serverEntry.updatedAt,
 				});
 				changed = true;

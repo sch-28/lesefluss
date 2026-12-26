@@ -436,7 +436,7 @@ const GlossaryRow: React.FC<GlossaryRowProps> = memo(({ entry, onOpen }) => {
 			onClick={() => onOpen(entry)}
 			className="flex w-full items-center gap-3 border-border border-b px-5 py-3 text-left transition-colors hover:bg-muted"
 		>
-			<GlossaryAvatar label={entry.label} color={color} size={32} />
+			<GlossaryAvatar label={entry.label} color={color} image={entry.image} size={32} />
 			<div className="min-w-0 flex-1">
 				<h3 className="m-0 font-semibold text-foreground text-sm">{entry.label}</h3>
 				{entry.notes && (

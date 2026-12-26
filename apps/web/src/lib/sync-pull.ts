@@ -320,6 +320,8 @@ async function readUserSyncData(
 		originalFormat: syncBooks.originalFormat,
 		pageOptions: syncBooks.pageOptions,
 		pageOptionsUpdatedAt: syncBooks.pageOptionsUpdatedAt,
+		customCover: syncBooks.customCover,
+		customCoverUpdatedAt: syncBooks.customCoverUpdatedAt,
 		mergedInto: syncBooks.mergedInto,
 		// Presence flag only. The content itself is fetched separately below, and
 		// only for books the client says it doesn't have.
@@ -518,6 +520,7 @@ async function readUserSyncData(
 				...(!tombstoneOfWithheld &&
 					pageBookFields(b, capabilities.has(ORIGINAL_FORMATS_V2_CAPABILITY))),
 				...(!tombstoneOfWithheld && b.mergedInto && { mergedInto: b.mergedInto }),
+				...(!tombstoneOfWithheld && customCoverFields(b)),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -587,6 +590,7 @@ async function readUserSyncData(
 					notes: e.notes,
 					color: e.color,
 					hideMarker: e.hideMarker,
+					image: e.image,
 					deleted: e.deleted,
 					createdAt: toMs(e.createdAt),
 					updatedAt: toMs(e.updatedAt),
@@ -825,6 +829,15 @@ export async function answerPull(
 		serverTime: Date.now(),
 		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	} satisfies SyncResponse);
+}
+
+/** Absent until a reader picks a cover, so an untouched book costs the pull nothing. */
+function customCoverFields(b: {
+	customCover: string | null;
+	customCoverUpdatedAt: Date | null;
+}): Pick<SyncResponseBook, "customCover" | "customCoverUpdatedAt"> {
+	if (!b.customCoverUpdatedAt) return {};
+	return { customCover: b.customCover, customCoverUpdatedAt: toMs(b.customCoverUpdatedAt) };
 }
 
 /**
