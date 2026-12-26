@@ -16,7 +16,7 @@ export const MAX_FINGERPRINT_ATTEMPTS = 3;
 /** A storage-wide fault can reach the queue as a per-file code: a mark is not forever. */
 export const FINGERPRINT_MARK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Failures another try can't fix: the book is marked at once. */
-const FINAL_CODES = new Set([
+export const FINAL_FINGERPRINT_CODES = new Set([
 	"IMPORT_TOO_LARGE",
 	"FINGERPRINT_OTHER_FILE",
 	"SOURCE_NO_RANGES",
@@ -45,6 +45,17 @@ let awayTrips = 0;
 let pass: Promise<void> | null = null;
 let passAgain = false;
 let stopListening: (() => void) | null = null;
+/** The reads under way: a read stops at once when the queue may read no more. */
+const reading = new Set<AbortController>();
+/** Counts aborts, so a worker that was between its check and its read when one came reads nothing. */
+let aborts = 0;
+/** Connections whose last read here failed as a whole. */
+const unreachableConnections = new Set<string>();
+
+function abortReads(): void {
+	aborts++;
+	for (const controller of reading) controller.abort();
+}
 
 async function load(): Promise<QueueState> {
 	if (state) return state;
@@ -74,21 +85,35 @@ const isMarked = (s: QueueState, id: string) => {
 	return (
 		!!failed &&
 		!isExpired(failed) &&
-		(FINAL_CODES.has(failed.code) || failed.attempts >= MAX_FINGERPRINT_ATTEMPTS)
+		(FINAL_FINGERPRINT_CODES.has(failed.code) || failed.attempts >= MAX_FINGERPRINT_ATTEMPTS)
 	);
 };
 
 async function mayRead(): Promise<boolean> {
 	if (!stopListening || holds > 0 || document.visibilityState === "hidden") return false;
 	if (!Capacitor.isNativePlatform()) return true;
-	if (!(await CapacitorApp.getState()).isActive) return false;
-	return (await Network.getStatus()).connectionType === "wifi";
+	try {
+		if (!(await CapacitorApp.getState()).isActive) return false;
+		return (await Network.getStatus()).connectionType === "wifi";
+	} catch {
+		return false;
+	}
 }
 
-/** The books of these whose file the queue gave up on, until they are retried. */
-export async function fingerprintsGivenUp(bookIds: readonly string[]): Promise<string[]> {
+/** The books of these whose file the queue gave up on, with why, until they are retried. */
+export async function fingerprintsGivenUp(
+	bookIds: readonly string[],
+): Promise<{ bookId: string; code: string }[]> {
 	const s = await load();
-	return bookIds.filter((id) => isMarked(s, id));
+	return bookIds.flatMap((bookId) => {
+		const failed = s.failed[bookId];
+		return failed && isMarked(s, bookId) ? [{ bookId, code: failed.code }] : [];
+	});
+}
+
+/** The connections this device could not reach when it last tried to read from them. */
+export function fingerprintConnectionsDown(): ReadonlySet<string> {
+	return new Set(unreachableConnections);
 }
 
 /**
@@ -110,10 +135,11 @@ export async function prioritiseFingerprints(
 
 /**
  * Pauses the queue while the reader streams a book from the user's storage:
- * its pages would wait behind the files read here. The read under way finishes.
+ * its pages would wait behind the files read here, so the reads under way stop too.
  */
 export function holdFingerprintQueue(): () => void {
 	holds++;
+	abortReads();
 	let isReleased = false;
 	return () => {
 		if (isReleased) return;
@@ -182,25 +208,39 @@ async function runPass(): Promise<void> {
 		return sending;
 	};
 	const worker = async () => {
-		while (await mayRead()) {
+		for (;;) {
+			const abortsBefore = aborts;
+			if (!(await mayRead())) return;
+			if (aborts !== abortsBefore) continue;
 			const id = nextId();
 			if (!id) return;
 			taken.add(id);
+			const connectorId = connectorOf.get(id) as string;
 			const tripsBefore = awayTrips;
+			const controller = new AbortController();
+			reading.add(controller);
 			try {
-				await readStorageFingerprint(id);
+				await readStorageFingerprint(id, { signal: controller.signal });
+				unreachableConnections.delete(connectorId);
 				unsent++;
 				if (unsent >= BOOKS_PER_SEND) await send();
 			} catch (err) {
-				// Cut off by leaving the app or Wi-Fi: no fault of the book's.
-				if (awayTrips !== tripsBefore || !(await mayRead())) return;
+				// Cut off by leaving the app or Wi-Fi, or by the reader: no fault of the book's.
+				if (controller.signal.aborted || awayTrips !== tripsBefore || !(await mayRead())) return;
 				const code = err instanceof Error ? err.message : "FAILED";
-				if (CONNECTION_CODES.has(code)) downConnectors.add(connectorOf.get(id) as string);
-				else await markFailure(id, code);
+				if (CONNECTION_CODES.has(code)) {
+					downConnectors.add(connectorId);
+					unreachableConnections.add(connectorId);
+				} else await markFailure(id, code);
+			} finally {
+				reading.delete(controller);
 			}
 		}
 	};
-	await Promise.all(Array.from({ length: READS_AT_ONCE }, worker));
+	// Settled, not all: a worker that throws must not leave the other reading past its pass.
+	for (const ended of await Promise.allSettled(Array.from({ length: READS_AT_ONCE }, worker)))
+		if (ended.status === "rejected")
+			log.warn("connectors", "fingerprint pass worker failed:", ended.reason);
 	if (unsent > 0) await send();
 	await sending;
 	// Once per pass: each link run reads every received list with gaps.
@@ -244,8 +284,12 @@ async function linkSharedCopiesSoon(): Promise<void> {
 export function startFingerprintQueue(): () => void {
 	if (stopListening) return stopListening;
 	const handles: Promise<PluginListenerHandle>[] = [];
+	const leave = () => {
+		awayTrips++;
+		abortReads();
+	};
 	const onVisibility = () => {
-		if (document.visibilityState === "hidden") awayTrips++;
+		if (document.visibilityState === "hidden") leave();
 		else kickFingerprintQueue();
 	};
 	document.addEventListener("visibilitychange", onVisibility);
@@ -253,10 +297,11 @@ export function startFingerprintQueue(): () => void {
 		handles.push(
 			CapacitorApp.addListener("appStateChange", ({ isActive }) => {
 				if (isActive) kickFingerprintQueue();
-				else awayTrips++;
+				else leave();
 			}),
 			Network.addListener("networkStatusChange", (status) => {
 				if (status.connectionType === "wifi") kickFingerprintQueue();
+				else abortReads();
 			}),
 		);
 	}
@@ -264,6 +309,7 @@ export function startFingerprintQueue(): () => void {
 		document.removeEventListener("visibilitychange", onVisibility);
 		for (const handle of handles) void handle.then((h) => h.remove());
 		if (stopListening === stop) stopListening = null;
+		abortReads();
 	};
 	stopListening = stop;
 	kickFingerprintQueue();
@@ -278,6 +324,8 @@ export function _resetFingerprintQueueForTests(): void {
 	awayTrips = 0;
 	pass = null;
 	passAgain = false;
+	reading.clear();
+	unreachableConnections.clear();
 }
 
 export async function _fingerprintQueueSettledForTests(): Promise<void> {

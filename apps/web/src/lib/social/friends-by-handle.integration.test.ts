@@ -3,6 +3,7 @@
 // Friend requests by handle against a real Postgres database. Skipped when
 // DATABASE_URL is unset; run with `bash scripts/integration-pg.sh`.
 import { randomUUID } from "node:crypto";
+import { MAX_PENDING_OUTGOING_REQUESTS } from "@lesefluss/core";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
@@ -216,6 +217,39 @@ describe.skipIf(!hasDb)("friend request by handle (integration)", () => {
 		expect(limited.status).toBe(429);
 		expect(await limited.json()).toMatchObject({ reason: "rate_limited" });
 		expect((await post(ByIdRoute, ids.dan, { userId: ids.ann })).status).toBe(429);
+	});
+
+	test("at the pending-request cap, a taken handle and an unknown one answer the same (LESE-420)", async () => {
+		const sender = `test-fh-cap-${run}`;
+		const others = Array.from(
+			{ length: MAX_PENDING_OUTGOING_REQUESTS },
+			(_, i) => `${sender}-${i}`,
+		);
+		await db
+			.insert(user)
+			.values(
+				[sender, ...others].map((id) => ({ id, name: `Name ${id}`, email: `${id}@example.test` })),
+			);
+		try {
+			await claimHandle(sender, handle("cap"), "Name cap");
+			await db.insert(socialFriendRequest).values(
+				others.map((addresseeId) => ({
+					requesterId: sender,
+					addresseeId,
+					state: "pending" as const,
+					createdAt: new Date(),
+				})),
+			);
+			expect(await rejectionCode(sendFriendRequestByHandle(sender, handle("ann")))).toBe(
+				"limit_reached",
+			);
+			expect(await rejectionCode(sendFriendRequestByHandle(sender, `nobody_${run}`))).toBe(
+				"limit_reached",
+			);
+			expect(await requestsBetween(sender, ids.ann)).toEqual([]);
+		} finally {
+			await db.delete(user).where(inArray(user.id, [sender, ...others]));
+		}
 	});
 
 	test("the route answers an unknown handle and a blocked one with the same body", async () => {

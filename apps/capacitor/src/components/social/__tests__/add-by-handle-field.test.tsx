@@ -61,6 +61,23 @@ describe("AddByHandleField", () => {
 		expect(field().value).toBe("");
 	});
 
+	test("a typed @ is not shown twice, and an error marks the field (LESE-420)", async () => {
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+				field(),
+				"@bea",
+			);
+			field().dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		expect(field().value).toBe("bea");
+		reject(404, "not_found");
+		await click(view.getButton("Add"));
+		const status = view.container.querySelector('[role="status"]');
+		expect(field().getAttribute("aria-invalid")).toBe("true");
+		expect(field().getAttribute("aria-describedby")).toBe(status?.id);
+		expect(status?.textContent).toBe("No one with that handle.");
+	});
+
 	test("an unknown handle and one the server finds invalid read the same", async () => {
 		reject(404, "not_found");
 		await send("ghost");

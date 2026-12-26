@@ -13,16 +13,27 @@ const state = vi.hoisted(() => ({
 	storageFrom: undefined as ReadonlySet<string> | undefined,
 	needsRead: false,
 	prioritise: vi.fn(async (_ids: readonly string[], _options?: { retry?: boolean }) => {}),
-	givenUp: [] as string[],
+	givenUp: new Map<string, string>(),
+	down: new Set<string>(),
 }));
 
 vi.mock("@/components/connectors/storage-fingerprint-note", () => ({
 	needsStorageFingerprint: () => state.needsRead,
 }));
 vi.mock("@/services/connectors/storage-fingerprint-queue", () => ({
+	FINAL_FINGERPRINT_CODES: new Set([
+		"IMPORT_TOO_LARGE",
+		"FINGERPRINT_OTHER_FILE",
+		"SOURCE_NO_RANGES",
+		"SOURCE_NOT_FOUND",
+	]),
 	prioritiseFingerprints: state.prioritise,
+	fingerprintConnectionsDown: () => state.down,
 	fingerprintsGivenUp: async (ids: readonly string[]) =>
-		ids.filter((id) => state.givenUp.includes(id)),
+		ids.flatMap((bookId) => {
+			const code = state.givenUp.get(bookId);
+			return code ? [{ bookId, code }] : [];
+		}),
 }));
 
 vi.mock("@lesefluss/ui/drawer", async () => {
@@ -51,8 +62,9 @@ vi.mock("@/services/db/hooks/use-connectors", () => ({
 	connectorHooks: {
 		useConnections: () => ({
 			data: [
-				{ id: "a1b2c3d4", sharedBy: null },
-				{ id: "99887766", sharedBy: "someone" },
+				{ id: "a1b2c3d4", label: "Home NAS", sharedBy: null, connectedHere: true },
+				{ id: "99887766", label: "Anna's Drive", sharedBy: "someone", connectedHere: true },
+				{ id: "55443322", label: "Office", sharedBy: null, connectedHere: false },
 			],
 		}),
 	},
@@ -126,7 +138,8 @@ describe("sharing a list with a friend", () => {
 		state.storageFrom = undefined;
 		state.needsRead = false;
 		state.prioritise.mockClear();
-		state.givenUp = [];
+		state.givenUp = new Map();
+		state.down = new Set();
 	});
 	afterEach(() => view?.unmount());
 
@@ -210,35 +223,88 @@ describe("sharing a list with a friend", () => {
 		expect(state.prioritise).toHaveBeenCalledWith(["b1", "b2"], { retry: false });
 	});
 
-	it("does not promise a link for a book the queue gave up on, and offers to read it again (LESE-418)", async () => {
-		state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
-		state.needsRead = true;
-		state.givenUp = ["b2"];
-		const slots = [
-			{ kind: "book", row: { book: { id: "b1", title: "Men at Arms" } } },
-			{ kind: "book", row: { book: { id: "b2", title: "Guards! Guards!" } } },
-		];
-		view = await render(
-			<ShareCollectionSheet
-				isOpen
-				onClose={() => {}}
-				collectionId="c1"
-				collectionName="City Watch"
-				slots={slots as never}
-			/>,
-		);
-		await act(async () => {});
+	describe("storage books the device has not read", () => {
+		const book = (id: string, title: string, connectorId = "a1b2c3d4") => ({
+			kind: "book",
+			row: { book: { id, title, sourceConnectorId: connectorId } },
+		});
 		const text = (id: string) =>
 			view?.container.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
-		expect(text("share-collection-later")).toBe(
-			"One book from your storage links up for your friend a little later, once this device has read it.",
-		);
-		expect(text("share-collection-unread")).toContain(
-			"One book could not be read from your storage, so it does not link up for your friend.",
-		);
-		await act(async () => view.getButton("Retry").click());
-		expect(state.prioritise).toHaveBeenCalledWith(["b2"]);
-		expect(text("share-collection-unread")).toBeNull();
+		const showWith = async (slots: unknown[]) => {
+			state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+			state.needsRead = true;
+			view = await render(
+				<ShareCollectionSheet
+					isOpen
+					onClose={() => {}}
+					collectionId="c1"
+					collectionName="City Watch"
+					slots={slots as never}
+				/>,
+			);
+			await act(async () => {});
+		};
+
+		it("names the books given up on with why, and offers Retry only where another try can help (LESE-420)", async () => {
+			state.givenUp = new Map([
+				["b2", "IMPORT_TOO_LARGE"],
+				["b3", "IMPORT_TOO_LARGE"],
+				["b4", "IMPORT_TOO_LARGE"],
+				["b5", "SOURCE_NOT_FOUND"],
+			]);
+			await showWith([
+				book("b1", "Men at Arms"),
+				book("b2", "Big One"),
+				book("b3", "Big Two"),
+				book("b4", "Big Three"),
+				book("b5", "Gone"),
+			]);
+			expect(text("share-collection-later")).toBe(
+				"One book from your storage links up for your friend a little later, once this device has read it.",
+			);
+			const unread = text("share-collection-unread");
+			expect(unread).toContain(
+				'"Big One", "Big Two" and 1 more: too large to read from your storage.',
+			);
+			expect(unread).toContain('"Gone": no longer at its place in your storage.');
+			expect(
+				view.container.querySelector('[data-testid="share-collection-unread"] button'),
+			).toBeNull();
+		});
+
+		it("reads a book again on Retry and says so (LESE-420)", async () => {
+			state.givenUp = new Map([
+				["b1", "SOURCE_READ_FAILED"],
+				["b2", "IMPORT_TOO_LARGE"],
+			]);
+			await showWith([book("b1", "Men at Arms"), book("b2", "Big One")]);
+			expect(text("share-collection-unread")).toContain(
+				'"Men at Arms": reading it from your storage failed.',
+			);
+			await act(async () => view.getButton("Retry").click());
+			expect(state.prioritise).toHaveBeenCalledWith(["b1"]);
+			const unread = text("share-collection-unread");
+			expect(unread).toContain("Reading one book again…");
+			expect(unread).toContain('"Big One": too large');
+			expect(unread).not.toContain("Men at Arms");
+		});
+
+		it("says which books wait on a connection this device can't reach or isn't connected to (LESE-420)", async () => {
+			state.down = new Set(["a1b2c3d4"]);
+			await showWith([
+				book("b1", "Men at Arms"),
+				book("b2", "Feet of Clay"),
+				book("b3", "Jingo", "55443322"),
+			]);
+			expect(text("share-collection-later")).toBeNull();
+			const waiting = [
+				...view.container.querySelectorAll('[data-testid="share-collection-waiting"]'),
+			].map((p) => p.textContent);
+			expect(waiting).toEqual([
+				'2 books from "Home NAS" link up for your friend once this device can reach "Home NAS" again.',
+				'One book from "Office" links up for your friend once a device connected to "Office" has read it. Not connected here.',
+			]);
+		});
 	});
 
 	it("says nothing about later when every book has its fingerprint", async () => {
@@ -278,7 +344,7 @@ describe("sharing a list with a friend", () => {
 			view = await show();
 			await act(async () => storageSwitch()?.click());
 			expect(storageSwitch()?.getAttribute("aria-checked")).toBe("true");
-			expect([...(state.storageFrom ?? [])]).toEqual(["a1b2c3d4"]);
+			expect([...(state.storageFrom ?? [])]).toEqual(["a1b2c3d4", "55443322"]);
 			await shareWithAnna();
 			expect(state.share.mock.calls[0]?.[0].entries[0].storage).toEqual({
 				connectorId: "a1b2c3d4",

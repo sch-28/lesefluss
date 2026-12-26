@@ -16,6 +16,8 @@ const world = vi.hoisted(() => ({
 	networkListener: null as ((s: { connectionType: string }) => void) | null,
 	linked: 0,
 	onRead: null as ((id: string) => void) | null,
+	readMs: 1,
+	cancelled: [] as string[],
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => world.native } }));
@@ -50,14 +52,26 @@ vi.mock("../../db/queries/page-books", () => ({
 		world.waiting.map((id) => ({ id, connectorId: world.connectorOf.get(id) ?? "nas" })),
 }));
 vi.mock("../storage-fingerprint", () => ({
-	readStorageFingerprint: async (id: string) => {
+	readStorageFingerprint: async (id: string, { signal }: { signal?: AbortSignal } = {}) => {
 		world.reading++;
 		world.mostAtOnce = Math.max(world.mostAtOnce, world.reading);
 		world.read.push(id);
 		world.events.push(`read ${id}`);
 		world.onRead?.(id);
-		await new Promise((resolve) => setTimeout(resolve, 1));
-		world.reading--;
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const timer = setTimeout(resolve, world.readMs);
+				const cancel = () => {
+					clearTimeout(timer);
+					world.cancelled.push(id);
+					reject(new Error("CANCELLED"));
+				};
+				if (signal?.aborted) cancel();
+				signal?.addEventListener("abort", cancel);
+			});
+		} finally {
+			world.reading--;
+		}
 		const code = world.failWith.get(id);
 		if (code) throw new Error(code);
 		world.waiting = world.waiting.filter((w) => w !== id);
@@ -81,6 +95,8 @@ const queue = await import("../storage-fingerprint-queue");
 
 const books = (n: number) => Array.from({ length: n }, (_, i) => `b${i + 1}`);
 const settled = () => queue._fingerprintQueueSettledForTests();
+const failedMarks = () =>
+	JSON.parse(world.prefs.get("storage-fingerprint-queue") ?? "{}").failed ?? {};
 /** The app closed and opened again: memory gone, what Preferences kept stays. */
 const restart = () => queue._resetFingerprintQueueForTests();
 
@@ -97,6 +113,8 @@ beforeEach(() => {
 		events: [],
 		linked: 0,
 		onRead: null,
+		readMs: 1,
+		cancelled: [],
 	});
 	world.prefs.clear();
 	world.failWith.clear();
@@ -159,18 +177,90 @@ describe("fingerprinting the storage library in the background (LESE-418)", () =
 		expect(world.read.sort()).toEqual(books(2));
 	});
 
-	it("stops taking new books once the reader opens a streamed one mid-pass", async () => {
+	it("stops the read under way and takes no new book once the reader opens a streamed one mid-pass (LESE-420)", async () => {
 		world.waiting = books(4);
+		world.readMs = 60_000;
 		let release = () => {};
 		world.onRead = (id) => {
 			if (id === "b1") release = queue.holdFingerprintQueue();
 		};
 		queue.startFingerprintQueue();
 		await settled();
-		expect(world.read.sort()).toEqual(["b1", "b2"]);
+		expect(world.read).toEqual(["b1"]);
+		expect(world.cancelled).toEqual(["b1"]);
+		expect(failedMarks()).toEqual({});
+		world.onRead = null;
+		world.readMs = 1;
 		release();
 		await settled();
-		expect(world.read.sort()).toEqual(books(4));
+		expect(world.waiting).toEqual([]);
+	});
+
+	it("stops the reads under way at once when the phone leaves Wi-Fi, without marking the books (LESE-420)", async () => {
+		world.waiting = books(3);
+		world.readMs = 60_000;
+		world.onRead = (id) => {
+			if (id !== "b2") return;
+			world.connection = "cellular";
+			world.networkListener?.({ connectionType: "cellular" });
+		};
+		queue.startFingerprintQueue();
+		await settled();
+		expect(world.cancelled.sort()).toEqual(["b1", "b2"]);
+		expect(world.read).not.toContain("b3");
+		expect(failedMarks()).toEqual({});
+		world.onRead = null;
+		world.readMs = 1;
+		world.connection = "wifi";
+		world.networkListener?.({ connectionType: "wifi" });
+		await settled();
+		expect(world.waiting).toEqual([]);
+	});
+
+	it("stops the read under way when the app goes to the background (LESE-420)", async () => {
+		world.waiting = ["b1"];
+		world.readMs = 60_000;
+		world.onRead = () => {
+			world.appActive = false;
+			world.appListener?.({ isActive: false });
+		};
+		queue.startFingerprintQueue();
+		await settled();
+		expect(world.cancelled).toEqual(["b1"]);
+		expect(failedMarks()).toEqual({});
+	});
+
+	it("does not mark a read it stopped even when the reader is left again before the read ends (LESE-420)", async () => {
+		world.waiting = ["b1"];
+		world.readMs = 60_000;
+		world.onRead = () => {
+			world.onRead = null;
+			world.readMs = 1;
+			queue.holdFingerprintQueue()();
+		};
+		queue.startFingerprintQueue();
+		await settled();
+		expect(world.cancelled).toEqual(["b1"]);
+		expect(failedMarks()).toEqual({});
+	});
+
+	it("ends a pass whose state check throws without a worker left reading (LESE-420)", async () => {
+		world.waiting = books(6);
+		let checks = 0;
+		const getState = vi
+			.spyOn((await import("@capacitor/app")).App, "getState")
+			.mockImplementation(async () => {
+				checks++;
+				if (checks === 3) throw new Error("plugin gone");
+				return { isActive: world.appActive };
+			});
+		try {
+			queue.startFingerprintQueue();
+			await settled();
+			expect(world.reading).toBe(0);
+		} finally {
+			getState.mockRestore();
+		}
 	});
 
 	it("does not count a read cut off by leaving the app against the book", async () => {
@@ -251,6 +341,29 @@ describe("fingerprinting the storage library in the background (LESE-418)", () =
 		expect(world.read.indexOf("b8")).toBeLessThan(4);
 	});
 
+	it("tells which connections it could not reach, until a read from one works again (LESE-420)", async () => {
+		world.waiting = ["n1", "d1"];
+		world.connectorOf.set("d1", "drive");
+		world.failWith.set("n1", "SOURCE_NOT_SET_UP");
+		queue.startFingerprintQueue();
+		await settled();
+		expect([...queue.fingerprintConnectionsDown()]).toEqual(["nas"]);
+		world.failWith.clear();
+		queue.kickFingerprintQueue();
+		await settled();
+		expect([...queue.fingerprintConnectionsDown()]).toEqual([]);
+	});
+
+	it("gives up on a book with the reason, so the share sheet can say why (LESE-420)", async () => {
+		world.waiting = ["big"];
+		world.failWith.set("big", "IMPORT_TOO_LARGE");
+		queue.startFingerprintQueue();
+		await settled();
+		expect(await queue.fingerprintsGivenUp(["big", "other"])).toEqual([
+			{ bookId: "big", code: "IMPORT_TOO_LARGE" },
+		]);
+	});
+
 	it("never marks a book while its connection is down, and skips the rest of that connection", async () => {
 		world.waiting = ["n1", "n2", "n3", "n4", "d1"];
 		world.connectorOf.set("d1", "drive");
@@ -277,7 +390,9 @@ describe("fingerprinting the storage library in the background (LESE-418)", () =
 		await queue.prioritiseFingerprints(["gone"], { retry: false });
 		await settled();
 		expect(world.read).toEqual(["gone"]);
-		expect(await queue.fingerprintsGivenUp(["gone", "other"])).toEqual(["gone"]);
+		expect((await queue.fingerprintsGivenUp(["gone", "other"])).map((g) => g.bookId)).toEqual([
+			"gone",
+		]);
 	});
 
 	it("gives a marked book another try once a list is shared with it again", async () => {

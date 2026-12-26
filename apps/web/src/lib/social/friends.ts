@@ -165,17 +165,7 @@ async function requestWithin(
 	if (!knowsHandle && !(await sharesActiveBuddyRead(tx, me, targetId, now))) {
 		throw new SocialError("not_found");
 	}
-	const [outgoing] = await tx
-		.select({ n: count() })
-		.from(socialFriendRequest)
-		.where(
-			and(
-				eq(socialFriendRequest.requesterId, me),
-				eq(socialFriendRequest.state, "pending"),
-				gt(socialFriendRequest.createdAt, requestCutoff(now)),
-			),
-		);
-	if ((outgoing?.n ?? 0) >= MAX_PENDING_OUTGOING_REQUESTS) throw new SocialError("limit_reached");
+	if (await isAtOutgoingRequestCap(tx, me, now)) throw new SocialError("limit_reached");
 
 	const [request] = await tx
 		.insert(socialFriendRequest)
@@ -197,6 +187,20 @@ export async function sendFriendRequest(
 			? "friends"
 			: "pending_outgoing";
 	});
+}
+
+async function isAtOutgoingRequestCap(exec: DbExecutor, me: string, now: Date): Promise<boolean> {
+	const [outgoing] = await exec
+		.select({ n: count() })
+		.from(socialFriendRequest)
+		.where(
+			and(
+				eq(socialFriendRequest.requesterId, me),
+				eq(socialFriendRequest.state, "pending"),
+				gt(socialFriendRequest.createdAt, requestCutoff(now)),
+			),
+		);
+	return (outgoing?.n ?? 0) >= MAX_PENDING_OUTGOING_REQUESTS;
 }
 
 async function handleOwner(exec: DbExecutor, handle: string): Promise<string | null> {
@@ -226,6 +230,8 @@ export async function sendFriendRequestByHandle(
 		.where(eq(socialProfile.userId, me));
 	if (!own?.handle) throw new SocialError("handle_required");
 	if (own.handle === handle) return { outcome: "own_handle" };
+	// Before the handle is looked up, so at the cap a taken handle answers like a free one.
+	if (await isAtOutgoingRequestCap(db, me, now)) throw new SocialError("limit_reached");
 
 	const targetId = await handleOwner(db, handle);
 	if (!targetId) throw new SocialError("not_found");

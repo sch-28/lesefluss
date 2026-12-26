@@ -183,4 +183,174 @@ describe.skipIf(!hasDb)("a list shared before its books were hashed (integration
 		expect(row?.status).toBe("revoked");
 		expect(row?.entries).toBeNull();
 	});
+
+	test("a place whose book's hash is on the server already is keyed when the list is shared (LESE-420)", async () => {
+		const hashedBook = randomUUID().slice(0, 8);
+		await pushBook({ bookId: hashedBook, sourceSha256: SHA });
+		const { shareId } = await shareCollection(sender, {
+			recipientId: friend,
+			collectionId: `col3-${run}`,
+			name: "Paper Girls",
+			entries: [{ title: "Paper Girls 1", number: 1, bookId: hashedBook }],
+			confirmRights: true,
+		});
+		const read = await readCollectionShare(friend, shareId);
+		const digest = await collectionShareMatcher(read.key);
+		expect(read.entries[0]?.matchKey).toBe(await digest(SHA));
+		const [row] = await db
+			.select()
+			.from(socialCollectionShare)
+			.where(eq(socialCollectionShare.id, shareId));
+		expect(JSON.stringify(row?.entries)).not.toContain("waitingBookId");
+	});
+
+	test("a push of positions, or of books hashed already, waits on no share row (LESE-420)", async () => {
+		const hashedBook = randomUUID().slice(0, 8);
+		const waitingBook = randomUUID().slice(0, 8);
+		const freshBook = randomUUID().slice(0, 8);
+		await pushBook({ bookId: hashedBook, sourceSha256: SHA });
+		const { shareId } = await shareCollection(sender, {
+			recipientId: friend,
+			collectionId: `col4-${run}`,
+			name: "Monstress",
+			entries: [{ title: "Monstress 1", number: 1, bookId: waitingBook }],
+			confirmRights: true,
+		});
+
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let locked = () => {};
+		const isLocked = new Promise<void>((resolve) => {
+			locked = resolve;
+		});
+		const holding = db.transaction(async (tx) => {
+			await tx.execute(
+				sql`select 1 from ${socialCollectionShare} where ${socialCollectionShare.id} = ${shareId} for update`,
+			);
+			locked();
+			await held;
+		});
+		await isLocked;
+		const inTime = (p: Promise<void>) =>
+			Promise.race([
+				p.then(() => "done"),
+				new Promise((resolve) => setTimeout(() => resolve("waited"), 3_000)),
+			]);
+		try {
+			expect(
+				await inTime(
+					pushBook({ bookId: hashedBook, sourceSha256: SHA, wordPosition: 40, updatedAt: 3_000 }),
+				),
+			).toBe("done");
+			expect(
+				await inTime(
+					pushBook({ bookId: waitingBook, sourceSha256: null, wordPosition: 7, updatedAt: 3_000 }),
+				),
+			).toBe("done");
+			// Newly hashed, but no share waits on it.
+			expect(
+				await inTime(pushBook({ bookId: freshBook, sourceSha256: SHA, updatedAt: 3_000 })),
+			).toBe("done");
+		} finally {
+			release();
+			await holding;
+		}
+	});
+
+	test("a place whose book is deleted stops waiting (LESE-420)", async () => {
+		const goneBook = randomUUID().slice(0, 8);
+		await pushBook({ bookId: goneBook, sourceSha256: null });
+		const { shareId } = await shareCollection(sender, {
+			recipientId: friend,
+			collectionId: `col5-${run}`,
+			name: "East of West",
+			entries: [{ title: "East of West 1", number: 1, bookId: goneBook }],
+			confirmRights: true,
+		});
+		const entriesOf = async () =>
+			(
+				await db
+					.select({ entries: socialCollectionShare.entries })
+					.from(socialCollectionShare)
+					.where(eq(socialCollectionShare.id, shareId))
+			)[0]?.entries;
+		expect(JSON.stringify(await entriesOf())).toContain(goneBook);
+		await pushBook({ bookId: goneBook, sourceSha256: null, deleted: true, updatedAt: 4_000 });
+		const entries = await entriesOf();
+		expect(JSON.stringify(entries)).not.toContain("waitingBookId");
+		expect(entries?.[0]?.matchKey).toBeNull();
+	});
+	test("a place a keying missed is keyed by its book's next push (LESE-420)", async () => {
+		const missedBook = randomUUID().slice(0, 8);
+		await pushBook({ bookId: missedBook, sourceSha256: null });
+		const { shareId } = await shareCollection(sender, {
+			recipientId: friend,
+			collectionId: `col6-${run}`,
+			name: "Paper Girls",
+			entries: [{ title: "Paper Girls 1", number: 1, bookId: missedBook }],
+			confirmRights: true,
+		});
+		// The hash landed while its keying failed: only the server's book row has it.
+		await db.update(syncBooks).set({ sourceSha256: SHA }).where(eq(syncBooks.bookId, missedBook));
+		await pushBook({ bookId: missedBook, sourceSha256: SHA, wordPosition: 9, updatedAt: 5_000 });
+		const [row] = await db
+			.select({ entries: socialCollectionShare.entries, matchKey: socialCollectionShare.matchKey })
+			.from(socialCollectionShare)
+			.where(eq(socialCollectionShare.id, shareId));
+		const digest = await collectionShareMatcher(row?.matchKey ?? "");
+		expect(row?.entries?.[0]?.matchKey).toBe(await digest(SHA));
+		expect(JSON.stringify(row?.entries)).not.toContain("waitingBookId");
+	});
+
+	test("a push that keys a place has committed its books before it waits on the share row (LESE-420)", async () => {
+		const lateBook = randomUUID().slice(0, 8);
+		await pushBook({ bookId: lateBook, sourceSha256: null });
+		const { shareId } = await shareCollection(sender, {
+			recipientId: friend,
+			collectionId: `col7-${run}`,
+			name: "Saga",
+			entries: [{ title: "Saga 1", number: 1, bookId: lateBook }],
+			confirmRights: true,
+		});
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let locked = () => {};
+		const isLocked = new Promise<void>((resolve) => {
+			locked = resolve;
+		});
+		const holding = db.transaction(async (tx) => {
+			await tx.execute(
+				sql`select 1 from ${socialCollectionShare} where ${socialCollectionShare.id} = ${shareId} for update`,
+			);
+			locked();
+			await held;
+		});
+		await isLocked;
+		let pushed = false;
+		const push = pushBook({ bookId: lateBook, sourceSha256: SHA, updatedAt: 6_000 }).then(() => {
+			pushed = true;
+		});
+		try {
+			let committed: string | null | undefined = null;
+			for (let i = 0; i < 60 && !committed; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				committed = (
+					await db
+						.select({ sha: syncBooks.sourceSha256 })
+						.from(syncBooks)
+						.where(eq(syncBooks.bookId, lateBook))
+				)[0]?.sha;
+			}
+			expect(committed).toBe(SHA);
+			expect(pushed).toBe(false);
+		} finally {
+			release();
+			await holding;
+			await push;
+		}
+	});
 });

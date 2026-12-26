@@ -143,9 +143,12 @@ vi.mock("@/services/social/collection-shares", () => ({
 	useRevokeCollectionShare: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const { _resetFingerprintRunsForTests, fingerprintRunOf, fingerprintStorageBook } = await import(
-	"@/services/connectors/storage-fingerprint"
-);
+const {
+	_resetFingerprintRunsForTests,
+	fingerprintRunOf,
+	fingerprintStorageBook,
+	readStorageFingerprint,
+} = await import("@/services/connectors/storage-fingerprint");
 const { useStorageReadBlocker } = await import("@/pages/library/storage-read-note");
 const { StartBuddyReadSheet } = await import("@/pages/library/book-buddy-read");
 const { ShareCollectionSheet } = await import("@/components/social/share-collection-sheet");
@@ -221,6 +224,23 @@ describe("a streamed storage book's fingerprint, read in the background (LESE-38
 		expect(firstOffsets).toBe(1);
 		await fingerprintStorageBook("runaways");
 		expect(state.asked.filter((r) => r.offset === 0).length).toBe(firstOffsets);
+	});
+
+	it("stops a read when its caller aborts it, and a caller that joined it reads the file anew (LESE-420)", async () => {
+		state.file = pdf(20 * MB);
+		let open = () => {};
+		state.gate = new Promise((resolve) => {
+			open = resolve;
+		});
+		const controller = new AbortController();
+		const queued = readStorageFingerprint("runaways", { signal: controller.signal });
+		const shown = fingerprintStorageBook("runaways");
+		controller.abort();
+		state.gate = null;
+		open();
+		await expect(queued).rejects.toThrow("CANCELLED");
+		expect(await shown).toBe(sha256Of(state.file));
+		expect(state.books.get("runaways")?.sourceSha256).toBe(sha256Of(state.file));
 	});
 
 	it("fails plainly, keeps no hash, and a retry reads it", async () => {

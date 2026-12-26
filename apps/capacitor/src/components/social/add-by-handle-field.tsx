@@ -4,7 +4,7 @@ import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useIsOnline } from "@/services/social/cache";
 import {
 	addByHandleErrorMessage,
@@ -21,6 +21,9 @@ export function AddByHandleField({ className }: { className?: string }) {
 	const [typed, setTyped] = useState("");
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
 	const handle = handleFromInput(typed);
+	const statusId = useId();
+	const status =
+		feedback ?? (!isOnline && handle !== "" ? { text: "You're offline.", isError: false } : null);
 
 	const submit = (e: React.FormEvent) => {
 		e.preventDefault();
@@ -41,17 +44,18 @@ export function AddByHandleField({ className }: { className?: string }) {
 	};
 
 	return (
-		<form onSubmit={submit} className={cn("space-y-2", className)}>
-			<div className="flex gap-2">
+		<form onSubmit={submit} className={cn("flex flex-col gap-2", className)}>
+			<div className="flex items-center gap-2">
 				<div className="relative min-w-0 flex-1">
-					<span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground text-sm">
+					<span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-base text-muted-foreground md:text-sm">
 						@
 					</span>
 					<InputHitArea>
 						<Input
 							value={typed}
 							onChange={(e) => {
-								setTyped(e.target.value);
+								// The field shows the @ already.
+								setTyped(e.target.value.replace(/^@+/, ""));
 								setFeedback(null);
 							}}
 							placeholder="handle"
@@ -60,6 +64,8 @@ export function AddByHandleField({ className }: { className?: string }) {
 							autoCorrect="off"
 							spellCheck={false}
 							enterKeyHint="send"
+							aria-invalid={status?.isError || undefined}
+							aria-describedby={statusId}
 							className="pl-7"
 						/>
 					</InputHitArea>
@@ -72,17 +78,16 @@ export function AddByHandleField({ className }: { className?: string }) {
 					<BusyLabel isBusy={add.isPending} label="Add" busyLabel="Adding…" />
 				</Button>
 			</div>
-			{feedback && (
-				<p
-					role="status"
-					className={cn(
-						"m-0 text-xs",
-						feedback.isError ? "text-destructive" : "text-muted-foreground",
-					)}
-				>
-					{feedback.text}
-				</p>
-			)}
+			<p
+				id={statusId}
+				role="status"
+				className={cn(
+					"m-0 text-xs empty:hidden",
+					status?.isError ? "text-destructive" : "text-muted-foreground",
+				)}
+			>
+				{status?.text}
+			</p>
 		</form>
 	);
 }

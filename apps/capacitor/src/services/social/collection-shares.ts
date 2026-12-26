@@ -156,6 +156,19 @@ export async function applyCollectionShareUpdate(
 }
 
 /**
+ * How long a read of a list with gaps stands, while neither the list nor the
+ * library's hashes changed: the sender keys a place on the server without a
+ * new list version.
+ */
+const LINK_READ_STANDS_MS = 30 * 60_000;
+
+const lastLinkReads = new Map<string, { updatedAt: number; ownHashes: string; at: number }>();
+
+export function _resetLinkReadsForTests(): void {
+	lastLinkReads.clear();
+}
+
+/**
  * Links the missing places of the reader's shared copies to books the library
  * has gained since: the server holds the list's keyed digests, so each copy's
  * list is read again. A place is the entry at the list's position with the
@@ -168,14 +181,27 @@ export async function linkSharedCopies(): Promise<number> {
 	const { received } = await collectionSharesClient.list();
 	const ownBooks = await getBookFileHashes();
 	if (ownBooks.length === 0) return 0;
+	const ownHashes = ownBooks
+		.map((b) => b.sourceSha256)
+		.sort()
+		.join();
 	const links: EntryLink[] = [];
 	for (const share of received) {
 		// A share whose sender is hidden is closed: its read always refuses.
 		if (share.state !== "accepted" || !share.sender) continue;
 		const gaps = await getSharedCopyGaps(share.copyCollectionId);
 		if (gaps.entries.length === 0) continue;
+		const last = lastLinkReads.get(share.shareId);
+		if (
+			last &&
+			last.updatedAt === share.updatedAt &&
+			last.ownHashes === ownHashes &&
+			Date.now() - last.at < LINK_READ_STANDS_MS
+		)
+			continue;
 		const snapshot = await collectionSharesClient.read(share.shareId).catch(() => null);
 		if (!snapshot) continue;
+		lastLinkReads.set(share.shareId, { updatedAt: share.updatedAt, ownHashes, at: Date.now() });
 		const places = await resolveSharedPlaces(snapshot, ownBooks);
 		const taken = new Set(gaps.memberIds);
 		for (const entry of gaps.entries) {

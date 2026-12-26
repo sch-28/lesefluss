@@ -21,10 +21,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { needsStorageFingerprint } from "@/components/connectors/storage-fingerprint-note";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
-import {
-	fingerprintsGivenUp,
-	prioritiseFingerprints,
-} from "@/services/connectors/storage-fingerprint-queue";
+import { prioritiseFingerprints } from "@/services/connectors/storage-fingerprint-queue";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
@@ -36,6 +33,7 @@ import {
 import { useRelationships } from "@/services/social/friends";
 import { shareErrorReason } from "@/services/social/shares";
 import { formatCount } from "@/utils/format-number";
+import { ShareStorageNotes, type UnreadStorageBook } from "./share-storage-notes";
 
 function stopSharingConsequence(share: SentCollectionShare): string {
 	const name = share.recipient.name;
@@ -71,24 +69,19 @@ export function ShareCollectionSheet({
 	const [includeStorage, setIncludeStorage] = useState(false);
 	const unfingerprinted = useMemo(
 		() =>
-			slots.flatMap((s) =>
-				s.kind === "book" && needsStorageFingerprint(s.row.book) ? [s.row.book.id] : [],
+			slots.flatMap((s): UnreadStorageBook[] =>
+				s.kind === "book" && needsStorageFingerprint(s.row.book)
+					? [
+							{
+								id: s.row.book.id,
+								title: s.row.book.title,
+								connectorId: s.row.book.sourceConnectorId,
+							},
+						]
+					: [],
 			),
 		[slots],
 	);
-	const [givenUp, setGivenUp] = useState<readonly string[]>([]);
-	const unfingerprintedKey = unfingerprinted.join("\n");
-	useEffect(() => {
-		if (!unfingerprintedKey) return setGivenUp([]);
-		let isCurrent = true;
-		fingerprintsGivenUp(unfingerprintedKey.split("\n"))
-			.then((ids) => isCurrent && setGivenUp(ids))
-			.catch(() => {});
-		return () => {
-			isCurrent = false;
-		};
-	}, [unfingerprintedKey]);
-	const linksLater = unfingerprinted.length - givenUp.length;
 	const withStorage = useMemo(
 		() => sharedEntriesOf(slots, ownConnectionIds),
 		[slots, ownConnectionIds],
@@ -153,7 +146,10 @@ export function ShareCollectionSheet({
 			{
 				onSuccess: () => {
 					// A friend's copy matches a place only by its file's fingerprint: these are read first.
-					void prioritiseFingerprints(unfingerprinted, { retry: false }).catch(() => {});
+					void prioritiseFingerprints(
+						unfingerprinted.map((b) => b.id),
+						{ retry: false },
+					).catch(() => {});
 					toast.success(
 						existing
 							? `Update sent to ${recipient.name}.`
@@ -228,41 +224,11 @@ export function ShareCollectionSheet({
 							<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-what">
 								Your friend gets the list: {formatCount(entries.length)}{" "}
 								{entries.length === 1 ? "title" : "titles"}, numbers and the order, plus a match key
-								per entry so their own files link up. No files, no pictures, and no storage links
-								unless you include them below. Later edits reach them only when you share again.
+								per entry where this device has one, so their own files link up. No files, no
+								pictures, and no storage links unless you include them below. Later edits reach them
+								only when you share again.
 							</p>
-							{linksLater > 0 && (
-								<p
-									className="m-0 text-muted-foreground text-sm"
-									data-testid="share-collection-later"
-								>
-									{linksLater === 1
-										? "One book from your storage links up for your friend a little later, once this device has read it."
-										: `${formatCount(linksLater)} books from your storage link up for your friend a little later, once this device has read them.`}
-								</p>
-							)}
-							{givenUp.length > 0 && (
-								<div
-									className="flex items-center justify-between gap-3"
-									data-testid="share-collection-unread"
-								>
-									<p className="m-0 text-muted-foreground text-sm">
-										{givenUp.length === 1
-											? "One book could not be read from your storage, so it does not link up for your friend."
-											: `${formatCount(givenUp.length)} books could not be read from your storage, so they do not link up for your friend.`}
-									</p>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() => {
-											void prioritiseFingerprints(givenUp).catch(() => {});
-											setGivenUp([]);
-										}}
-									>
-										Retry
-									</Button>
-								</div>
-							)}
+							<ShareStorageNotes unread={unfingerprinted} connections={connections.data ?? []} />
 							<RadioGroup
 								aria-label="Share with"
 								value={recipient?.userId ?? ""}

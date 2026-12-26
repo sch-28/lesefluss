@@ -53,6 +53,7 @@ vi.mock("@capacitor/preferences", () => ({
 
 const { AuthedFetchError } = mocks;
 const {
+	_resetLinkReadsForTests,
 	acceptCollectionShare,
 	applyCollectionShareUpdate,
 	linkSharedCopies,
@@ -103,6 +104,7 @@ beforeEach(() => {
 		mock.mockClear();
 	}
 	mocks.prefs.clear();
+	_resetLinkReadsForTests();
 	mocks.hashes.mockResolvedValue([{ id: "mine", sourceSha256: SHA }]);
 });
 
@@ -386,9 +388,34 @@ describe("linking a shared copy's missing places", () => {
 		await serve();
 		mocks.gaps.mockResolvedValue({ entries: [gap("e2", "Feet of Clay", 1)], memberIds: [] });
 		expect(await linkSharedCopies()).toBe(0);
+		_resetLinkReadsForTests();
 		mocks.gaps.mockResolvedValue({ entries: [gap("e2", "Men at Arms", 1)], memberIds: ["mine"] });
 		expect(await linkSharedCopies()).toBe(0);
 		expect(mocks.applyEntryLinks).not.toHaveBeenCalled();
+	});
+
+	it("reads a list with gaps again only once the library's hashes change or a while has passed (LESE-420)", async () => {
+		const reads = () =>
+			mocks.authedFetch.mock.calls.filter(([path]) => String(path).includes("?id=")).length;
+		await serve();
+		mocks.gaps.mockResolvedValue({ entries: [gap("e2", "Feet of Clay", 1)], memberIds: [] });
+		const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+		try {
+			for (let i = 0; i < 4; i++) await linkSharedCopies();
+			expect(reads()).toBe(1);
+			mocks.hashes.mockResolvedValue([
+				{ id: "mine", sourceSha256: SHA },
+				{ id: "new", sourceSha256: "b".repeat(64) },
+			]);
+			await linkSharedCopies();
+			await linkSharedCopies();
+			expect(reads()).toBe(2);
+			now.mockReturnValue(1_000_000 + 31 * 60_000);
+			await linkSharedCopies();
+			expect(reads()).toBe(3);
+		} finally {
+			now.mockRestore();
+		}
 	});
 
 	it("asks the server nothing while signed out", async () => {

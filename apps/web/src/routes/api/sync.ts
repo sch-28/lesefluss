@@ -311,7 +311,6 @@ export const Route = createFileRoute("/api/sync")({
 						new Date(),
 						revisions.textRevs,
 					);
-					if (books.some((b) => b.sourceSha256)) await keyWaitingShareEntries(tx, userId);
 
 					// --- Series: batched upsert ---
 					if (payload.series && payload.series.length > 0) {
@@ -644,6 +643,14 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.refusedGlossaryImageIds !== undefined ||
 					stamps.admittedRevisions !== undefined;
 
+				try {
+					await keyWaitingShareEntries(userId, {
+						hashed: payload.books.flatMap((b) => (b.sourceSha256 && !b.deleted ? [b.bookId] : [])),
+						deleted: payload.books.flatMap((b) => (b.deleted ? [b.bookId] : [])),
+					});
+				} catch (err) {
+					console.error("sync: share keying failed", err);
+				}
 				try {
 					await settleBuddyReads(
 						userId,
