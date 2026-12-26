@@ -1,12 +1,18 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { webNovelCoverKey, webNovelCoverUrl, webNovelCoverUrlOf } from "../web-novel-covers.js";
+import {
+	WEB_NOVEL_COVER_HOSTS,
+	webNovelCoverKey,
+	webNovelCoverUrl,
+	webNovelCoverUrlOf,
+} from "../web-novel-covers.js";
 
-const RR_COVER =
-	"https://www.royalroadcdn.com/public/covers-full/12345-a-story.jpg?time=1700000000";
+const RR_COVER_PATH = "https://www.royalroadcdn.com/public/covers-full/12345-a-story.jpg";
+const RR_COVER = `${RR_COVER_PATH}?time=1700000000`;
 
 describe("webNovelCoverUrl", () => {
 	it("takes a cover on its provider's cover hosts", () => {
-		expect(webNovelCoverUrl("royalroad", RR_COVER)).toBe(RR_COVER);
+		expect(webNovelCoverUrl("royalroad", RR_COVER)).toBe(RR_COVER_PATH);
 		expect(webNovelCoverUrl("scribblehub", "https://cdn.scribblehub.com/images/24/x.jpg")).toBe(
 			"https://cdn.scribblehub.com/images/24/x.jpg",
 		);
@@ -34,9 +40,34 @@ describe("webNovelCoverUrl", () => {
 	});
 });
 
+describe("webNovelCoverUrl cache keys", () => {
+	it("keys one cover the same whatever its cache buster", () => {
+		const key = (url: string) =>
+			webNovelCoverKey("royalroad", webNovelCoverUrl("royalroad", url) ?? "");
+		expect(key(RR_COVER)).toBe(key(`${RR_COVER_PATH}?time=1800000000`));
+		expect(key(RR_COVER)).toBe(`web:royalroad:${RR_COVER_PATH}`);
+	});
+});
+
+describe("WEB_NOVEL_COVER_HOSTS", () => {
+	it("matches the list in packages/core the app reads", () => {
+		const core = readFileSync(
+			new URL("../../../../../packages/core/src/web-novel-covers.ts", import.meta.url),
+			"utf8",
+		);
+		for (const [provider, hosts] of Object.entries(WEB_NOVEL_COVER_HOSTS)) {
+			expect(core).toContain(`\t${provider}: ${JSON.stringify(hosts).replaceAll(",", ", ")},`);
+		}
+		const coreProviders = [...core.matchAll(/^\t(\w+): \[/gm)].map((m) => m[1]);
+		expect(coreProviders).toEqual(Object.keys(WEB_NOVEL_COVER_HOSTS));
+	});
+});
+
 describe("webNovelCoverUrlOf", () => {
 	it("reads the URL back from its cache key", async () => {
-		expect(await webNovelCoverUrlOf(webNovelCoverKey("royalroad", RR_COVER))).toBe(RR_COVER);
+		expect(await webNovelCoverUrlOf(webNovelCoverKey("royalroad", RR_COVER_PATH))).toBe(
+			RR_COVER_PATH,
+		);
 	});
 
 	it("refuses a key whose URL is off its provider's hosts, and catalog book ids", async () => {

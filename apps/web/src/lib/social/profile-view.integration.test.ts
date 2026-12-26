@@ -16,12 +16,20 @@ import {
 	syncReadingSessions,
 	syncSeries,
 } from "~/db/schema";
+import { Route as CoverImageRoute } from "~/routes/api/social/cover-image/$token";
 import { signCoverToken, verifyCoverToken } from "./cover-token";
 import { listFeed } from "./feed";
 import { listRelationships } from "./friends";
 import { claimHandle } from "./handle";
 import { getOwnProfile, updateOwnProfile } from "./profile";
 import { mayViewCover, resolveProfileView } from "./profile-view";
+
+type CoverHandler = (ctx: { request: Request; params: { token: string } }) => Promise<Response>;
+const coverImage = (
+	CoverImageRoute.options.server as unknown as {
+		handlers: { GET: CoverHandler };
+	}
+).handlers.GET;
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 const DAY_MS = 86_400_000;
@@ -539,6 +547,22 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 			false,
 		);
 		await db.update(user).set({ banned: false }).where(eq(user.id, friend));
+	});
+
+	test("a friend's cover image serves the picked cover, and the book's own once it is reset (LESE-412.3)", async () => {
+		const book = and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, "aaaa0001"));
+		const serve = () =>
+			coverImage({
+				request: new Request("https://lesefluss.test/api/social/cover-image/t"),
+				params: { token: signCoverToken({ kind: "book", ownerId: owner, id: "aaaa0001" }, friend) },
+			});
+		await db.update(syncBooks).set({ customCover: "data:image/jpeg;base64,/9j/" }).where(book);
+		const picked = await serve();
+		expect(picked.headers.get("Content-Type")).toBe("image/jpeg");
+		expect(Buffer.from(await picked.arrayBuffer()).toString("base64")).toBe("/9j/");
+		await db.update(syncBooks).set({ customCover: null }).where(book);
+		const own = await serve();
+		expect(own.headers.get("Content-Type")).toBe("image/png");
 	});
 });
 

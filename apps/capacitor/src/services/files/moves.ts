@@ -33,7 +33,16 @@ export type Move =
 	| { kind: "to-place"; isStored: boolean; isConnectedHere: boolean }
 	| { kind: "download-original"; fromStorage: boolean }
 	| { kind: "leave"; to: "device" | "cloud"; removeOld: boolean }
-	| { kind: "to-connection"; connectionId: string; fromStorage: boolean; removeOld: boolean }
+	| {
+			kind: "to-connection";
+			connectionId: string;
+			fromStorage: boolean;
+			removeOld: boolean;
+			/** A folder the user picked; the connection's top folder when absent. */
+			folder?: string;
+			/** Absent: a file fetched only for the move goes, one that was here stays. */
+			keepDeviceCopy?: boolean;
+	  }
 	/** To the default place after import (LESE-397.5). */
 	| { kind: "new-book"; place: NewBookPlace };
 
@@ -130,6 +139,12 @@ export function dismissMoveFailure(bookId: string): void {
 	failures.delete(bookId);
 	writeNewBookFailure(bookId, null);
 	changed(bookId);
+}
+
+/** A deleted book's notices, which would otherwise stay in storage for good. */
+export function forgetMoveNotices(bookId: string): void {
+	dismissMoveFailure(bookId);
+	dismissOldFileNotice(bookId);
 }
 
 /** Stops the book's running move, or an upload to Lesefluss cloud that is not stored yet. */
@@ -268,17 +283,29 @@ async function run(book: Book, move: Move, step: Step, deps: NewBookMoveDeps): P
 			return;
 		}
 		case "to-connection": {
-			const options = { removeOld: move.removeOld, signal, onProgress: fetching };
-			if (move.fromStorage) show({ phase: "fetching", move, done: 0, total: 0 });
-			else storing({ step: "writing", done: 0, total: 0 });
+			const { folder, keepDeviceCopy } = move;
+			const placing = { ...(folder !== undefined && { folder }), signal };
+			if (move.fromStorage) {
+				show({ phase: "fetching", move, done: 0, total: 0 });
+				const options = {
+					removeOld: move.removeOld,
+					onProgress: fetching,
+					...(keepDeviceCopy !== undefined && { keepDeviceCopy }),
+					...placing,
+				};
+				await inConnectionQueue(signal, () =>
+					moveBetweenConnections(book.id, move.connectionId, options, storing),
+				);
+				return;
+			}
+			const fetched = await fetchFromCloud(book, signal, fetching);
+			storing({ step: "writing", done: 0, total: 0 });
 			await inConnectionQueue(signal, () =>
-				move.fromStorage
-					? moveBetweenConnections(book.id, move.connectionId, options, storing)
-					: moveToConnection(book.id, move.connectionId, {
-							keepDeviceCopy: true,
-							signal,
-							onProgress: storing,
-						}),
+				moveToConnection(book.id, move.connectionId, {
+					keepDeviceCopy: keepDeviceCopy ?? !fetched,
+					onProgress: storing,
+					...placing,
+				}),
 			);
 			return;
 		}
@@ -311,6 +338,22 @@ async function run(book: Book, move: Move, step: Step, deps: NewBookMoveDeps): P
 			return;
 		}
 	}
+}
+
+/** Downloads Lesefluss cloud's copy when this device lacks the file; true when it did. */
+async function fetchFromCloud(
+	book: Book,
+	signal: AbortSignal,
+	fetching: (progress: { received: number; total: number }) => void,
+): Promise<boolean> {
+	if (book.filePath) return false;
+	fetching({ received: 0, total: 0 });
+	const outcome = await downloadOriginalFile(book, {
+		signal,
+		onBytes: (received, total) => fetching({ received, total }),
+	});
+	if (outcome !== "attached") throw new Refused(outcome);
+	return true;
 }
 
 function failureOf(err: unknown): MoveFailure {

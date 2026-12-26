@@ -30,6 +30,7 @@ const input = (over: Partial<MoveTargetsInput> = {}): MoveTargetsInput => ({
 	isTextBook: false,
 	textSyncs: false,
 	canFetchHere: true,
+	canKeepFiles: true,
 	isUnreadable: false,
 	fileBytes: 184 * MB,
 	cloudSpace: { usedBytes: 288 * MB, quotaBytes: 500 * MB },
@@ -192,9 +193,9 @@ describe("moving into the user's own storage (LESE-397.3)", () => {
 		expect(ok({ serverMovesPlaces: false }).move).toBeNull();
 	});
 
-	it("needs the file on this device, readable, and a connection", () => {
-		expect(ok({ current: { kind: "cloud" }, hasFileHere: false }).sub).toContain(
-			"download its file",
+	it("needs the file on this device or in Lesefluss cloud, readable, and a connection", () => {
+		expect(ok({ current: { kind: "device" }, hasFileHere: false }).sub).toBe(
+			"The file isn't on this device.",
 		);
 		expect(ok({ isUnreadable: true }).move).toBeNull();
 		expect(ok({ isOnline: false }).sub).toBe("You're offline.");
@@ -316,12 +317,31 @@ describe("a text book's original (LESE-397.6)", () => {
 		);
 	});
 
-	it("asks for the original here before a connection can store it from Lesefluss cloud", () => {
+	it("fetches the file from Lesefluss cloud first when it isn't here (LESE-412.4)", () => {
+		for (const make of [text, input]) {
+			const target = byId(
+				moveTargets(
+					make({
+						current: { kind: "cloud" },
+						hasFileHere: false,
+						serverMovesPlaces: true,
+						connections: [s3({ id: "ok" })],
+					}),
+				),
+				"connection:ok",
+			);
+			expect(target.move).toBe("to-connection");
+			expect(target.sub).toMatch(/The file is downloaded here first\.$/);
+		}
+	});
+
+	it("can't fetch the file for the move on a device that keeps no files", () => {
 		const target = byId(
 			moveTargets(
-				text({
+				input({
 					current: { kind: "cloud" },
 					hasFileHere: false,
+					canKeepFiles: false,
 					serverMovesPlaces: true,
 					connections: [s3({ id: "ok" })],
 				}),
@@ -329,9 +349,7 @@ describe("a text book's original (LESE-397.6)", () => {
 			"connection:ok",
 		);
 		expect(target.move).toBeNull();
-		expect(target.sub).toBe(
-			"Download the original here first: the file is stored from this device.",
-		);
+		expect(target.sub).toBe("This device can't download the file to store it there.");
 	});
 });
 

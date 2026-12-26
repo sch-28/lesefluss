@@ -512,6 +512,10 @@ export async function removeBook(
 	// be opened nor re-parsed. A file left behind by a failed delete is wasted
 	// space until the start-up sweep takes it.
 	await queries.deleteBook(book.id, mergedInto);
+	// Lazily: the moves pull in the sync client and the connectors.
+	void import("../files/moves")
+		.then(({ forgetMoveNotices }) => forgetMoveNotices(book.id))
+		.catch((err) => log.warn("book-import", "forgetting the move notices failed:", err));
 
 	if (filePath) {
 		try {

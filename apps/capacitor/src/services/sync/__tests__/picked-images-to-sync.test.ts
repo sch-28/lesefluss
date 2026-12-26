@@ -1,30 +1,63 @@
-import { describe, expect, it } from "vitest";
-import type { GlossaryEntry } from "../../db/schema";
-import { customCoverToSync, entryToSync } from "../index";
+import { describe, expect, it, vi } from "vitest";
+import { queries } from "../../db/queries";
+import type { Book, GlossaryEntry } from "../../db/schema";
+import { coversToPush, customCoverToSync, entryToSync } from "../index";
 
 const PICTURE = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
 const SVG = `data:image/svg+xml;base64,${btoa("<svg/>")}`;
 
 describe("customCoverToSync", () => {
 	it("sends a picture or a reset only once the user set one", () => {
-		expect(
-			customCoverToSync({ customCover: null, customCoverUpdatedAt: 0, deleted: false }),
-		).toEqual({});
-		expect(
-			customCoverToSync({ customCover: PICTURE, customCoverUpdatedAt: 5, deleted: false }),
-		).toEqual({ customCover: PICTURE, customCoverUpdatedAt: 5 });
-		expect(
-			customCoverToSync({ customCover: null, customCoverUpdatedAt: 5, deleted: false }),
-		).toEqual({ customCover: null, customCoverUpdatedAt: 5 });
+		expect(customCoverToSync({ customCoverUpdatedAt: 0, deleted: false }, null)).toEqual({});
+		expect(customCoverToSync({ customCoverUpdatedAt: 5, deleted: false }, PICTURE)).toEqual({
+			customCover: PICTURE,
+			customCoverUpdatedAt: 5,
+		});
+		expect(customCoverToSync({ customCoverUpdatedAt: 5, deleted: false }, null)).toEqual({
+			customCover: null,
+			customCoverUpdatedAt: 5,
+		});
+	});
+
+	it("leaves out a picture not loaded for this push", () => {
+		expect(customCoverToSync({ customCoverUpdatedAt: 5, deleted: false }, undefined)).toEqual({});
 	});
 
 	it("leaves out a deleted book and a picture the server would refuse", () => {
-		expect(
-			customCoverToSync({ customCover: PICTURE, customCoverUpdatedAt: 5, deleted: true }),
-		).toEqual({});
-		expect(
-			customCoverToSync({ customCover: SVG, customCoverUpdatedAt: 5, deleted: false }),
-		).toEqual({});
+		expect(customCoverToSync({ customCoverUpdatedAt: 5, deleted: true }, PICTURE)).toEqual({});
+		expect(customCoverToSync({ customCoverUpdatedAt: 5, deleted: false }, SVG)).toEqual({});
+	});
+});
+
+describe("coversToPush", () => {
+	const book = (id: string, customCoverUpdatedAt: number, deleted = false) =>
+		({ id, customCoverUpdatedAt, deleted }) as Book;
+
+	it("reads only the pictures the server does not hold at this revision", async () => {
+		const read = vi
+			.spyOn(queries, "getCustomCovers")
+			.mockResolvedValue(new Map([["changed", PICTURE]]));
+		const covers = await coversToPush(
+			[
+				book("held", 5),
+				book("changed", 7),
+				book("reset", 9),
+				book("never", 0),
+				book("gone", 4, true),
+			],
+			new Map([
+				["b:held", "5"],
+				["b:changed", "6"],
+			]),
+		);
+		expect(read).toHaveBeenCalledWith(["changed", "reset"]);
+		expect(covers).toEqual(
+			new Map([
+				["changed", PICTURE],
+				["reset", null],
+			]),
+		);
+		read.mockRestore();
 	});
 });
 

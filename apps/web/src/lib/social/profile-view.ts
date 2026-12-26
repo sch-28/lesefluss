@@ -11,7 +11,7 @@ import {
 	type SocialIdentity,
 	sharedStatus,
 } from "@lesefluss/core";
-import { and, count, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { type DbExecutor, db } from "~/db";
 import { socialFriendship, socialProfile, syncBooks, syncSeries } from "~/db/schema";
 import { type CoverRef, signCoverToken } from "./cover-token";
@@ -29,16 +29,22 @@ function coverUrl(ref: CoverRef, viewerId: string): string {
 	return `${process.env.BETTER_AUTH_URL}${SOCIAL_API.coverImage}/${signCoverToken(ref, viewerId)}`;
 }
 
+/** A cover the user picked wins over the catalog's and the book's own. */
 export function coverFor(
 	viewerId: string,
-	catalogId: string | null,
-	hasCover: boolean,
+	book: { catalogId: string | null; hasCover: boolean; hasCustomCover?: boolean },
 	ref: CoverRef,
 ): ProfileCover {
-	if (catalogId) return { kind: "catalog", catalogId };
-	if (hasCover) return { kind: "url", url: coverUrl(ref, viewerId) };
+	if (book.hasCustomCover) return { kind: "url", url: coverUrl(ref, viewerId) };
+	if (book.catalogId) return { kind: "catalog", catalogId: book.catalogId };
+	if (book.hasCover) return { kind: "url", url: coverUrl(ref, viewerId) };
 	return null;
 }
+
+/** What the cover route serves for a book. */
+export const servedBookCover = sql<
+	string | null
+>`COALESCE(${syncBooks.customCover}, ${syncBooks.coverImage})`;
 
 type SeriesRollup = {
 	title: string;
@@ -72,6 +78,7 @@ function loadShelfRows(exec: DbExecutor, ownerIds: string[]) {
 			catalogId: syncBooks.catalogId,
 			updatedAt: syncBooks.updatedAt,
 			hasCover: isNotNull(syncBooks.coverImage),
+			hasCustomCover: isNotNull(syncBooks.customCover),
 			seriesId: syncBooks.seriesId,
 			seriesTitle: syncSeries.title,
 			seriesAuthor: syncSeries.author,
@@ -148,11 +155,19 @@ export function shelvesFromRows(
 			series.set(row.seriesId, entry);
 			continue;
 		}
-		const cover = coverFor(viewerId, row.catalogId, Boolean(row.hasCover), {
-			kind: "book",
-			ownerId,
-			id: row.bookId,
-		});
+		const cover = coverFor(
+			viewerId,
+			{
+				catalogId: row.catalogId,
+				hasCover: Boolean(row.hasCover),
+				hasCustomCover: Boolean(row.hasCustomCover),
+			},
+			{
+				kind: "book",
+				ownerId,
+				id: row.bookId,
+			},
+		);
 		if (status === "reading") {
 			reading.push({
 				book: {
@@ -177,11 +192,15 @@ export function shelvesFromRows(
 	}
 
 	for (const [seriesId, entry] of series) {
-		const cover = coverFor(viewerId, null, entry.hasCover, {
-			kind: "series",
-			ownerId,
-			id: seriesId,
-		});
+		const cover = coverFor(
+			viewerId,
+			{ catalogId: null, hasCover: entry.hasCover },
+			{
+				kind: "series",
+				ownerId,
+				id: seriesId,
+			},
+		);
 		if (entry.isAllFinished && !entry.isAnyReading) {
 			finished.push({
 				key: seriesId,

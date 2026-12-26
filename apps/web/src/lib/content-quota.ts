@@ -7,7 +7,7 @@ import {
 } from "@lesefluss/core";
 import { and, eq, inArray, is, SQL, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
-import { syncBookRevisions, syncBooks, syncCollections } from "~/db/schema";
+import { syncBookRevisions, syncBooks, syncCollections, syncGlossaryEntries } from "~/db/schema";
 import { blobUsage } from "~/lib/blobs/access";
 import { withoutContent } from "~/lib/book-revisions";
 import { evictTextOriginals, originalUsage, textOriginalUsage } from "~/lib/originals/usage";
@@ -87,6 +87,7 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 		Number(row?.used ?? 0) +
 		(await revisionMapBytes(exec, userId)) +
 		(await collectionCoverBytes(exec, userId)) +
+		(await glossaryImageBytes(exec, userId)) +
 		(await blobUsage(exec, userId)) +
 		(await originalUsage(exec, userId))
 	);
@@ -97,6 +98,14 @@ async function collectionCoverBytes(exec: DbExecutor, userId: string): Promise<n
 		.select({ used: sql<string>`COALESCE(SUM(${bytesOf(syncCollections.coverImage)}), 0)` })
 		.from(syncCollections)
 		.where(and(eq(syncCollections.userId, userId), eq(syncCollections.deleted, false)));
+	return Number(row?.used ?? 0);
+}
+
+async function glossaryImageBytes(exec: DbExecutor, userId: string): Promise<number> {
+	const [row] = await exec
+		.select({ used: sql<string>`COALESCE(SUM(${bytesOf(syncGlossaryEntries.image)}), 0)` })
+		.from(syncGlossaryEntries)
+		.where(and(eq(syncGlossaryEntries.userId, userId), eq(syncGlossaryEntries.deleted, false)));
 	return Number(row?.used ?? 0);
 }
 

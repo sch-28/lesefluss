@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSectionShown, milestonesForFriends, shelvesFromRows } from "./profile-view";
+import { coverFor, isSectionShown, milestonesForFriends, shelvesFromRows } from "./profile-view";
 
 describe("isSectionShown", () => {
 	it("hides milestones from friends once the owner turns them off", () => {
@@ -61,6 +61,7 @@ describe("shelvesFromRows", () => {
 		catalogId: "gutenberg:1",
 		updatedAt: new Date("2026-11-01T10:00:00Z"),
 		hasCover: false,
+		hasCustomCover: false,
 		seriesId: null,
 		seriesTitle: null,
 		seriesAuthor: null,
@@ -116,5 +117,33 @@ describe("shelvesFromRows", () => {
 				row({ bookId: "c2", seriesId: "s1", seriesTitle: "Serial" }),
 			]),
 		).toEqual([]);
+	});
+});
+
+describe("coverFor", () => {
+	process.env.BETTER_AUTH_SECRET ??= "test-secret";
+	const ref = { kind: "book" as const, ownerId: "owner", id: "b1" };
+
+	it("shows the owner's picked cover over the catalog's", () => {
+		const cover = coverFor(
+			"viewer",
+			{ catalogId: "gutenberg:1", hasCover: true, hasCustomCover: true },
+			ref,
+		);
+		expect(cover).toMatchObject({ kind: "url" });
+	});
+
+	it("keeps the catalog cover for a book without a picked one", () => {
+		expect(coverFor("viewer", { catalogId: "gutenberg:1", hasCover: true }, ref)).toEqual({
+			kind: "catalog",
+			catalogId: "gutenberg:1",
+		});
+	});
+
+	it("shows a picked cover on a book without a cover of its own", () => {
+		expect(
+			coverFor("viewer", { catalogId: null, hasCover: false, hasCustomCover: true }, ref),
+		).toMatchObject({ kind: "url" });
+		expect(coverFor("viewer", { catalogId: null, hasCover: false }, ref)).toBeNull();
 	});
 });

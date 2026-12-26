@@ -1,35 +1,11 @@
 import { Capacitor } from "@capacitor/core";
+import { webNovelCoverProvider } from "@lesefluss/core";
 
 export const CATALOG_URL = (
 	import.meta.env.VITE_CATALOG_URL ?? "https://catalog.lesefluss.app"
 ).trim();
 
 export const CATALOG_ENABLED = !!CATALOG_URL;
-
-/**
- * The catalog's cover cache keeps web-novel covers from these hosts (the catalog's
- * `WEB_NOVEL_COVER_HOSTS`). AO3 works carry no covers.
- */
-const WEB_NOVEL_COVER_HOSTS: Record<string, readonly string[]> = {
-	royalroad: ["royalroadcdn.com", "royalroad.com"],
-	scribblehub: ["scribblehub.com"],
-	wuxiaworld: ["wuxiaworld.com"],
-};
-
-function webNovelCoverProvider(url: string): string | null {
-	let parsed: URL;
-	try {
-		parsed = new URL(url);
-	} catch {
-		return null;
-	}
-	if (parsed.protocol !== "https:") return null;
-	const host = parsed.hostname.toLowerCase();
-	for (const [provider, hosts] of Object.entries(WEB_NOVEL_COVER_HOSTS)) {
-		if (hosts.some((h) => host === h || host.endsWith(`.${h}`))) return provider;
-	}
-	return null;
-}
 
 /**
  * Where an upstream image loads from. A web-novel cover comes from the catalog's

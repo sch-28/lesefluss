@@ -35,6 +35,7 @@ vi.mock("../session", async (importOriginal) => ({
 vi.mock("../../db/queries", () => ({
 	queries: {
 		getBooksForSync: vi.fn(async () => []),
+		getAllEntries: vi.fn(async () => []),
 		getSettings: vi.fn(async () => ({
 			syncHighlights: false,
 			syncGlossary: false,

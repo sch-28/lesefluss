@@ -91,6 +91,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 
 	const { data: book, isPending } = queryHooks.useBook(id);
 	const { data: content } = queryHooks.useBookContent(id);
+	const { data: customCover } = queryHooks.useBookCustomCover(id);
 	const { chapters, isResolved: areChaptersResolved } = useBookChapters(id);
 	const { data: allBooks } = queryHooks.useBooks();
 	const { data: speedModel } = queryHooks.useStatsSpeedModel();
@@ -247,9 +248,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	}
 
 	const cover =
-		book.customCover ||
-		content?.coverImage ||
-		(book.catalogId ? getCoverUrl(book.catalogId) : null);
+		customCover || content?.coverImage || (book.catalogId ? getCoverUrl(book.catalogId) : null);
 	const externalUrl = book.sourceUrl
 		? book.sourceUrl
 		: book.catalogId

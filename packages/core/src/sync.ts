@@ -771,6 +771,8 @@ export const SyncPayloadSchema = z.object({
 export const SyncPullBodySchema = z.object({
 	have: z.array(z.string().max(64)).max(50_000),
 	haveRevs: z.string().max(4_000_000).optional(),
+	/** The `SYNC_HAVE_PICTURES_HEADER` value. */
+	havePictures: z.string().max(4_000_000).optional(),
 });
 export type SyncPullBody = z.infer<typeof SyncPullBodySchema>;
 
@@ -856,6 +858,8 @@ export const SyncPushStampsSchema = z.object({
 	 * pre-dates the field.
 	 */
 	refusedCollectionCoverIds: z.array(z.string()).max(50_000).optional(),
+	/** Glossary entries whose pushed picture did not fit the content quota; the stored picture stays. */
+	refusedGlossaryImageIds: z.array(z.string()).max(50_000).optional(),
 	/**
 	 * Books sent with a place revision whose stored place is the pushed one
 	 * after this push. Only these let the device free a moved book's old

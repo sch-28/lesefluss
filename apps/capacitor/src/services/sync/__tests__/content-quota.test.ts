@@ -109,7 +109,6 @@ function makeBook(id: string): Book {
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
-		customCover: null,
 		customCoverUpdatedAt: 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,

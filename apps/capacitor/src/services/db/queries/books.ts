@@ -46,6 +46,7 @@ import {
 	type BookImage,
 	bookBlobs,
 	bookContent,
+	bookCustomCovers,
 	bookImages,
 	bookmarks,
 	bookPageMaps,
@@ -66,6 +67,7 @@ import {
 	readingSessions,
 } from "../schema";
 import { deleteSeriesEmptiedByBook } from "./collections";
+import { takeServerCustomCover } from "./covers";
 import { handOverOriginalUpload } from "./original-uploads";
 
 /** Reader-editable columns, the ones `metadata_updated_at` is the revision of. */
@@ -129,11 +131,12 @@ export async function getBookCovers(): Promise<Map<string, string>> {
 	const rows = await db
 		.select({
 			bookId: books.id,
-			customCover: books.customCover,
+			customCover: bookCustomCovers.image,
 			coverImage: bookContent.coverImage,
 		})
 		.from(books)
-		.leftJoin(bookContent, eq(bookContent.bookId, books.id));
+		.leftJoin(bookContent, eq(bookContent.bookId, books.id))
+		.leftJoin(bookCustomCovers, eq(bookCustomCovers.bookId, books.id));
 
 	const map = new Map<string, string>();
 	for (const row of rows) {
@@ -1094,15 +1097,7 @@ async function applyPageBookMerge(
 		);
 	}
 	if (update.customCoverUpdatedAt !== undefined) {
-		await updateBook(
-			id,
-			{
-				customCover: update.customCover ?? null,
-				customCoverUpdatedAt: update.customCoverUpdatedAt,
-			},
-			undefined,
-			{ ...local, onlyIf: lt(books.customCoverUpdatedAt, update.customCoverUpdatedAt) },
-		);
+		await takeServerCustomCover(id, update.customCover ?? null, update.customCoverUpdatedAt);
 	}
 }
 
@@ -1393,6 +1388,7 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	touchBookText(id);
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookCustomCovers).where(eq(bookCustomCovers.bookId, id));
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
@@ -1432,6 +1428,14 @@ export async function deleteOrphanedContentRows(): Promise<number> {
 		.where(noBook(bookImages.bookId))
 		.limit(1);
 	if (orphanImage.length > 0) await db.delete(bookImages).where(noBook(bookImages.bookId));
+	const orphanCover = await db
+		.select({ bookId: bookCustomCovers.bookId })
+		.from(bookCustomCovers)
+		.where(noBook(bookCustomCovers.bookId))
+		.limit(1);
+	if (orphanCover.length > 0) {
+		await db.delete(bookCustomCovers).where(noBook(bookCustomCovers.bookId));
+	}
 	const noLiveBook = (bookId: SQLWrapper) =>
 		sql`${bookId} NOT IN (SELECT ${books.id} FROM ${books} WHERE ${books.deleted} = 0)`;
 	const orphanBlob = await db
@@ -1454,6 +1458,7 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookCustomCovers).where(eq(bookCustomCovers.bookId, id));
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(readingGoals).where(eq(readingGoals.bookId, id));
 	await db.delete(bookmarks).where(eq(bookmarks.bookId, id));

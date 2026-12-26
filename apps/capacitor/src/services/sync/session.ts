@@ -20,6 +20,7 @@ import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
 import { clearServerContentIds } from "./server-content-cache";
 import { clearServerOlder } from "./server-older";
+import { clearServerPictures } from "./server-pictures";
 import { clearWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
@@ -123,6 +124,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearUploadedBlobs();
 	await clearQuotaBlock();
 	await clearReportedCollectionCovers();
+	await clearServerPictures();
 	await clearContentQuota();
 	await clearWithheldBooks();
 	// Loaded late: the upload module reaches back into this one through authedFetch.

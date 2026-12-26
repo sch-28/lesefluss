@@ -528,6 +528,21 @@ describe("Sync this file: the upload", () => {
 		).toBe(false);
 	});
 
+	it("syncs a text book's FB2, DOCX, MOBI or AZW3 original like an EPUB one (LESE-412.4)", () => {
+		const textBook = {
+			positionUnit: "word" as const,
+			deleted: false,
+			size: 1,
+			isCopy: false,
+			originalSha256: "a",
+			sourceSha256: "a",
+		};
+		for (const format of ["epub", "fb2", "fbz", "docx", "mobi", "azw3", "azw"]) {
+			const book = { ...textBook, filePath: `originals/a.${format}`, originalFormat: format };
+			expect(upload.canSyncFile(book), format).toBe(true);
+		}
+	});
+
 	it("takes the size from the file, never from the book's text length", async () => {
 		const book = await addPageBook();
 		expect(book.size).toBe(0);

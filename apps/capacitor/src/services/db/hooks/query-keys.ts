@@ -75,6 +75,7 @@ export const bookKeys = {
 	cover: (id: string) => ["book-covers", id] as const,
 	/** One book's cover from its file, ignoring a picked one. */
 	fileCover: (id: string) => ["book-covers", id, "file"] as const,
+	customCover: (id: string) => ["book-covers", id, "custom"] as const,
 
 	/** Every non-tombstoned book row including series chapters. */
 	allIncludingChapters: ["books", "all-including-chapters"] as const,

@@ -10,20 +10,26 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { applyBookMerge, getBookCovers } = await import("../queries/books");
-const { getBookDisplayCover, setBookCustomCover } = await import("../queries/covers");
+const { applyBookMerge, deleteOrphanedContentRows, getBookCovers, hardDeleteBook } = await import(
+	"../queries/books"
+);
+const { getBookDisplayCover, getCustomCovers, setBookCustomCover } = await import(
+	"../queries/covers"
+);
 
 const PICKED = "data:image/webp;base64,UElDSw==";
 const FILE = "data:image/webp;base64,RklMRQ==";
 
 const stored = () =>
-	raw.prepare("SELECT custom_cover, custom_cover_updated_at FROM books WHERE id = 'b1'").get() as {
-		custom_cover: string | null;
-		custom_cover_updated_at: number;
-	};
+	raw
+		.prepare(
+			`SELECT c.image AS custom_cover, b.custom_cover_updated_at FROM books b
+			 LEFT JOIN book_custom_covers c ON c.book_id = b.id WHERE b.id = 'b1'`,
+		)
+		.get() as { custom_cover: string | null; custom_cover_updated_at: number };
 
 function insert(fileCover: string | null) {
-	raw.exec("DELETE FROM book_content; DELETE FROM books");
+	raw.exec("DELETE FROM book_content; DELETE FROM book_custom_covers; DELETE FROM books");
 	raw
 		.prepare(
 			`INSERT INTO books (id, title, file_format, size, word_position, word_count, is_active, added_at, deleted, updated_at, metadata_updated_at)
@@ -71,5 +77,25 @@ describe("a picked book cover", () => {
 
 		await applyBookMerge("b1", { customCover: null, customCoverUpdatedAt: 2500 }, 3000);
 		expect(stored()).toEqual({ custom_cover: null, custom_cover_updated_at: 2500 });
+
+		await applyBookMerge("b1", { customCover: PICKED, customCoverUpdatedAt: 2600 }, 3000);
+		expect(stored()).toEqual({ custom_cover: PICKED, custom_cover_updated_at: 2600 });
+	});
+
+	it("stays off the books row, so a whole-row read never carries it", async () => {
+		await setBookCustomCover("b1", PICKED, 2000);
+		const row = raw.prepare("SELECT * FROM books WHERE id = 'b1'").get() as Record<string, unknown>;
+		expect(Object.values(row)).not.toContain(PICKED);
+		expect(await getCustomCovers(["b1", "missing"])).toEqual(new Map([["b1", PICKED]]));
+	});
+
+	it("goes with its book, and a leftover one is swept at start", async () => {
+		await setBookCustomCover("b1", PICKED, 2000);
+		await hardDeleteBook("b1");
+		expect(raw.prepare("SELECT count(*) AS n FROM book_custom_covers").get()).toEqual({ n: 0 });
+
+		raw.prepare("INSERT INTO book_custom_covers (book_id, image) VALUES ('gone', ?)").run(PICKED);
+		await deleteOrphanedContentRows();
+		expect(raw.prepare("SELECT count(*) AS n FROM book_custom_covers").get()).toEqual({ n: 0 });
 	});
 });

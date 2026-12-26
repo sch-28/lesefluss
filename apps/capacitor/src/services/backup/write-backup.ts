@@ -234,10 +234,12 @@ export async function writeBackup(
 					} as const);
 		const original = "sha256" in fileResult ? { sha256: fileResult.sha256 } : null;
 		counts.originals += original ? 1 : 0;
+		const customCover =
+			book.customCoverUpdatedAt > 0 ? await queries.getBookCustomCover(book.id) : undefined;
 		bookRows.push(
 			pages.book(
 				{
-					...bookToSync(book),
+					...bookToSync(book, undefined, customCover),
 					lastRead: book.lastRead,
 					fileFormat: book.fileFormat,
 					originKey: book.originKey,

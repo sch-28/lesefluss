@@ -3,14 +3,19 @@ import {
 	BOOK_REVISIONS_CAPABILITY,
 	type BookRevisionMap,
 	type BookStatus,
+	bookPictureKey,
 	FIRST_CONTENT_REV,
+	glossaryPictureKey,
+	type HavePictures,
 	type HaveRev,
 	ORIGINAL_FORMATS_V2_CAPABILITY,
 	originalFormatFor,
 	type PageOptions,
+	parseHavePictures,
 	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
+	pictureFingerprint,
 	SERVER_SYNC_CAPABILITIES,
 	SYNC_CAPABILITIES_HEADER,
 	SYNCED_SETTING_KEYS,
@@ -178,6 +183,7 @@ function getUserSyncData(
 	sessionTombstonesSince: number | null = null,
 	capabilities: ReadonlySet<string> = new Set(),
 	haveRevs: ReadonlyMap<string, HaveRev> = new Map(),
+	havePictures: HavePictures = new Map(),
 ): Promise<SyncResponse> {
 	return db.transaction(
 		(tx) =>
@@ -188,6 +194,7 @@ function getUserSyncData(
 				sessionTombstonesSince,
 				capabilities,
 				haveRevs,
+				havePictures,
 			),
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
@@ -272,6 +279,7 @@ async function readUserSyncData(
 	sessionTombstonesSince: number | null,
 	capabilities: ReadonlySet<string>,
 	haveRevs: ReadonlyMap<string, HaveRev>,
+	havePictures: HavePictures,
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -520,7 +528,7 @@ async function readUserSyncData(
 				...(!tombstoneOfWithheld &&
 					pageBookFields(b, capabilities.has(ORIGINAL_FORMATS_V2_CAPABILITY))),
 				...(!tombstoneOfWithheld && b.mergedInto && { mergedInto: b.mergedInto }),
-				...(!tombstoneOfWithheld && customCoverFields(b)),
+				...(!tombstoneOfWithheld && customCoverFields(b, havePictures)),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -590,7 +598,7 @@ async function readUserSyncData(
 					notes: e.notes,
 					color: e.color,
 					hideMarker: e.hideMarker,
-					image: e.image,
+					...glossaryImageField(e, havePictures),
 					deleted: e.deleted,
 					createdAt: toMs(e.createdAt),
 					updatedAt: toMs(e.updatedAt),
@@ -797,6 +805,7 @@ async function readUserSyncData(
 /**
  * The answer to a pull. A client names the books it holds (`haveIds`) and the
  * revisions it holds them at (`haveRevs`, the `SYNC_HAVE_REVS_HEADER` format)
+ * and its picked pictures (`havePictures`, `SYNC_HAVE_PICTURES_HEADER`)
  * in the GET headers, or in the body of POST /api/sync/pull when the lists
  * outgrow a header.
  */
@@ -805,6 +814,7 @@ export async function answerPull(
 	request: Request,
 	haveIds: Set<string>,
 	haveRevs: string | null,
+	havePictures: string | null = null,
 ): Promise<Response> {
 	// Absent from older clients, which get no tombstones at all.
 	const sinceParam = new URL(request.url).searchParams.get("sessionTombstonesSince");
@@ -823,6 +833,7 @@ export async function answerPull(
 		Number.isSafeInteger(since) && since >= 0 ? since : null,
 		capabilities,
 		parseHaveRevs(haveRevs),
+		parseHavePictures(havePictures),
 	);
 	return Response.json({
 		...data,
@@ -831,13 +842,31 @@ export async function answerPull(
 	} satisfies SyncResponse);
 }
 
-/** Absent until a reader picks a cover, so an untouched book costs the pull nothing. */
-function customCoverFields(b: {
-	customCover: string | null;
-	customCoverUpdatedAt: Date | null;
-}): Pick<SyncResponseBook, "customCover" | "customCoverUpdatedAt"> {
-	if (!b.customCoverUpdatedAt) return {};
-	return { customCover: b.customCover, customCoverUpdatedAt: toMs(b.customCoverUpdatedAt) };
+/**
+ * Absent until a reader picks a cover, so an untouched book costs the pull
+ * nothing, and absent too when the client holds this revision already.
+ */
+function customCoverFields(
+	b: { bookId: string; customCover: string | null; customCoverUpdatedAt: Date | null },
+	havePictures: HavePictures,
+): Pick<SyncResponseBook, "customCover" | "customCoverUpdatedAt"> {
+	// A null stamp tells a client that listed a cover the server lacks to push it;
+	// leaving the fields out would read as "held".
+	if (!b.customCoverUpdatedAt)
+		return havePictures.has(bookPictureKey(b.bookId)) ? { customCoverUpdatedAt: null } : {};
+	const rev = toMs(b.customCoverUpdatedAt);
+	if (havePictures.get(bookPictureKey(b.bookId)) === String(rev)) return {};
+	return { customCover: b.customCover, customCoverUpdatedAt: rev };
+}
+
+/** Absent when the client holds the same picture: an absent image keeps the client's. */
+function glossaryImageField(
+	e: { entryId: string; image: string | null },
+	havePictures: HavePictures,
+): Pick<SyncGlossaryEntry, "image"> {
+	const held = havePictures.get(glossaryPictureKey(e.entryId));
+	if (e.image && held !== undefined && held === pictureFingerprint(e.image)) return {};
+	return { image: e.image };
 }
 
 /**

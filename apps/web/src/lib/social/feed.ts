@@ -184,6 +184,7 @@ export async function listFeed(
 			catalogId: syncBooks.catalogId,
 			rating: syncBooks.rating,
 			hasCover: sql<boolean>`${syncBooks.coverImage} IS NOT NULL`,
+			hasCustomCover: sql<boolean>`${syncBooks.customCover} IS NOT NULL`,
 		})
 		.from(socialFeedEvent)
 		.innerJoin(
@@ -232,7 +233,7 @@ export async function listFeed(
 					title: row.title,
 					author: row.author,
 					catalogId: row.catalogId,
-					cover: coverFor(viewerId, row.catalogId, row.hasCover, {
+					cover: coverFor(viewerId, row, {
 						kind: "book",
 						ownerId: row.actorId,
 						id: row.bookId,

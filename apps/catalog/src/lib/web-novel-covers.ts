@@ -3,7 +3,8 @@ import { isHostOf } from "./cover-cache.js";
 /**
  * Web-novel covers the catalog caches, per provider, by the cover hosts that provider serves
  * them from. A cover outside its provider's hosts is refused, so the cache is no open proxy.
- * AO3 is missing on purpose: its works carry no cover images.
+ * AO3 is missing on purpose: its works carry no cover images. A copy of packages/core's list
+ * (the catalog image builds without workspace packages); the test holds the two equal.
  */
 export const WEB_NOVEL_COVER_HOSTS = {
 	royalroad: ["royalroadcdn.com", "royalroad.com"],
@@ -20,7 +21,11 @@ export function isWebNovelCoverProvider(value: string): value is WebNovelCoverPr
 	return Object.hasOwn(WEB_NOVEL_COVER_HOSTS, value);
 }
 
-/** The cover URL, normalised, when it is an https URL on the provider's cover hosts; else null. */
+/**
+ * The cover URL, normalised to its path, when it is an https URL on the provider's cover hosts;
+ * else null. Query strings are cache busters (Royal Road's `?time=`), which would otherwise
+ * store one copy of a cover per edit stamp.
+ */
 export function webNovelCoverUrl(provider: string, raw: string): string | null {
 	if (!isWebNovelCoverProvider(provider) || raw.length > MAX_COVER_URL_CHARS) return null;
 	let url: URL;
@@ -32,6 +37,7 @@ export function webNovelCoverUrl(provider: string, raw: string): string | null {
 	if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
 	if (!isHostOf(url.hostname, WEB_NOVEL_COVER_HOSTS[provider])) return null;
 	url.hash = "";
+	url.search = "";
 	return url.href;
 }
 
