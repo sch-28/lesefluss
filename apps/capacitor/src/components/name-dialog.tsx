@@ -1,9 +1,8 @@
-import { SMART_SHELF_NAME_MAX } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import type React from "react";
 import { useEffect, useState } from "react";
-import { EntryDialog } from "../entry-dialog";
+import { EntryDialog } from "./entry-dialog";
 
 type Props = {
 	open: boolean;
@@ -12,20 +11,21 @@ type Props = {
 	confirmLabel: string;
 	initialName?: string;
 	onSubmit: (name: string) => void;
-	/** The field's placeholder and accessible name; a shelf's by default. */
-	fieldLabel?: string;
-	maxLength?: number;
+	/** The field's placeholder and accessible name. */
+	fieldLabel: string;
+	maxLength: number;
 };
 
-export const ShelfNameDialog: React.FC<Props> = ({
+/** Names or renames one thing. */
+export const NameDialog: React.FC<Props> = ({
 	open,
 	onOpenChange,
 	title,
 	confirmLabel,
 	initialName = "",
 	onSubmit,
-	fieldLabel = "Shelf name",
-	maxLength = SMART_SHELF_NAME_MAX,
+	fieldLabel,
+	maxLength,
 }) => {
 	const [name, setName] = useState(initialName);
 

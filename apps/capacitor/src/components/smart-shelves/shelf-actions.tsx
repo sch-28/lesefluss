@@ -1,3 +1,4 @@
+import { SMART_SHELF_NAME_MAX } from "@lesefluss/core";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { Pencil, Pin, PinOff, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 import type React from "react";
@@ -9,7 +10,7 @@ import type { ShelfEntry } from "../../pages/library/use-smart-shelves";
 import { queryHooks } from "../../services/db/hooks";
 import { ActionSheet, type ActionSheetItem } from "../action-sheet";
 import { ConfirmDialog } from "../confirm-dialog";
-import { ShelfNameDialog } from "./shelf-name-dialog";
+import { NameDialog } from "../name-dialog";
 
 type Props = {
 	/** The shelf whose menu is open; null closes it. */
@@ -101,7 +102,7 @@ export const ShelfActions: React.FC<Props> = ({ shelf, onClose, setBuiltInPinned
 				title={shelf?.name}
 				items={items}
 			/>
-			<ShelfNameDialog
+			<NameDialog
 				open={!!renaming}
 				onOpenChange={(open) => {
 					if (!open) setRenaming(null);
@@ -109,6 +110,8 @@ export const ShelfActions: React.FC<Props> = ({ shelf, onClose, setBuiltInPinned
 				title="Rename shelf"
 				confirmLabel="Rename"
 				initialName={renaming?.name}
+				fieldLabel="Shelf name"
+				maxLength={SMART_SHELF_NAME_MAX}
 				onSubmit={(name) => {
 					if (renaming) update.mutate({ id: renaming.id, name });
 				}}

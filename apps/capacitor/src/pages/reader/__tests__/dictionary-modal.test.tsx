@@ -142,6 +142,17 @@ describe("DictionaryModal", () => {
 			).toBe(name);
 		}
 	});
+
+	it("marks Add to glossary with the glossary's icon, not the header Bookmark's (LESE-416.2)", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		view = await render(
+			<DictionaryModal word="Chapter" lang="en" onClose={() => {}} onAddToGlossary={() => {}} />,
+		);
+		await flush();
+		const icon = document.body.querySelector('button[aria-label="Add to glossary"] svg');
+		expect(icon?.classList.contains("lucide-book-marked")).toBe(true);
+		expect(icon?.classList.contains("lucide-bookmark")).toBe(false);
+	});
 });
 
 describe("DictionaryModal Wikipedia (LESE-132)", () => {
@@ -398,6 +409,14 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		await click(bodyButton("Manage dictionaries") as HTMLElement);
 		expect(onClose).toHaveBeenCalled();
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/dictionaries" });
+	});
+
+	it("keeps Manage dictionaries outside the scrolling answers, always in view (LESE-417)", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		await open("wizard");
+		const manage = bodyButton("Manage dictionaries") as HTMLElement;
+		expect(manage.closest('[data-testid="lookup-footer"]')).not.toBeNull();
+		expect(manage.closest(".overflow-y-auto")).toBeNull();
 	});
 
 	it("asks no Wikipedia when it is turned off in Settings (LESE-416.2)", async () => {

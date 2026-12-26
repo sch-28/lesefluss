@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
+import { keepOpenOnToast } from "../lib/toast-outside";
 import { cn } from "../lib/utils";
 
 function Dialog({
@@ -79,6 +80,7 @@ function DialogContent({
 					className,
 				)}
 				{...props}
+				onInteractOutside={keepOpenOnToast(props.onInteractOutside)}
 			>
 				<ClosingContent>{children}</ClosingContent>
 				{showCloseButton && (

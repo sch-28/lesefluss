@@ -8,7 +8,7 @@ import type { RemovedFont } from "../services/db/hooks/use-custom-fonts";
 import { CUSTOM_FONT_ACCEPT, FONT_NAME_MAX } from "../theme/custom-fonts";
 import type { FontFamily } from "../theme/reader-fonts";
 import { log } from "../utils/log";
-import { ShelfNameDialog } from "./smart-shelves/shelf-name-dialog";
+import { NameDialog } from "./name-dialog";
 import { toast } from "./toast";
 
 /**
@@ -137,7 +137,7 @@ export function RenameFontButton({ font, className }: { font: FontFamily; classN
 			>
 				<Pencil className="size-4" aria-hidden />
 			</Button>
-			<ShelfNameDialog
+			<NameDialog
 				open={isOpen}
 				onOpenChange={setIsOpen}
 				title="Rename font"

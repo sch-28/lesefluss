@@ -2,6 +2,7 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { useOverlayBack, useOverlayOpen } from "../lib/overlay-back";
+import { keepOpenOnToast } from "../lib/toast-outside";
 import { cn } from "../lib/utils";
 import { PAGE_GUTTER } from "./dropdown-menu";
 
@@ -49,6 +50,7 @@ function PopoverContent({
 					className,
 				)}
 				{...props}
+				onInteractOutside={keepOpenOnToast(props.onInteractOutside)}
 			/>
 		</PopoverPrimitive.Portal>
 	);

@@ -150,6 +150,7 @@ function MoveChoice({
 					<div className="border-border border-t">
 						{connectionId !== null && chosen && (
 							<FolderChoiceRow
+								connectionId={connectionId}
 								folder={folder ?? ""}
 								connectionLabel={chosen.title}
 								onChange={() => setIsPicking(true)}

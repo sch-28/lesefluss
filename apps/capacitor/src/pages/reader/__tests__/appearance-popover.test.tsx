@@ -398,6 +398,32 @@ describe("AppearancePopover", () => {
 		}
 	});
 
+	it("shows a long added font name whole, in its row and in the font list (LESE-416.3)", async () => {
+		const name = "Adwaita Sans Extended Condensed Display";
+		const custom = { value: "font:long", label: name, name, stack: '"LF Custom long", sans-serif' };
+		const { font, fontFamily, fontChoices } = appearance;
+		Object.assign(appearance, {
+			font: custom,
+			fontFamily: custom.value,
+			fontChoices: [...fontChoices, custom],
+		});
+		try {
+			const body = await mount();
+			const fontButton = body.querySelector<HTMLElement>(`[aria-label="Font: ${name}"]`);
+			if (!fontButton) throw new Error("no font button");
+			const label = [...fontButton.querySelectorAll("span")].find((s) => s.textContent === name);
+			expect(label?.className).toContain("break-words");
+			expect(label?.className).not.toContain("truncate");
+			await click(fontButton);
+			const row = body.querySelector(`[data-testid="appearance-fonts"] [aria-label="${name}"]`);
+			const listed = [...(row?.querySelectorAll("span") ?? [])].find((s) => s.textContent === name);
+			expect(listed?.className).toContain("break-words");
+			expect(listed?.className).not.toContain("truncate");
+		} finally {
+			Object.assign(appearance, { font, fontFamily, fontChoices });
+		}
+	});
+
 	it("below 600 px keeps the Scroll/Page switch and offers no Columns or Text width (LESE-296)", async () => {
 		const body = await mount();
 		const row = body.querySelector("[data-appearance-row=layout]");

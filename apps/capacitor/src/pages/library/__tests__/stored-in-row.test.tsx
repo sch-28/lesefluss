@@ -466,7 +466,7 @@ describe("Move sheet into your own storage (LESE-412.4)", () => {
 		await vi.waitFor(() => expect(view?.getButton("Use this folder")).toBeTruthy());
 		await flush();
 		await click(view?.getButton("Use this folder") as HTMLElement);
-		expect(view?.text()).toContain("Folder: books / new");
+		expect(view?.text()).toContain("Folder: new");
 		await act(async () => deviceSwitch()?.click());
 		await confirmMove();
 		await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
@@ -487,7 +487,7 @@ describe("Move sheet into your own storage (LESE-412.4)", () => {
 			await show();
 			await click(view?.getButton("Move") as HTMLElement);
 			await act(async () => radio("connection:c2").click());
-			expect(view?.text()).toContain("Folder: books / new");
+			await vi.waitFor(() => expect(view?.text()).toContain("Folder: new"));
 			await confirmMove();
 			await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
 			expect(env.moveToConnection).toHaveBeenCalledWith(

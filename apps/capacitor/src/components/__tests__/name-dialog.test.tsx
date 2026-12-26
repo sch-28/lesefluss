@@ -1,21 +1,22 @@
+import { SMART_SHELF_NAME_MAX } from "@lesefluss/core";
 import { consumeBackPress } from "@lesefluss/ui/overlay-back";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, type Rendered, render } from "../../../test/render";
+import { click, type Rendered, render } from "../../test/render";
 
 let isDesktop = false;
-vi.mock("../../../hooks/use-media-query", () => ({
+vi.mock("../../hooks/use-media-query", () => ({
 	FINE_POINTER_QUERY: "(pointer: fine)",
 	useMediaQuery: () => isDesktop,
 	useDesktopOverlay: () => isDesktop,
 }));
 vi.mock(
 	"@lesefluss/ui/drawer",
-	async () => (await import("../../../test/overlay-mocks")).drawerModule,
+	async () => (await import("../../test/overlay-mocks")).drawerModule,
 );
-vi.mock("../../modal", async () => {
-	const { MockOverlay } = await import("../../../test/overlay-mocks");
+vi.mock("../modal", async () => {
+	const { MockOverlay } = await import("../../test/overlay-mocks");
 	return {
 		Modal: (p: {
 			open: boolean;
@@ -35,7 +36,7 @@ vi.mock("../../modal", async () => {
 	};
 });
 
-const { ShelfNameDialog } = await import("../shelf-name-dialog");
+const { NameDialog } = await import("../name-dialog");
 
 const onSubmit = vi.fn();
 const onOpenChange = vi.fn();
@@ -52,11 +53,13 @@ afterEach(() => {
 
 const renderDialog = async (open = true) => {
 	view = await render(
-		<ShelfNameDialog
+		<NameDialog
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Rename shelf"
 			confirmLabel="Rename"
+			fieldLabel="Shelf name"
+			maxLength={SMART_SHELF_NAME_MAX}
 			onSubmit={onSubmit}
 		/>,
 	);
@@ -73,7 +76,7 @@ function typeName(value: string) {
 	return input;
 }
 
-describe("ShelfNameDialog", () => {
+describe("NameDialog", () => {
 	it("submits on the keyboard's action key, which submits the form without an Enter keydown", async () => {
 		await renderDialog();
 		const input = typeName("  Long reads  ");

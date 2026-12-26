@@ -213,3 +213,8 @@ html.eink [data-slot="tab-bar"] [data-active="true"] {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
+
+/* A 1 px grey dash between cropped pages barely shows on a panel; full black at 2 px does. */
+html.eink [data-page-break] {
+	border-top: 2px dashed var(--foreground);
+}

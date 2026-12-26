@@ -8,6 +8,7 @@ import { queries } from "../db/queries";
 import { getBook, getBookIdsBySource } from "../db/queries/books";
 import { queryClient } from "../query-client";
 import { forgetOriginalUpload } from "../sync/original-upload";
+import { getUserEmail } from "../sync/session";
 import { getSyncedFiles, stopSyncingFile } from "../sync/synced-files";
 import { keepOldFileNotice } from "./old-file-notices";
 
@@ -29,6 +30,10 @@ export type PendingRemoval = {
 	/** Absent counts as true: entries written before LESE-397.4 always freed it. */
 	cloud?: boolean;
 	oldFile?: StoredObject;
+	/** The account signed in when it was queued; absent when none was. Only that account runs it. */
+	account?: string;
+	/** A run it was due in failed: every later run tries it again, without waiting for a push. */
+	retry?: boolean;
 };
 
 function isStoredObject(value: unknown): value is StoredObject {
@@ -48,7 +53,9 @@ function isRemoval(value: unknown): value is PendingRemoval {
 		typeof v.sha256 === "string" &&
 		typeof v.device === "boolean" &&
 		(v.cloud === undefined || typeof v.cloud === "boolean") &&
-		(v.oldFile === undefined || isStoredObject(v.oldFile))
+		(v.oldFile === undefined || isStoredObject(v.oldFile)) &&
+		(v.account === undefined || typeof v.account === "string") &&
+		(v.retry === undefined || typeof v.retry === "boolean")
 	);
 }
 
@@ -70,8 +77,33 @@ function save(entries: PendingRemoval[]): void {
 	}
 }
 
-export function addPendingRemoval(entry: PendingRemoval): void {
-	save([...pendingRemovals().filter((e) => e.bookId !== entry.bookId), entry]);
+/**
+ * The account a queued entry belongs to, so another account signed in on
+ * this device later never frees its copies (its cloud may hold the same file).
+ */
+export async function queuingAccount(): Promise<{ account?: string }> {
+	const account = await getUserEmail().catch(() => null);
+	return account ? { account } : {};
+}
+
+/**
+ * The account a run belongs to, null when it can't be read: then nothing runs,
+ * as entries queued signed out would otherwise run under a token.
+ */
+export async function runningAccount(): Promise<string | undefined | null> {
+	try {
+		return (await getUserEmail()) ?? undefined;
+	} catch {
+		return null;
+	}
+}
+
+export async function addPendingRemoval(
+	entry: Omit<PendingRemoval, "account" | "retry">,
+	owner?: { account?: string },
+): Promise<void> {
+	const owned: PendingRemoval = { ...entry, ...(owner ?? (await queuingAccount())) };
+	save([...pendingRemovals().filter((e) => e.bookId !== owned.bookId), owned]);
 }
 
 let running: Promise<void> | null = null;
@@ -93,10 +125,18 @@ export function runPendingRemovals(pushed: ReadonlyMap<string, string | null>): 
 }
 
 async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<void> {
+	const account = await runningAccount();
+	if (account === null) return;
 	const due = pendingRemovals().filter(
-		(entry) => pushed.has(entry.bookId) && pushed.get(entry.bookId) === entry.connectionId,
+		(entry) =>
+			entry.account === account &&
+			(entry.retry ||
+				onlyFreesDevice(entry) ||
+				(pushed.has(entry.bookId) && pushed.get(entry.bookId) === entry.connectionId)),
 	);
 	for (const entry of due) {
+		// Another account signed in meanwhile: the rest wait for their own.
+		if ((await runningAccount()) !== account) break;
 		try {
 			const book = await getBook(entry.bookId);
 			// Moved again or gone meanwhile: what this entry would free may be the book's place now.
@@ -117,6 +157,10 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 			save(pendingRemovals().filter((e) => JSON.stringify(e) !== done));
 		} catch (err) {
 			log.warn("files", `old copy of ${entry.bookId} stays for the next sync:`, err);
+			const failed = JSON.stringify(entry);
+			save(
+				pendingRemovals().map((e) => (JSON.stringify(e) === failed ? { ...e, retry: true } : e)),
+			);
 		}
 	}
 	if (due.length > 0) {
@@ -124,6 +168,13 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 		void queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 	}
 }
+
+/**
+ * A move into Lesefluss cloud leaves no place for a push to carry: its device
+ * copy is due on every run, guarded by the cloud holding the file then.
+ */
+const onlyFreesDevice = (entry: PendingRemoval) =>
+	entry.device && entry.connectionId === null && entry.cloud === false && !entry.oldFile;
 
 async function cloudHoldsNow(sha256: string): Promise<boolean> {
 	const { files } = await getSyncedFiles();

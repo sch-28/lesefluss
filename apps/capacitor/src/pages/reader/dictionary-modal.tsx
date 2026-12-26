@@ -134,7 +134,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 					</div>
 				</DrawerHeader>
 
-				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6">
+				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
 					{/* Nothing leaves the device for these until their tap. Translate may open an app that works offline. */}
 					<div className="flex flex-wrap gap-2">
 						<Button variant="outline" size="sm" onClick={() => word && void openTranslation(word)}>
@@ -185,19 +185,20 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 								showsWikipedia={showsWikipedia}
 							/>
 						))}
+				</div>
 
-					<div className="mt-auto pt-6">
-						<button
-							type="button"
-							className={cn(NOTICE_ACTION_CLASS, "text-sm")}
-							onClick={() => {
-								onClose();
-								void navigate({ to: "/tabs/settings/dictionaries" });
-							}}
-						>
-							Manage dictionaries
-						</button>
-					</div>
+				{/* Outside the scrolling answers, so a long lookup never pushes it below the fold. */}
+				<div className="shrink-0 border-border border-t px-4 pt-2 pb-4" data-testid="lookup-footer">
+					<button
+						type="button"
+						className={cn(NOTICE_ACTION_CLASS, "text-sm")}
+						onClick={() => {
+							onClose();
+							void navigate({ to: "/tabs/settings/dictionaries" });
+						}}
+					>
+						Manage dictionaries
+					</button>
 				</div>
 			</DrawerContent>
 		</Drawer>

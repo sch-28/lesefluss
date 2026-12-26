@@ -235,7 +235,7 @@ async function run(book: Book, move: Move, step: Step, deps: NewBookMoveDeps): P
 				throw new Refused("START_FAILED");
 			});
 			// biome-ignore lint/style/noNonNullAssertion: a book with its own file carries it.
-			if (move.removeDeviceCopy) removeDeviceCopyOnceStored(book.id, book.sourceSha256!);
+			if (move.removeDeviceCopy) await removeDeviceCopyOnceStored(book.id, book.sourceSha256!);
 			return;
 		case "to-device":
 			try {

@@ -287,7 +287,7 @@ export async function moveToConnection(
 	if (signal?.aborted) throw failed("CANCELLED");
 
 	await deps.rePoint(bookId, connectionId, key);
-	addPendingRemoval({
+	await addPendingRemoval({
 		bookId,
 		connectionId,
 		sha256,

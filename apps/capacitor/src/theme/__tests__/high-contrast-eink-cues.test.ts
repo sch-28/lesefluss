@@ -137,3 +137,10 @@ describe("the keyboard's comment button (LESE-254)", () => {
 			expect(rule, reset).toContain(`${reset} !important`);
 	});
 });
+
+describe("the cropped PDF page break on e-ink (LESE-417)", () => {
+	it("draws in full black at 2 px, not the 1 px grey of a screen", () => {
+		const rule = block(read("../eink.css"), "html.eink [data-page-break]");
+		expect(rule).toMatch(/border-top:\s*2px dashed var\(--foreground\)/);
+	});
+});

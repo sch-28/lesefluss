@@ -15,13 +15,17 @@ import { pendingRemovals } from "../pending-removals";
 
 const SHA = "a".repeat(64);
 
-const state = vi.hoisted(() => ({ books: new Map<string, unknown>() }));
+const state = vi.hoisted(() => ({
+	books: new Map<string, unknown>(),
+	account: null as string | null,
+}));
 
 vi.mock("../../db/queries/books", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../db/queries/books")>()),
 	getBook: async (id: string) => state.books.get(id) ?? null,
 }));
 vi.mock("../../sync/original-upload", () => ({ startOriginalUpload: async () => {} }));
+vi.mock("../../sync/session", () => ({ getUserEmail: async () => state.account }));
 vi.mock("../../sync/synced-files", () => ({ getSyncedFiles: async () => ({ files: [] }) }));
 
 const atPlace = (over: Partial<Book> = {}) =>
@@ -75,6 +79,7 @@ const keepOld = { removeOld: false };
 
 beforeEach(() => {
 	localStorage.clear();
+	state.account = null;
 	state.books.clear();
 	state.books.set("b1", atPlace());
 });
@@ -234,7 +239,7 @@ describe("moving a file out of the user's storage (LESE-397.4)", () => {
 	it("frees an upload's device copy from this device once Lesefluss cloud holds it (D10)", async () => {
 		state.books.set("b1", atPlace({ sourceConnectorId: null, sourcePath: null }));
 		const d = deps();
-		removeDeviceCopyOnceStored("b1", SHA);
+		await removeDeviceCopyOnceStored("b1", SHA);
 		await finishPendingLeaves(d);
 		expect(d.log).toEqual([]);
 		expect(pendingLeaves()).toHaveLength(1);
@@ -250,15 +255,41 @@ describe("moving a file out of the user's storage (LESE-397.4)", () => {
 	it("keeps an upload's device copy when the upload was stopped, or the book moved meanwhile (D10)", async () => {
 		state.books.set("b1", atPlace({ sourceConnectorId: null, sourcePath: null }));
 		const d = deps();
-		removeDeviceCopyOnceStored("b1", SHA);
+		await removeDeviceCopyOnceStored("b1", SHA);
 		await finishPendingLeaves({ ...d, isUploadOpen: async () => false });
 		expect(pendingLeaves()).toEqual([]);
 
-		removeDeviceCopyOnceStored("b1", SHA);
+		await removeDeviceCopyOnceStored("b1", SHA);
 		state.books.set("b1", atPlace({ sourceConnectorId: "new" }));
 		await finishPendingLeaves({ ...d, cloudHolds: async () => new Set([SHA]) });
 		expect(d.log).toEqual([]);
 		expect(pendingRemovals()).toEqual([]);
+	});
+
+	it("leaves another account's move into Lesefluss cloud alone, for that account to finish", async () => {
+		state.books.set("b1", atPlace({ sourceConnectorId: null, sourcePath: null }));
+		state.account = "a@example.com";
+		await removeDeviceCopyOnceStored("b1", SHA);
+		state.account = "b@example.com";
+		const d = deps({ cloudHolds: async () => new Set([SHA]), isUploadOpen: async () => false });
+		await finishPendingLeaves(d);
+		expect(d.log).toEqual([]);
+		expect(pendingLeaves()).toHaveLength(1);
+		expect(pendingRemovals()).toEqual([]);
+
+		state.account = "a@example.com";
+		await finishPendingLeaves(d);
+		expect(d.log).toEqual(["remove:b1"]);
+		expect(pendingRemovals()).toEqual([
+			{
+				bookId: "b1",
+				connectionId: null,
+				sha256: SHA,
+				device: true,
+				cloud: false,
+				account: "a@example.com",
+			},
+		]);
 	});
 
 	it("records no leave when the upload can't start", async () => {

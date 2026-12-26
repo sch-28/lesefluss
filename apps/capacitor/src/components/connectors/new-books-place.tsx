@@ -27,7 +27,7 @@ import {
 	useNewBooksPlace,
 } from "@/services/files/default-place";
 import { CONNECTION_ROW_HEIGHT } from "./connection-row";
-import { FolderChoiceRow, FolderPicker, folderText } from "./folder-picker";
+import { FolderChoiceRow, FolderPicker, folderText, useConnectionRoot } from "./folder-picker";
 import { SignInForPlaces } from "./sign-in-for-places";
 
 const SNAP_POINTS = drawerSnapPoints([1]);
@@ -43,11 +43,11 @@ function connectionReason(c: Connection, access: WriteAccess): string | null {
 	return null;
 }
 
-function placeText(place: NewBooksPlace, connections: readonly Connection[]): string {
+function placeText(place: NewBooksPlace, connections: readonly Connection[], root: string): string {
 	if (place.kind === "device") return "This device";
 	if (place.kind === "cloud") return "Lesefluss cloud";
 	const label = connections.find((c) => c.id === place.connectionId)?.label ?? "Your storage";
-	return `${label} · ${folderText(place.folder)}`;
+	return `${label} · ${folderText(place.folder, root)}`;
 }
 
 /** The "New books" section, on Your storage and on Lesefluss cloud (D11). */
@@ -90,9 +90,10 @@ export function NewBooksPlaceRow({
 	const place = effectivePlace(chosen, { connections, isSignedIn });
 	const [isOpen, setIsOpen] = useState(false);
 	const fellBack = chosen.kind !== "device" && place.kind === "device";
+	const root = useConnectionRoot(place.kind === "connection" ? place.connectionId : null);
 	const subtitle = fellBack
 		? `This device. ${chosen.kind === "cloud" ? "Sign in to use Lesefluss cloud." : "The connection you chose can't store books here any more."}`
-		: `${placeText(place, connections)}. For books you import from a file on this device.`;
+		: `${placeText(place, connections, root)}. For books you import from a file on this device.`;
 	return (
 		<>
 			<NavRow
@@ -234,6 +235,7 @@ function PlaceChoice({
 				{canPickFolder && chosenConnection && (
 					<div className="border-border border-t">
 						<FolderChoiceRow
+							connectionId={chosenConnection.id}
 							folder={folderIn(chosenConnection.id)}
 							connectionLabel={chosenConnection.label}
 							onChange={() => setPickingFor(chosenConnection.id)}

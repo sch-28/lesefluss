@@ -8,26 +8,49 @@ import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { FolderRow } from "@/pages/library/storage-browser/entry-rows";
 import { storageSourceFor } from "@/services/connectors/storage-import";
 
-/** A folder as the user reads it: its whole path, so two same-named subfolders differ (L-46). */
-export function folderText(folder: string): string {
-	return folder.split("/").filter(Boolean).join(" / ") || "Top folder";
+/**
+ * A folder as the user reads it: its whole path below the connection's own folder (`root`),
+ * so two same-named subfolders differ (L-46) and the connection's folder itself is the top.
+ */
+export function folderText(folder: string, root = ""): string {
+	const below = root && folder.startsWith(root) ? folder.slice(root.length) : folder;
+	return below.split("/").filter(Boolean).join(" / ") || "Top folder";
+}
+
+function useConnectionSource(connectionId: string | null) {
+	return useQuery({
+		queryKey: ["connector-source", connectionId],
+		queryFn: () => storageSourceFor(connectionId as string),
+		staleTime: Number.POSITIVE_INFINITY,
+		enabled: connectionId !== null,
+	});
+}
+
+/** The folder a connection's browsing starts at, which its folder paths begin with; "" until known. */
+export function useConnectionRoot(connectionId: string | null): string {
+	return useConnectionSource(connectionId).data?.root ?? "";
 }
 
 /** The folder a place into a connection uses, and the button to change it: one row in every place sheet. */
 export function FolderChoiceRow({
+	connectionId,
 	folder,
 	connectionLabel,
 	onChange,
 	buttonRef,
 }: {
+	connectionId: string;
 	folder: string;
 	connectionLabel: string;
 	onChange: () => void;
 	buttonRef?: Ref<HTMLButtonElement>;
 }) {
+	const root = useConnectionRoot(connectionId);
 	return (
 		<div className="flex min-h-12 items-center justify-between gap-3 py-2">
-			<p className={cn(LIST_ROW_SUB, "m-0 min-w-0 break-words")}>Folder: {folderText(folder)}</p>
+			<p className={cn(LIST_ROW_SUB, "m-0 min-w-0 break-words")}>
+				Folder: {folderText(folder, root)}
+			</p>
 			<Button
 				ref={buttonRef}
 				variant="outline"
@@ -53,11 +76,7 @@ export function FolderPicker({
 	onPick: (folder: string) => void;
 }) {
 	const [trail, setTrail] = useState<{ location: string; name: string }[]>([]);
-	const source = useQuery({
-		queryKey: ["connector-source", connectionId],
-		queryFn: () => storageSourceFor(connectionId),
-		staleTime: Number.POSITIVE_INFINITY,
-	});
+	const source = useConnectionSource(connectionId);
 	const root = source.data?.root;
 	const location = trail.at(-1)?.location ?? root;
 	const page = useQuery({

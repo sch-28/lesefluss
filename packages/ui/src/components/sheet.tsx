@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
+import { keepOpenOnToast } from "../lib/toast-outside";
 import { cn } from "../lib/utils";
 import { SHEET_HEADER_CLASS, SHEET_SUBTITLE_CLASS, SHEET_TITLE_CLASS } from "./sheet-header";
 
@@ -92,6 +93,7 @@ function SheetContent({
 					className,
 				)}
 				{...props}
+				onInteractOutside={keepOpenOnToast(props.onInteractOutside)}
 			>
 				{(isBottom || isTop) && showHandle && (
 					<div className={cn("flex w-full justify-center", isBottom ? "pt-2 pb-1" : "pt-1 pb-2")}>

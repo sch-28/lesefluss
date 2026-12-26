@@ -14,8 +14,8 @@ vi.mock("../../services/db/hooks", () => ({
 	queryHooks: { useCustomFontMutations: () => mutations },
 }));
 vi.mock("../toast", () => ({ toast }));
-vi.mock("../smart-shelves/shelf-name-dialog", () => ({
-	ShelfNameDialog: (p: {
+vi.mock("../name-dialog", () => ({
+	NameDialog: (p: {
 		open: boolean;
 		title: string;
 		initialName: string;
