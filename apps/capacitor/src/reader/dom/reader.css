@@ -545,9 +545,9 @@ html.eink .lf-page-selected {
 	text-decoration: underline 1px var(--primary, currentColor);
 }
 
-/* Paints over its own lf-search mark, so the current hit reads twice as strong, underlined thicker. */
+/* A tint alone barely differs on a phone, so the current hit takes the accent into its mark. */
 ::highlight(lf-search-current) {
-	background-color: var(--mark, Mark);
+	background-color: color-mix(in srgb, var(--primary, Highlight) 40%, var(--mark, Mark));
 	text-decoration: underline 2px var(--primary, currentColor);
 }
 

@@ -172,8 +172,8 @@ describe("Stepper", () => {
 		);
 		const group = view.container.querySelector("fieldset");
 		expect(group?.getAttribute("aria-label")).toBe("Font size");
-		expect(view.getButton("Decrease font size").className).toContain("size-11");
-		expect(view.getButton("Increase font size").className).toContain("size-11");
+		expect(view.getButton("Decrease font size").className).toContain("size-[44px]");
+		expect(view.getButton("Increase font size").className).toContain("size-[44px]");
 		expect(view.text()).toBe("−18 px+");
 	});
 

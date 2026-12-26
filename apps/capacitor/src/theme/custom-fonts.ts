@@ -58,6 +58,8 @@ export function fontNameFromFile(fileName: string): string {
 	return (base || "Font").slice(0, FONT_NAME_MAX);
 }
 
+const NAME_BYTES_MAX = 256;
+
 /**
  * The family name a TTF or OTF file gives itself in its `name` table: the
  * typographic family (ID 16), else the family (ID 1). WOFF2 is compressed, so
@@ -85,13 +87,15 @@ export function fontNameFromBytes(bytes: ArrayBuffer): string | null {
 			if (nameId !== 1 && nameId !== 16) continue;
 			const isWindowsEnglish = platform === 3 && language === 0x409;
 			if (found.has(nameId) && !isWindowsEnglish) continue;
-			const length = view.getUint16(record + 8);
+			// A crafted table could repeat one long string 65535 times; the name is cut short anyway.
+			const length = Math.min(view.getUint16(record + 8), NAME_BYTES_MAX);
 			const at = strings + view.getUint16(record + 10);
 			const text =
 				platform === 1
 					? String.fromCharCode(...new Uint8Array(bytes, at, length))
 					: utf16be(view, at, length);
 			if (text.trim()) found.set(nameId, text.trim());
+			if (nameId === 16 && isWindowsEnglish && found.has(16)) break;
 		}
 		const name = found.get(16) ?? found.get(1);
 		return name ? name.slice(0, FONT_NAME_MAX) : null;

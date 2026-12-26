@@ -32,8 +32,9 @@ export function Stepper({
 	valueClassName?: string;
 	"data-testid"?: string;
 }) {
+	// A px touch target: rem buttons double at 200 % text and leave the value no room on a phone.
 	const button =
-		"inline-flex size-11 shrink-0 items-center justify-center rounded-full font-semibold text-lg leading-none outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
+		"inline-flex size-[44px] shrink-0 items-center justify-center rounded-full font-semibold text-lg leading-none outline-none transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
 	// aria-disabled, not disabled: a disabled button drops the focus it holds.
 	return (
 		<fieldset
@@ -42,7 +43,8 @@ export function Stepper({
 			data-testid={testId}
 			className={cn(
 				// Never squeezed below its buttons (the + would spill over the border); a value wider than the row wraps.
-				"m-0 inline-flex max-w-full shrink-0 items-center rounded-full border border-border p-0",
+				// min-w-0 lifts the fieldset's built-in min-content floor, which max-w-full would lose to.
+				"m-0 inline-flex min-w-0 max-w-full shrink-0 items-center rounded-full border border-border p-0",
 				className,
 			)}
 		>

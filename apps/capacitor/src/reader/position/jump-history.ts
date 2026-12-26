@@ -53,8 +53,11 @@ export function withJumpHistory(base: Base): PositionController {
 		onJumpSteps: changes.on,
 		unrecorded(move) {
 			isRecording = false;
-			move();
-			isRecording = true;
+			try {
+				move();
+			} finally {
+				isRecording = true;
+			}
 		},
 		async dispose() {
 			changes.clear();

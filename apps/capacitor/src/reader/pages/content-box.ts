@@ -6,8 +6,8 @@ import type { DrawnPage } from "./page-renderer";
 const PAPER = 225;
 /** A row or column with more ink than this share holds content; less is a speck or scan dust. */
 const SPECKS = 0.01;
-/** Kept around the content found, as a share of the page's side. */
-const PADDING = 0.015;
+/** Kept around the content found, as a share of the page's side: about 12 px at a desktop page height. */
+const PADDING = 0.025;
 /** A border thinner than this share of the side is not worth trimming. */
 const LEAST_TRIM = 0.04;
 /** Content filling less than this share of a side is too little to fill the screen by: a page number, a lone title. */

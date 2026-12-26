@@ -22,7 +22,7 @@ export type StoredObject = { connectionId: string; key: string };
  */
 export type PendingRemoval = {
 	bookId: string;
-	/** The place a push must carry first; null when the book left the user's storage. */
+	/** The place a push must carry first; null when the book is in Lesefluss cloud or left the user's storage. */
 	connectionId: string | null;
 	sha256: string;
 	device: boolean;
@@ -80,7 +80,8 @@ let running: Promise<void> | null = null;
  * Call after a push succeeded, with each book whose place it carried with its
  * revision, and the connection it carried (null for a cleared place): only a
  * push that carried the new place lets the old go, so other devices find it
- * first. A push already under way at the move does not.
+ * first. A push already under way at the move does not. A move into the
+ * cloud calls it once the upload is stored, with no push: its place is unchanged.
  */
 export function runPendingRemovals(pushed: ReadonlyMap<string, string | null>): Promise<void> {
 	const run = (running ?? Promise.resolve()).catch(() => {}).then(() => removeAll(pushed));

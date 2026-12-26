@@ -45,6 +45,8 @@ export async function addDictionary(files: readonly File[]): Promise<DictionaryI
 	try {
 		// The clean-up removes every file no ready dictionary owns, this import's included.
 		await cleanup;
+		// Ends every open Undo, as the name is known only mid-import: an Undo after it could bring back a second copy.
+		await purgePendingRemovals();
 		const added = await importDictionary(files, {
 			store,
 			freeBytes,
@@ -144,6 +146,14 @@ export async function restoreDictionary(id: string): Promise<boolean> {
 		void queryClient.invalidateQueries({ queryKey: importedDictionaryKeys.all });
 	}
 	return true;
+}
+
+async function purgePendingRemovals(): Promise<void> {
+	for (const [id, timer] of [...pendingRemovals]) {
+		clearTimeout(timer);
+		pendingRemovals.delete(id);
+		await purgeDictionary(id);
+	}
 }
 
 async function purgeDictionary(id: string): Promise<void> {

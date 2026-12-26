@@ -1149,6 +1149,10 @@ describe("going to a page, the page slider and zoom", () => {
 		expect(area.dataset.zoom).toBe("150");
 		await click(view.getButton("Zoom 150%, back to fit"));
 		expect(area.dataset.zoom).toBe("100");
+		expect(
+			view.getButton("Zoom 100%, at fit").getAttribute("aria-disabled"),
+			"at fit there is nothing to go back to, and the focus stays on the button",
+		).toBe("true");
 		await keyDown(window, "=", { metaKey: true });
 		await keyDown(window, "0", { ctrlKey: true });
 		expect(area.dataset.zoom).toBe("100");

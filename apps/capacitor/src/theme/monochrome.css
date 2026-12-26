@@ -1614,8 +1614,18 @@ html.eink .reading-ruler-band {
 	.reader-browse-strip:not(.reader-browse-strip--bar) button {
 		padding: 0 8px;
 	}
+}
 
-	/* Next to a "Page N of M" back button the steps keep only their chevrons, so "Browsing" still shows. */
+/* A phone drops the " of M" of "Page N of M", so "Browsing" keeps its room beside the step words. */
+@media (width < 30rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar):has(.reader-browse-strip-step)
+		.reader-browse-strip-place-total {
+		display: none;
+	}
+}
+
+/* Narrower still, the steps beside a "Page N" keep only their chevrons. */
+@media (width < 24.25rem) {
 	.reader-browse-strip:not(.reader-browse-strip--bar):has([data-long-place]) {
 		padding-inline: 8px;
 	}

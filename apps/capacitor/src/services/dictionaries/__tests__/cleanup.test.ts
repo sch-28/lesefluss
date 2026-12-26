@@ -174,6 +174,18 @@ describe("removeDictionary (LESE-142.3)", () => {
 		expect([...store.files.keys()].some((k) => k.startsWith(back.id))).toBe(true);
 	});
 
+	it("ends the Undo of a removal once the same dictionary is added again", async () => {
+		const files = () => filesOf(buildStardict({ name: "Again", words: [["a", "v"]] }));
+		await addDictionary(files());
+		const first = (await getDictionaries()).find((d) => d.name === "Again");
+		if (!first) throw new Error("not added");
+		await removeDictionary(first.id, 60_000);
+		expect(await addDictionary(files())).toMatchObject({ ok: true });
+		expect(await restoreDictionary(first.id)).toBe(false);
+		expect((await getDictionaries()).filter((d) => d.name === "Again")).toHaveLength(1);
+		expect(wordCount(first.id)).toEqual({ n: 0 });
+	});
+
 	it("keeps a dictionary removed twice and then undone", async () => {
 		await addDictionary(filesOf(buildStardict({ name: "Twice", words: [["t", "v"]] })));
 		const twice = (await getDictionaries()).find((d) => d.name === "Twice");

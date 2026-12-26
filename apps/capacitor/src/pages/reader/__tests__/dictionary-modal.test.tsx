@@ -406,6 +406,7 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		expect(fetchSummary).not.toHaveBeenCalled();
 		expect(document.querySelector('[data-testid="lookup-wikipedia"]')).toBeNull();
 		expect(drawerText()).toContain("No entry for “wizard” in Wiktionary.");
+		expect(bodyButton("Search Wikipedia")).toBeUndefined();
 	});
 });
 

@@ -87,7 +87,8 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	const lookupSources = useLookupSources();
 	const { data: settings } = settingsHooks.useSettings();
 	const sources = sourcesForBook(lookupSources ?? [], lang);
-	const showsWikipedia = lookupSources !== undefined && (settings?.wikipediaEnabled ?? true);
+	const isWikipediaOn = settings?.wikipediaEnabled ?? true;
+	const showsWikipedia = lookupSources !== undefined && isWikipediaOn;
 	const wordAction = !isPassage && word;
 
 	return (
@@ -150,7 +151,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 							<Globe />
 							Web
 						</Button>
-						{!isPassage && (
+						{!isPassage && isWikipediaOn && (
 							<Button
 								variant="outline"
 								size="sm"

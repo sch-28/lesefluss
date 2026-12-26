@@ -77,11 +77,11 @@ async function mockCatalog(page: Page) {
 	});
 }
 
-/** A dictionary with a long name, so its row wraps at 200 % (LESE-416.3). */
+/** A long name, so its row wraps at 200 % (LESE-416.3), and a language, so its picker shows a real word that must not break. */
 async function importDictionary(page: Page) {
 	const fixture = buildStardict({
 		name: "Großes Wörterbuch der deutschen Gegenwartssprache",
-		lang: "de",
+		lang: "en",
 		words: [["Apfel", "eine Frucht"]],
 	});
 	const files = await Promise.all(
@@ -102,7 +102,10 @@ const FONT_FIXTURE = new URL(
 	import.meta.url,
 ).pathname;
 
-/** Words split over two lines although the line has room for them (LESE-416.3). */
+/**
+ * Words split over two lines although their row or card has room for them (LESE-416.3): a box
+ * squeezed by its neighbours, such as icons over a font card's sample, splits a word it need not.
+ */
 function midWordBreaks(page: Page): Promise<string[]> {
 	return page.evaluate(() => {
 		const found: string[] = [];
@@ -110,14 +113,58 @@ function midWordBreaks(page: Page): Promise<string[]> {
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const box = node.parentElement;
 			if (!box || box.closest("[aria-hidden=true], script, style")) continue;
-			const room = box.getBoundingClientRect().width;
-			for (const word of (node.textContent ?? "").matchAll(/\S+/g)) {
+			const row = box.closest("button, a, label, li, [role]") ?? box;
+			const rowStyle = getComputedStyle(row);
+			let rowRoom =
+				row.clientWidth -
+				Number.parseFloat(rowStyle.paddingLeft) -
+				Number.parseFloat(rowStyle.paddingRight);
+			// A chevron or switch beside the text in the row's flow takes its room for good; an icon
+			// laid over it (absolute) does not.
+			if (box.parentElement === row && rowStyle.display.includes("flex"))
+				for (const sibling of row.children)
+					if (sibling !== box && !/absolute|fixed/.test(getComputedStyle(sibling).position))
+						rowRoom -=
+							sibling.getBoundingClientRect().width + (Number.parseFloat(rowStyle.columnGap) || 0);
+			const room = Math.max(box.getBoundingClientRect().width, rowRoom);
+			// A break after a hyphen or slash is a break between words, as in "lesefluss-theme".
+			for (const word of (node.textContent ?? "").matchAll(/[^\s/-]+[/-]?/g)) {
 				const range = document.createRange();
 				range.setStart(node, word.index);
 				range.setEnd(node, word.index + word[0].length);
 				const rects = [...range.getClientRects()].filter((r) => r.width > 0);
 				const width = rects.reduce((sum, r) => sum + r.width, 0);
 				if (rects.length > 1 && width < room - 1) found.push(word[0]);
+			}
+		}
+		return found;
+	});
+}
+
+/** A font card's name split mid-word, or its rename or remove button over the "Aa" sample (LESE-416.3, M7). */
+function fontCardProblems(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const found: string[] = [];
+		for (const card of document.querySelectorAll<HTMLElement>("button[aria-pressed]")) {
+			const [sample, name] = card.children;
+			if (sample?.textContent !== "Aa" || !name) continue;
+			const label = name.textContent ?? "";
+			for (const word of label.matchAll(/\S+/g)) {
+				const range = document.createRange();
+				const text = name.firstChild;
+				if (!text) continue;
+				range.setStart(text, word.index);
+				range.setEnd(text, word.index + word[0].length);
+				if ([...range.getClientRects()].filter((r) => r.width > 0).length > 1)
+					found.push(`${label}: "${word[0]}" split`);
+			}
+			const at = sample.getBoundingClientRect();
+			for (const icon of card.parentElement?.querySelectorAll(":scope > button") ?? []) {
+				if (icon === card) continue;
+				const r = icon.getBoundingClientRect();
+				const covers =
+					r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
+				if (covers) found.push(`${label}: ${icon.getAttribute("aria-label")} over the sample`);
 			}
 		}
 		return found;
@@ -172,6 +219,15 @@ for (const scale of SCALES) {
 					await expect(
 						page.getByTestId("dictionary-row").filter({ hasText: "Großes Wörterbuch" }),
 					).toBeVisible();
+					// A picker narrower than its row split "English" at 200 %.
+					const languageLines = await page
+						.getByRole("button", { name: /^Language of / })
+						.evaluate((trigger) => {
+							const range = document.createRange();
+							range.selectNodeContents(trigger.querySelector("span") ?? trigger);
+							return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+						});
+					expect(languageLines, "the language name on one line").toBe(1);
 				}
 				if (sub === "reader") {
 					await page.getByTestId("font-add-file").first().setInputFiles(FONT_FIXTURE);
@@ -180,6 +236,7 @@ for (const scale of SCALES) {
 					await expect(page.locator("header h1").first()).toBeVisible();
 				}
 				await expectFits(page, route, undefined);
+				if (sub === "reader") expect(await fontCardProblems(page), "font cards").toEqual([]);
 				if (["dictionaries", "appearance", "reader"].includes(sub))
 					expect(await midWordBreaks(page), `${route} words split mid-word`).toEqual([]);
 			}
@@ -271,6 +328,8 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 			<div style="width:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Mostly hidden behind an ellipsis</div>
 			<div style="width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Mostly shown</div>
 			<div style="width:100px;overflow-x:auto;overflow-y:hidden;white-space:nowrap">A horizontal strip that scrolls sideways past the screen edge on purpose</div>
+			<button style="position:relative;display:block;width:200px"><span style="display:inline-block;width:40px;overflow-wrap:anywhere">Squeezed</span><span style="position:absolute;right:0;top:0">icon</span></button>
+			<button style="width:40px;overflow-wrap:anywhere">Unfitting</button>
 		</div>
 		<header style="position:fixed;top:0;left:0;right:0;height:30px;background:#fff">Bar</header>
 		<div style="position:fixed;top:4px;left:0">Covered</div>`);
@@ -294,4 +353,7 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 	expect(problems.some((p) => p.includes("horizontal strip"))).toBe(false);
 	// Under the fixed header: not on screen, so no collision with its text.
 	expect(problems.some((p) => p.includes("Covered"))).toBe(false);
+	const splits = await midWordBreaks(page);
+	expect(splits, "a word split in a row with room for it").toContain("Squeezed");
+	expect(splits, "a word wider than its whole row").not.toContain("Unfitting");
 });

@@ -12,6 +12,8 @@ export type BrowseButtonsProps = {
 /** Back to the saved place, or read on from the shown one; both through the controller. */
 export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 	const saved = placeOf(controller.browseAnchor()?.word ?? 0);
+	// "Page N of M": a phone drops the " of M", so "Browsing" keeps its room beside the steps.
+	const [place, total] = saved.split(/(?= of )/);
 	return (
 		<>
 			<JumpSteps controller={controller} />
@@ -24,7 +26,8 @@ export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 			>
 				<span>
 					<Undo2 aria-hidden />
-					{saved}
+					{place}
+					{total && <span className="reader-browse-strip-place-total">{total}</span>}
 				</span>
 			</button>
 			<button

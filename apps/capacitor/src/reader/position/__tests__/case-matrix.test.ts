@@ -813,6 +813,18 @@ describe("§17 auto-scroll and jump history (LESE-290)", () => {
 		expect(await c.landed()).toEqual([]);
 	});
 
+	it("I27: a ▲/▼ jump that throws leaves later jumps recorded", () => {
+		const c = setup();
+		c.controller.jump(500);
+		expect(() =>
+			c.controller.unrecorded(() => {
+				throw new Error("view gone");
+			}),
+		).toThrow("view gone");
+		c.controller.jump(900);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 2, later: 0 });
+	});
+
 	it("I27: stepping back to the first spot keeps browsing; Back returns to the saved place and clears the steps", async () => {
 		const c = setup();
 		const changed = vi.fn();

@@ -54,5 +54,31 @@ for (const size of [
 		expect(room, "the label is not cut, with room for a longer saved page").toBeGreaterThanOrEqual(
 			24,
 		);
+
+		// D2: a phone keeps the words Earlier/Later where they fit beside "Page N". The row only
+		// holds steps after a jump, so a copy of it with steps is styled by the same sheet.
+		const steps = await reader.browseBar(page).evaluate((row) => {
+			const copy = row.cloneNode(true) as HTMLElement;
+			copy
+				.querySelector("[data-testid=browse-back]")
+				?.insertAdjacentHTML(
+					"beforebegin",
+					'<button class="reader-browse-strip-step"><span><svg></svg><span class="reader-browse-strip-step-label">Earlier</span></span></button>',
+				);
+			row.after(copy);
+			const label = copy.querySelector<HTMLElement>(".reader-browse-strip-step-label");
+			const result = {
+				word: label?.checkVisibility() ?? false,
+				overflow: copy.scrollWidth - copy.clientWidth,
+				labelCut: [...copy.querySelectorAll<HTMLElement>(".reader-browse-strip-label > *")]
+					.filter((el) => el.checkVisibility())
+					.some((el) => el.scrollWidth > el.clientWidth + 0.5),
+			};
+			copy.remove();
+			return result;
+		});
+		expect(steps.word, "Earlier keeps its word on a phone from 390 px").toBe(size.width >= 390);
+		expect(steps.overflow).toBeLessThanOrEqual(0);
+		expect(steps.labelCut, "Browsing still fits beside the steps").toBe(false);
 	});
 }
