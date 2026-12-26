@@ -29,7 +29,13 @@ vi.mock("../../../services/dictionaries/lookup", async (importOriginal) => ({
 		lookupOffline(word, dictionaries),
 }));
 vi.mock("../../../services/dictionaries/store", () => ({ dictionaryStore: () => ({}) }));
-const lookupSettings = vi.hoisted(() => ({ dictionaryOrder: "", wiktionaryEnabled: true }));
+const lookupSettings = vi.hoisted(() => ({
+	dictionaryOrder: "",
+	wiktionaryEnabled: true,
+	wikipediaEnabled: true,
+}));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("../../../services/db/hooks/use-settings", () => ({
 	settingsHooks: { useSettings: () => ({ data: lookupSettings, isPending: false }) },
 }));
@@ -47,6 +53,8 @@ afterEach(() => {
 	getDictionaries.mockResolvedValue([]);
 	lookupSettings.dictionaryOrder = "";
 	lookupSettings.wiktionaryEnabled = true;
+	lookupSettings.wikipediaEnabled = true;
+	navigate.mockReset();
 });
 
 const response = (over: Partial<DictionaryLookupResponse>): DictionaryLookupResponse => ({
@@ -69,9 +77,9 @@ async function open(word: string) {
 }
 
 const bodyButton = (name: string) =>
-	[...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === name) as
-		| HTMLElement
-		| undefined;
+	[...document.body.querySelectorAll("button")].find(
+		(b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name,
+	) as HTMLElement | undefined;
 
 const ARTICLE: WikipediaSummary = {
 	kind: "article",
@@ -105,15 +113,15 @@ describe("DictionaryModal", () => {
 	it("shows the not-found message, not the error state, for a word no dictionary has", async () => {
 		lookupWord.mockResolvedValue(response({ entry: null }));
 		await open("Chapter");
-		expect(drawerText()).toContain("No definition found for “Chapter”.");
-		expect(drawerText()).not.toContain("Could not load definition");
+		expect(drawerText()).toContain("No entry for “Chapter” in Wiktionary or Wikipedia.");
+		expect(drawerText()).not.toContain("isn't reachable");
 	});
 
 	it("shows the error state, not the not-found message, when the lookup fails", async () => {
 		lookupWord.mockRejectedValue(new Error("network"));
 		await open("Chapter");
-		expect(drawerText()).toContain("Could not load definition");
-		expect(drawerText()).not.toContain("No definition found");
+		expect(drawerText()).toContain("Wiktionary isn't reachable right now.");
+		expect(drawerText()).toContain("No entry for “Chapter” in Wikipedia.");
 	});
 
 	it("gives its icon buttons a tooltip with their name, as the reader's other buttons have (LESE-310)", async () => {
@@ -172,7 +180,7 @@ describe("DictionaryModal Wikipedia (LESE-132)", () => {
 		fetchSummary.mockRejectedValue(new TypeError("Failed to fetch"));
 		await open("wizard");
 		expect(drawerText()).toContain("A magician.");
-		expect(drawerText()).toContain("Could not reach Wikipedia");
+		expect(drawerText()).toContain("Wikipedia isn't reachable right now.");
 		expect(bodyButton("Search Wikipedia")).toBeDefined();
 	});
 
@@ -180,15 +188,19 @@ describe("DictionaryModal Wikipedia (LESE-132)", () => {
 		lookupWord.mockRejectedValue(new Error("offline"));
 		fetchSummary.mockResolvedValue(ARTICLE);
 		await open("Gandalf");
-		expect(drawerText()).toContain("Could not load definition");
+		expect(drawerText()).toContain("Wiktionary isn't reachable right now.");
 		expect(drawerText()).toContain("Gandalf is a wizard");
 	});
 
-	it("says when there is no article, and offers Wikipedia's search instead", async () => {
-		lookupWord.mockResolvedValue(response({}));
+	it("folds every source without an entry into one line, and offers Wikipedia's search instead (LESE-416.2)", async () => {
+		lookupWord.mockResolvedValue(response({ entry: null }));
 		fetchSummary.mockResolvedValue({ kind: "none" });
 		await open("Mirkwoodish");
-		expect(drawerText()).toContain("No article for “Mirkwoodish”.");
+		expect(document.querySelector('[data-testid="lookup-dictionary"]')).toBeNull();
+		expect(document.querySelector('[data-testid="lookup-wikipedia"]')).toBeNull();
+		expect(document.querySelector('[data-testid="lookup-no-entry"]')?.textContent).toBe(
+			"No entry for “Mirkwoodish” in Wiktionary or Wikipedia.",
+		);
 		await click(bodyButton("Search Wikipedia") as HTMLElement);
 		expect(openLink).toHaveBeenCalledWith(
 			"https://en.wikipedia.org/w/index.php?search=Mirkwoodish",
@@ -252,7 +264,7 @@ describe("DictionaryModal Wikipedia (LESE-132)", () => {
 		await open("wizard");
 		const drawer = () => document.querySelector('[data-testid="lookup-drawer"]') as HTMLElement;
 		const before = drawer().className;
-		expect(before).toContain("h-[min(36rem,85vh)]");
+		expect(before).toContain("h-[min(32rem,70vh)]");
 		answer(
 			response({
 				entry: {
@@ -287,7 +299,7 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		await open("in spite of");
 		expect(lookupWord).toHaveBeenCalledWith(expect.objectContaining({ word: "in spite of" }));
 		expect(fetchSummary).toHaveBeenCalledWith(expect.objectContaining({ text: "in spite of" }));
-		expect(drawerText()).toContain("No definition found for “in spite of”.");
+		expect(drawerText()).toContain("No entry for “in spite of” in Wiktionary or Wikipedia.");
 	});
 
 	it("shows a phrase's own entry, and no other word's that shares its spaceless key", async () => {
@@ -297,7 +309,7 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		);
 		await open("a part");
 		expect(drawerText()).not.toContain("Separately.");
-		expect(drawerText()).toContain("No definition found for “a part”.");
+		expect(drawerText()).toContain("No entry for “a part” in Wiktionary or Wikipedia.");
 		view?.unmount();
 		lookupWord.mockResolvedValue(
 			response({ entry: { word: "in spite of", lang: "en", senses: [gloss] } }),
@@ -312,8 +324,8 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 			lookupWord.mockRejectedValue(new TypeError("Failed to fetch"));
 			fetchSummary.mockRejectedValue(new TypeError("Failed to fetch"));
 			await open("wizard");
-			expect(drawerText()).toContain("Offline. This dictionary needs a connection.");
-			expect(drawerText()).toContain("Could not reach Wikipedia");
+			expect(drawerText()).toContain("Offline. Wiktionary needs a connection.");
+			expect(drawerText()).toContain("Offline. Wikipedia needs a connection.");
 		} finally {
 			onlineManager.setOnline(true);
 		}
@@ -344,17 +356,56 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		expect(lookupWord).not.toHaveBeenCalled();
 	});
 
-	it("looks nothing up for a passage, and still offers Translate and Search the web", async () => {
-		await open("It was a bright cold day in April, and the clocks were striking thirteen");
+	it("looks nothing up for a passage, offers Translate and Search the web, and no word-only action (LESE-416.2)", async () => {
+		view = await render(
+			<DictionaryModal
+				word="It was a bright cold day in April, and the clocks were striking thirteen"
+				lang="en"
+				onClose={() => {}}
+				onSearch={() => {}}
+				onAddToGlossary={() => {}}
+			/>,
+		);
+		await flush();
 		expect(lookupWord).not.toHaveBeenCalled();
 		expect(fetchSummary).not.toHaveBeenCalled();
 		expect(drawerText()).toContain("Translate or search a longer passage");
 		expect(bodyButton("Translate")).toBeDefined();
-		expect(bodyButton("Search the web")).toBeDefined();
-		await click(bodyButton("Search Wikipedia") as HTMLElement);
+		await click(bodyButton("Search the web") as HTMLElement);
 		expect(openLink).toHaveBeenCalledWith(
-			expect.stringMatching(/^https:\/\/en\.wikipedia\.org\/w\/index\.php\?search=It%20was/),
+			expect.stringMatching(/^https:\/\/duckduckgo\.com\/\?q=It%20was/),
 		);
+		for (const name of ["Search Wikipedia", "Search in book", "Add to glossary"])
+			expect(document.body.querySelector(`button[aria-label="${name}"]`)).toBeNull();
+	});
+
+	it("turns Web and Wikipedia off while offline, and keeps Translate (LESE-416.2)", async () => {
+		const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		try {
+			await open("wizard");
+			expect((bodyButton("Search the web") as HTMLButtonElement).disabled).toBe(true);
+			expect((bodyButton("Search Wikipedia") as HTMLButtonElement).disabled).toBe(true);
+			expect((bodyButton("Translate") as HTMLButtonElement).disabled).toBe(false);
+		} finally {
+			onLine.mockRestore();
+		}
+	});
+
+	it("leads to the dictionaries settings, and closes on the way (LESE-416.2)", async () => {
+		const onClose = vi.fn();
+		view = await render(<DictionaryModal word="wizard" lang="en" onClose={onClose} />);
+		await flush();
+		await click(bodyButton("Manage dictionaries") as HTMLElement);
+		expect(onClose).toHaveBeenCalled();
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/dictionaries" });
+	});
+
+	it("asks no Wikipedia when it is turned off in Settings (LESE-416.2)", async () => {
+		lookupSettings.wikipediaEnabled = false;
+		await open("wizard");
+		expect(fetchSummary).not.toHaveBeenCalled();
+		expect(document.querySelector('[data-testid="lookup-wikipedia"]')).toBeNull();
+		expect(drawerText()).toContain("No entry for “wizard” in Wiktionary.");
 	});
 });
 
@@ -381,6 +432,12 @@ const dictionary = (over: Partial<DictionaryRow>): DictionaryRow => ({
 	...over,
 });
 
+const APFEL = {
+	word: "Apfel",
+	lang: "en",
+	senses: [{ partOfSpeech: "noun", gloss: "apple", example: null }],
+};
+
 const offlineEntry = (parts: OfflineLookup["entries"][number]["parts"], over = {}) => ({
 	dictionaryId: "d1",
 	failed: false,
@@ -406,19 +463,19 @@ describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
 			expect(lookupOffline).toHaveBeenCalledWith("Apfel", [expect.objectContaining({ id: "d1" })]);
 			const online = document.querySelector('[data-testid="lookup-dictionary"]');
 			expect(online?.textContent).toContain("Wiktionary");
-			expect(online?.textContent).toContain("Offline. This dictionary needs a connection.");
+			expect(online?.textContent).toContain("Offline. Wiktionary needs a connection.");
 		} finally {
 			onlineManager.setOnline(true);
 		}
 	});
 
-	it("keeps the online part titled Dictionary when nothing is imported", async () => {
+	it("titles the online part Wiktionary when nothing is imported too (LESE-416.2)", async () => {
 		getDictionaries.mockResolvedValue([]);
-		lookupWord.mockResolvedValue(response({}));
+		lookupWord.mockResolvedValue(response({ entry: APFEL }));
 		await open("Apfel");
 		expect(document.querySelector('[data-testid="lookup-offline-dictionary"]')).toBeNull();
 		expect(document.querySelector('[data-testid="lookup-dictionary"] h2')?.textContent).toBe(
-			"Dictionary",
+			"Wiktionary",
 		);
 		expect(lookupOffline).not.toHaveBeenCalled();
 	});
@@ -513,7 +570,7 @@ describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
 			dictionary({ id: "d3", name: "Off", sourceLang: null, enabled: false }),
 		]);
 		lookupSettings.dictionaryOrder = "d2 wiktionary d1 d3";
-		lookupWord.mockResolvedValue(response({}));
+		lookupWord.mockResolvedValue(response({ entry: APFEL }));
 		lookupOffline.mockResolvedValue([]);
 		await open("Apfel");
 		expect(sectionTitles()).toEqual(["Fruit", "Wiktionary", "Obst"]);
@@ -521,6 +578,16 @@ describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
 			expect.objectContaining({ id: "d2" }),
 			expect.objectContaining({ id: "d1" }),
 		]);
+	});
+
+	it("folds an imported dictionary without an entry into the one no-entry line (LESE-416.2)", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([{ dictionaryId: "d1", entries: [], failed: false }]);
+		await open("Apfel");
+		expect(document.querySelector('[data-testid="lookup-offline-dictionary"]')).toBeNull();
+		expect(document.querySelector('[data-testid="lookup-no-entry"]')?.textContent).toBe(
+			"No entry for “Apfel” in Wiktionary, Obst or Wikipedia.",
+		);
 	});
 
 	it("asks no Wiktionary when it is turned off (LESE-142.3)", async () => {
@@ -537,7 +604,7 @@ describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
 			dictionary({ id: "d2", name: "English", sourceLang: "en" }),
 		]);
 		lookupSettings.dictionaryOrder = "d1 d2 wiktionary";
-		lookupWord.mockResolvedValue(response({}));
+		lookupWord.mockResolvedValue(response({ entry: APFEL }));
 		lookupOffline.mockResolvedValue([]);
 		await open("Apfel");
 		// The drawer opens with lang "en": English and Wiktionary match it, Deutsch does not.

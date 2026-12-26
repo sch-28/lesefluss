@@ -757,6 +757,13 @@
       "when": 1789777600000,
       "tag": "0122_book_custom_covers",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "6",
+      "when": 1789864000000,
+      "tag": "0123_wikipedia_enabled",
+      "breakpoints": true
     }
   ]
 }

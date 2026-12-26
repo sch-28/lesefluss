@@ -17,11 +17,13 @@ const state = vi.hoisted(() => ({
 	dictionaries: undefined as DictionaryRow[] | undefined,
 	order: "",
 	wiktionaryEnabled: true,
+	wikipediaEnabled: true,
 	importing: { status: "idle" } as DictionaryImportState,
 }));
 const saveSettings = vi.hoisted(() => vi.fn());
 const updateDictionary = vi.hoisted(() => vi.fn());
 const removeDictionary = vi.hoisted(() => vi.fn());
+const restoreDictionary = vi.hoisted(() => vi.fn());
 vi.mock("@/services/db/hooks", async () => {
 	const { orderedSources } = await import("../../../services/dictionaries/order");
 	return {
@@ -36,11 +38,13 @@ vi.mock("@/services/db/hooks", async () => {
 			useSaveSettings: () => ({ mutate: saveSettings }),
 			useUpdateDictionary: () => ({ mutate: updateDictionary }),
 			useRemoveDictionary: () => ({ mutate: removeDictionary }),
+			useRestoreDictionary: () => ({ mutate: restoreDictionary }),
+			useSettings: () => ({ data: { wikipediaEnabled: state.wikipediaEnabled } }),
 		},
 	};
 });
 const addDictionary = vi.hoisted(() => vi.fn());
-vi.mock("@/services/dictionaries", () => ({ addDictionary }));
+vi.mock("@/services/dictionaries", () => ({ addDictionary, REMOVE_UNDO_MS: 6000 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/components/toast", () => ({ toast }));
 
@@ -68,6 +72,7 @@ afterEach(() => {
 	state.dictionaries = undefined;
 	state.order = "";
 	state.wiktionaryEnabled = true;
+	state.wikipediaEnabled = true;
 	state.importing = { status: "idle" } as DictionaryImportState;
 	vi.clearAllMocks();
 });
@@ -121,7 +126,10 @@ describe("Settings > Dictionaries", () => {
 	it("says when there is none yet", async () => {
 		state.dictionaries = [];
 		const page = await renderPage();
-		expect(page.text()).toContain("No dictionaries yet.");
+		expect(
+			page.container.querySelector('[data-testid="dictionaries-empty"]')?.textContent,
+		).toContain("No offline dictionaries yet.");
+		expect(page.text()).toContain(".ifo, .idx and .dict");
 	});
 
 	it("lists a dictionary with its name, word count, size and language", async () => {
@@ -156,7 +164,7 @@ describe("Settings > Dictionaries", () => {
 	it("lists Wiktionary in the order, after the imported dictionaries by default (LESE-142.3)", async () => {
 		state.dictionaries = [ROW];
 		const page = await renderPage();
-		expect(rowIds(page)).toEqual(["d1", "wiktionary"]);
+		expect(rowIds(page)).toEqual(["d1", "wiktionary", "wikipedia"]);
 		expect(page.text()).toContain("Wiktionary");
 	});
 
@@ -169,7 +177,7 @@ describe("Settings > Dictionaries", () => {
 			{ dictionaryOrder: "d1 wiktionary d2" },
 			expect.anything(),
 		);
-		expect(rowIds(page)).toEqual(["d1", "wiktionary", "d2"]);
+		expect(rowIds(page)).toEqual(["d1", "wiktionary", "d2", "wikipedia"]);
 	});
 
 	it("shows no empty menu for Wiktionary alone (LESE-142.3)", async () => {
@@ -196,7 +204,16 @@ describe("Settings > Dictionaries", () => {
 		expect(saveSettings).toHaveBeenCalledWith({ wiktionaryEnabled: false });
 	});
 
-	it("removes a dictionary only after its confirm, and offers no Remove for Wiktionary (LESE-142.3)", async () => {
+	it("keeps Wikipedia last with its own switch, and no menu (LESE-416.2)", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		expect(rowIds(page).at(-1)).toBe("wikipedia");
+		expect(page.queryButton("More for Wikipedia")).toBeNull();
+		await click(page.getButton("Use Wikipedia"));
+		expect(saveSettings).toHaveBeenCalledWith({ wikipediaEnabled: false });
+	});
+
+	it("removes a dictionary at once with an Undo, and offers no Remove for Wiktionary (LESE-416.2)", async () => {
 		state.dictionaries = [ROW];
 		const page = await renderPage();
 		await click(page.getButton("More for Wiktionary"));
@@ -208,18 +225,15 @@ describe("Settings > Dictionaries", () => {
 
 		await click(page.getButton("More for Deutsch–English"));
 		await click(bodyButton("Remove"));
-		expect(removeDictionary).not.toHaveBeenCalled();
-		expect(document.body.textContent).toContain('Remove "Deutsch–English"?');
-		expect(document.body.textContent).toContain("freeing 12 MB");
-		const confirm = [
-			...document.body.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button'),
-		]
-			.filter((b) => b.textContent?.trim() === "Remove")
-			.at(-1) as HTMLElement;
-		await click(confirm);
 		expect(removeDictionary).toHaveBeenCalledWith("d1", expect.anything());
-		// The closing dialog keeps its text while it animates out.
-		expect(document.body.textContent).not.toContain('Remove ""?');
+		expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+		const onSuccess = removeDictionary.mock.calls[0][1].onSuccess as () => void;
+		onSuccess();
+		const [message, options] = toast.success.mock.calls[0];
+		expect(message).toBe('Removed "Deutsch–English"');
+		expect(options).toMatchObject({ duration: 6000, action: { label: "Undo" } });
+		options.action.onClick();
+		expect(restoreDictionary).toHaveBeenCalledWith("d1", expect.anything());
 	});
 
 	it("shows the import with its phase, percent and a Cancel that stops it", async () => {
@@ -235,7 +249,7 @@ describe("Settings > Dictionaries", () => {
 		const page = await renderPage();
 		expect(page.text()).toContain("obst.zip");
 		expect(page.text()).toContain("Adding words… 42%");
-		expect(page.text()).not.toContain("No dictionaries yet.");
+		expect(page.container.querySelector('[data-testid="dictionaries-empty"]')).toBeNull();
 		expect(page.getButton("Add dictionary").disabled).toBe(true);
 		await click(page.getButton("Cancel"));
 		expect(cancel).toHaveBeenCalledOnce();
@@ -261,7 +275,7 @@ describe("Settings > Dictionaries", () => {
 		const page = await renderPage();
 		addDictionary.mockResolvedValueOnce({ ok: false, cancelled: false, message: "Too large." });
 		await pick(page, [new File(["x"], "d.zip")]);
-		expect(toast.error).toHaveBeenCalledWith("Too large.");
+		expect(toast.error).toHaveBeenCalledWith("Too large.", { id: "dictionary-add" });
 
 		addDictionary.mockResolvedValueOnce({ ok: false, cancelled: true });
 		await pick(page, [new File(["x"], "d.zip")]);
@@ -270,6 +284,6 @@ describe("Settings > Dictionaries", () => {
 
 		addDictionary.mockResolvedValueOnce({ ok: true, name: "Obst" });
 		await pick(page, [new File(["x"], "d.zip")]);
-		expect(toast.success).toHaveBeenCalledWith('Added "Obst"');
+		expect(toast.success).toHaveBeenCalledWith('Added "Obst"', { id: "dictionary-add" });
 	});
 });

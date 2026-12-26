@@ -91,3 +91,18 @@ export function sourcesForBook(
 		s.dictionary.sourceLang === lang;
 	return [...enabled.filter(matches), ...enabled.filter((s) => !matches(s))];
 }
+
+/** What a lookup asks, in the Dictionaries row: "2 offline · Wiktionary · Wikipedia". */
+export function lookupSummary(
+	sources: readonly LookupSource[] | undefined,
+	wikipediaEnabled: boolean,
+): string {
+	if (!sources) return "Look up words while reading";
+	const offline = sources.filter((s) => s.kind === "imported" && s.enabled).length;
+	const parts = [
+		offline > 0 && `${offline} offline`,
+		sources.some((s) => s.kind === "wiktionary" && s.enabled) && "Wiktionary",
+		wikipediaEnabled && "Wikipedia",
+	].filter((part): part is string => !!part);
+	return parts.length > 0 ? parts.join(" · ") : "All off";
+}

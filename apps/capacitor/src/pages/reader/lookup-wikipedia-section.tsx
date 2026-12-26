@@ -1,24 +1,35 @@
 import { cn } from "@lesefluss/ui/utils";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { NOTICE_ACTION_CLASS } from "../../components/notice-bar";
 import { Section } from "../../components/section-header";
-import { fetchWikipediaSummary } from "../../services/wikipedia/client";
+import { fetchWikipediaSummary, type WikipediaSummary } from "../../services/wikipedia/client";
 import { wikipediaKeys } from "../../services/wikipedia/query-keys";
 import { openLink } from "../../utils/open-link";
+import { lookupErrorText } from "./lookup-text";
 
 const LINK_CLASS = cn(NOTICE_ACTION_CLASS, "self-start text-sm");
 const NOTE_CLASS = "m-0 text-muted-foreground";
 
-/** The summary of the article titled like the looked-up text; searching Wikipedia is the drawer's action row. */
-export function WikipediaSection({ text, edition }: { text: string; edition: string }) {
-	const { data, isPending, isError } = useQuery({
+export function useWikipediaSummary(text: string, edition: string, enabled: boolean) {
+	return useQuery({
 		queryKey: wikipediaKeys.summary(text, edition),
 		queryFn: ({ signal }) => fetchWikipediaSummary({ text, edition, signal }),
 		staleTime: Number.POSITIVE_INFINITY,
+		enabled,
 		// Offline, the default mode would pause the query on a spinner instead of saying so.
 		networkMode: "always",
 	});
+}
+
+/** The summary of the article titled like the looked-up text; searching Wikipedia is the drawer's action row. */
+export function WikipediaSection({
+	edition,
+	query: { data, isPending, isError },
+}: {
+	edition: string;
+	query: UseQueryResult<WikipediaSummary>;
+}) {
 	const article = data?.kind === "article" || data?.kind === "ambiguous" ? data : null;
 
 	return (
@@ -30,10 +41,7 @@ export function WikipediaSection({ text, edition }: { text: string; edition: str
 						<Loader2 className="size-5 animate-spin text-muted-foreground" />
 					</div>
 				)}
-				{isError && <p className={NOTE_CLASS}>Could not reach Wikipedia. Check your connection.</p>}
-				{data?.kind === "none" && (
-					<p className={NOTE_CLASS}>No article for &ldquo;{text}&rdquo;.</p>
-				)}
+				{isError && <p className={NOTE_CLASS}>{lookupErrorText("Wikipedia")}</p>}
 				{data?.kind === "ambiguous" && (
 					<p className={NOTE_CLASS}>&ldquo;{data.title}&rdquo; has several meanings.</p>
 				)}

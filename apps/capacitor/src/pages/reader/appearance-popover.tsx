@@ -14,7 +14,7 @@ import {
 	ThemeCards,
 	themeCardActionClass,
 } from "../../components/appearance-pickers";
-import { AddFontButton, AddFontLabel } from "../../components/custom-fonts";
+import { AddFontButton, AddFontLabel, RemoveFontButton } from "../../components/custom-fonts";
 import {
 	ColumnsControl,
 	layoutSummary,
@@ -29,6 +29,7 @@ import {
 	useAppearanceSettings,
 } from "../../hooks/use-appearance-settings";
 import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
+import { isCustomFontId } from "../../theme/custom-fonts";
 import { themesFor } from "../../theme/registry";
 import { BrightnessControl, BrightnessSummary } from "./brightness-control";
 import { HEADER_MENU_OFFSET } from "./header-menu-offset";
@@ -229,26 +230,30 @@ const AppearancePopover: React.FC<Props> = ({
 					<div className="flex flex-col gap-1 p-2" data-testid="appearance-fonts">
 						<SubViewTitle title="Font" onBack={() => setPickingFont(false)} />
 						{fontChoices.map((f) => (
-							<button
-								key={f.value}
-								type="button"
-								aria-pressed={f.value === fontFamily}
-								aria-label={f.name}
-								onClick={() => {
-									setFontFamily(f.value);
-									setPickingFont(false);
-								}}
-								className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 text-left text-base hover:bg-muted"
-							>
-								<span style={{ fontFamily: f.stack }}>{f.label}</span>
-								{f.value === fontFamily && <Check className="size-4 text-primary" />}
-							</button>
+							<div key={f.value} className="flex items-center gap-1">
+								<button
+									type="button"
+									aria-pressed={f.value === fontFamily}
+									aria-label={f.name}
+									onClick={() => {
+										setFontFamily(f.value);
+										setPickingFont(false);
+									}}
+									className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-3 text-left text-base hover:bg-muted"
+								>
+									<span className="min-w-0 break-words" style={{ fontFamily: f.stack }}>
+										{f.label}
+									</span>
+									{f.value === fontFamily && <Check className="size-4 shrink-0 text-primary" />}
+								</button>
+								{isCustomFontId(f.value) && <RemoveFontButton font={f} className="shrink-0" />}
+							</div>
 						))}
 						<AddFontButton
 							onAdded={() => setPickingFont(false)}
-							className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-base text-muted-foreground hover:bg-muted"
+							className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-base text-foreground hover:bg-muted"
 						>
-							<AddFontLabel compact />
+							<AddFontLabel />
 						</AddFontButton>
 					</div>
 				) : (
@@ -320,7 +325,10 @@ const AppearancePopover: React.FC<Props> = ({
 											aria-label={`Font: ${font.name}`}
 											className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border border-border pr-1 pl-3 text-left hover:bg-muted"
 										>
-											<span className="truncate text-base" style={{ fontFamily: font.stack }}>
+											<span
+												className="min-w-0 break-words text-base"
+												style={{ fontFamily: font.stack }}
+											>
 												{font.label}
 											</span>
 											<ChevronRight className="size-4 shrink-0 text-muted-foreground" />

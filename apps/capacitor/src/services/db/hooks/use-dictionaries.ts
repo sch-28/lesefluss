@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
-import { removeDictionary } from "../../dictionaries";
+import { removeDictionary, restoreDictionary } from "../../dictionaries";
 import { dictionaryImport } from "../../dictionaries/import-state";
 import { DEFAULT_LOOKUP_ORDER, type LookupSource, orderedSources } from "../../dictionaries/order";
 import { getDictionaries, updateDictionary } from "../queries/dictionaries";
@@ -47,7 +47,11 @@ export function useUpdateDictionary() {
 }
 
 export function useRemoveDictionary() {
-	return useMutation({ mutationFn: removeDictionary });
+	return useMutation({ mutationFn: (id: string) => removeDictionary(id) });
+}
+
+export function useRestoreDictionary() {
+	return useMutation({ mutationFn: restoreDictionary });
 }
 
 export function useDictionaryImport() {

@@ -7,6 +7,8 @@ export const CUSTOM_FONT_MAX_BYTES = 5 * 1024 * 1024;
 export const CUSTOM_FONT_ACCEPT =
 	".ttf,.otf,.woff2,font/ttf,font/otf,font/woff2,font/sfnt,application/x-font-ttf,application/x-font-otf,application/font-sfnt";
 
+export const FONT_NAME_MAX = 60;
+
 export type CustomFont = { id: string; name: string; format: CustomFontFormat };
 
 const ID_PREFIX = "font:";
@@ -42,13 +44,66 @@ export function sniffFontFormat(bytes: ArrayBuffer): CustomFontFormat | null {
 	return null;
 }
 
-/** The file name without its extension, as the picker shows it. */
+/** Style words a file name carries after the family: "Inter-Regular", "Roboto-VariableFont_wght". */
+const STYLE_SUFFIX = /[-_ ]+(regular|book|roman|normal|text|variable(font)?(_[a-z,]+)?|vf)$/i;
+
+/** The file name without its extension and style suffix, for a font whose own name can't be read. */
 export function fontNameFromFile(fileName: string): string {
 	const base = fileName
 		.replace(/\.[^.]+$/, "")
+		.replace(/\[[^\]]*\]$/, "")
+		.replace(STYLE_SUFFIX, "")
 		.replace(/[_]+/g, " ")
 		.trim();
-	return (base || "Font").slice(0, 60);
+	return (base || "Font").slice(0, FONT_NAME_MAX);
+}
+
+/**
+ * The family name a TTF or OTF file gives itself in its `name` table: the
+ * typographic family (ID 16), else the family (ID 1). WOFF2 is compressed, so
+ * it has none to read here; a damaged table gives null too.
+ */
+export function fontNameFromBytes(bytes: ArrayBuffer): string | null {
+	try {
+		const view = new DataView(bytes);
+		if (view.getUint32(0) === 0x774f4632) return null;
+		const tableCount = view.getUint16(4);
+		let nameTable = -1;
+		for (let i = 0; i < tableCount; i++) {
+			const record = 12 + i * 16;
+			if (view.getUint32(record) === 0x6e616d65) nameTable = view.getUint32(record + 8);
+		}
+		if (nameTable < 0) return null;
+		const count = view.getUint16(nameTable + 2);
+		const strings = nameTable + view.getUint16(nameTable + 4);
+		const found = new Map<number, string>();
+		for (let i = 0; i < count; i++) {
+			const record = nameTable + 6 + i * 12;
+			const platform = view.getUint16(record);
+			const language = view.getUint16(record + 4);
+			const nameId = view.getUint16(record + 6);
+			if (nameId !== 1 && nameId !== 16) continue;
+			const isWindowsEnglish = platform === 3 && language === 0x409;
+			if (found.has(nameId) && !isWindowsEnglish) continue;
+			const length = view.getUint16(record + 8);
+			const at = strings + view.getUint16(record + 10);
+			const text =
+				platform === 1
+					? String.fromCharCode(...new Uint8Array(bytes, at, length))
+					: utf16be(view, at, length);
+			if (text.trim()) found.set(nameId, text.trim());
+		}
+		const name = found.get(16) ?? found.get(1);
+		return name ? name.slice(0, FONT_NAME_MAX) : null;
+	} catch {
+		return null;
+	}
+}
+
+function utf16be(view: DataView, at: number, length: number): string {
+	const units: number[] = [];
+	for (let i = 0; i + 1 < length; i += 2) units.push(view.getUint16(at + i));
+	return String.fromCharCode(...units);
 }
 
 export type FontFileCheck =
@@ -96,6 +151,12 @@ export function registerCustomFont(font: CustomFont, bytes: ArrayBuffer): FontFa
 	}
 	registered.set(font.id, family);
 	return family;
+}
+
+/** Keeps the registered family's name in step with a renamed row; the face stays. */
+export function renameRegisteredFont(id: string, name: string): void {
+	const family = registered.get(id);
+	if (family) registered.set(id, { ...family, label: name, name });
 }
 
 export function unregisterCustomFont(id: string): void {

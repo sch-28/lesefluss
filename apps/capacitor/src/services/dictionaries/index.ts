@@ -4,6 +4,7 @@ import { importedDictionaryKeys } from "../db/hooks/query-keys";
 import {
 	deleteDictionaryRows,
 	getDictionaryIds,
+	markDictionaryReady,
 	markDictionaryRemoving,
 } from "../db/queries/dictionaries";
 import { freeBytes } from "../originals/stream";
@@ -19,6 +20,13 @@ export type DictionaryImportResult =
 	| { ok: false; cancelled: true }
 	| { ok: false; cancelled: false; message: string };
 
+/** Until the description is read: the picked .ifo's or archive's name, without its extension. */
+function pickedLabel(files: readonly File[]): string {
+	const named = files.find((f) => /\.ifo$/i.test(f.name)) ?? (files.length === 1 ? files[0] : null);
+	if (!named) return `${files.length} files`;
+	return named.name.replace(/(\.tar)?\.[a-z0-9]+$/i, "") || named.name;
+}
+
 /** One import at a time; it keeps running when the settings page is left. */
 export async function addDictionary(files: readonly File[]): Promise<DictionaryImportResult> {
 	if (dictionaryImport.get().status === "running")
@@ -27,7 +35,7 @@ export async function addDictionary(files: readonly File[]): Promise<DictionaryI
 	if (!store)
 		return { ok: false, cancelled: false, message: new DictionaryError("UNSUPPORTED").message };
 	const controller = new AbortController();
-	const label = files.length === 1 ? (files[0]?.name ?? "") : `${files.length} files`;
+	const label = pickedLabel(files);
 	const cancel = () => {
 		controller.abort();
 		const current = dictionaryImport.get();
@@ -44,6 +52,10 @@ export async function addDictionary(files: readonly File[]): Promise<DictionaryI
 			onProgress: (progress) => {
 				const current = dictionaryImport.get();
 				if (current.status === "running") setDictionaryImport({ ...current, progress });
+			},
+			onName: (name) => {
+				const current = dictionaryImport.get();
+				if (current.status === "running") setDictionaryImport({ ...current, label: name });
 			},
 		});
 		return { ok: true, name: added.name };
@@ -89,15 +101,53 @@ export function startDictionaryCleanup(): void {
 	);
 }
 
+/** How long a removed dictionary can be brought back; the Undo toast lasts as long. */
+export const REMOVE_UNDO_MS = 6000;
+
+const pendingRemovals = new Map<string, ReturnType<typeof setTimeout>>();
+
 /**
- * Deletes a dictionary's words and files. It leaves the list and the lookups
- * first; a crash midway leaves a `removing` row the start-up clean-up finishes.
+ * Takes a dictionary out of the list and the lookups at once; its words and
+ * files are deleted after `undoMs` unless {@link restoreDictionary} runs first.
+ * A crash or a closed app in between leaves a `removing` row the start-up
+ * clean-up finishes, so the removal holds.
  */
-export async function removeDictionary(id: string): Promise<void> {
+export async function removeDictionary(id: string, undoMs = REMOVE_UNDO_MS): Promise<void> {
 	try {
 		await markDictionaryRemoving(id);
 		forgetDefinitions(id);
+	} finally {
 		void queryClient.invalidateQueries({ queryKey: importedDictionaryKeys.all });
+	}
+	if (undoMs <= 0) return purgeDictionary(id);
+	clearTimeout(pendingRemovals.get(id));
+	pendingRemovals.set(
+		id,
+		setTimeout(() => {
+			pendingRemovals.delete(id);
+			purgeDictionary(id).catch((err) =>
+				log.warn("dictionaries", "deleting a removed dictionary failed:", err),
+			);
+		}, undoMs),
+	);
+}
+
+/** Undoes a removal still waiting; false once its words are being deleted. */
+export async function restoreDictionary(id: string): Promise<boolean> {
+	const timer = pendingRemovals.get(id);
+	if (timer === undefined) return false;
+	clearTimeout(timer);
+	pendingRemovals.delete(id);
+	try {
+		await markDictionaryReady(id);
+	} finally {
+		void queryClient.invalidateQueries({ queryKey: importedDictionaryKeys.all });
+	}
+	return true;
+}
+
+async function purgeDictionary(id: string): Promise<void> {
+	try {
 		await deleteDictionaryRows(id);
 		const store = dictionaryStore();
 		if (store) await removeStoredFiles(store, id);

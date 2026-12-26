@@ -12,6 +12,9 @@ type Props = {
 	confirmLabel: string;
 	initialName?: string;
 	onSubmit: (name: string) => void;
+	/** The field's placeholder and accessible name; a shelf's by default. */
+	fieldLabel?: string;
+	maxLength?: number;
 };
 
 export const ShelfNameDialog: React.FC<Props> = ({
@@ -21,6 +24,8 @@ export const ShelfNameDialog: React.FC<Props> = ({
 	confirmLabel,
 	initialName = "",
 	onSubmit,
+	fieldLabel = "Shelf name",
+	maxLength = SMART_SHELF_NAME_MAX,
 }) => {
 	const [name, setName] = useState(initialName);
 
@@ -50,9 +55,9 @@ export const ShelfNameDialog: React.FC<Props> = ({
 				<InputHitArea>
 					<Input
 						value={name}
-						maxLength={SMART_SHELF_NAME_MAX}
-						placeholder="Shelf name"
-						aria-label="Shelf name"
+						maxLength={maxLength}
+						placeholder={fieldLabel}
+						aria-label={fieldLabel}
 						enterKeyHint="done"
 						onChange={(e) => setName(e.target.value)}
 					/>

@@ -35,5 +35,9 @@ export async function importShotDictionary(page: Page): Promise<void> {
 		})),
 	);
 	await page.getByTestId("dictionary-add-file").setInputFiles(files);
-	await page.getByText(SHOT_DICTIONARY).first().waitFor({ timeout: 30_000 });
+	// The import row carries the name too while it runs; only the ready row means the words are in.
+	await page
+		.getByTestId("dictionary-row")
+		.filter({ hasText: SHOT_DICTIONARY })
+		.waitFor({ timeout: 30_000 });
 }

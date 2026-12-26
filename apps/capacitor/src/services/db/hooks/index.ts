@@ -39,6 +39,7 @@ import {
 	useDictionaryImport,
 	useLookupSources,
 	useRemoveDictionary,
+	useRestoreDictionary,
 	useUpdateDictionary,
 } from "./use-dictionaries";
 import { glossaryHooks } from "./use-glossary";
@@ -140,6 +141,7 @@ export const queryHooks = {
 	useLookupSources,
 	useUpdateDictionary,
 	useRemoveDictionary,
+	useRestoreDictionary,
 
 	// ── Highlights ─────────────────────────────────────────────────────────
 	/** All highlights for a book, ordered by position. */

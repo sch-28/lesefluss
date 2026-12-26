@@ -1,3 +1,5 @@
+import { onlineManager } from "@tanstack/react-query";
+
 /** Longer selections are a passage, not a word or a name: the drawer only translates or searches them. */
 export const MAX_LOOKUP_WORDS = 6;
 
@@ -23,4 +25,24 @@ export function translateUrl(text: string, target = deviceLanguage()): string {
 
 export function webSearchUrl(text: string): string {
 	return `https://duckduckgo.com/?q=${encodeURIComponent(text)}`;
+}
+
+const isOffline = () =>
+	!onlineManager.isOnline() || (typeof navigator !== "undefined" && navigator.onLine === false);
+
+/** One wording for every online source that failed: it names the source and blames the connection only when there is none. */
+export function lookupErrorText(source: string): string {
+	return isOffline()
+		? `Offline. ${source} needs a connection.`
+		: `${source} isn't reachable right now.`;
+}
+
+function orList(items: readonly string[]): string {
+	if (items.length <= 2) return items.join(" or ");
+	return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/** The one line every source without an entry folds into. */
+export function noEntryText(text: string, sources: readonly string[]): string {
+	return `No entry for “${text}” in ${orList(sources)}.`;
 }

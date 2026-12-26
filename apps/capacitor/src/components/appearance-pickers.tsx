@@ -7,7 +7,7 @@ import { isCustomFontId } from "../theme/custom-fonts";
 import type { CustomTheme } from "../theme/custom-theme";
 import type { FontFamily } from "../theme/reader-fonts";
 import type { ThemeDefinition } from "../theme/registry";
-import { AddFontButton, AddFontLabel, RemoveFontButton } from "./custom-fonts";
+import { AddFontButton, AddFontLabel, RemoveFontButton, RenameFontButton } from "./custom-fonts";
 import { customSwatchStyle } from "./settings/custom-themes";
 
 /** Light, Dark and System; Scheduled only while it is the mode, as Appearance alone sets its times. */
@@ -169,53 +169,65 @@ export function FontCards({
 	canRemove?: boolean;
 	compact?: boolean;
 }) {
-	const count = fonts.length + (canAdd ? 1 : 0);
-	const spansRow = (i: number) => count % 2 === 1 && i === count - 1 && "col-span-2";
 	return (
-		<div className={cn("grid w-full grid-cols-2", compact ? "gap-2" : "gap-3")}>
-			{fonts.map((f, i) => (
-				<div key={f.value} className={cn("relative flex min-w-0", spansRow(i))}>
-					<button
-						type="button"
-						onClick={() => onChange(f.value)}
-						aria-pressed={value === f.value}
-						aria-label={f.name}
+		<div className="@container w-full">
+			<div className={cn("grid @max-[16rem]:grid-cols-1 grid-cols-2", compact ? "gap-2" : "gap-3")}>
+				{fonts.map((f) => {
+					const isRemovable = canRemove && isCustomFontId(f.value);
+					return (
+						<div key={f.value} className="relative flex min-w-0">
+							<button
+								type="button"
+								onClick={() => onChange(f.value)}
+								aria-pressed={value === f.value}
+								aria-label={f.name}
+								className={cn(
+									cardClass(value === f.value, compact),
+									"min-w-0 flex-1",
+									compact ? "flex-row justify-center gap-2" : "gap-1",
+									// The rename and remove buttons' own slot, so it never covers the sample at large text.
+									isRemovable && "pt-11",
+								)}
+							>
+								<span
+									className={cn(
+										"font-semibold text-foreground",
+										compact ? "text-base" : "text-2xl",
+									)}
+									style={{ fontFamily: f.stack }}
+								>
+									Aa
+								</span>
+								<span
+									className={cn(
+										"max-w-full hyphens-auto break-words text-center font-medium text-foreground",
+										compact ? "text-xs" : "text-sm",
+									)}
+								>
+									{f.label}
+								</span>
+							</button>
+							{isRemovable && (
+								<>
+									<RenameFontButton font={f} className="absolute top-1 left-1" />
+									<RemoveFontButton font={f} />
+								</>
+							)}
+						</div>
+					);
+				})}
+				{canAdd && (
+					<AddFontButton
 						className={cn(
-							cardClass(value === f.value, compact),
-							"min-w-0 flex-1",
+							cardClass(false, compact),
+							"min-w-0 border-dashed text-muted-foreground",
 							compact ? "flex-row justify-center gap-2" : "gap-1",
 						)}
 					>
-						<span
-							className={cn("font-semibold text-foreground", compact ? "text-base" : "text-2xl")}
-							style={{ fontFamily: f.stack }}
-						>
-							Aa
-						</span>
-						<span
-							className={cn(
-								"wrap-anywhere max-w-full font-medium text-foreground",
-								compact ? "text-xs" : "text-sm",
-							)}
-						>
-							{f.label}
-						</span>
-					</button>
-					{canRemove && isCustomFontId(f.value) && <RemoveFontButton font={f} />}
-				</div>
-			))}
-			{canAdd && (
-				<AddFontButton
-					className={cn(
-						cardClass(false, compact),
-						"min-w-0 border-dashed text-muted-foreground",
-						spansRow(count - 1),
-						compact ? "flex-row justify-center gap-2" : "gap-1",
-					)}
-				>
-					<AddFontLabel compact={compact} />
-				</AddFontButton>
-			)}
+						<AddFontLabel compact={compact} />
+					</AddFontButton>
+				)}
+			</div>
 		</div>
 	);
 }

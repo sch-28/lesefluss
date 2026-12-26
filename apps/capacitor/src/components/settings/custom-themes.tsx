@@ -220,6 +220,69 @@ export function customSwatchStyle(theme: CustomThemeContent): React.CSSPropertie
 	};
 }
 
+/** The border every theme card on Appearance shares. */
+export const themeCardFrame = (isChosen: boolean) =>
+	cn(
+		"flex min-w-0 flex-col overflow-hidden rounded-xl border-2 text-left transition-colors",
+		isChosen ? "border-primary" : "border-border hover:border-muted-foreground/30",
+	);
+
+/** A theme card's sample text over its name: built-in, device and custom themes alike. */
+export function ThemeCardFace({
+	swatchClassName,
+	swatchStyle,
+	accentStyle,
+	name,
+	isChosen,
+	sub,
+	nameEnd,
+	hasMenu = false,
+}: {
+	swatchClassName?: string;
+	swatchStyle?: React.CSSProperties;
+	/** The accent bar's colour; without it the bar is a tint of the text. */
+	accentStyle?: React.CSSProperties;
+	name: string;
+	isChosen: boolean;
+	sub?: React.ReactNode;
+	/** Shown after the name when the card is not the chosen one. */
+	nameEnd?: React.ReactNode;
+	/** Leaves room for the card's ⋯ button at the bottom right. */
+	hasMenu?: boolean;
+}) {
+	return (
+		<>
+			<span
+				className={cn("flex h-20 flex-col gap-2 p-3 font-serif text-xs", swatchClassName)}
+				style={swatchStyle}
+			>
+				<span
+					className={cn("h-2.5 rounded-sm", !accentStyle && "bg-current/15")}
+					style={accentStyle}
+				/>
+				{/* data-clips-text: a sample of the colours, cut on purpose (e2e layout check). */}
+				<span data-clips-text className="line-clamp-2">
+					Call me Ishmael. Some years ago…
+				</span>
+			</span>
+			<span
+				className={cn(
+					"flex min-h-12 flex-1 flex-col justify-center bg-card py-2 pl-3 text-sm",
+					hasMenu ? "pr-11" : "pr-3",
+				)}
+			>
+				<span className="flex min-w-0 items-center gap-2">
+					<span className="min-w-0 flex-1 hyphens-auto break-words font-medium text-foreground">
+						{name}
+					</span>
+					{isChosen ? <Check className="size-4 shrink-0 text-primary" /> : nameEnd}
+				</span>
+				{sub}
+			</span>
+		</>
+	);
+}
+
 export function CustomThemeCard({
 	theme,
 	isChosen,
@@ -236,37 +299,23 @@ export function CustomThemeCard({
 	const [isMenuOpen, setMenuOpen] = useState(false);
 	const isHard = isHardToRead(theme.colors);
 	return (
-		<div
-			className={cn(
-				"relative flex min-w-0 flex-col overflow-hidden rounded-xl border-2 transition-colors",
-				isChosen ? "border-primary" : "border-border hover:border-muted-foreground/30",
-			)}
-			data-custom-theme-card={theme.id}
-		>
+		<div className={cn("relative", themeCardFrame(isChosen))} data-custom-theme-card={theme.id}>
 			<button
 				type="button"
 				onClick={onPick}
 				disabled={disabled}
 				aria-pressed={isChosen}
 				aria-label={`${theme.name}, ${theme.mode} theme${isHard ? ", hard to read" : ""}`}
-				className={cn("flex min-w-0 flex-col text-left", disabled && "opacity-50")}
+				className={cn("flex min-w-0 flex-1 flex-col text-left", disabled && "opacity-50")}
 			>
-				<span
-					className="flex h-20 flex-col gap-2 p-3 font-serif text-xs"
-					style={customSwatchStyle(theme)}
-				>
-					<span className="h-2.5 rounded-sm" style={{ backgroundColor: theme.colors.accent }} />
-					<span className="line-clamp-2">Call me Ishmael. Some years ago…</span>
-				</span>
-				<span className="flex min-h-12 flex-col justify-center bg-card py-2 pr-11 pl-3 text-sm">
-					<span className="flex min-w-0 items-center gap-2">
-						<span className="min-w-0 flex-1 truncate font-medium text-foreground">
-							{theme.name}
-						</span>
-						{isChosen && <Check className="size-4 shrink-0 text-primary" />}
-					</span>
-					{isHard && <span className="text-warning text-xs">Hard to read</span>}
-				</span>
+				<ThemeCardFace
+					swatchStyle={customSwatchStyle(theme)}
+					accentStyle={{ backgroundColor: theme.colors.accent }}
+					name={theme.name}
+					isChosen={isChosen}
+					sub={isHard && <span className="text-warning text-xs">Hard to read</span>}
+					hasMenu
+				/>
 			</button>
 			<Button
 				variant="ghost"
@@ -299,14 +348,23 @@ export function CustomThemeCard({
 	);
 }
 
-export function NewThemeCard({ side, onCreate }: { side: ThemeSide; onCreate: () => void }) {
+export function NewThemeCard({
+	side,
+	onCreate,
+	disabled = false,
+}: {
+	side: ThemeSide;
+	onCreate: () => void;
+	disabled?: boolean;
+}) {
 	return (
 		<button
 			type="button"
 			onClick={onCreate}
+			disabled={disabled}
 			aria-label={`New ${side} theme`}
 			data-testid={`new-theme-card-${side}`}
-			className="flex min-h-32 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border-2 border-border border-dashed text-muted-foreground text-sm transition-colors hover:border-muted-foreground/30 hover:text-foreground"
+			className="flex min-h-32 min-w-0 flex-col items-center justify-center gap-2 rounded-xl border-2 border-border border-dashed text-muted-foreground text-sm transition-colors hover:border-muted-foreground/30 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
 		>
 			<Plus className="size-5" aria-hidden />
 			New theme
@@ -315,7 +373,13 @@ export function NewThemeCard({ side, onCreate }: { side: ThemeSide; onCreate: ()
 }
 
 /** The input stays mounted so tests and the file picker reach it under `theme-import-file`. */
-export function ImportThemeRow({ onFile }: { onFile: (file: File) => void }) {
+export function ImportThemeRow({
+	onFile,
+	disabled = false,
+}: {
+	onFile: (file: File) => void;
+	disabled?: boolean;
+}) {
 	const input = useRef<HTMLInputElement>(null);
 	return (
 		<>
@@ -325,6 +389,7 @@ export function ImportThemeRow({ onFile }: { onFile: (file: File) => void }) {
 				subtitle="A theme file someone shared, ending in .lesefluss-theme.json. It is added, not applied."
 				onClick={() => input.current?.click()}
 				inPlace
+				disabled={disabled}
 			/>
 			<input
 				ref={input}

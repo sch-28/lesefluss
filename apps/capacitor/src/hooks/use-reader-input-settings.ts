@@ -25,6 +25,7 @@ export function useReaderInputSettings() {
 	return {
 		tapZones: tapZonesFor(settings?.tapZones),
 		autoScrollSpeed: autoScrollSpeedFor(settings?.autoScrollSpeed),
+		isEinkMode: settings?.einkMode ?? false,
 		setTapZones: (tapZones: TapZonePreset) => mutate({ tapZones }),
 		setAutoScrollSpeed: (autoScrollSpeed: number) => mutate({ autoScrollSpeed }),
 	};

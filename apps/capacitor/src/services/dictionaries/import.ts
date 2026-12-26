@@ -48,6 +48,8 @@ export type DictionaryImportOptions = {
 	freeBytes: () => Promise<number | null>;
 	signal?: AbortSignal;
 	onProgress?: (progress: DictionaryImportProgress) => void;
+	/** The dictionary's own name, once its description is read. */
+	onName?: (name: string) => void;
 	now?: () => number;
 };
 
@@ -62,7 +64,7 @@ type Gathered = {
 	dict: { name: string; role: FileRole };
 };
 
-type Context = Required<Omit<DictionaryImportOptions, "signal">> & {
+type Context = Required<Omit<DictionaryImportOptions, "signal" | "onName">> & {
 	id: string;
 	signal?: AbortSignal;
 	checkTime: () => void;
@@ -545,6 +547,7 @@ export async function importDictionary(
 		ctx.checkCancel();
 
 		const ifo = parseIfo(gathered.ifo);
+		options.onName?.(ifo.bookName);
 		if (gathered.idx.byteLength !== ifo.idxFileSize) refuse("WORDLIST_MISMATCH");
 		if (gathered.syn && ifo.synWordCount === null) refuse("WORDLIST_MISMATCH");
 		if (await findReadyDictionary(ifo.bookName, ifo.wordCount)) refuse("ALREADY_ADDED");
