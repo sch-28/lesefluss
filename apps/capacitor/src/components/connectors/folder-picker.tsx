@@ -12,6 +12,7 @@ export function folderText(folder: string): string {
 	return folder.split("/").filter(Boolean).at(-1) ?? "Top folder";
 }
 
+/** The storage browser's folders, without files: walk in, then "Use this folder". */
 export function FolderPicker({
 	connectionId,
 	onBack,

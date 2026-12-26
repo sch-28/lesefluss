@@ -89,6 +89,18 @@ describe("start-up clean-up", () => {
 		expect([...store.files.keys()].some((k) => k.startsWith(row.id))).toBe(false);
 	});
 
+	it("shows Cancelling once Cancel is pressed, then ends cancelled (LESE-412.5)", async () => {
+		const { dictionaryImport } = await import("../import-state");
+		const pending = addDictionary(filesOf(buildStardict({ name: "Stop", words: [["s", "v"]] })));
+		const running = dictionaryImport.get();
+		if (running.status !== "running") throw new Error("not running");
+		expect(running.cancelling).toBe(false);
+		running.cancel();
+		expect(dictionaryImport.get()).toMatchObject({ status: "running", cancelling: true });
+		expect(await pending).toEqual({ ok: false, cancelled: true });
+		expect(dictionaryImport.get().status).toBe("idle");
+	});
+
 	it("reports a refusal with its message", async () => {
 		const result = await addDictionary([new File(["x"], "d.7z")]);
 		expect(result).toEqual({

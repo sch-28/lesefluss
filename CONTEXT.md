@@ -549,7 +549,7 @@ cleared once the cloud holds the file.
 
 ### Originals
 
-A text book's kept original (EPUB, TXT, Markdown, HTML) sent to Lesefluss cloud unasked on import.
+A text book's kept original (EPUB, TXT, Markdown, HTML, FB2, DOCX, MOBI, AZW3) sent to Lesefluss cloud unasked on import.
 It is a lower tier inside the content quota (`yields`): it never takes space text, images or a page
 book's file need, and is freed first when they need room. Settings → Lesefluss cloud shows its total
 with Remove all. _Avoid_: Original files.

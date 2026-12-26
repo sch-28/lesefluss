@@ -440,8 +440,10 @@ describe("text inside books in the search view (LESE-9.3)", () => {
 			expect(view?.container.querySelector("[data-testid=search-group-text]")).toBeNull();
 			expect(view?.container.querySelector("[aria-busy=true]"), "still searching").not.toBeNull();
 			release();
-			await flush();
-			expect(view?.container.querySelector("[data-testid=search-group-text]")).not.toBeNull();
+			await vi.waitFor(async () => {
+				await flush();
+				expect(view?.container.querySelector("[data-testid=search-group-text]")).not.toBeNull();
+			});
 			expect(view?.container.querySelector("[aria-busy=true]")).toBeNull();
 		} finally {
 			text.hold = null;

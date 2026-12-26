@@ -280,5 +280,3 @@ function PlaceOption({ option, isDisabled }: { option: Option; isDisabled: boole
 		</div>
 	);
 }
-
-/** The storage browser's folders, without files: walk in, then "Use this folder". */
