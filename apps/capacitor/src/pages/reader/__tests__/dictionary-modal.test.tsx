@@ -377,6 +377,7 @@ const dictionary = (over: Partial<DictionaryRow>): DictionaryRow => ({
 	},
 	files: { dict: "d1.dict", dictzip: false, dictBytes: 20 },
 	createdAt: 0,
+	wordsKey: 1,
 	...over,
 });
 

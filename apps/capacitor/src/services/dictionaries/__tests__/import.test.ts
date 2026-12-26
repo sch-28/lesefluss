@@ -310,6 +310,16 @@ describe("refusals keep nothing", () => {
 		nothingKept();
 	});
 
+	it("refuses, once the word counts are read, too little space for the words", async () => {
+		const many = Array.from({ length: 1000 }, (_, i): [string, string] => [`w${i}`, "m"]);
+		const free = [10 * 1024 ** 2, 30_000];
+		const promise = run(filesOf(buildStardict({ words: many })), {
+			freeBytes: async () => free.shift() ?? null,
+		});
+		expect(await codeOf(promise)).toBe("NOT_ENOUGH_SPACE");
+		nothingKept();
+	});
+
 	it("stops on cancel and removes what was written", async () => {
 		const many = Array.from({ length: 12000 }, (_, i): [string, string] => [`w${i}`, `m${i}`]);
 		const fixture = buildStardict({ words: many });

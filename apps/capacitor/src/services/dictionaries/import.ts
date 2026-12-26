@@ -91,20 +91,41 @@ const dictFileName = (id: string, role: FileRole) =>
 
 /**
  * The space an import may take before it is done: the definitions as stored,
- * the words in the database at about twice the word list, and for an archive
- * what it may unpack to. An estimate, so the refusal names it as "about".
+ * the words in the database at about five times the word list, and for an archive
+ * what it may unpack to. An estimate, so the refusal names it as "about"; once the
+ * .ifo gives the word counts, `wordRowsBytes` checks again.
  */
 function neededBytes(files: readonly File[]): number {
 	let needed = 0;
 	for (const file of files) {
 		const role = roleOf(file.name);
 		if (archiveKindOf(file.name)) needed += file.size * 4;
-		else if (role === "idx" || role === "syn") needed += file.size * 2;
-		else if (role === "idxGz") needed += file.size * 6;
+		else if (role === "idx" || role === "syn") needed += file.size * 5;
+		else if (role === "idxGz") needed += file.size * 15;
 		else if (role === "dict" || role === "dictDz") needed += file.size;
 	}
 	return needed;
 }
+
+/** Measured in SQLite: about 40 bytes a row and its indexes, plus the key twice. */
+const ROW_OVERHEAD_BYTES = 40;
+
+const wordRowsBytes = (ifo: Ifo, gathered: Gathered): number =>
+	(ifo.wordCount + (ifo.synWordCount ?? 0)) * ROW_OVERHEAD_BYTES +
+	2 * (gathered.idx.byteLength + (gathered.syn?.byteLength ?? 0));
+
+async function ensureSpace(needed: number, freeBytes: () => Promise<number | null>) {
+	const free = await freeBytes();
+	if (free !== null && free < needed) {
+		throw new DictionaryError(
+			"NOT_ENOUGH_SPACE",
+			`Not enough free space: this dictionary needs about ${formatBytes(needed)}, ${formatBytes(Math.max(0, free))} are free.`,
+		);
+	}
+}
+
+const isDiskFull = (err: unknown) =>
+	/SQLITE_FULL|database or disk is full/i.test(err instanceof Error ? err.message : String(err));
 
 async function gunzip(
 	bytes: Uint8Array,
@@ -407,7 +428,11 @@ async function writeWords(
 	const step = async (rows: NewDictionaryWord[]) => {
 		ctx.checkCancel();
 		ctx.checkTime();
-		await addDictionaryWords(ctx.id, rows);
+		try {
+			await addDictionaryWords(ctx.id, rows);
+		} catch (err) {
+			throw isDiskFull(err) ? new DictionaryError("STORAGE_FULL") : err;
+		}
 		done += rows.length;
 		ctx.onProgress({ phase: "words", fraction: done / Math.max(1, total) });
 		await breathe();
@@ -503,14 +528,7 @@ export async function importDictionary(
 	};
 
 	const input = classify(files);
-	const needed = neededBytes(files);
-	const free = await options.freeBytes();
-	if (free !== null && free < needed) {
-		throw new DictionaryError(
-			"NOT_ENOUGH_SPACE",
-			`Not enough free space: this dictionary needs about ${formatBytes(needed)}, ${formatBytes(Math.max(0, free))} are free.`,
-		);
-	}
+	await ensureSpace(neededBytes(files), options.freeBytes);
 
 	let added = false;
 	try {
@@ -529,6 +547,7 @@ export async function importDictionary(
 		if (await findReadyDictionary(ifo.bookName, ifo.wordCount)) refuse("ALREADY_ADDED");
 
 		const dict = await settleDict(gathered.dict, ctx);
+		await ensureSpace(wordRowsBytes(ifo, gathered), options.freeBytes);
 		const row = {
 			id: ctx.id,
 			name: ifo.bookName,

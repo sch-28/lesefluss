@@ -765,6 +765,8 @@ export const dictionaries = sqliteTable("dictionaries", {
 	ifoMeta: text("ifo_meta", { mode: "json" }).$type<DictionaryIfoMeta>().notNull(),
 	files: text("files", { mode: "json" }).$type<DictionaryFiles>().notNull(),
 	createdAt: integer("created_at").notNull(),
+	/** What `dictionary_words` rows point at: an integer keeps millions of rows and their indexes small. */
+	wordsKey: integer("words_key").notNull().unique(),
 });
 
 export type DictionaryStatus = "importing" | "ready" | "removing";
@@ -788,15 +790,15 @@ export type DictionaryRow = typeof dictionaries.$inferSelect;
 export const dictionaryWords = sqliteTable(
 	"dictionary_words",
 	{
-		dictionaryId: text("dictionary_id").notNull(),
+		dictionaryKey: integer("dictionary_key").notNull(),
 		key: text("key").notNull(),
 		word: text("word"),
 		offset: integer("offset").notNull(),
 		size: integer("size").notNull(),
 	},
 	(t) => [
-		index("dictionary_words_key_idx").on(t.key, t.dictionaryId),
-		index("dictionary_words_dictionary_idx").on(t.dictionaryId),
+		index("dictionary_words_key_idx").on(t.key, t.dictionaryKey),
+		index("dictionary_words_dictionary_idx").on(t.dictionaryKey),
 	],
 );
 

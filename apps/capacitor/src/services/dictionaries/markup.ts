@@ -127,7 +127,8 @@ export function sanitizeMarkup(markup: string, maxChars: number): SanitizedMarku
 				elements++;
 				out.push({ tag: tag as EntryTag, children });
 			} else {
-				out.push(...children);
+				// No spread: an entry can unwrap to more children than a call takes arguments.
+				for (const c of children) out.push(c);
 			}
 		}
 		return out;

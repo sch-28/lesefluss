@@ -26,7 +26,11 @@ const { addImportingDictionary, getDictionaries, markDictionaryRemoving } = awai
 );
 
 const wordCount = (id: string) =>
-	raw.prepare("SELECT COUNT(*) AS n FROM dictionary_words WHERE dictionary_id = ?").get(id);
+	raw
+		.prepare(
+			"SELECT COUNT(*) AS n FROM dictionary_words w JOIN dictionaries d ON d.words_key = w.dictionary_key WHERE d.id = ?",
+		)
+		.get(id);
 
 describe("start-up clean-up", () => {
 	it("removes an import a crash left and keeps the ready dictionaries", async () => {
@@ -53,7 +57,7 @@ describe("start-up clean-up", () => {
 		});
 		raw
 			.prepare(
-				"INSERT INTO dictionary_words (dictionary_id, key, word, offset, size) VALUES ('crashed', 'b', NULL, 0, 1)",
+				"INSERT INTO dictionary_words (dictionary_key, key, word, offset, size) SELECT words_key, 'b', NULL, 0, 1 FROM dictionaries WHERE id = 'crashed'",
 			)
 			.run();
 		store.files.set("crashed.dict", new Uint8Array(1));
@@ -62,11 +66,7 @@ describe("start-up clean-up", () => {
 		await cleanUpDictionaries();
 		expect([...store.files.keys()]).toEqual(ready);
 		expect((await getDictionaries()).map((d) => d.name)).toEqual(["Test Dictionary"]);
-		expect(
-			raw
-				.prepare("SELECT COUNT(*) AS n FROM dictionary_words WHERE dictionary_id = 'crashed'")
-				.get(),
-		).toEqual({ n: 0 });
+		expect(raw.prepare("SELECT COUNT(*) AS n FROM dictionary_words").get()).toEqual({ n: 1 });
 		expect(raw.prepare("SELECT COUNT(*) AS n FROM dictionaries").get()).toEqual({ n: 1 });
 	});
 

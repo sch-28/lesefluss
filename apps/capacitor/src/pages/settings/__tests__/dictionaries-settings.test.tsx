@@ -139,6 +139,20 @@ describe("Settings > Dictionaries", () => {
 		expect(page.getButton("Language of Deutsch–English").textContent).toContain("Any language");
 	});
 
+	it("saves the language picked for a dictionary, and Any language as none (LESE-142.3)", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		await click(page.getButton("Language of Deutsch–English"));
+		const english = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("English"),
+		);
+		await click(english as HTMLElement);
+		expect(updateDictionary).toHaveBeenCalledWith({ id: "d1", patch: { sourceLang: "en" } });
+		await click(page.getButton("Language of Deutsch–English"));
+		await click(bodyButton("Any language"));
+		expect(updateDictionary).toHaveBeenCalledWith({ id: "d1", patch: { sourceLang: null } });
+	});
+
 	it("lists Wiktionary in the order, after the imported dictionaries by default (LESE-142.3)", async () => {
 		state.dictionaries = [ROW];
 		const page = await renderPage();

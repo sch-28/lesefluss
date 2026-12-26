@@ -154,10 +154,11 @@ function renderNodes(nodes: readonly EntryNode[]): React.ReactNode[] {
 	return nodes.map((node, key) => {
 		if (typeof node === "string") return node;
 		if (node.tag === "br") return createElement("br", { key });
+		// Children as one keyed array, not spread: an entry may have more than a call takes arguments.
 		return createElement(
 			node.tag,
 			{ key, className: TAG_CLASS[node.tag] },
-			...renderNodes(node.children),
+			renderNodes(node.children),
 		);
 	});
 }

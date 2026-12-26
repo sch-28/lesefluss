@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { installFakeSpeech } from "../../apps/capacitor/e2e/helpers/fake-speech";
 import type { DictionaryLookupResponse } from "../../packages/core/src/dictionary";
 import type { ShotContext, ShotScreen } from "./define";
+import { DICTIONARIES_SINCE, importShotDictionary, SHOT_ENTRY_TEXT } from "./dictionary";
 import {
 	bookId,
 	ensureLibrary,
@@ -308,6 +309,28 @@ const SPECS: ReaderSpec[] = [
 			await page
 				.getByRole("dialog")
 				.getByText("The branch of mathematics", { exact: false })
+				.waitFor({ timeout: TIMEOUT });
+		},
+	},
+	{
+		id: "reader-new-dictionary-offline",
+		since: DICTIONARIES_SINCE,
+		prepare: async (page) => {
+			await page.route(
+				(url) => url.pathname.endsWith("/dictionary"),
+				(route) => route.abort("internetdisconnected"),
+			);
+			await page.goto(new URL("/tabs/settings/dictionaries", page.url()).href);
+			await importShotDictionary(page);
+		},
+		act: async (page) => {
+			// The app reads the offline event; a context set offline would cut the preview server too.
+			await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+			await selectWord(page);
+			await button(page, "Look up").click();
+			await page
+				.getByRole("dialog")
+				.getByText(SHOT_ENTRY_TEXT, { exact: false })
 				.waitFor({ timeout: TIMEOUT });
 		},
 	},

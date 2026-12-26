@@ -67,6 +67,11 @@ describe("sanitizeMarkup", () => {
 		expect(clean("<p>short</p>", 10).truncated).toBe(false);
 	});
 
+	it("unwraps an element of more pieces than a call takes arguments", () => {
+		const { nodes } = clean(`<k>${"a<wbr>".repeat(130_000)}</k>`, Number.POSITIVE_INFINITY);
+		expect(nodes).toHaveLength(130_000);
+	});
+
 	it("flattens nesting deeper than it renders", () => {
 		const deep = `${"<div>".repeat(200)}x${"</div>".repeat(200)}`;
 		let depth = 0;

@@ -31,14 +31,14 @@ export async function findDictionaryWords(
 	if (keys.length === 0) return [];
 	return db
 		.select({
-			dictionaryId: dictionaryWords.dictionaryId,
+			dictionaryId: dictionaries.id,
 			key: dictionaryWords.key,
 			word: dictionaryWords.word,
 			offset: dictionaryWords.offset,
 			size: dictionaryWords.size,
 		})
 		.from(dictionaryWords)
-		.innerJoin(dictionaries, eq(dictionaries.id, dictionaryWords.dictionaryId))
+		.innerJoin(dictionaries, eq(dictionaries.wordsKey, dictionaryWords.dictionaryKey))
 		.where(
 			and(
 				inArray(dictionaryWords.key, [...keys]),
@@ -67,15 +67,22 @@ export async function findReadyDictionary(name: string, wordCount: number): Prom
 
 /** Added last in the list, still `importing` until its words are in. */
 export async function addImportingDictionary(
-	row: Omit<DictionaryRow, "sortOrder" | "status" | "enabled">,
+	row: Omit<DictionaryRow, "sortOrder" | "status" | "enabled" | "wordsKey">,
 ): Promise<void> {
 	await writeTransaction(async (tx) => {
 		const [last] = await tx
-			.select({ order: sql<number | null>`max(${dictionaries.sortOrder})`.as("max_order") })
+			.select({
+				order: sql<number | null>`max(${dictionaries.sortOrder})`.as("max_order"),
+				key: sql<number | null>`max(${dictionaries.wordsKey})`.as("max_key"),
+			})
 			.from(dictionaries);
-		await tx
-			.insert(dictionaries)
-			.values({ ...row, sortOrder: (last?.order ?? -1) + 1, status: "importing", enabled: true });
+		await tx.insert(dictionaries).values({
+			...row,
+			sortOrder: (last?.order ?? -1) + 1,
+			wordsKey: (last?.key ?? 0) + 1,
+			status: "importing",
+			enabled: true,
+		});
 	});
 }
 
@@ -85,10 +92,15 @@ export async function addDictionaryWords(
 	words: readonly NewDictionaryWord[],
 ): Promise<void> {
 	await writeTransaction(async (tx) => {
+		const [row] = await tx
+			.select({ key: dictionaries.wordsKey })
+			.from(dictionaries)
+			.where(eq(dictionaries.id, dictionaryId));
+		if (!row) throw new Error(`No dictionary ${dictionaryId}`);
 		for (let i = 0; i < words.length; i += ROWS_PER_INSERT) {
 			await tx
 				.insert(dictionaryWords)
-				.values(words.slice(i, i + ROWS_PER_INSERT).map((w) => ({ dictionaryId, ...w })));
+				.values(words.slice(i, i + ROWS_PER_INSERT).map((w) => ({ dictionaryKey: row.key, ...w })));
 		}
 	});
 }
@@ -118,15 +130,20 @@ const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
  * for the start-up clean-up to finish.
  */
 export async function deleteDictionaryRows(id: string): Promise<void> {
+	const [row] = await db
+		.select({ key: dictionaries.wordsKey })
+		.from(dictionaries)
+		.where(eq(dictionaries.id, id));
+	if (!row) return;
 	for (;;) {
 		const left = await db
-			.select({ id: dictionaryWords.dictionaryId })
+			.select({ key: dictionaryWords.dictionaryKey })
 			.from(dictionaryWords)
-			.where(eq(dictionaryWords.dictionaryId, id))
+			.where(eq(dictionaryWords.dictionaryKey, row.key))
 			.limit(1);
 		if (left.length === 0) break;
 		await db.run(
-			sql`DELETE FROM ${dictionaryWords} WHERE rowid IN (SELECT rowid FROM ${dictionaryWords} WHERE ${dictionaryWords.dictionaryId} = ${id} LIMIT ${DELETE_BATCH})`,
+			sql`DELETE FROM ${dictionaryWords} WHERE rowid IN (SELECT rowid FROM ${dictionaryWords} WHERE ${dictionaryWords.dictionaryKey} = ${row.key} LIMIT ${DELETE_BATCH})`,
 		);
 		await breathe();
 	}

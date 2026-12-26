@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { STUB_CATALOG_ID, stubCatalog } from "./shots/catalog";
 import { defineShots, type ShotContext, type ShotScreen } from "./shots/define";
+import { DICTIONARIES_SINCE, importShotDictionary } from "./shots/dictionary";
 import {
 	bookId,
 	COLLECTION_ID,
@@ -397,6 +398,21 @@ export default defineShots<Page>({
 		settings("storage", "Your storage", SINCE.storage),
 		settings("search", "Search", undefined, [`${SRC}/services/search/text-index*.ts`]),
 		settings("dictionaries", "Dictionaries", undefined, [`${SRC}/services/dictionaries/**`]),
+		screen({
+			id: "settings-dictionaries-few",
+			area: "settings",
+			route: "/tabs/settings/dictionaries",
+			url: fixed("/tabs/settings/dictionaries"),
+			paths: [
+				routeFile("tabs/settings/dictionaries.tsx"),
+				...pages("settings"),
+				`${SRC}/services/dictionaries/**`,
+			],
+			state: "few",
+			since: DICTIONARIES_SINCE,
+			dirty: true,
+			wait: importShotDictionary,
+		}),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
 		settings("licenses", "Open source licenses"),
 		screen({
