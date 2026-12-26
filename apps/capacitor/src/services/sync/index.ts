@@ -1,12 +1,14 @@
 import { Preferences } from "@capacitor/preferences";
 import {
 	BOOK_CUSTOM_COVER_MAX_CHARS,
+	bookPictureKey,
 	type ContentQuotaExceeded,
 	DELETE_ACCOUNT_REFUSAL_MESSAGES,
 	DELETE_SESSIONS_BATCH_MAX,
 	type DeleteAccountRefusal,
 	type DeleteAccountRequest,
 	DeletedSessionIdsSchema,
+	formatHavePictures,
 	formatHaveRevs,
 	formatSyncCapabilities,
 	GLOSSARY_IMAGE_MAX_CHARS,
@@ -25,6 +27,7 @@ import {
 	type RevisionRefusal,
 	SHA256_HEX,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_PICTURES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
@@ -123,6 +126,14 @@ import {
 	setServerContentIds,
 } from "./server-content-cache";
 import { ServerOlderError, setServerOlder } from "./server-older";
+import {
+	getServerPictures,
+	localPictures,
+	serverPicturesAfterPull,
+	serverPicturesAfterPush,
+	setServerPictures,
+	withoutHeldPictures,
+} from "./server-pictures";
 import {
 	getServerMovesPlaces,
 	serverMovesPlacesNow,
@@ -443,21 +454,27 @@ function pullFetch(
 	tombstonesSince: number,
 	have: string[],
 	haveRevs: string,
+	havePictures: string,
 	signal?: AbortSignal,
 ): Promise<Response> {
 	const query = `sessionTombstonesSince=${tombstonesSince}`;
 	const capabilities = { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() };
 	const haveHeader = have.join(",");
-	if (haveHeader.length + haveRevs.length <= HAVE_HEADERS_BUDGET) {
+	if (haveHeader.length + haveRevs.length + havePictures.length <= HAVE_HEADERS_BUDGET) {
 		return syncFetch(`/api/sync?${query}`, {
-			headers: { "X-Sync-Have": haveHeader, [SYNC_HAVE_REVS_HEADER]: haveRevs, ...capabilities },
+			headers: {
+				"X-Sync-Have": haveHeader,
+				[SYNC_HAVE_REVS_HEADER]: haveRevs,
+				[SYNC_HAVE_PICTURES_HEADER]: havePictures,
+				...capabilities,
+			},
 			signal,
 		});
 	}
 	return syncFetch(`/api/sync/pull?${query}`, {
 		method: "POST",
 		headers: capabilities,
-		body: JSON.stringify({ have, haveRevs } satisfies SyncPullBody),
+		body: JSON.stringify({ have, haveRevs, havePictures } satisfies SyncPullBody),
 		signal,
 	});
 }
@@ -636,7 +653,12 @@ function withinSyncLimit(value: string | null, max: number): string | null {
 	return value;
 }
 
-export function bookToSync(book: Book, contentData?: BookContent | null): SyncBook {
+/** `customCover`: the picked picture to send, null for a reset; left out, no cover goes. */
+export function bookToSync(
+	book: Book,
+	contentData?: BookContent | null,
+	customCover?: string | null,
+): SyncBook {
 	return {
 		bookId: book.id,
 		title: book.title,
@@ -700,7 +722,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
 		...pageBookToSync(book),
-		...customCoverToSync(book),
+		...customCoverToSync(book, customCover),
 		...(book.deleted && book.mergedInto && unitOf(book) === "page"
 			? { mergedInto: book.mergedInto }
 			: {}),
@@ -741,12 +763,33 @@ function storagePlaceToSync(
  * stays local rather than failing the whole push; a tombstone sends no picture.
  */
 export function customCoverToSync(
-	book: Pick<Book, "customCover" | "customCoverUpdatedAt" | "deleted">,
+	book: Pick<Book, "customCoverUpdatedAt" | "deleted">,
+	cover: string | null | undefined,
 ): Pick<SyncBook, "customCover" | "customCoverUpdatedAt"> {
-	if (book.deleted || !(book.customCoverUpdatedAt > 0)) return {};
-	const cover = book.customCover;
+	if (cover === undefined || book.deleted || !(book.customCoverUpdatedAt > 0)) return {};
 	if (cover !== null && !isInlineImage(cover, BOOK_CUSTOM_COVER_MAX_CHARS)) return {};
 	return { customCover: cover, customCoverUpdatedAt: book.customCoverUpdatedAt };
+}
+
+/**
+ * The picked covers the server does not hold at this device's revision, read
+ * only for those: null for a reset. The rest stay out of the push.
+ */
+export async function coversToPush(
+	books: readonly Book[],
+	held: ReadonlyMap<string, string>,
+): Promise<Map<string, string | null>> {
+	const ids = books
+		.filter(
+			(book) =>
+				!book.deleted &&
+				book.customCoverUpdatedAt > 0 &&
+				held.get(bookPictureKey(book.id)) !== String(book.customCoverUpdatedAt),
+		)
+		.map((book) => book.id);
+	if (ids.length === 0) return new Map();
+	const images = await queries.getCustomCovers(ids);
+	return new Map(ids.map((id) => [id, images.get(id) ?? null]));
 }
 
 /** The page-book fields, each only when the server would take it: one bad field refuses the whole push. */
@@ -988,9 +1031,10 @@ export async function pullSync(): Promise<Set<string>> {
 		log("sync", "pulling...");
 
 		// Tell server which books we already have (including local tombstones — server can skip content)
-		let [localBooks, hasAdoptedSettings] = await Promise.all([
+		let [localBooks, hasAdoptedSettings, localEntries] = await Promise.all([
 			queries.getBooksForSync(),
 			hasAdoptedServerSettings(),
+			queries.getAllEntries(),
 		]);
 
 		// Only standalone books carry content the server might omit; chapter rows
@@ -1001,11 +1045,16 @@ export async function pullSync(): Promise<Set<string>> {
 		const haveBooks = localBooks.filter((b) => !b.seriesId && !b.deleted);
 		const have = haveBooks.map((b) => b.id);
 		const haveRevs = formatHaveRevs(haveBooks, new Set((await localRevisions()).keys()));
-		log("sync", `pull request haveCount=${have.length} haveRevsBytes=${haveRevs.length}`);
+		const listedPictures = localPictures(localBooks, localEntries);
+		const havePictures = formatHavePictures(listedPictures);
+		log(
+			"sync",
+			`pull request haveCount=${have.length} haveRevsBytes=${haveRevs.length} havePicturesBytes=${havePictures.length}`,
+		);
 
 		const tombstonesSince = await getSessionTombstoneWatermark();
 		const sentAt = Date.now();
-		const res = await pullFetch(tombstonesSince, have, haveRevs);
+		const res = await pullFetch(tombstonesSince, have, haveRevs, havePictures);
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();
 		// Before anything of the answer lands: an older server's positions and texts count other words.
@@ -1066,6 +1115,7 @@ export async function pullSync(): Promise<Set<string>> {
 		// Persist so a debounced push that runs before the next pull still knows what
 		// the server holds. Without this every push re-uploads the whole library.
 		await setServerContentIds(serverHasContent);
+		await setServerPictures(serverPicturesAfterPull(listedPictures, data));
 		await reconcileQuotaBlock(data.contentQuota, serverHasContent, liveBookIds);
 		const wasWithheld = await getWithheldBooks();
 		await setWithheldBooks(data.withheldBookCount, data.withheldBookIds);
@@ -1122,6 +1172,7 @@ export async function fetchAccountTombstones(
 			0,
 			have.map((b) => b.id),
 			formatHaveRevs(have),
+			"",
 			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
 			AbortSignal.timeout(15_000),
 		);
@@ -1440,12 +1491,14 @@ async function push(
 		// yields no content, and recording it as uploaded would tell every later push
 		// the server has a body it never received.
 		const uploadedContentIds = new Set<string>();
+		const covers = await coversToPush(booksForPush, await getServerPictures());
 		const booksWithContent = await Promise.all(
 			booksForPush.map(async (book) => {
-				if (!needContent.has(book.id)) return bookToSync(book);
+				const cover = covers.get(book.id);
+				if (!needContent.has(book.id)) return bookToSync(book, undefined, cover);
 				const contentData = await queries.getBookContent(book.id);
 				if (contentData) uploadedContentIds.add(book.id);
-				return bookToSync(book, contentData);
+				return bookToSync(book, contentData, cover);
 			}),
 		);
 
@@ -1579,7 +1632,8 @@ async function push(
 			.sort((a, b) => b[1] - a[1])
 			.slice(0, 5)
 			.map(([id, n]) => `${id}:${n}`);
-		const body = JSON.stringify(payload);
+		const sent = withoutHeldPictures(payload, await getServerPictures());
+		const body = JSON.stringify(sent);
 		log(
 			"sync",
 			`push payload books=${booksWithContent.length} standalone=${standaloneCount} chapterRows=${chapterRowCount} contentUploads=${uploadedContentIds.size} highlights=${payload.highlights?.length ?? "off"} glossaryEntries=${payload.glossaryEntries?.length ?? "off"} series=${payload.series?.length ?? 0} readingSessions=${payload.readingSessions?.length ?? 0} readingGoals=${goalsForPush.pushable.length} collections=${collectionsForPush.collections.length} collectionBooks=${collectionsForPush.collectionBooks.length} bookmarks=${bookmarksForPush.bookmarks.length} wishlist=${wishlistForPush.wishlist.length} bodyBytes=${body.length} topSeries=[${topSeries.join(",")}]`,
@@ -1599,6 +1653,19 @@ async function push(
 				log.error("sync", "push: could not adopt the server's stamps", err),
 			);
 		}
+		const refusedGlossaryImageIds = stamps?.refusedGlossaryImageIds ?? [];
+		if (refusedGlossaryImageIds.length > 0) {
+			log.warn(
+				"sync",
+				`push: glossary pictures over the quota [${refusedGlossaryImageIds.join(",")}]`,
+			);
+		}
+		await setServerPictures(
+			serverPicturesAfterPush(await getServerPictures(), sent, {
+				bookIds: quotaRejection?.rejectedContentBookIds ?? [],
+				glossaryEntryIds: refusedGlossaryImageIds,
+			}),
+		).catch((err) => log.error("sync", "push: could not record the pushed pictures", err));
 		await reportRefusedCollectionCovers(
 			stamps?.refusedCollectionCoverIds ?? [],
 			collectionRows,
@@ -1722,7 +1789,7 @@ async function withLocalRevisions(
 			continue;
 		}
 		payload.books[index] = {
-			...bookToSync(book, content),
+			...bookToSync(book, content, payload.books[index]?.customCover),
 			contentRev: own.fromRev + 1,
 			revisionMap: { fromRev: own.fromRev, runs: own.runs },
 		};

@@ -143,6 +143,20 @@ vi.mock("../../../services/connectors/file-location", async (importOriginal) => 
 	stopBeforeStored: env.stopBeforeStored,
 }));
 
+vi.mock("../../../services/connectors/storage-import", () => ({
+	storageSourceFor: async () => ({
+		root: "books/",
+		list: async (location: string) => ({
+			title: location,
+			cursor: null,
+			entries:
+				location === "books/"
+					? [{ kind: "folder", key: "books/new/", name: "new", location: "books/new/" }]
+					: [],
+		}),
+	}),
+}));
+
 const { StoredInRow } = await import("../stored-in-row");
 const { queryClient } = await import("../../../services/query-client");
 const { keepOldFileNotice } = await import("../../../services/files/old-file-notices");
@@ -396,6 +410,70 @@ describe("Move into your own storage (LESE-397.3)", () => {
 		await click(view?.getButton("Move") as HTMLElement);
 		expect(view?.text()).toContain("Couldn't check who reads this book from you.");
 		expect(radio("connection:c2").disabled).toBe(true);
+	});
+});
+
+describe("Move sheet into your own storage (LESE-412.4)", () => {
+	const other = { ...bucket, id: "c2", label: "Office bucket" };
+	const deviceSwitch = () =>
+		view?.container.querySelector(
+			'[role="switch"][aria-label="Remove the copy on this device"]',
+		) as HTMLButtonElement | null;
+	const confirmMove = async () => {
+		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
+		await click(
+			[...sheet.querySelectorAll("button")].find((b) => b.textContent === "Move") as HTMLElement,
+		);
+	};
+
+	it("fetches a file that is only in Lesefluss cloud first, and removes the copy here by default", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		env.synced = inCloud();
+		await show({ ...pageBook, filePath: null });
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(radio("connection:c2").disabled).toBe(false);
+		expect(view?.text()).toContain("The file is downloaded here first.");
+		await act(async () => radio("connection:c2").click());
+		expect(deviceSwitch()?.getAttribute("aria-checked")).toBe("true");
+		await confirmMove();
+		await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
+		expect(env.downloadOriginalFile).toHaveBeenCalledOnce();
+		expect(env.moveToConnection).toHaveBeenCalledWith(
+			"b1",
+			"c2",
+			expect.objectContaining({ keepDeviceCopy: false }),
+		);
+	});
+
+	it("stores into the folder picked in the sheet, and removes this device's copy when switched on", async () => {
+		env.movesPlaces = true;
+		env.connections = [other];
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		await act(async () => radio("connection:c2").click());
+		expect(view?.text()).toContain("Folder: Top folder");
+		expect(deviceSwitch()?.getAttribute("aria-checked")).toBe("false");
+		await click(view?.getButton("Change folder in Office bucket") as HTMLElement);
+		const folderRow = () =>
+			[...(view?.container.querySelectorAll("button") ?? [])].find(
+				(b) => b.textContent?.trim() === "new",
+			);
+		await vi.waitFor(() => expect(folderRow()).toBeTruthy());
+		await click(folderRow() as HTMLElement);
+		await vi.waitFor(() => expect(view?.getButton("Use this folder")).toBeTruthy());
+		await flush();
+		await click(view?.getButton("Use this folder") as HTMLElement);
+		expect(view?.text()).toContain("Folder: new");
+		await act(async () => deviceSwitch()?.click());
+		await confirmMove();
+		await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
+		expect(env.downloadOriginalFile).not.toHaveBeenCalled();
+		expect(env.moveToConnection).toHaveBeenCalledWith(
+			"b1",
+			"c2",
+			expect.objectContaining({ folder: "books/new/", keepDeviceCopy: false }),
+		);
 	});
 });
 

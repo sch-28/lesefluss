@@ -58,6 +58,8 @@ export type MoveTargetsInput = {
 	textSyncs: boolean;
 	/** The file can be downloaded here from the connection it is in: set up here, and this device keeps files. */
 	canFetchHere: boolean;
+	/** This device can keep a downloaded file, so a move can fetch Lesefluss cloud's copy first. */
+	canKeepFiles: boolean;
 	isUnreadable: boolean;
 	fileBytes: number | null;
 	cloudSpace: { usedBytes: number; quotaBytes: number } | null;
@@ -259,26 +261,22 @@ function connectionTarget(input: MoveTargetsInput, c: TargetConnection): MoveTar
 			{ move: "to-connection" },
 		);
 	}
-	if (!input.hasFileHere)
-		return target(
-			id,
-			c.label,
-			current.kind === "cloud"
-				? input.isTextBook
-					? "Download the original here first: the file is stored from this device."
-					: "Open the book here first to download its file: the file is stored from this device."
-				: "The file isn't on this device.",
-		);
+	const fetchesFromCloud = !input.hasFileHere && current.kind === "cloud";
+	if (!input.hasFileHere && !fetchesFromCloud)
+		return target(id, c.label, "The file isn't on this device.");
+	if (fetchesFromCloud && !input.canKeepFiles)
+		return target(id, c.label, "This device can't download the file to store it there.");
 	if (input.isUnreadable) return target(id, c.label, UPLOAD_REASONS.unreadable);
 	if (!input.isOnline) return target(id, c.label, OFFLINE);
 	const blocked = readersBlock(input, c);
 	if (blocked) return blocked;
 	const frees = current.kind === "cloud" ? CLOUD_COPY_GOES : "";
 	const size = input.fileBytes === null ? "" : ` Stores ${formatBytes(input.fileBytes)}.`;
+	const fetches = fetchesFromCloud ? FETCHES_FIRST : "";
 	return target(
 		id,
 		c.label,
-		`Your devices with this connection can open it from here.${size}${frees}`,
+		`Your devices with this connection can open it from here.${size}${frees}${fetches}`,
 		{
 			move: "to-connection",
 		},

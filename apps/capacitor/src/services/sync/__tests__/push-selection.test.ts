@@ -25,7 +25,6 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
-		customCover: null,
 		customCoverUpdatedAt: 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,

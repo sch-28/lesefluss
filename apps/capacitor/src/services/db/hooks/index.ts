@@ -77,6 +77,7 @@ export const queryHooks = {
 	useBookCover: bookHooks.useBookCover,
 	/** The cover from the book's file, ignoring a picked one: the cover a reset goes back to. */
 	useBookFileCover: bookHooks.useBookFileCover,
+	useBookCustomCover: bookHooks.useBookCustomCover,
 	/** The stored chapters alone, for a view that never loads the text. */
 	useStoredChapters: bookHooks.useStoredChapters,
 

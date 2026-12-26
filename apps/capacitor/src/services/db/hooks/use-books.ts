@@ -90,6 +90,15 @@ function useBookFileCover(id: string) {
 	});
 }
 
+/** The reader's picked cover, null when none is picked. */
+function useBookCustomCover(id: string) {
+	return useQuery({
+		queryKey: bookKeys.customCover(id),
+		queryFn: () => queries.getBookCustomCover(id),
+		enabled: !!id,
+	});
+}
+
 function useStoredChapters(id: string, { enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: bookKeys.chapters(id),
@@ -349,6 +358,7 @@ export const bookHooks = {
 	useBookContent,
 	useBookCover,
 	useBookFileCover,
+	useBookCustomCover,
 	useStoredChapters,
 	useBookImages,
 	useBookWordIndex,

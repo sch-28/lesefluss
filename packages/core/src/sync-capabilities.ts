@@ -1,4 +1,5 @@
 import { FIRST_CONTENT_REV, MAX_CONTENT_REV, textChangedSince } from "./book-revisions";
+import { PICTURE_DELTA_CAPABILITY } from "./sync-pictures";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -23,7 +24,8 @@ export type SyncCapability =
 	| typeof PLACE_MOVES_CAPABILITY
 	| typeof STORAGE_COPIES_CAPABILITY
 	| typeof ORIGINAL_FORMATS_V2_CAPABILITY
-	| typeof TEXT_ORIGINALS_YIELD_CAPABILITY;
+	| typeof TEXT_ORIGINALS_YIELD_CAPABILITY
+	| typeof PICTURE_DELTA_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -132,6 +134,7 @@ export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	CONNECTOR_SHARING_CAPABILITY,
 	PLACE_MOVES_CAPABILITY,
 	TEXT_ORIGINALS_YIELD_CAPABILITY,
+	PICTURE_DELTA_CAPABILITY,
 ];
 
 /**

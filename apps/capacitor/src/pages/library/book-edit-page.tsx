@@ -56,8 +56,9 @@ export function wordCountFact(words: number): string | null {
 const BookEditPage: React.FC<Props> = ({ id }) => {
 	const { data: book, isPending } = queryHooks.useBook(id);
 	const membership = queryHooks.useSeriesMembershipForBook(id);
+	const customCover = queryHooks.useBookCustomCover(id);
 
-	if (isPending || membership.isPending) {
+	if (isPending || membership.isPending || customCover.isPending) {
 		return <p className="p-6 text-center text-muted-foreground text-sm">Loading…</p>;
 	}
 	if (!book) {
@@ -77,6 +78,7 @@ const BookEditPage: React.FC<Props> = ({ id }) => {
 			key={book.id}
 			book={book}
 			membership={membership.data ?? null}
+			savedCover={customCover.data ?? null}
 		/>
 	);
 };
@@ -84,7 +86,8 @@ const BookEditPage: React.FC<Props> = ({ id }) => {
 const EditBookForm: React.FC<{
 	book: Book;
 	membership: SeriesMembership | null;
-}> = ({ book, membership }) => {
+	savedCover: string | null;
+}> = ({ book, membership, savedCover }) => {
 	const router = useRouter();
 	const isWide = useIsWideLayout();
 	const [initial] = useState<BookEditValues>(() => bookToEditValues(book));
@@ -112,7 +115,7 @@ const EditBookForm: React.FC<{
 		[catalogMeta],
 	);
 
-	const isCoverDirty = pickedCover !== undefined && pickedCover !== book.customCover;
+	const isCoverDirty = pickedCover !== undefined && pickedCover !== savedCover;
 	const isDirty =
 		isEditDirty(initial, form.values, form.tagDraft) ||
 		isSeriesDirty(membership, seriesChoice) ||
@@ -191,7 +194,7 @@ const EditBookForm: React.FC<{
 				coverControls={
 					<BookCoverPicker
 						hasCover={cover != null}
-						hasCustomCover={(pickedCover === undefined ? book.customCover : pickedCover) !== null}
+						hasCustomCover={(pickedCover === undefined ? savedCover : pickedCover) !== null}
 						onPick={setPickedCover}
 					/>
 				}

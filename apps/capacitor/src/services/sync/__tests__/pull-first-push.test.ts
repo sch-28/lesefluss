@@ -30,6 +30,7 @@ vi.mock("../../push", () => ({
 vi.mock("../../db/queries", () => ({
 	queries: {
 		getBooksForSync: vi.fn(async () => []),
+		getAllEntries: vi.fn(async () => []),
 		getSettings: vi.fn(async () => ({
 			syncHighlights: false,
 			syncGlossary: false,
@@ -206,5 +207,19 @@ describe("sign-out", () => {
 		await signOut();
 		off();
 		expect(Date.now() - startedAt).toBeLessThan(4000);
+	});
+});
+
+describe("the pull's picture list (LESE-412.3)", () => {
+	it("names this device's covers and keeps only what the answer says the server holds", async () => {
+		const { queries } = await import("../../db/queries");
+		vi.mocked(queries.getBooksForSync).mockResolvedValueOnce([
+			{ id: "b1", customCoverUpdatedAt: 5, deleted: false },
+		] as never);
+		preferenceStore.set("sync_server_pictures", JSON.stringify({ "b:b1": "5" }));
+		await pullSync();
+		const [, init] = pulls()[0] ?? [];
+		expect(new Headers(init?.headers).get("X-Sync-Have-Pictures")).toContain("b:b1@5");
+		expect(JSON.parse(preferenceStore.get("sync_server_pictures") ?? "null")).toEqual({});
 	});
 });

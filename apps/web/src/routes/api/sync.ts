@@ -2,6 +2,7 @@ import {
 	BOOK_REVISIONS_CAPABILITY,
 	parseSyncCapabilities,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_PICTURES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	type SyncBook,
 	type SyncPush,
@@ -45,6 +46,7 @@ import {
 } from "~/lib/sync-collection-upsert";
 import { upsertSyncConnectors } from "~/lib/sync-connector-upsert";
 import { upsertSyncCustomThemes } from "~/lib/sync-custom-theme-upsert";
+import { admitGlossaryImages } from "~/lib/sync-glossary-images";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
@@ -186,7 +188,13 @@ export const Route = createFileRoute("/api/sync")({
 				const haveIds = new Set(
 					(request.headers.get("x-sync-have") ?? "").split(",").filter(Boolean),
 				);
-				return answerPull(userId, request, haveIds, request.headers.get(SYNC_HAVE_REVS_HEADER));
+				return answerPull(
+					userId,
+					request,
+					haveIds,
+					request.headers.get(SYNC_HAVE_REVS_HEADER),
+					request.headers.get(SYNC_HAVE_PICTURES_HEADER),
+				);
 			},
 
 			// -----------------------------------------------------------------
@@ -264,9 +272,16 @@ export const Route = createFileRoute("/api/sync")({
 					// want-to-reading transition for the feed.
 					const books = withFirstSittings(anchors.books, anchors.readingSessions);
 					const { highlights } = anchors;
-					const glossaryEntries = (payload.glossaryEntries ?? []).filter(
-						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
+					const pictureRoom = Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes);
+					const glossaryImages = await admitGlossaryImages(
+						tx,
+						userId,
+						(payload.glossaryEntries ?? []).filter(
+							(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
+						),
+						pictureRoom,
 					);
+					const glossaryEntries = glossaryImages.admitted;
 					// A book whose anchors were left out is as unknown to this push as a
 					// withheld one: what it lacks of them is no deletion, and it may not
 					// revert newer rows.
@@ -542,7 +557,7 @@ export const Route = createFileRoute("/api/sync")({
 							tx,
 							userId,
 							payload.collections,
-							Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes),
+							Math.max(0, pictureRoom - glossaryImages.grownBytes),
 						);
 					}
 					if (payload.collectionBooks) {
@@ -603,6 +618,9 @@ export const Route = createFileRoute("/api/sync")({
 								.map((r) => ({ bookId: r.bookId, contentRev: r.rev })),
 						}),
 						...(refusedCovers.length > 0 && { refusedCollectionCoverIds: refusedCovers }),
+						...(glossaryImages.refused.length > 0 && {
+							refusedGlossaryImageIds: glossaryImages.refused,
+						}),
 						...(revisions.refused.size > 0 && {
 							refusedRevisions: [...revisions.refused].map(([bookId, reason]) => ({
 								bookId,
@@ -621,6 +639,7 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.placedBookIds !== undefined ||
 					stamps.refusedRevisions !== undefined ||
 					stamps.refusedCollectionCoverIds !== undefined ||
+					stamps.refusedGlossaryImageIds !== undefined ||
 					stamps.admittedRevisions !== undefined;
 
 				try {

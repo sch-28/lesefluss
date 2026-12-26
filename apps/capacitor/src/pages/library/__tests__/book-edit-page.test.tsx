@@ -23,6 +23,7 @@ const updateBook = vi.fn(async (_vars: unknown) => {});
 const saveSeries = vi.fn(async (_vars: unknown) => {});
 const setCustomCover = vi.fn(async (_vars: unknown) => {});
 const PICKED = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
+const saved = { cover: null as string | null };
 const prepareBookCoverImage = vi.hoisted(() =>
 	vi.fn(
 		async (_file: Blob): Promise<{ ok: true; image: string } | { ok: false; reason: string }> => ({
@@ -79,6 +80,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useSaveBookSeries: () => ({ mutateAsync: saveSeries, isPending: false }),
 		useSetBookCustomCover: () => ({ mutateAsync: setCustomCover, isPending: false }),
 		useBookFileCover: () => ({ data: null }),
+		useBookCustomCover: () => ({ data: saved.cover, isPending: false }),
 	},
 }));
 
@@ -153,6 +155,7 @@ async function pickCover() {
 
 beforeEach(async () => {
 	sync.isLoggedIn = true;
+	saved.cover = null;
 	updateBook.mockClear();
 	saveSeries.mockClear();
 	setCustomCover.mockClear();
@@ -236,6 +239,16 @@ describe("BookEditPage", () => {
 		expect(document.querySelector(`img[src="${PICKED}"]`)).not.toBeNull();
 		await click(button("Save"));
 		expect(setCustomCover).toHaveBeenCalledWith({ id: "b1", image: PICKED });
+	});
+
+	it("knows a saved custom cover from its own table and offers the book's cover back (LESE-412.3)", async () => {
+		rendered.unmount();
+		saved.cover = PICKED;
+		router = makeRouter();
+		rendered = await render(<RouterProvider router={router} />);
+		await flush();
+		expect(rendered.text()).toContain("Use the book's cover");
+		expect(button("Save").hasAttribute("disabled")).toBe(true);
 	});
 
 	it("shows the reason for a refused file and keeps the old cover", async () => {

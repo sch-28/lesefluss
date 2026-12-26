@@ -18,8 +18,8 @@ export const Route = createFileRoute("/api/sync/pull")({
 				if (limited) return limited;
 				const parsed = SyncPullBodySchema.safeParse(await request.json().catch(() => null));
 				if (!parsed.success) return Response.json({ error: "Invalid pull" }, { status: 400 });
-				const { have, haveRevs } = parsed.data;
-				return answerPull(userId, request, new Set(have), haveRevs ?? null);
+				const { have, haveRevs, havePictures } = parsed.data;
+				return answerPull(userId, request, new Set(have), haveRevs ?? null, havePictures ?? null);
 			},
 		},
 	},

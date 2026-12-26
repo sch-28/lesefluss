@@ -108,14 +108,14 @@ describe("New books go to (LESE-397.5)", () => {
 		await vi.waitFor(() => expect(view?.text()).toContain("No folders in here."));
 		await flush();
 		await click(view?.getButton("Use this folder") as HTMLElement);
-		expect(view?.text()).toContain("Folder: books/new/");
+		expect(view?.text()).toContain("Folder: new");
 		await click(view?.getButton("Save") as HTMLElement);
 		expect(newBooksPlace()).toEqual({
 			kind: "connection",
 			connectionId: "c1",
 			folder: "books/new/",
 		});
-		expect(view?.text()).toContain("My bucket · books/new/");
+		expect(view?.text()).toContain("My bucket · new");
 	});
 
 	it("offers no connection that can't store books, with the reason", async () => {

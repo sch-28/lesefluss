@@ -130,11 +130,15 @@ import {
 	upsertConnectors,
 } from "./connectors";
 import {
+	getBookCustomCover,
 	getBookDisplayCover,
+	getCustomCovers,
 	getOversizedCovers,
 	getStoredCover,
 	replaceStoredCover,
 	setBookCustomCover,
+	takeServerCustomCover,
+	writeCustomCoverImage,
 } from "./covers";
 import { getAllCustomThemesForSync, upsertCustomThemes } from "./custom-themes";
 import {
@@ -342,6 +346,10 @@ export const queries = {
 	getStoredCover,
 	getBookDisplayCover,
 	setBookCustomCover,
+	getBookCustomCover,
+	getCustomCovers,
+	takeServerCustomCover,
+	writeCustomCoverImage,
 	replaceStoredCover,
 
 	// Highlights

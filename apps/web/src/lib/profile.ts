@@ -17,6 +17,7 @@ import {
 } from "./account-reauth";
 import { auth } from "./auth";
 import { checkLimit } from "./rate-limit";
+import { servedBookCover } from "./social/profile-view";
 
 async function requireSession() {
 	const request = getRequest();
@@ -59,7 +60,7 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 				bookId: syncBooks.bookId,
 				title: syncBooks.title,
 				author: syncBooks.author,
-				coverImage: syncBooks.coverImage,
+				coverImage: servedBookCover,
 				wordPosition: syncBooks.wordPosition,
 				fileSize: syncBooks.fileSize,
 				wordCount: syncBooks.wordCount,

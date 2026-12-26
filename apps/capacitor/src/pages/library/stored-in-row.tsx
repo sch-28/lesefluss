@@ -194,7 +194,10 @@ function StoredInBody({
 	// biome-ignore lint/style/noNonNullAssertion: own page books carry it, and hasOwnFile admits no text book without it.
 	const sha256 = book.sourceSha256!;
 
-	const moveOf = (target: MoveTarget, { removeOld }: MoveChoiceOptions): Move | null => {
+	const moveOf = (
+		target: MoveTarget,
+		{ removeOld, folder, removeDeviceCopy }: MoveChoiceOptions,
+	): Move | null => {
 		switch (target.move) {
 			case "upload":
 				return { kind: "to-cloud" };
@@ -212,6 +215,8 @@ function StoredInBody({
 					connectionId: target.id.slice("connection:".length),
 					fromStorage: current.kind === "storage",
 					removeOld,
+					...(folder !== undefined && { folder }),
+					keepDeviceCopy: !removeDeviceCopy,
 				};
 			case "leave-to-device":
 				return { kind: "leave", to: "device", removeOld };
@@ -271,6 +276,7 @@ function StoredInBody({
 				isTextBook,
 				textSyncs,
 				canFetchHere: !!placeConnection?.connectedHere && canKeepOriginals(),
+				canKeepFiles: canKeepOriginals(),
 				isUnreadable: state.kind === "unreadable",
 				fileBytes:
 					"bytes" in state && typeof state.bytes === "number" ? state.bytes : sync.storedBytes,
@@ -442,6 +448,7 @@ function StoredInBody({
 				title={book.title}
 				targets={targets}
 				oldPlace={oldPlace}
+				hasFileHere={sync.hasFileHere}
 				isSignedIn={isLoggedIn}
 				onMove={runMove}
 			/>

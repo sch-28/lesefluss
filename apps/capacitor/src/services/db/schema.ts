@@ -196,8 +196,7 @@ export const books = sqliteTable("books", {
 	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
 	pageOptions: text("page_options"),
 	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),
-	/** A cover the reader picked (base64 data URL), shown instead of the file's; stamped by `customCoverUpdatedAt`. */
-	customCover: text("custom_cover"),
+	/** Stamps the picture in `book_custom_covers`; a stamp without a row there is a reset to the file's cover. */
 	customCoverUpdatedAt: integer("custom_cover_updated_at").notNull().default(0),
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
@@ -456,6 +455,15 @@ export const originalUploads = sqliteTable("original_uploads", {
 	/** `failed`: the reason shown; `refused`: JSON `{needed, free, quota}`. */
 	error: text("error"),
 	updatedAt: integer("updated_at").notNull(),
+});
+
+/**
+ * The cover a reader picked for a book (base64 data URL), shown instead of the
+ * file's. Off the `books` row so whole-row book reads do not load it.
+ */
+export const bookCustomCovers = sqliteTable("book_custom_covers", {
+	bookId: text("book_id").primaryKey(),
+	image: text("image").notNull(),
 });
 
 /**

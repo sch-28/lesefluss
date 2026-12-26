@@ -4,7 +4,17 @@
 // sync route against Postgres. Skipped when DATABASE_URL is unset;
 // `bash scripts/integration-pg.sh` provides one.
 import { randomUUID } from "node:crypto";
-import type { SyncBook, SyncGlossaryEntry, SyncPayload, SyncResponse } from "@lesefluss/core";
+import {
+	bookPictureKey,
+	formatHavePictures,
+	glossaryPictureKey,
+	pictureFingerprint,
+	SYNC_HAVE_PICTURES_HEADER,
+	type SyncBook,
+	type SyncGlossaryEntry,
+	type SyncPayload,
+	type SyncResponse,
+} from "@lesefluss/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
@@ -65,9 +75,11 @@ describe.skipIf(!hasDb)("picked images through sync (integration)", () => {
 		});
 	}
 
-	async function pull(): Promise<SyncResponse> {
+	async function pull(pictures?: Map<string, string>): Promise<SyncResponse> {
+		const headers: Record<string, string> = { ...APP };
+		if (pictures) headers[SYNC_HAVE_PICTURES_HEADER] = formatHavePictures(pictures);
 		const res = await syncHandlers.GET({
-			request: new Request("https://lesefluss.test/api/sync", { headers: APP }),
+			request: new Request("https://lesefluss.test/api/sync", { headers }),
 			context: { user: { id: userId } },
 		});
 		expect(res.ok).toBe(true);
@@ -172,6 +184,86 @@ describe.skipIf(!hasDb)("picked images through sync (integration)", () => {
 		test("refuses a picture past the cap", async () => {
 			const big = `${PNG_A}${"A".repeat(20_000)}`;
 			expect((await push([], [entry({ image: big })])).status).toBe(400);
+		});
+	});
+
+	describe("only changed pictures travel (LESE-412.3)", () => {
+		test("a pull leaves out the cover a device already holds at that revision", async () => {
+			await push([book({ customCover: PNG_A, customCoverUpdatedAt: 2_000 })]);
+			const held = await pull(new Map([[bookPictureKey(ID), "2000"]]));
+			expect(held.books[0]).not.toHaveProperty("customCover");
+			expect(held.books[0]).not.toHaveProperty("customCoverUpdatedAt");
+			const stale = await pull(new Map([[bookPictureKey(ID), "1000"]]));
+			expect(stale.books[0]).toMatchObject({ customCover: PNG_A, customCoverUpdatedAt: 2_000 });
+		});
+
+		test("a pull tells a device that lists a cover the server lacks that it holds none", async () => {
+			await push([book()]);
+			const pulled = await pull(new Map([[bookPictureKey(ID), "2000"]]));
+			expect(pulled.books[0]?.customCoverUpdatedAt).toBeNull();
+			const unlisted = await pull(new Map());
+			expect(unlisted.books[0]).not.toHaveProperty("customCoverUpdatedAt");
+		});
+
+		test("a pull leaves out a glossary picture the device holds, and sends a changed one", async () => {
+			await push([], [entry({ image: PNG_A })]);
+			const held = await pull(
+				new Map([[glossaryPictureKey("gloss-1"), pictureFingerprint(PNG_A)]]),
+			);
+			expect(held.glossaryEntries[0]).not.toHaveProperty("image");
+			const stale = await pull(
+				new Map([[glossaryPictureKey("gloss-1"), pictureFingerprint(PNG_B)]]),
+			);
+			expect(stale.glossaryEntries[0]?.image).toBe(PNG_A);
+		});
+
+		test("a removed glossary picture still reaches a device that holds one", async () => {
+			await push([], [entry({ image: PNG_A })]);
+			await push([], [entry({ image: null, updatedAt: 2_000 })]);
+			const pulled = await pull(
+				new Map([[glossaryPictureKey("gloss-1"), pictureFingerprint(PNG_A)]]),
+			);
+			expect(pulled.glossaryEntries[0]?.image).toBeNull();
+		});
+
+		test("a pushed cover without the picture keeps the stored one", async () => {
+			await push([book({ customCover: PNG_A, customCoverUpdatedAt: 2_000 })]);
+			await push([book({ updatedAt: 3_000 })]);
+			const [row] = await db.select().from(syncBooks).where(eq(syncBooks.userId, userId));
+			expect(row?.customCover).toBe(PNG_A);
+		});
+	});
+
+	describe("glossary pictures count toward the content quota (LESE-412.3)", () => {
+		afterAll(() => vi.unstubAllEnvs());
+
+		test("a picture past the quota is refused and the stored one stays", async () => {
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(PNG_A.length + PNG_B.length - 1));
+			await push([], [entry({ image: PNG_A })]);
+			const res = await push(
+				[],
+				[entry({ image: PNG_A }), entry({ entryId: "gloss-2", image: PNG_B })],
+			);
+			expect(res.ok).toBe(true);
+			const stamps = (await res.json()) as { refusedGlossaryImageIds?: string[] };
+			expect(stamps.refusedGlossaryImageIds).toEqual(["gloss-2"]);
+			const rows = await db
+				.select()
+				.from(syncGlossaryEntries)
+				.where(eq(syncGlossaryEntries.userId, userId));
+			expect(rows.find((r) => r.entryId === "gloss-1")?.image).toBe(PNG_A);
+			expect(rows.find((r) => r.entryId === "gloss-2")?.image ?? null).toBeNull();
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "");
+		});
+
+		test("a glossary picture leaves less room for a book cover", async () => {
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(PNG_A.length + 20));
+			await push([], [entry({ image: PNG_A })]);
+			const res = await push([
+				book({ content: "", wordCount: 0, customCover: PNG_B, customCoverUpdatedAt: 2_000 }),
+			]);
+			expect(res.status).toBe(413);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "");
 		});
 	});
 });

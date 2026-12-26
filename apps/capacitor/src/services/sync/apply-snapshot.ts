@@ -190,8 +190,9 @@ export function buildBookRowFromServer(
 		mergedInto: null,
 		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
 		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,
-		customCover: serverBook.customCover ?? null,
-		customCoverUpdatedAt: serverBook.customCoverUpdatedAt ?? 0,
+		// Without its picture the stamp would claim one this device never got.
+		customCoverUpdatedAt:
+			serverBook.customCover === undefined ? 0 : (serverBook.customCoverUpdatedAt ?? 0),
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		size: serverBook.fileSize ?? 0,
@@ -518,6 +519,10 @@ export async function applySnapshot(
 				if (!parentSeries || parentSeries.deleted) continue;
 			}
 			const isChapter = !!serverBook.seriesId;
+			// Before the row: a row stamped with a picture it lacks would be a reset.
+			if (typeof serverBook.customCover === "string") {
+				await queries.writeCustomCoverImage(serverBook.bookId, serverBook.customCover);
+			}
 			if (backup) {
 				// The server assigns origin keys per account on the next push.
 				const row = {

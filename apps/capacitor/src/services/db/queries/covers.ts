@@ -1,7 +1,7 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
-import { bookContent, books, series } from "../schema";
+import { bookContent, bookCustomCovers, books, series } from "../schema";
 
 export type StoredCover = { table: "book" | "series"; id: string };
 
@@ -63,9 +63,10 @@ export async function replaceStoredCover(
 /** The cover a book shows: the one the reader picked, else the file's. */
 export async function getBookDisplayCover(id: string): Promise<string | null> {
 	const rows = await db
-		.select({ customCover: books.customCover, coverImage: bookContent.coverImage })
+		.select({ customCover: bookCustomCovers.image, coverImage: bookContent.coverImage })
 		.from(books)
 		.leftJoin(bookContent, eq(bookContent.bookId, books.id))
+		.leftJoin(bookCustomCovers, eq(bookCustomCovers.bookId, books.id))
 		.where(eq(books.id, id));
 	const row = rows[0];
 	return row?.customCover ?? row?.coverImage ?? null;
@@ -81,11 +82,69 @@ export async function setBookCustomCover(
 	image: string | null,
 	occurredAt: number = serverNow(),
 ): Promise<void> {
+	await writeCustomCoverImage(id, image);
 	await db
 		.update(books)
-		.set({
-			customCover: image,
-			customCoverUpdatedAt: sql`max(${books.customCoverUpdatedAt} + 1, ${occurredAt})`,
-		})
+		.set({ customCoverUpdatedAt: sql`max(${books.customCoverUpdatedAt} + 1, ${occurredAt})` })
 		.where(eq(books.id, id));
+}
+
+/** The reader's pick for a book's cover, null when none is picked. */
+export async function getBookCustomCover(id: string): Promise<string | null> {
+	const [row] = await db
+		.select({ image: bookCustomCovers.image })
+		.from(bookCustomCovers)
+		.where(eq(bookCustomCovers.bookId, id));
+	return row?.image ?? null;
+}
+
+// Keeps each statement well under SQLite's bound-parameter limit.
+const ID_CHUNK = 500;
+
+/** The picked covers of these books; a book without one is left out. */
+export async function getCustomCovers(ids: readonly string[]): Promise<Map<string, string>> {
+	const covers = new Map<string, string>();
+	for (let i = 0; i < ids.length; i += ID_CHUNK) {
+		const rows = await db
+			.select()
+			.from(bookCustomCovers)
+			.where(inArray(bookCustomCovers.bookId, ids.slice(i, i + ID_CHUNK)));
+		for (const row of rows) covers.set(row.bookId, row.image);
+	}
+	return covers;
+}
+
+/**
+ * Takes a cover the server holds at `revision`, unless this device's pick is
+ * as new. The picture lands before its stamp: a stamp without its picture would
+ * tell the next pull this device already holds it.
+ */
+export async function takeServerCustomCover(
+	id: string,
+	image: string | null,
+	revision: number,
+): Promise<void> {
+	const isNewer = lt(books.customCoverUpdatedAt, revision);
+	const [local] = await db
+		.select({ id: books.id })
+		.from(books)
+		.where(and(eq(books.id, id), isNewer));
+	if (!local) return;
+	await writeCustomCoverImage(id, image);
+	await db
+		.update(books)
+		.set({ customCoverUpdatedAt: revision })
+		.where(and(eq(books.id, id), isNewer));
+}
+
+/** Stores a book's picked picture, or with null removes it; the stamp is the caller's to set. */
+export async function writeCustomCoverImage(id: string, image: string | null): Promise<void> {
+	if (image === null) {
+		await db.delete(bookCustomCovers).where(eq(bookCustomCovers.bookId, id));
+		return;
+	}
+	await db
+		.insert(bookCustomCovers)
+		.values({ bookId: id, image })
+		.onConflictDoUpdate({ target: bookCustomCovers.bookId, set: { image } });
 }

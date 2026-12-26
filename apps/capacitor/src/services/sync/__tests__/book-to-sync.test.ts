@@ -28,7 +28,6 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		chapterIndex: null,
 		chapterSourceUrl: null,
 		chapterStatus: "fetched",
-		customCover: null,
 		customCoverUpdatedAt: 0,
 		...overrides,
 	} as Book;

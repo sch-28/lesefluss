@@ -202,7 +202,13 @@ export async function moveOutToCloud(
 export async function moveBetweenConnections(
 	bookId: string,
 	connectionId: string,
-	{ removeOld, signal, onProgress }: MoveOutOptions,
+	{
+		removeOld,
+		signal,
+		onProgress,
+		folder,
+		keepDeviceCopy,
+	}: MoveOutOptions & Partial<Pick<ConnectionMoveOptions, "folder" | "keepDeviceCopy">>,
 	moveProgress: ConnectionMoveOptions["onProgress"],
 	deps: MoveOutDeps = defaultDeps,
 ): Promise<"moved"> {
@@ -210,8 +216,9 @@ export async function moveBetweenConnections(
 	dropPendingLeave(bookId);
 	const oldFile = oldFileOf(book, removeOld);
 	return deps.toConnection(bookId, connectionId, {
-		keepDeviceCopy: !fetched,
+		keepDeviceCopy: keepDeviceCopy ?? !fetched,
 		...(oldFile ? { oldFile } : {}),
+		...(folder !== undefined ? { folder } : {}),
 		signal,
 		onProgress: moveProgress,
 	});

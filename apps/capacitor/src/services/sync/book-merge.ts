@@ -71,12 +71,11 @@ export type BookMergeUpdate = Partial<
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
-		| "customCover"
 		| "customCoverUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
 		| "placeUpdatedAt"
-	>
+	> & { customCover: string | null }
 >;
 
 /**
