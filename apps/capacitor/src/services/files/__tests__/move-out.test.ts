@@ -9,6 +9,7 @@ import {
 	moveOutToCloud,
 	moveOutToDevice,
 	pendingLeaves,
+	removeDeviceCopyOnceStored,
 } from "../move-out";
 import { pendingRemovals } from "../pending-removals";
 
@@ -56,6 +57,9 @@ function deps(over: Partial<MoveOutDeps> = {}) {
 		isUploadOpen: async () => true,
 		pushSync: async () => {
 			log.push("push");
+		},
+		runRemovals: async (due) => {
+			log.push(`remove:${[...due.keys()].join(",")}`);
 		},
 		toConnection: async (bookId, connectionId, options) => {
 			log.push(`to:${bookId}@${connectionId} keep=${options.keepDeviceCopy}`);
@@ -211,6 +215,50 @@ describe("moving a file out of the user's storage (LESE-397.4)", () => {
 			JSON.stringify([{ ...entry, oldFile: { ...entry.oldFile, connectionId: "other" } }]),
 		);
 		expect(pendingLeaves()).toEqual([]);
+	});
+
+	it("removes this device's copy only after the upload is stored, when asked (D10)", async () => {
+		const d = deps();
+		await moveOutToCloud("b1", { removeOld: false, removeDeviceCopy: true }, d);
+		await finishPendingLeaves(d);
+		expect(pendingRemovals()).toEqual([]);
+
+		await finishPendingLeaves({ ...d, cloudHolds: async () => new Set([SHA]) });
+		expect(d.log.slice(2)).toEqual(["clear:b1@old", "push"]);
+		// Waits for the push that carries the cleared place, like every other device copy.
+		expect(pendingRemovals()).toEqual([
+			{ bookId: "b1", connectionId: null, sha256: SHA, device: true, cloud: false },
+		]);
+	});
+
+	it("frees an upload's device copy from this device once Lesefluss cloud holds it (D10)", async () => {
+		state.books.set("b1", atPlace({ sourceConnectorId: null, sourcePath: null }));
+		const d = deps();
+		removeDeviceCopyOnceStored("b1", SHA);
+		await finishPendingLeaves(d);
+		expect(d.log).toEqual([]);
+		expect(pendingLeaves()).toHaveLength(1);
+
+		await finishPendingLeaves({ ...d, cloudHolds: async () => new Set([SHA]) });
+		expect(d.log).toEqual(["remove:b1"]);
+		expect(pendingLeaves()).toEqual([]);
+		expect(pendingRemovals()).toEqual([
+			{ bookId: "b1", connectionId: null, sha256: SHA, device: true, cloud: false },
+		]);
+	});
+
+	it("keeps an upload's device copy when the upload was stopped, or the book moved meanwhile (D10)", async () => {
+		state.books.set("b1", atPlace({ sourceConnectorId: null, sourcePath: null }));
+		const d = deps();
+		removeDeviceCopyOnceStored("b1", SHA);
+		await finishPendingLeaves({ ...d, isUploadOpen: async () => false });
+		expect(pendingLeaves()).toEqual([]);
+
+		removeDeviceCopyOnceStored("b1", SHA);
+		state.books.set("b1", atPlace({ sourceConnectorId: "new" }));
+		await finishPendingLeaves({ ...d, cloudHolds: async () => new Set([SHA]) });
+		expect(d.log).toEqual([]);
+		expect(pendingRemovals()).toEqual([]);
 	});
 
 	it("records no leave when the upload can't start", async () => {

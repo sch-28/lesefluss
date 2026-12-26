@@ -616,7 +616,9 @@ describe("CollectionBooksPage", () => {
 			input.dispatchEvent(new Event("change", { bubbles: true }));
 		});
 		await flush();
-		expect(body()).toContain("Use a JPEG, PNG, WebP or GIF image.");
+		expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+			"Use a JPEG, PNG, WebP or GIF image.",
+		);
 		expect(button("Covers of the first books").getAttribute("aria-pressed")).toBe("true");
 	});
 

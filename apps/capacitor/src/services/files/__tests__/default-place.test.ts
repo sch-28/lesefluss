@@ -19,9 +19,8 @@ vi.mock("../../sync/original-upload", async (importOriginal) => ({
 	startOriginalUpload: (book: Book) => write.toCloud(book),
 }));
 
-const { effectivePlace, newBooksPlace, placeNewImport, setNewBooksPlace } = await import(
-	"../default-place"
-);
+const { effectivePlace, newBooksPlace, placeNewImport, setNewBooksPlace, startFolderIn } =
+	await import("../default-place");
 const { _resetMovesForTests, cancelMove, moveView, startMove } = await import("../moves");
 type PlaceDeps = import("../default-place").PlaceDeps;
 
@@ -66,6 +65,12 @@ beforeEach(() => {
 });
 
 describe("the default place for new books (LESE-397.5)", () => {
+	it("starts a connection's folder choice at the New books folder only for that connection (L-6)", () => {
+		expect(startFolderIn(toBucket, "c1")).toBe("books/new/");
+		expect(startFolderIn(toBucket, "c2")).toBe("");
+		expect(startFolderIn({ kind: "device" }, "c1")).toBe("");
+	});
+
 	it("is this device until the user picks another, and holds the pick", () => {
 		expect(newBooksPlace()).toEqual({ kind: "device" });
 		setNewBooksPlace(toBucket);

@@ -29,6 +29,11 @@ vi.mock("../../../services/covers/collection-cover-image", async (importOriginal
 	prepareGlossaryImage,
 }));
 
+const toastSuccess = vi.hoisted(() =>
+	vi.fn((_msg: string, _opts?: { action?: { label: string; onClick: () => void } }) => {}),
+);
+vi.mock("../../../components/toast", () => ({ toast: { success: toastSuccess } }));
+
 const { default: GlossaryEntryModal } = await import("../glossary-entry-modal");
 
 const mother = {
@@ -169,11 +174,23 @@ describe("GlossaryEntryModal picture", () => {
 		expect(view.container.querySelector(`img[src="${PICTURE}"]`)).not.toBeNull();
 	});
 
-	it("removes the picture", async () => {
+	it("removes the picture, and Undo puts it back (M12)", async () => {
+		toastSuccess.mockClear();
 		const onSave = vi.fn();
 		view = await render(modal({ ...mother, image: PICTURE }, onSave));
 		await act(async () => button("Remove picture")?.click());
 		expect(onSave).toHaveBeenCalledWith("g1", { image: null });
+		const action = toastSuccess.mock.calls[0]?.[1]?.action;
+		expect(action?.label).toBe("Undo");
+		action?.onClick();
+		expect(onSave).toHaveBeenLastCalledWith("g1", { image: PICTURE });
+	});
+
+	it("hides the colour swatches while a picture covers the colour (L-51)", async () => {
+		view = await render(modal({ ...mother, image: PICTURE }, vi.fn()));
+		expect(view.container.querySelector('[aria-label="Color red"]')).toBeNull();
+		await view.rerender(modal({ ...mother, image: null }, vi.fn()));
+		expect(view.container.querySelector('[aria-label^="Color "]')).not.toBeNull();
 	});
 
 	it("shows why a file was refused and saves nothing", async () => {

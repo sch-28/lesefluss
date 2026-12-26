@@ -35,7 +35,11 @@ vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: {} }),
 		useSaveSettings: () => ({ mutate: vi.fn() }),
+		useConnections: () => ({ data: [] }),
 	},
+}));
+vi.mock("@/services/db/hooks/use-server-moves-places", () => ({
+	useServerMovesPlaces: () => true,
 }));
 
 const { Route } = await import("../../../routes/tabs/settings/sync");
@@ -67,6 +71,13 @@ beforeEach(() => {
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+});
+
+describe("New books go to (D11)", () => {
+	it("is reachable from the Lesefluss cloud page", async () => {
+		view = await renderSync();
+		expect(button("New books go to")?.textContent).toContain("This device.");
+	});
 });
 
 describe("Sign out", () => {

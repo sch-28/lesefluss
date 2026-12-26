@@ -21,6 +21,7 @@ import { Trash2, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { ImagePickControls } from "../../components/image-pick-controls";
+import { toast } from "../../components/toast";
 import { prepareGlossaryImage } from "../../services/covers/collection-cover-image";
 import type { GlossaryEntry } from "../../services/db/schema";
 import GlossaryAvatar, { colorFromLabel } from "./glossary-avatar";
@@ -133,6 +134,15 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 		}
 	}, [entry]);
 
+	const handlePicturePick = (target: GlossaryEntry, image: string | null) => {
+		onSave(target.id, { image });
+		const previous = target.image;
+		if (image !== null || !previous) return;
+		toast.success("Picture removed", {
+			action: { label: "Undo", onClick: () => onSave(target.id, { image: previous }) },
+		});
+	};
+
 	const handleColorChange = (next: string) => {
 		if (!entry) return;
 		setColor(next);
@@ -220,31 +230,34 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 						</blockquote>
 					)}
 
-					<div className="flex flex-wrap gap-2">
-						{GLOSSARY_PALETTE.map((c) => {
-							const isActive = (c.value === "" && color === "") || color === c.value;
-							return (
-								<button
-									key={c.name}
-									type="button"
-									className={cn(
-										"size-7 rounded-full border-2 transition-transform",
-										isActive ? "scale-110 border-foreground" : "border-border",
-									)}
-									style={{
-										background: c.value === "" ? colorFromLabel(effectiveLabel) : c.value,
-									}}
-									onClick={() => handleColorChange(c.value)}
-									aria-label={`Color ${c.name}`}
-								/>
-							);
-						})}
-					</div>
+					{/* A picture covers the colour in every marker, so a swatch would change nothing visible (L-51). */}
+					{!entry?.image && (
+						<div className="flex flex-wrap gap-2">
+							{GLOSSARY_PALETTE.map((c) => {
+								const isActive = (c.value === "" && color === "") || color === c.value;
+								return (
+									<button
+										key={c.name}
+										type="button"
+										className={cn(
+											"size-7 rounded-full border-2 transition-transform",
+											isActive ? "scale-110 border-foreground" : "border-border",
+										)}
+										style={{
+											background: c.value === "" ? colorFromLabel(effectiveLabel) : c.value,
+										}}
+										onClick={() => handleColorChange(c.value)}
+										aria-label={`Color ${c.name}`}
+									/>
+								);
+							})}
+						</div>
+					)}
 
 					{entry && (
 						<GlossaryImagePicker
 							hasImage={!!entry.image}
-							onPick={(image) => onSave(entry.id, { image })}
+							onPick={(image) => handlePicturePick(entry, image)}
 						/>
 					)}
 
@@ -327,10 +340,10 @@ const GlossaryImagePicker: React.FC<{
 }> = ({ hasImage, onPick }) => (
 	<ImagePickControls
 		pickLabel={hasImage ? "Change picture" : "Add picture"}
-		hint="A JPEG, PNG, WebP or GIF, cropped square and synced."
+		fit="cropped square"
 		prepare={prepareGlossaryImage}
 		onPick={onPick}
-		reset={hasImage ? { label: "Remove picture", icon: X } : undefined}
+		reset={{ label: "Remove picture", icon: X, isShown: hasImage }}
 		testId="glossary-image-file"
 	/>
 );

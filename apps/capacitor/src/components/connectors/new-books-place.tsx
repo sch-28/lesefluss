@@ -5,8 +5,11 @@ import { cn } from "@lesefluss/ui/utils";
 import { FolderInput } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
+import { ReservedCard } from "@/components/reserved-card";
 import { NavRow } from "@/components/settings/settings-row";
+import { SettingsSection } from "@/components/settings/settings-section";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
+import { useSyncContext } from "@/contexts/sync-context";
 import type { Connection } from "@/services/connectors/connections";
 import {
 	canStoreBooks,
@@ -14,13 +17,17 @@ import {
 	type WriteAccess,
 	writeAccess,
 } from "@/services/connectors/write-access";
+import { queryHooks } from "@/services/db/hooks";
+import { useServerMovesPlaces } from "@/services/db/hooks/use-server-moves-places";
 import {
 	effectivePlace,
 	type NewBooksPlace,
 	setNewBooksPlace,
+	startFolderIn,
 	useNewBooksPlace,
 } from "@/services/files/default-place";
-import { FolderPicker, folderText } from "./folder-picker";
+import { CONNECTION_ROW_HEIGHT } from "./connection-row";
+import { FolderChoiceRow, FolderPicker, folderText } from "./folder-picker";
 import { SignInForPlaces } from "./sign-in-for-places";
 
 const SNAP_POINTS = drawerSnapPoints([1]);
@@ -41,6 +48,28 @@ function placeText(place: NewBooksPlace, connections: readonly Connection[]): st
 	if (place.kind === "cloud") return "Lesefluss cloud";
 	const label = connections.find((c) => c.id === place.connectionId)?.label ?? "Your storage";
 	return `${label} · ${folderText(place.folder)}`;
+}
+
+/** The "New books" section, on Your storage and on Lesefluss cloud (D11). */
+export function NewBooksPlaceSection() {
+	const { data: settings } = queryHooks.useSettings();
+	const { data: connections } = queryHooks.useConnections();
+	const { isLoggedIn } = useSyncContext();
+	const serverMovesPlaces = useServerMovesPlaces();
+	const usesOwnStorage = settings?.useOwnStorage ?? false;
+	return (
+		<SettingsSection title="New books">
+			<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
+				{connections && (
+					<NewBooksPlaceRow
+						connections={usesOwnStorage ? connections : []}
+						isSignedIn={isLoggedIn}
+						serverMovesPlaces={serverMovesPlaces}
+					/>
+				)}
+			</ReservedCard>
+		</SettingsSection>
+	);
 }
 
 /**
@@ -82,6 +111,7 @@ export function NewBooksPlaceRow({
 				{isOpen && (
 					<PlaceChoice
 						current={place}
+						stored={chosen}
 						connections={connections}
 						isSignedIn={isSignedIn}
 						serverMovesPlaces={serverMovesPlaces}
@@ -95,12 +125,15 @@ export function NewBooksPlaceRow({
 
 function PlaceChoice({
 	current,
+	stored,
 	connections,
 	isSignedIn,
 	serverMovesPlaces,
 	onClose,
 }: {
 	current: NewBooksPlace;
+	/** The saved choice, which `current` may stand in for while it cannot be used. */
+	stored: NewBooksPlace;
 	connections: readonly Connection[];
 	isSignedIn: boolean;
 	serverMovesPlaces: boolean;
@@ -110,9 +143,9 @@ function PlaceChoice({
 	const currentId =
 		current.kind === "connection" ? `connection:${current.connectionId}` : current.kind;
 	const [chosenId, setChosenId] = useState(currentId);
-	const [folders, setFolders] = useState<Record<string, string>>(
-		current.kind === "connection" ? { [current.connectionId]: current.folder } : {},
-	);
+	const [folders, setFolders] = useState<Record<string, string>>({});
+	const folderIn = (connectionId: string) =>
+		folders[connectionId] ?? startFolderIn(current, connectionId);
 	const [pickingFor, setPickingFor] = useState<string | null>(null);
 	const folderButton = useRef<HTMLButtonElement>(null);
 	const backFromPicker = useRef(false);
@@ -138,39 +171,34 @@ function PlaceChoice({
 		{
 			id: "cloud",
 			title: "Lesefluss cloud",
-			sub: isSignedIn
-				? "Uses your Lesefluss cloud space. Your other devices can open it."
-				: "Sign in to keep files in Lesefluss cloud.",
+			// Signed out, the sign-in line below the places says it once (L-20).
+			sub: isSignedIn ? "Uses your Lesefluss cloud space. Your other devices can open it." : "",
 			place: isSignedIn ? { kind: "cloud" } : null,
 		},
 		...connections.map((c): Option => {
 			const access = writeAccess.of(c.id);
 			const reason = !isSignedIn
-				? "Sign in to store books in your own storage."
+				? ""
 				: !serverMovesPlaces
 					? "Your sync server can't store books in your own storage yet."
 					: connectionReason(c, access);
-			const folder = folders[c.id];
 			return {
 				id: `connection:${c.id}`,
 				title: c.label,
-				sub: reason ?? (folder === undefined ? "Pick a folder." : `Folder: ${folderText(folder)}`),
+				sub: reason ?? "Your devices with this connection can open them from there.",
 				place:
-					!reason && canStoreBooks(c, access) && folder !== undefined
-						? { kind: "connection", connectionId: c.id, folder }
+					reason === null && canStoreBooks(c, access)
+						? { kind: "connection", connectionId: c.id, folder: folderIn(c.id) }
 						: null,
 			};
 		}),
 	];
 	const chosen = options.find((o) => o.id === chosenId);
+	const isUnchanged = !!chosen?.place && samePlace(chosen.place, stored);
 	const chosenConnection = chosenId.startsWith("connection:")
 		? connections.find((c) => `connection:${c.id}` === chosenId)
 		: undefined;
-	const canPickFolder =
-		!!chosenConnection &&
-		isSignedIn &&
-		serverMovesPlaces &&
-		!connectionReason(chosenConnection, writeAccess.of(chosenConnection.id));
+	const canPickFolder = !!chosenConnection && chosen?.place?.kind === "connection";
 
 	if (pickingFor) {
 		return (
@@ -199,28 +227,18 @@ function PlaceChoice({
 					className="gap-0"
 				>
 					{options.map((option) => (
-						<PlaceOption
-							key={option.id}
-							option={option}
-							isDisabled={
-								option.place === null &&
-								!(option.id.startsWith("connection:") && isConnectionUsable(option.id))
-							}
-						/>
+						<PlaceOption key={option.id} option={option} isDisabled={option.place === null} />
 					))}
 				</RadioGroup>
 				{!isSignedIn && <SignInForPlaces onNavigate={onClose} />}
 				{canPickFolder && chosenConnection && (
-					<div className="border-border border-t py-3">
-						<Button
-							ref={folderButton}
-							variant="outline"
-							size="sm"
-							aria-label={`${folders[chosenConnection.id] === undefined ? "Pick a folder" : "Change folder"} in ${chosenConnection.label}`}
-							onClick={() => setPickingFor(chosenConnection.id)}
-						>
-							{folders[chosenConnection.id] === undefined ? "Pick a folder" : "Change folder"}
-						</Button>
+					<div className="border-border border-t">
+						<FolderChoiceRow
+							folder={folderIn(chosenConnection.id)}
+							connectionLabel={chosenConnection.label}
+							onChange={() => setPickingFor(chosenConnection.id)}
+							buttonRef={folderButton}
+						/>
 					</div>
 				)}
 				<p className="m-0 pt-1 text-muted-foreground text-xs">
@@ -233,9 +251,9 @@ function PlaceChoice({
 					Cancel
 				</Button>
 				<Button
-					disabled={!chosen?.place}
+					disabled={!chosen?.place || isUnchanged}
 					onClick={() => {
-						if (!chosen?.place) return;
+						if (!chosen?.place || isUnchanged) return;
 						setNewBooksPlace(chosen.place);
 						onClose();
 					}}
@@ -245,13 +263,12 @@ function PlaceChoice({
 			</div>
 		</div>
 	);
+}
 
-	function isConnectionUsable(id: string): boolean {
-		const c = connections.find((x) => `connection:${x.id}` === id);
-		return (
-			!!c && isSignedIn && serverMovesPlaces && connectionReason(c, writeAccess.of(c.id)) === null
-		);
-	}
+function samePlace(a: NewBooksPlace, b: NewBooksPlace): boolean {
+	if (a.kind === "connection" && b.kind === "connection")
+		return a.connectionId === b.connectionId && a.folder === b.folder;
+	return a.kind === b.kind;
 }
 
 function PlaceOption({ option, isDisabled }: { option: Option; isDisabled: boolean }) {
@@ -263,7 +280,7 @@ function PlaceOption({ option, isDisabled }: { option: Option; isDisabled: boole
 				id={id}
 				value={option.id}
 				disabled={isDisabled}
-				aria-describedby={subId}
+				aria-describedby={option.sub ? subId : undefined}
 				className="mt-0.5"
 			/>
 			<div className="min-w-0 flex-1">
@@ -273,9 +290,11 @@ function PlaceOption({ option, isDisabled }: { option: Option; isDisabled: boole
 				>
 					{option.title}
 				</label>
-				<p id={subId} className={cn("m-0 break-words", LIST_ROW_SUB)}>
-					{option.sub}
-				</p>
+				{option.sub && (
+					<p id={subId} className={cn("m-0 break-words", LIST_ROW_SUB)}>
+						{option.sub}
+					</p>
+				)}
 			</div>
 		</div>
 	);

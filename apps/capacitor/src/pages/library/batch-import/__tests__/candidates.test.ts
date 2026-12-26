@@ -12,6 +12,7 @@ import {
 	setSelection,
 	toCandidates,
 	toggleCandidate,
+	twinFileKeys,
 } from "../candidates";
 
 // Ids are readable here so the cases below can name candidates directly. Their
@@ -156,6 +157,20 @@ describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
 		expect([...duplicatesOf(candidates, library())]).toEqual([["b/ticket (1).pdf", "scan"]]);
 		const all = setSelection(candidates, true, library());
 		expect(all.map((c) => c.selected)).toEqual([true, false]);
+	});
+
+	it("names both identical files' cards, so the user can tell which copy is which (L-50)", () => {
+		let candidates = toCandidates([
+			file("a/ticket.pdf", "pdf"),
+			file("b/ticket (1).pdf", "pdf"),
+			file("c.pdf", "pdf"),
+		]);
+		for (const key of ["a/ticket.pdf", "b/ticket (1).pdf"])
+			candidates = applyProbe(candidates, key, probe({ title: "Ticket" }), library(), {
+				sha256: sha,
+				inLibrary: false,
+			});
+		expect([...twinFileKeys(candidates)]).toEqual(["a/ticket.pdf", "b/ticket (1).pdf"]);
 	});
 
 	it("leaves two different files with the same probe unmarked", () => {

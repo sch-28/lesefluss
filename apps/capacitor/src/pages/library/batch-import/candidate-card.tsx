@@ -10,10 +10,18 @@ type Props = {
 	candidate: Candidate;
 	duplicate: DuplicateKind | null;
 	inScanTwice: string;
+	/** Another card holds the same file: the file name tells them apart. */
+	showsFileName?: boolean;
 	onToggle: () => void;
 };
 
-const CandidateCard: React.FC<Props> = ({ candidate, duplicate, inScanTwice, onToggle }) => {
+const CandidateCard: React.FC<Props> = ({
+	candidate,
+	duplicate,
+	inScanTwice,
+	showsFileName = false,
+	onToggle,
+}) => {
 	const { file, probe, selected } = candidate;
 	const title = candidateTitle(candidate);
 
@@ -74,11 +82,20 @@ const CandidateCard: React.FC<Props> = ({ candidate, duplicate, inScanTwice, onT
 				<div className="mt-0.5 min-h-[1.2em] truncate text-muted-foreground text-xs">
 					{probe?.author ?? ""}
 				</div>
-				<div className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
-					<span className="uppercase">{file.format}</span>
-					<span>·</span>
-					<span className="tabular-nums">{formatBytes(file.size)}</span>
-				</div>
+				{showsFileName ? (
+					<div
+						className="mt-0.5 truncate text-2xs text-muted-foreground"
+						data-testid="batch-import-file-name"
+					>
+						{file.name}
+					</div>
+				) : (
+					<div className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
+						<span className="uppercase">{file.format}</span>
+						<span>·</span>
+						<span className="tabular-nums">{formatBytes(file.size)}</span>
+					</div>
+				)}
 			</div>
 		</button>
 	);

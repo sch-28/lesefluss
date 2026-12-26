@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
 	done: [] as string[],
 	failOnce: false,
 	onCloud: null as (() => void) | null,
+	inCloud: [] as string[],
 	deleteAnswer: 204 as number | Error,
 	places: new Map<string, Map<string, string>>(),
 	buckets: { c0: "books", c1: "office", c2: "books" } as Record<string, string>,
@@ -45,6 +46,7 @@ vi.mock("../../sync/original-upload", () => ({
 	},
 }));
 vi.mock("../../sync/synced-files", () => ({
+	getSyncedFiles: async () => ({ files: state.inCloud.map((sha256) => ({ sha256 })) }),
 	stopSyncingFile: async (sha: string) => {
 		if (state.failOnce) {
 			state.failOnce = false;
@@ -55,8 +57,8 @@ vi.mock("../../sync/synced-files", () => ({
 	},
 }));
 vi.mock("../../connectors/streamed-book", () => ({
-	stopKeepingOffline: async (id: string) => {
-		state.done.push(`device:${id}`);
+	stopKeepingOffline: async (id: string, options?: { heldByCloud?: boolean }) => {
+		state.done.push(`device:${id}${options?.heldByCloud ? " held by cloud" : ""}`);
 	},
 }));
 
@@ -66,6 +68,7 @@ const moved = (over: Partial<Book> = {}) =>
 beforeEach(() => {
 	localStorage.clear();
 	state.books.clear();
+	state.inCloud = [];
 	state.done = [];
 	state.failOnce = false;
 	state.onCloud = null;
@@ -84,6 +87,34 @@ describe("a moved book's old copies", () => {
 		await runPendingRemovals(new Map([["b1", "c1"]]));
 		expect(state.done).toEqual(["forget:b1", "cloud:aaaa", "device:b1"]);
 		expect(pendingRemovals()).toEqual([]);
+	});
+
+	it("free the device copy of a book that left for Lesefluss cloud, keeping the cloud's (D10)", async () => {
+		state.inCloud = [SHA];
+		state.books.set("b1", moved({ sourceConnectorId: null, sourcePath: null }));
+		addPendingRemoval({
+			bookId: "b1",
+			connectionId: null,
+			sha256: SHA,
+			device: true,
+			cloud: false,
+		});
+		await runPendingRemovals(new Map([["b1", null]]));
+		expect(state.done).toEqual(["device:b1 held by cloud"]);
+		expect(pendingRemovals()).toEqual([]);
+	});
+
+	it("keep the device copy when the cloud no longer holds the file by then (D10)", async () => {
+		state.books.set("b1", moved({ sourceConnectorId: null, sourcePath: null }));
+		addPendingRemoval({
+			bookId: "b1",
+			connectionId: null,
+			sha256: SHA,
+			device: true,
+			cloud: false,
+		});
+		await runPendingRemovals(new Map([["b1", null]]));
+		expect(state.done).toEqual([]);
 	});
 
 	it("stay after a push that carried the book at its old place", async () => {

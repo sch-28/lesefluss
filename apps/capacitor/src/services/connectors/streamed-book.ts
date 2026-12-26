@@ -340,10 +340,15 @@ export async function keepBookOffline(
 /**
  * Keep offline off: the book forgets its file on this device and reads from
  * the user's storage again. The file itself goes once nothing holds it.
+ * `heldByCloud`: the caller checked Lesefluss cloud holds the file, so a book
+ * without a storage place may forget it too and downloads it when needed.
  */
-export async function stopKeepingOffline(bookId: string): Promise<void> {
+export async function stopKeepingOffline(
+	bookId: string,
+	{ heldByCloud = false }: { heldByCloud?: boolean } = {},
+): Promise<void> {
 	const row = await getBook(bookId);
-	if (!row?.filePath || !hasStoragePlace(row)) return;
+	if (!row?.filePath || row.deleted || !(heldByCloud || hasStoragePlace(row))) return;
 	await updateBook(bookId, { filePath: null, originalSha256: null }, undefined, {
 		isDeviceLocal: true,
 	});

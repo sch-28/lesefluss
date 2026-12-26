@@ -81,6 +81,11 @@ export function useNewBooksPlace(): NewBooksPlace {
 	return useSyncExternalStore(subscribe, newBooksPlace);
 }
 
+/** The folder a place sheet starts at in a connection: the one new books go to there, else its top folder (L-6). */
+export function startFolderIn(place: NewBooksPlace, connectionId: string): string {
+	return place.kind === "connection" && place.connectionId === connectionId ? place.folder : "";
+}
+
 type PlaceConnection = {
 	id: string;
 	kind: string;

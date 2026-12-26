@@ -70,11 +70,35 @@ describe("search layout", () => {
 		await flush();
 		const row = r.container.querySelector("[data-testid=search-result]");
 		expect(row?.children).toHaveLength(2);
-		const [book, place] = [...(row?.children[1].children[1].children ?? [])];
+		const [book, separator, place] = [...(row?.children[1].children[1].children ?? [])];
 		expect(book?.textContent).toBe("A Rather Long Book Title For A Phone");
-		expect(place?.textContent).toBe("· Two · 50%");
-		expect(book?.className, "LESE-412.2: a long title truncates first").toContain("min-w-0");
-		expect(place?.className, "the place keeps its room").toContain("shrink-0");
+		expect(separator?.textContent).toBe(" · ");
+		expect(place?.textContent).toBe("Two · 50%");
+		expect(book?.className, "LESE-412.2: a long title truncates first").toContain("shrink-999");
+		expect(
+			place?.className,
+			"M11: no fixed cap cuts the place while the row has room",
+		).not.toContain("max-w");
+	});
+
+	it("keeps +n more passages whole in its own slot (M11)", async () => {
+		const result: SearchResult = {
+			...hit("text"),
+			bookTitle: "A Rather Long Book Title For A Phone",
+			place: undefined,
+			char: 10,
+			more: 12,
+		};
+		const r = await render(<SearchResultRow result={result} cover={undefined} onOpen={() => {}} />);
+		await flush();
+		const row = r.container.querySelector("[data-testid=search-result]");
+		const more = [...(row?.children[1].children[1].children ?? [])].at(-1);
+		expect(more?.textContent).toBe("+12 more passages");
+		expect(row?.children[1].children[1].textContent).toBe(
+			"A Rather Long Book Title For A Phone · Two · 50% · +12 more passages",
+		);
+		expect(more?.className).toContain("shrink-0");
+		expect(more?.className).toContain("whitespace-nowrap");
 	});
 
 	it("says Show all N+ for a capped group", async () => {

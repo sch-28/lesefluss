@@ -10,6 +10,7 @@ import { type ImportQueue, useImportQueue } from "../../contexts/import-staging-
 import type { ImportSeriesChoice } from "../../services/book-import";
 import { queryHooks } from "../../services/db/hooks";
 import { type DetectedSeries, describeImportSeries } from "../../services/series-collections";
+import { BookCoverPicker } from "./book-cover-picker";
 import { BookEditFields } from "./book-edit-fields";
 import { finalizeEditValues } from "./book-edit-form";
 import { BookEditLayout, useEditForm, useIsWideLayout } from "./book-edit-layout";
@@ -79,6 +80,7 @@ const ImportForm: React.FC<{
 	const [seriesChoice, setSeriesChoice] = useState<ImportSeriesChoice | null>(null);
 	const suggestion = useAuthorSeriesSuggestion("", form.values.author);
 	const [seriesFieldKey, setSeriesFieldKey] = useState(0);
+	const [pickedCover, setPickedCover] = useState<string | null>(null);
 	if (!staged) return null;
 	const { payload, extras } = staged;
 	const detected = seriesState ? describeImportSeries(hint, seriesState) : null;
@@ -95,7 +97,7 @@ const ImportForm: React.FC<{
 			onCancel={queue.discard}
 			onSave={() => {
 				const values = finalizeEditValues(form.values, form.tagDraft);
-				if (values.title) queue.commit(values, seriesChoice ?? undefined);
+				if (values.title) queue.commit(values, seriesChoice ?? undefined, pickedCover);
 			}}
 			canSave={form.values.title.trim().length > 0 && !queue.isCheckingAttach}
 			isSaving={queue.isCommitting}
@@ -159,9 +161,17 @@ const ImportForm: React.FC<{
 				<BookEditFields
 					form={form}
 					isWide={isWide}
-					cover={payload.coverImage ?? null}
+					cover={pickedCover ?? payload.coverImage ?? null}
 					format={payload.fileFormat}
 					facts={["New"]}
+					coverControls={
+						<BookCoverPicker
+							hasCover={!!(pickedCover ?? payload.coverImage)}
+							hasCustomCover={pickedCover !== null}
+							hasBookCover={!!payload.coverImage}
+							onPick={setPickedCover}
+						/>
+					}
 					fileLanguage={extras.language ?? payload.language ?? null}
 					series={
 						isSeriesLoading ? null : (

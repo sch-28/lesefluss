@@ -100,7 +100,7 @@ const EditBookForm: React.FC<{
 	const setCustomCover = queryHooks.useSetBookCustomCover();
 	// Undefined while untouched; null resets to the file's cover.
 	const [pickedCover, setPickedCover] = useState<string | null | undefined>(undefined);
-	const { data: fileCover } = queryHooks.useBookFileCover(pickedCover === null ? book.id : "");
+	const { data: fileCover } = queryHooks.useBookFileCover(book.id);
 	// Same query as the detail page, so its description is usually cached already.
 	const { data: catalogMeta } = useQuery({
 		queryKey: book.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],
@@ -195,6 +195,7 @@ const EditBookForm: React.FC<{
 					<BookCoverPicker
 						hasCover={cover != null}
 						hasCustomCover={(pickedCover === undefined ? savedCover : pickedCover) !== null}
+						hasBookCover={!!(fileCover ?? catalogCover)}
 						onPick={setPickedCover}
 					/>
 				}

@@ -1,15 +1,45 @@
 import { Button } from "@lesefluss/ui/button";
+import { HeaderAction } from "@lesefluss/ui/header-action";
 import { cn } from "@lesefluss/ui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { LIST_ROW_LABEL } from "@/components/list-row";
+import { type Ref, useEffect, useRef, useState } from "react";
+import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { FolderRow } from "@/pages/library/storage-browser/entry-rows";
 import { storageSourceFor } from "@/services/connectors/storage-import";
 
-/** A folder as the user reads it: its own name, not the key prefix it is in the bucket. */
+/** A folder as the user reads it: its whole path, so two same-named subfolders differ (L-46). */
 export function folderText(folder: string): string {
-	return folder.split("/").filter(Boolean).at(-1) ?? "Top folder";
+	return folder.split("/").filter(Boolean).join(" / ") || "Top folder";
+}
+
+/** The folder a place into a connection uses, and the button to change it: one row in every place sheet. */
+export function FolderChoiceRow({
+	folder,
+	connectionLabel,
+	onChange,
+	buttonRef,
+}: {
+	folder: string;
+	connectionLabel: string;
+	onChange: () => void;
+	buttonRef?: Ref<HTMLButtonElement>;
+}) {
+	return (
+		<div className="flex min-h-12 items-center justify-between gap-3 py-2">
+			<p className={cn(LIST_ROW_SUB, "m-0 min-w-0 break-words")}>Folder: {folderText(folder)}</p>
+			<Button
+				ref={buttonRef}
+				variant="outline"
+				size="sm"
+				className="shrink-0"
+				aria-label={`Change folder in ${connectionLabel}`}
+				onClick={onChange}
+			>
+				Change folder
+			</Button>
+		</div>
+	);
 }
 
 /** The storage browser's folders, without files: walk in, then "Use this folder". */
@@ -48,15 +78,13 @@ export function FolderPicker({
 	return (
 		<div className="flex min-h-0 flex-col">
 			<div className="flex min-h-12 items-center gap-2 px-4">
-				<Button
+				<HeaderAction
 					ref={backButton}
-					variant="ghost"
-					size="icon"
 					aria-label={trail.length > 0 ? "Up one folder" : "Back to the places"}
 					onClick={() => (trail.length > 0 ? setTrail((t) => t.slice(0, -1)) : onBack())}
 				>
 					<ArrowLeft />
-				</Button>
+				</HeaderAction>
 				<p className={cn(LIST_ROW_LABEL, "m-0 min-w-0 flex-1 truncate")}>
 					{trail.length > 0 ? trail.map((t) => t.name).join(" / ") : "Top folder"}
 				</p>
@@ -110,7 +138,8 @@ export function FolderPicker({
 				</Button>
 				<Button
 					disabled={location === undefined || failed}
-					onClick={() => location !== undefined && onPick(location)}
+					// The top folder as "", so it reads "Top folder" whatever the connection's root.
+					onClick={() => location !== undefined && onPick(trail.length > 0 ? location : "")}
 				>
 					Use this folder
 				</Button>

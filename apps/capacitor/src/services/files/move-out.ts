@@ -14,18 +14,21 @@ import { startOriginalUpload } from "../sync/original-upload";
 import { serverNow } from "../sync/server-clock";
 import { getSyncedFiles } from "../sync/synced-files";
 import { type ConnectionMoveOptions, moveToConnection } from "./move";
-import { addPendingRemoval, type StoredObject } from "./pending-removals";
+import { addPendingRemoval, runPendingRemovals, type StoredObject } from "./pending-removals";
 
 /**
- * A book on its way from a connection into Lesefluss cloud: its place clears
+ * A book on its way into Lesefluss cloud: from a connection its place clears
  * once the upload is stored, never before, so a stopped upload leaves it
- * where it was.
+ * where it was; from this device (`connectionId` null) only the device copy
+ * the user chose to remove waits for that.
  */
 export type PendingLeave = {
 	bookId: string;
-	connectionId: string;
+	connectionId: string | null;
 	sha256: string;
 	oldFile?: StoredObject;
+	/** Remove this device's copy too, once the upload is stored (D10). */
+	removeDeviceCopy?: boolean;
 };
 
 const LEAVES_KEY = "lesefluss:pending-leaves";
@@ -36,8 +39,9 @@ function isLeave(value: unknown): value is PendingLeave {
 	return (
 		!!v &&
 		typeof v.bookId === "string" &&
-		typeof v.connectionId === "string" &&
+		(typeof v.connectionId === "string" || v.connectionId === null) &&
 		typeof v.sha256 === "string" &&
+		(v.removeDeviceCopy === undefined || typeof v.removeDeviceCopy === "boolean") &&
 		(v.oldFile === undefined ||
 			(v.oldFile?.connectionId === v.connectionId && typeof v.oldFile.key === "string"))
 	);
@@ -73,6 +77,8 @@ export type MoveOutDeps = {
 	cloudHolds(sha256s: readonly string[]): Promise<Set<string>>;
 	isUploadOpen(bookId: string): Promise<boolean>;
 	pushSync(): Promise<void>;
+	/** For copies whose removal waits on no place change, only on the stored upload. */
+	runRemovals(due: ReadonlyMap<string, null>): Promise<void>;
 	toConnection: typeof moveToConnection;
 };
 
@@ -106,6 +112,7 @@ const defaultDeps: MoveOutDeps = {
 		const { pushSync } = await import("../sync");
 		await pushSync();
 	},
+	runRemovals: runPendingRemovals,
 	toConnection: moveToConnection,
 };
 
@@ -143,7 +150,7 @@ function oldFileOf(book: Book, removeOld: boolean): StoredObject | undefined {
 		: undefined;
 }
 
-export type MoveOutOptions = Fetch & { removeOld: boolean };
+export type MoveOutOptions = Fetch & { removeOld: boolean; removeDeviceCopy?: boolean };
 
 /**
  * A connection's book to this device only (LESE-397.4): its file is here
@@ -179,19 +186,34 @@ export async function moveOutToDevice(
  */
 export async function moveOutToCloud(
 	bookId: string,
-	{ removeOld, signal, onProgress }: MoveOutOptions,
+	{ removeOld, removeDeviceCopy, signal, onProgress }: MoveOutOptions,
 	deps: MoveOutDeps = defaultDeps,
 ): Promise<"uploading"> {
 	const { book, connectionId } = await withDeviceFile(bookId, { signal, onProgress }, deps);
 	const oldFile = oldFileOf(book, removeOld);
 	await deps.startUpload(book);
 	// After the start: a leave without an open upload is a stopped one. An upload stored before this line is finished by the next sync.
-	saveLeaves([
-		...pendingLeaves().filter((e) => e.bookId !== bookId),
+	saveLeave({
+		bookId,
+		connectionId,
 		// biome-ignore lint/style/noNonNullAssertion: withDeviceFile checked it.
-		{ bookId, connectionId, sha256: book.sourceSha256!, ...(oldFile ? { oldFile } : {}) },
-	]);
+		sha256: book.sourceSha256!,
+		...(oldFile ? { oldFile } : {}),
+		...(removeDeviceCopy ? { removeDeviceCopy } : {}),
+	});
 	return "uploading";
+}
+
+/**
+ * This device's copy of a book being uploaded from here goes once Lesefluss
+ * cloud holds the file, never before (D10). Call after the upload started.
+ */
+export function removeDeviceCopyOnceStored(bookId: string, sha256: string): void {
+	saveLeave({ bookId, connectionId: null, sha256, removeDeviceCopy: true });
+}
+
+function saveLeave(entry: PendingLeave): void {
+	saveLeaves([...pendingLeaves().filter((e) => e.bookId !== entry.bookId), entry]);
 }
 
 /**
@@ -249,6 +271,7 @@ async function finishAll(deps: MoveOutDeps): Promise<void> {
 		return;
 	}
 	let cleared = false;
+	const fromDevice = new Map<string, null>();
 	for (const entry of leaves) {
 		try {
 			if (!stored.has(entry.sha256)) {
@@ -264,19 +287,23 @@ async function finishAll(deps: MoveOutDeps): Promise<void> {
 			if (
 				book &&
 				!book.deleted &&
-				book.sourceConnectorId === entry.connectionId &&
+				(book.sourceConnectorId ?? null) === entry.connectionId &&
 				book.sourceSha256 === entry.sha256
 			) {
-				await deps.clearPlace(entry.bookId, entry.connectionId);
-				cleared = true;
-				if (entry.oldFile && entry.oldFile.key === book.sourcePath)
+				const oldFile = entry.oldFile?.key === book.sourcePath ? entry.oldFile : undefined;
+				const device = !!entry.removeDeviceCopy;
+				if (entry.connectionId !== null) {
+					await deps.clearPlace(entry.bookId, entry.connectionId);
+					cleared = true;
+				} else if (device) fromDevice.set(entry.bookId, null);
+				if (oldFile || device)
 					addPendingRemoval({
 						bookId: entry.bookId,
 						connectionId: null,
 						sha256: entry.sha256,
-						device: false,
+						device,
 						cloud: false,
-						oldFile: entry.oldFile,
+						...(oldFile ? { oldFile } : {}),
 					});
 			}
 			dropPendingLeave(entry.bookId);
@@ -285,4 +312,5 @@ async function finishAll(deps: MoveOutDeps): Promise<void> {
 		}
 	}
 	if (cleared) await deps.pushSync().catch(() => {});
+	if (fromDevice.size > 0) await deps.runRemovals(fromDevice).catch(() => {});
 }

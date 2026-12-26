@@ -200,7 +200,7 @@ function StoredInBody({
 	): Move | null => {
 		switch (target.move) {
 			case "upload":
-				return { kind: "to-cloud" };
+				return { kind: "to-cloud", removeDeviceCopy };
 			case "stop-syncing":
 				return { kind: "to-device" };
 			case "to-place":
@@ -221,7 +221,7 @@ function StoredInBody({
 			case "leave-to-device":
 				return { kind: "leave", to: "device", removeOld };
 			case "leave-to-cloud":
-				return { kind: "leave", to: "cloud", removeOld };
+				return { kind: "leave", to: "cloud", removeOld, removeDeviceCopy };
 			default:
 				return null;
 		}
@@ -348,6 +348,11 @@ function StoredInBody({
 					>
 						Cancel
 					</Button>
+				) : !isLoggedIn && SYNC_ENABLED ? (
+					// Signed out, only this device can hold the file: there is nowhere to move it (D9).
+					<Button asChild variant="outline" size="sm" className="shrink-0">
+						<Link to="/tabs/settings/sync">Sign in to move</Link>
+					</Button>
 				) : (
 					<Button
 						variant="outline"
@@ -449,7 +454,6 @@ function StoredInBody({
 				targets={targets}
 				oldPlace={oldPlace}
 				hasFileHere={sync.hasFileHere}
-				isSignedIn={isLoggedIn}
 				onMove={runMove}
 			/>
 		</div>

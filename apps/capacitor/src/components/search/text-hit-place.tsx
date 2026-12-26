@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
 import { type TextPlace, textPlace, textPlaceKey } from "@/services/search/text-place";
 import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
@@ -22,21 +23,31 @@ export function TextHitPlace({
 		queryFn: () => textPlace(bookId, char),
 		gcTime: PLACE_GC_MS,
 	});
-	const place = textHitPlaceLine(data ?? null, more);
-	if (!book) return <span className="min-w-0 truncate">{place || " "}</span>;
-	// The place gets its room first: a long title must not push the chapter and "+n" out of a narrow row.
-	return (
-		<>
-			<span className="min-w-0 truncate">{book}</span>
-			{place && <span className="max-w-[65%] shrink-0 truncate ps-1">· {place}</span>}
-		</>
-	);
+	const parts = textHitPlaceParts(data ?? null, more);
+	const slots = [
+		// The title gives way before the place; "+n more" never truncates (M11).
+		book && { key: "book", text: book, className: "min-w-8 shrink-999 truncate" },
+		parts.place && { key: "place", text: parts.place, className: "min-w-0 truncate" },
+		parts.more && { key: "more", text: parts.more, className: "shrink-0 whitespace-nowrap" },
+	].filter((slot) => !!slot);
+	if (slots.length === 0) return <span className="min-w-0 truncate"> </span>;
+	return slots.map((slot, i) => (
+		<Fragment key={slot.key}>
+			{i > 0 && <span className="shrink-0 whitespace-pre">{" · "}</span>}
+			<span className={slot.className}>{slot.text}</span>
+		</Fragment>
+	));
 }
 
-export function textHitPlaceLine(place: TextPlace | null, more?: number): string {
+export function textHitPlaceParts(
+	place: TextPlace | null,
+	more?: number,
+): { place: string; more: string | null } {
 	const parts = (place ? [place.chapter, formatPercent(place.share)] : []).filter(
 		(part): part is string => !!part,
 	);
-	if (more) parts.push(`+${formatCount(more)} more ${more === 1 ? "passage" : "passages"}`);
-	return parts.join(" · ");
+	return {
+		place: parts.join(" · "),
+		more: more ? `+${formatCount(more)} more ${more === 1 ? "passage" : "passages"}` : null,
+	};
 }

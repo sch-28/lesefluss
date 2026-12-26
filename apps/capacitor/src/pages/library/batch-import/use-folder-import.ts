@@ -29,6 +29,7 @@ import {
 	setSelection,
 	toCandidates,
 	toggleCandidate,
+	twinFileKeys,
 } from "./candidates";
 import { BATCH_IMPORT_COPY, type BatchImportCopy } from "./copy";
 import { type BatchResult, runBatchImport } from "./run-import";
@@ -48,6 +49,8 @@ type UseFolderImport = {
 	progress: BatchProgress;
 	result: BatchResult | null;
 	duplicates: ReadonlyMap<string, DuplicateKind>;
+	/** Cards whose file another card also holds. */
+	twins: ReadonlySet<string>;
 	start: () => void;
 	toggle: (key: string) => void;
 	selectAll: (selected: boolean, format?: BookFileFormat) => void;
@@ -210,6 +213,7 @@ export function useFolderImport(
 		progress,
 		result,
 		duplicates,
+		twins: useMemo(() => twinFileKeys(candidates), [candidates]),
 		start,
 		toggle: useCallback((key: string) => setCandidates((c) => toggleCandidate(c, key)), []),
 		selectAll: useCallback(

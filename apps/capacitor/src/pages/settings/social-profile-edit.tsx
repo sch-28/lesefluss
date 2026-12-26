@@ -169,7 +169,7 @@ function AvatarField({
 					</span>
 				</span>
 				<span className="flex min-h-11 items-center font-medium text-primary text-sm">
-					{hasPicture ? "Change picture" : "Add a picture"}
+					{hasPicture ? "Change picture" : "Add picture"}
 				</span>
 			</button>
 			<p className="m-0 text-center text-muted-foreground text-xs">

@@ -23,7 +23,7 @@ const updateBook = vi.fn(async (_vars: unknown) => {});
 const saveSeries = vi.fn(async (_vars: unknown) => {});
 const setCustomCover = vi.fn(async (_vars: unknown) => {});
 const PICKED = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
-const saved = { cover: null as string | null };
+const saved = { cover: null as string | null, fileCover: null as string | null };
 const prepareBookCoverImage = vi.hoisted(() =>
 	vi.fn(
 		async (_file: Blob): Promise<{ ok: true; image: string } | { ok: false; reason: string }> => ({
@@ -79,7 +79,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useUpdateBook: () => ({ mutateAsync: updateBook, isPending: false }),
 		useSaveBookSeries: () => ({ mutateAsync: saveSeries, isPending: false }),
 		useSetBookCustomCover: () => ({ mutateAsync: setCustomCover, isPending: false }),
-		useBookFileCover: () => ({ data: null }),
+		useBookFileCover: (id: string) => ({ data: id ? saved.fileCover : undefined }),
 		useBookCustomCover: () => ({ data: saved.cover, isPending: false }),
 	},
 }));
@@ -156,6 +156,7 @@ async function pickCover() {
 beforeEach(async () => {
 	sync.isLoggedIn = true;
 	saved.cover = null;
+	saved.fileCover = null;
 	updateBook.mockClear();
 	saveSeries.mockClear();
 	setCustomCover.mockClear();
@@ -241,14 +242,48 @@ describe("BookEditPage", () => {
 		expect(setCustomCover).toHaveBeenCalledWith({ id: "b1", image: PICKED });
 	});
 
-	it("knows a saved custom cover from its own table and offers the book's cover back (LESE-412.3)", async () => {
+	it("knows a saved custom cover from its own table; a book without its own cover offers Remove cover (LESE-412.3)", async () => {
 		rendered.unmount();
 		saved.cover = PICKED;
 		router = makeRouter();
 		rendered = await render(<RouterProvider router={router} />);
 		await flush();
-		expect(rendered.text()).toContain("Use the book's cover");
+		expect(rendered.text()).toContain("Remove cover");
+		expect(button("Remove cover").getAttribute("aria-hidden")).toBeNull();
 		expect(button("Save").hasAttribute("disabled")).toBe(true);
+	});
+
+	it("offers the book's cover back only when the book has one (L-45)", async () => {
+		rendered.unmount();
+		saved.cover = PICKED;
+		saved.fileCover = "data:image/jpeg;base64,RklMRQ==";
+		router = makeRouter();
+		rendered = await render(<RouterProvider router={router} />);
+		await flush();
+		expect(button("Use the book's cover").getAttribute("aria-hidden")).toBeNull();
+	});
+
+	it("keeps the reset's room from sm up while it is hidden, never an empty row on a phone (L-44)", async () => {
+		const reset = button("Remove cover");
+		expect(reset.getAttribute("aria-hidden")).toBe("true");
+		expect(reset.className.split(" ")).toEqual(
+			expect.arrayContaining(["hidden", "sm:invisible", "sm:inline-flex"]),
+		);
+		expect(reset.tabIndex).toBe(-1);
+	});
+
+	it("clears a refused file's reason when the cover is reset", async () => {
+		rendered.unmount();
+		saved.cover = PICKED;
+		saved.fileCover = "data:image/jpeg;base64,RklMRQ==";
+		router = makeRouter();
+		rendered = await render(<RouterProvider router={router} />);
+		await flush();
+		prepareBookCoverImage.mockResolvedValueOnce({ ok: false, reason: "That file is no picture." });
+		await pickCover();
+		expect(document.querySelector('[role="alert"]')).toBeTruthy();
+		await click(button("Use the book's cover"));
+		expect(document.querySelector('[role="alert"]')).toBeNull();
 	});
 
 	it("shows the reason for a refused file and keeps the old cover", async () => {

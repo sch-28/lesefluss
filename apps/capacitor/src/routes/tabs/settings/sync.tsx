@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NewBooksPlaceSection } from "@/components/connectors/new-books-place";
 import { PageBody } from "@/components/page-body";
 import { Section } from "@/components/section-header";
 import { NavRow } from "@/components/settings/settings-row";
@@ -90,6 +91,8 @@ function SyncSettings() {
 						</SettingsSection>
 
 						<CloudStorageSection />
+
+						<NewBooksPlaceSection />
 
 						<SettingsSection title="What syncs">
 							<p className="px-4 py-3 text-muted-foreground text-xs">

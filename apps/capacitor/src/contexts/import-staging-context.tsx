@@ -25,6 +25,7 @@ import {
 } from "../services/book-upgrade";
 import { bookKeys, collectionKeys } from "../services/db/hooks/query-keys";
 import { appendBooksToCollection } from "../services/db/queries/collections";
+import { setBookCustomCover } from "../services/db/queries/covers";
 import type { Book } from "../services/db/schema";
 import { scheduleSyncPush } from "../services/sync";
 import { log } from "../utils/log";
@@ -51,7 +52,8 @@ export type ImportQueue = {
 	isAttaching: boolean;
 	isBusy: boolean;
 	/** `series` only when the reader changed the series row. */
-	commit: (values: BookEditValues, series?: ImportSeriesChoice) => void;
+	/** `cover` is a picture the reader picked on the confirm, stored as the book's own cover. */
+	commit: (values: BookEditValues, series?: ImportSeriesChoice, cover?: string | null) => void;
 	attach: () => void;
 	/** Drops the head; a queued import still gets its turn. */
 	discard: () => void;
@@ -109,14 +111,22 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			staged,
 			values,
 			series,
+			cover,
 		}: {
 			staged: StagedImport;
 			values: BookEditValues;
 			series?: ImportSeriesChoice;
+			cover?: string | null;
 		}) => {
 			const book = await commitStagedImport(staged, editValuesToPatch(values), series, (title) =>
 				toast.warning(`Added "${title}", but its file couldn't be kept.`),
 			);
+			if (cover) {
+				await setBookCustomCover(book.id, cover).catch((error) => {
+					log.warn("book-import", "cover failed:", error);
+					toast.warning(`Added "${book.title}", but not the cover you picked`);
+				});
+			}
 			return { book, joined: await joinTarget(staged, book) };
 		},
 		onSuccess: ({ book, joined }, { staged }) => {
@@ -311,8 +321,8 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		isCommitting: commit.isPending,
 		isAttaching: attach.isPending,
 		isBusy,
-		commit: (values, series) => {
-			if (current) commit.mutate({ staged: current, values, series });
+		commit: (values, series, cover) => {
+			if (current) commit.mutate({ staged: current, values, series, cover });
 		},
 		attach: () => {
 			if (current && attachTarget) attach.mutate({ staged: current, target: attachTarget });

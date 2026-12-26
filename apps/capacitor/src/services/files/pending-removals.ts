@@ -8,7 +8,7 @@ import { queries } from "../db/queries";
 import { getBook, getBookIdsBySource } from "../db/queries/books";
 import { queryClient } from "../query-client";
 import { forgetOriginalUpload } from "../sync/original-upload";
-import { stopSyncingFile } from "../sync/synced-files";
+import { getSyncedFiles, stopSyncingFile } from "../sync/synced-files";
 import { keepOldFileNotice } from "./old-file-notices";
 
 /** A file in one of the user's connections. */
@@ -104,7 +104,11 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 					await forgetOriginalUpload(entry.bookId);
 					await stopSyncingFile(entry.sha256);
 				}
-				if (entry.device) await stopKeepingOffline(entry.bookId);
+				if (entry.device && entry.connectionId === null) {
+					// Asked again now: the cloud copy may have gone since the move saw it stored.
+					if (await cloudHoldsNow(entry.sha256))
+						await stopKeepingOffline(entry.bookId, { heldByCloud: true });
+				} else if (entry.device) await stopKeepingOffline(entry.bookId);
 				if (entry.oldFile) await removeOldFile(entry.bookId, entry.oldFile);
 			}
 			// Only this entry: a move of the same book meanwhile wrote its own, still to come.
@@ -118,6 +122,11 @@ async function removeAll(pushed: ReadonlyMap<string, string | null>): Promise<vo
 		void queryClient.invalidateQueries({ queryKey: syncKeys.syncedFiles });
 		void queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 	}
+}
+
+async function cloudHoldsNow(sha256: string): Promise<boolean> {
+	const { files } = await getSyncedFiles();
+	return files.some((file) => file.sha256 === sha256);
 }
 
 const succeeded = (status: number) => (status >= 200 && status <= 299) || status === 404;

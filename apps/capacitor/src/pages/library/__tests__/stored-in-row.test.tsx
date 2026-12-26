@@ -36,6 +36,7 @@ const env = vi.hoisted(() => ({
 		async (_id: string, _c: string, _o: unknown, _p: unknown) => "moved" as string,
 	),
 	dropPendingLeave: vi.fn((_id: string) => {}),
+	removeDeviceCopyOnceStored: vi.fn((_id: string, _sha: string) => {}),
 	access: "store-and-remove" as string,
 	downloadOriginalFile: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
 	keepBookOffline: vi.fn(async (_book: unknown, _o: unknown) => "attached" as string),
@@ -75,6 +76,7 @@ vi.mock("../../../services/files/move-out", () => ({
 	moveOutToCloud: env.moveOutToCloud,
 	moveBetweenConnections: env.moveBetweenConnections,
 	dropPendingLeave: env.dropPendingLeave,
+	removeDeviceCopyOnceStored: env.removeDeviceCopyOnceStored,
 }));
 vi.mock("../../../services/originals", () => ({ canKeepOriginals: () => true }));
 vi.mock("../../../services/sync/original-download", async (importOriginal) => ({
@@ -464,7 +466,7 @@ describe("Move sheet into your own storage (LESE-412.4)", () => {
 		await vi.waitFor(() => expect(view?.getButton("Use this folder")).toBeTruthy());
 		await flush();
 		await click(view?.getButton("Use this folder") as HTMLElement);
-		expect(view?.text()).toContain("Folder: new");
+		expect(view?.text()).toContain("Folder: books / new");
 		await act(async () => deviceSwitch()?.click());
 		await confirmMove();
 		await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
@@ -473,6 +475,79 @@ describe("Move sheet into your own storage (LESE-412.4)", () => {
 			"b1",
 			"c2",
 			expect.objectContaining({ folder: "books/new/", keepDeviceCopy: false }),
+		);
+	});
+
+	it("starts a connection at the New books folder, as the New books sheet does (L-6)", async () => {
+		const { setNewBooksPlace } = await import("../../../services/files/default-place");
+		setNewBooksPlace({ kind: "connection", connectionId: "c2", folder: "books/new/" });
+		try {
+			env.movesPlaces = true;
+			env.connections = [other];
+			await show();
+			await click(view?.getButton("Move") as HTMLElement);
+			await act(async () => radio("connection:c2").click());
+			expect(view?.text()).toContain("Folder: books / new");
+			await confirmMove();
+			await vi.waitFor(() => expect(env.moveToConnection).toHaveBeenCalled());
+			expect(env.moveToConnection).toHaveBeenCalledWith(
+				"b1",
+				"c2",
+				expect.objectContaining({ folder: "books/new/" }),
+			);
+		} finally {
+			setNewBooksPlace({ kind: "device" });
+		}
+	});
+});
+
+describe("Move into Lesefluss cloud removes this device's copy when asked (D10)", () => {
+	const deviceSwitch = () =>
+		view?.container.querySelector(
+			'[role="switch"][aria-label="Remove the copy on this device"]',
+		) as HTMLButtonElement | null;
+	const confirmMove = async () => {
+		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
+		await click(
+			[...sheet.querySelectorAll("button")].find((b) => b.textContent === "Move") as HTMLElement,
+		);
+	};
+
+	it("uploads from this device and leaves the copy here for removal once stored", async () => {
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		expect(deviceSwitch()).toBeNull();
+		await act(async () => radio("cloud").click());
+		expect(deviceSwitch()?.getAttribute("aria-checked")).toBe("false");
+		await act(async () => deviceSwitch()?.click());
+		await confirmMove();
+		await vi.waitFor(() => expect(env.startOriginalUpload).toHaveBeenCalled());
+		await vi.waitFor(() =>
+			expect(env.removeDeviceCopyOnceStored).toHaveBeenCalledWith("b1", pageBook.sourceSha256),
+		);
+	});
+
+	it("keeps the copy here when the switch stays off", async () => {
+		await show();
+		await click(view?.getButton("Move") as HTMLElement);
+		await act(async () => radio("cloud").click());
+		await confirmMove();
+		await vi.waitFor(() => expect(env.startOriginalUpload).toHaveBeenCalled());
+		expect(env.removeDeviceCopyOnceStored).not.toHaveBeenCalled();
+	});
+
+	it("removes a copy fetched only for the move by default when the book leaves a connection", async () => {
+		env.movesPlaces = true;
+		env.connections = [bucket];
+		env.access = "store-and-remove";
+		await show(storageBook);
+		await click(view?.getButton("Move") as HTMLElement);
+		await act(async () => radio("cloud").click());
+		expect(deviceSwitch()?.getAttribute("aria-checked")).toBe("true");
+		await confirmMove();
+		expect(env.moveOutToCloud).toHaveBeenCalledWith(
+			"b1",
+			expect.objectContaining({ removeDeviceCopy: true }),
 		);
 	});
 });
@@ -578,13 +653,13 @@ describe("Move out of your own storage (LESE-397.4)", () => {
 });
 
 describe("plain words for a place (LESE-413.7)", () => {
-	it("says why nothing can be chosen while signed out, with a way to sign in", async () => {
+	it("offers Sign in to move instead of a sheet with nowhere to go while signed out (D9)", async () => {
 		await show(pageBook, false);
-		await click(view?.getButton("Move") as HTMLElement);
-		const sheet = view?.container.querySelector("[data-testid=sheet]") as HTMLElement;
-		expect(sheet.textContent).toContain("You're signed out, so files stay on this device.");
-		expect(sheet.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/sync");
-		expect(radio("cloud").disabled).toBe(true);
+		const link = [...(view?.container.querySelectorAll("a") ?? [])].find(
+			(a) => a.textContent === "Sign in to move",
+		);
+		expect(link?.getAttribute("href")).toBe("/tabs/settings/sync");
+		expect(view?.queryButton("Move")).toBeNull();
 	});
 
 	it("shows no sign-in note to a signed-in user", async () => {

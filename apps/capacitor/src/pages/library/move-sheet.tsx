@@ -4,10 +4,10 @@ import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { cn } from "@lesefluss/ui/utils";
 import { useEffect, useId, useRef, useState } from "react";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
-import { FolderPicker, folderText } from "@/components/connectors/folder-picker";
-import { SignInForPlaces } from "@/components/connectors/sign-in-for-places";
+import { FolderChoiceRow, FolderPicker } from "@/components/connectors/folder-picker";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
+import { startFolderIn, useNewBooksPlace } from "@/services/files/default-place";
 import type { MoveTarget } from "./move-targets";
 
 /**
@@ -21,11 +21,18 @@ export type MoveChoiceOptions = {
 	removeOld: boolean;
 	/** Into a connection: the folder picked there, its top folder when absent. */
 	folder?: string;
+	/** Into a connection or Lesefluss cloud: only once the file is stored there. */
 	removeDeviceCopy: boolean;
 };
 
 const connectionOf = (target: MoveTarget | undefined) =>
 	target?.move === "to-connection" ? target.id.slice("connection:".length) : null;
+
+const LEAVES_DEVICE_COPY = new Set<MoveTarget["move"]>([
+	"to-connection",
+	"upload",
+	"leave-to-cloud",
+]);
 
 const SNAP_POINTS = drawerSnapPoints([1]);
 
@@ -36,7 +43,6 @@ export function MoveSheet({
 	targets,
 	oldPlace = null,
 	hasFileHere,
-	isSignedIn,
 	onMove,
 }: {
 	isOpen: boolean;
@@ -45,7 +51,6 @@ export function MoveSheet({
 	targets: readonly MoveTarget[];
 	oldPlace?: OldPlace | null;
 	hasFileHere: boolean;
-	isSignedIn: boolean;
 	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
 	return (
@@ -64,7 +69,6 @@ export function MoveSheet({
 					targets={targets}
 					oldPlace={oldPlace}
 					hasFileHere={hasFileHere}
-					isSignedIn={isSignedIn}
 					onClose={onClose}
 					onMove={onMove}
 				/>
@@ -77,14 +81,12 @@ function MoveChoice({
 	targets,
 	oldPlace,
 	hasFileHere,
-	isSignedIn,
 	onClose,
 	onMove,
 }: {
 	targets: readonly MoveTarget[];
 	oldPlace: OldPlace | null;
 	hasFileHere: boolean;
-	isSignedIn: boolean;
 	onClose: () => void;
 	onMove: (target: MoveTarget, options: MoveChoiceOptions) => void;
 }) {
@@ -106,9 +108,14 @@ function MoveChoice({
 		backFromPicker.current = true;
 		setIsPicking(false);
 	};
+	const newBooksPlace = useNewBooksPlace();
 	const chosen = targets.find((t) => t.id === chosenId && t.move !== null);
 	const connectionId = chosen && !chosen.isCurrent ? connectionOf(chosen) : null;
-	const folder = connectionId === null ? undefined : folders[connectionId];
+	const folder =
+		connectionId === null
+			? undefined
+			: (folders[connectionId] ?? startFolderIn(newBooksPlace, connectionId));
+	const offersDeviceRemoval = !!chosen && !chosen.isCurrent && LEAVES_DEVICE_COPY.has(chosen.move);
 
 	if (isPicking && connectionId !== null) {
 		return (
@@ -139,24 +146,16 @@ function MoveChoice({
 						<MoveOption key={target.id} target={target} />
 					))}
 				</RadioGroup>
-				{!isSignedIn && <SignInForPlaces onNavigate={onClose} />}
-				{connectionId !== null && chosen && (
+				{offersDeviceRemoval && (
 					<div className="border-border border-t">
-						<div className="flex min-h-12 items-center justify-between gap-3 py-2">
-							<p className={cn(LIST_ROW_SUB, "m-0 min-w-0 break-words")}>
-								Folder: {folderText(folder ?? "")}
-							</p>
-							<Button
-								ref={folderButton}
-								variant="outline"
-								size="sm"
-								className="shrink-0"
-								aria-label={`Change folder in ${chosen.title}`}
-								onClick={() => setIsPicking(true)}
-							>
-								Change folder
-							</Button>
-						</div>
+						{connectionId !== null && chosen && (
+							<FolderChoiceRow
+								folder={folder ?? ""}
+								connectionLabel={chosen.title}
+								onChange={() => setIsPicking(true)}
+								buttonRef={folderButton}
+							/>
+						)}
 						<ToggleRow
 							title="Remove the copy on this device"
 							subtitle={
@@ -196,7 +195,7 @@ function MoveChoice({
 						onMove(chosen, {
 							removeOld: !!oldPlace?.canRemove && removeOld,
 							...(folder !== undefined && { folder }),
-							removeDeviceCopy: connectionId !== null && removeDeviceCopy,
+							removeDeviceCopy: offersDeviceRemoval && removeDeviceCopy,
 						})
 					}
 				>

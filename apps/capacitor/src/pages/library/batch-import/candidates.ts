@@ -84,6 +84,17 @@ export function duplicatesOf(
 	return duplicates;
 }
 
+/** Cards whose file another card of the scan also holds: each names its file, so the user can tell them apart (L-50). */
+export function twinFileKeys(candidates: readonly Candidate[]): ReadonlySet<string> {
+	const counts = new Map<string, number>();
+	for (const c of candidates) if (c.sha256) counts.set(c.sha256, (counts.get(c.sha256) ?? 0) + 1);
+	return new Set(
+		candidates
+			.filter((c) => c.sha256 && (counts.get(c.sha256) ?? 0) > 1)
+			.map((c) => candidateKey(c)),
+	);
+}
+
 export function toCandidates(
 	files: ScannedFile[],
 	existingTitles: ReadonlySet<string> = new Set(),

@@ -59,7 +59,10 @@ vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 	};
 });
 vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => readerWidth.px }));
-vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
+vi.mock("@/contexts/sync-context-value", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useSyncContext: () => ({ isLoggedIn: false }),
+}));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),

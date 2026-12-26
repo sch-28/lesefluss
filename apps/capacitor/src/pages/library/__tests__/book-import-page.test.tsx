@@ -37,6 +37,18 @@ vi.mock("../../../components/toast", () => ({ toast: { success: () => {}, error:
 vi.mock("../../../contexts/sync-context", () => ({ useSyncContext: () => ({ isLoggedIn: true }) }));
 vi.mock("../../../services/catalog/client", () => ({ proxyImageUrl: (url: string) => url }));
 vi.mock("../use-book-series", () => ({ useAuthorSeriesSuggestion: () => suggestion }));
+const setBookCustomCover = vi.hoisted(() =>
+	vi.fn(async (_id: string, _image: string | null) => {}),
+);
+vi.mock("../../../services/db/queries/covers", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	setBookCustomCover,
+}));
+const PICKED = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
+vi.mock("../../../services/covers/collection-cover-image", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	prepareBookCoverImage: async () => ({ ok: true, image: PICKED }),
+}));
 
 const { ImportStagingProvider, useImportStaging } = await import(
 	"../../../contexts/import-staging-context"
@@ -167,6 +179,30 @@ describe("BookImportPage", () => {
 		);
 		expect(entry.cleanup).toHaveBeenCalledOnce();
 		expect(path()).toBe("/tabs/library");
+	});
+
+	it("stores a cover picked on the confirm as the new book's own cover (L-17)", async () => {
+		setBookCustomCover.mockClear();
+		const entry = staged("Red Rising");
+		await act(async () => stage(entry));
+		await settle();
+
+		const input = document.querySelector<HTMLInputElement>('[data-testid="book-cover-file"]');
+		if (!input) throw new Error("No cover file input");
+		Object.defineProperty(input, "files", {
+			value: [new File(["x"], "cover.png", { type: "image/png" })],
+			configurable: true,
+		});
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		await flush();
+		expect(document.querySelector(`img[src="${PICKED}"]`)).not.toBeNull();
+
+		await click(button("Add to library"));
+		await settle();
+		const added = await commitStagedImport.mock.results[0]?.value;
+		expect(setBookCustomCover).toHaveBeenCalledWith(added.id, PICKED);
 	});
 
 	it("drops what is staged when the reader navigates elsewhere", async () => {

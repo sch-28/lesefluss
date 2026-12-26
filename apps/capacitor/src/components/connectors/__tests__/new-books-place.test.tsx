@@ -90,14 +90,45 @@ describe("New books go to (LESE-397.5)", () => {
 		expect(sheet.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/sync");
 		expect(radio("cloud").disabled).toBe(true);
 		expect(sheet.textContent).not.toContain("Your other devices read its text");
+		// The sign-in line says it once; the places add no sign-in sub lines (L-20).
+		expect(sheet.textContent).not.toContain("Sign in to keep files");
+		expect(sheet.textContent).not.toContain("Sign in to store books");
+		expect(radio("connection:c1").disabled).toBe(true);
+	});
+
+	it("keeps Save off until the choice differs from the current place (L-49)", async () => {
+		await show();
+		await click(view?.getButton(/^New books go to/) as HTMLElement);
+		expect(view?.getButton("Save").disabled).toBe(true);
+		await act(async () => radio("cloud").click());
+		expect(view?.getButton("Save").disabled).toBe(false);
+		await act(async () => radio("device").click());
+		expect(view?.getButton("Save").disabled).toBe(true);
+	});
+
+	it("lets a stored choice that cannot be used now go back to this device (L-49)", async () => {
+		setNewBooksPlace({ kind: "cloud" });
+		await show([bucket], false);
+		await click(view?.getButton(/^New books go to/) as HTMLElement);
+		expect(view?.getButton("Save").disabled).toBe(false);
+		await click(view?.getButton("Save") as HTMLElement);
+		expect(newBooksPlace()).toEqual({ kind: "device" });
+	});
+
+	it("starts a connection at its top folder, like the Move sheet (L-6)", async () => {
+		await show();
+		await click(view?.getButton(/^New books go to/) as HTMLElement);
+		await act(async () => radio("connection:c1").click());
+		expect(view?.text()).toContain("Folder: Top folder");
+		await click(view?.getButton("Save") as HTMLElement);
+		expect(newBooksPlace()).toEqual({ kind: "connection", connectionId: "c1", folder: "" });
 	});
 
 	it("picks a connection's folder with the folder picker", async () => {
 		await show();
 		await click(view?.getButton(/^New books go to/) as HTMLElement);
 		await act(async () => radio("connection:c1").click());
-		expect(view?.getButton("Save").disabled).toBe(true);
-		await click(view?.getButton("Pick a folder in My bucket") as HTMLElement);
+		await click(view?.getButton("Change folder in My bucket") as HTMLElement);
 		expect(view?.text()).not.toContain("a.pdf");
 		const folderRow = () =>
 			[...(view?.container.querySelectorAll("button") ?? [])].find((b) =>
@@ -108,14 +139,14 @@ describe("New books go to (LESE-397.5)", () => {
 		await vi.waitFor(() => expect(view?.text()).toContain("No folders in here."));
 		await flush();
 		await click(view?.getButton("Use this folder") as HTMLElement);
-		expect(view?.text()).toContain("Folder: new");
+		expect(view?.text()).toContain("Folder: books / new");
 		await click(view?.getButton("Save") as HTMLElement);
 		expect(newBooksPlace()).toEqual({
 			kind: "connection",
 			connectionId: "c1",
 			folder: "books/new/",
 		});
-		expect(view?.text()).toContain("My bucket · new");
+		expect(view?.text()).toContain("My bucket · books / new");
 	});
 
 	it("offers no connection that can't store books, with the reason", async () => {

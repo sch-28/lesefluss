@@ -20,6 +20,7 @@ import {
 	moveBetweenConnections,
 	moveOutToCloud,
 	moveOutToDevice,
+	removeDeviceCopyOnceStored,
 } from "./move-out";
 import { dismissOldFileNotice } from "./old-file-notices";
 
@@ -27,12 +28,13 @@ export type NewBookPlace = Exclude<NewBooksPlace, { kind: "device" }>;
 
 /** Every move of a book's file, manual or after import: one owner, one at a time per book. */
 export type Move =
-	| { kind: "to-cloud" }
+	/** removeDeviceCopy: this device's copy goes once Lesefluss cloud holds the file (D10). */
+	| { kind: "to-cloud"; removeDeviceCopy?: boolean }
 	| { kind: "to-device" }
 	/** Lesefluss cloud's copy goes once the file at the book's place is checked. */
 	| { kind: "to-place"; isStored: boolean; isConnectedHere: boolean }
 	| { kind: "download-original"; fromStorage: boolean }
-	| { kind: "leave"; to: "device" | "cloud"; removeOld: boolean }
+	| { kind: "leave"; to: "device" | "cloud"; removeOld: boolean; removeDeviceCopy?: boolean }
 	| {
 			kind: "to-connection";
 			connectionId: string;
@@ -232,6 +234,8 @@ async function run(book: Book, move: Move, step: Step, deps: NewBookMoveDeps): P
 			await startOriginalUpload(book).catch(() => {
 				throw new Refused("START_FAILED");
 			});
+			// biome-ignore lint/style/noNonNullAssertion: a book with its own file carries it.
+			if (move.removeDeviceCopy) removeDeviceCopyOnceStored(book.id, book.sourceSha256!);
 			return;
 		case "to-device":
 			try {
@@ -279,7 +283,11 @@ async function run(book: Book, move: Move, step: Step, deps: NewBookMoveDeps): P
 			show({ phase: "fetching", move, done: 0, total: 0 });
 			const options = { removeOld: move.removeOld, signal, onProgress: fetching };
 			if (move.to === "device") await moveOutToDevice(book.id, options);
-			else await moveOutToCloud(book.id, options);
+			else
+				await moveOutToCloud(book.id, {
+					...options,
+					removeDeviceCopy: move.removeDeviceCopy === true,
+				});
 			return;
 		}
 		case "to-connection": {

@@ -6,7 +6,7 @@ import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConnectionRemoveConfirm } from "@/components/connectors/connection-remove-confirm";
 import { CONNECTION_ROW_HEIGHT, ConnectionRow } from "@/components/connectors/connection-row";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
-import { NewBooksPlaceRow } from "@/components/connectors/new-books-place";
+import { NewBooksPlaceSection } from "@/components/connectors/new-books-place";
 import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
 import { shareable } from "@/components/connectors/share-setup";
 import { StoringTestDialog } from "@/components/connectors/storing-test-dialog";
@@ -14,12 +14,10 @@ import { PageBody } from "@/components/page-body";
 import { ReservedCard } from "@/components/reserved-card";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { toast } from "@/components/toast";
-import { useSyncContext } from "@/contexts/sync-context";
 import type { Connection } from "@/services/connectors/connections";
 import { SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
 import { IN_BROWSER, WEB_PROVIDERS_IN_WORDS } from "@/services/connectors/web-connections";
 import { queryHooks } from "@/services/db/hooks";
-import { useServerMovesPlaces } from "@/services/db/hooks/use-server-moves-places";
 import { useServerSharesConnectors } from "@/services/db/hooks/use-server-shares-connectors";
 import { onPendingPairCode, takePendingPairCode } from "@/services/pairing";
 
@@ -36,8 +34,6 @@ export default function StorageSettings() {
 	const [testingStoring, setTestingStoring] = useState<Connection | null>(null);
 	const [pair, setPair] = useState<PairStart | null>(null);
 	const serverShares = useServerSharesConnectors();
-	const { isLoggedIn } = useSyncContext();
-	const serverMovesPlaces = useServerMovesPlaces();
 	const canShare = serverShares && shareable(connections ?? []).length > 0;
 
 	// A scanned /pair link lands here; the code is taken once and never stored.
@@ -78,17 +74,7 @@ export default function StorageSettings() {
 					</p>
 				)}
 
-				<SettingsSection title="New books">
-					<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
-						{connections && (
-							<NewBooksPlaceRow
-								connections={enabled ? connections : []}
-								isSignedIn={isLoggedIn}
-								serverMovesPlaces={serverMovesPlaces}
-							/>
-						)}
-					</ReservedCard>
-				</SettingsSection>
+				<NewBooksPlaceSection />
 
 				{enabled && (
 					<SettingsSection title="Connections">

@@ -175,6 +175,7 @@ const BatchImportSheet: React.FC<Props> = ({
 										candidate={candidate}
 										duplicate={folder.duplicates.get(key) ?? null}
 										inScanTwice={folder.copy.inScanTwice}
+										showsFileName={folder.twins.has(key)}
 										onToggle={() => folder.toggle(key)}
 									/>
 								);
