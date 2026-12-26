@@ -129,6 +129,9 @@ export const customFontKeys = {
 /** Device-only, never synced: a sync pull never re-reads them. */
 export const importedDictionaryKeys = {
 	all: ["dictionaries"] as const,
+	/** Under `all`, so adding a dictionary asks open lookups again. */
+	lookup: (word: string, lang: string | null) =>
+		["dictionaries", "lookup", word, lang ?? ""] as const,
 };
 
 /** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */

@@ -9,15 +9,18 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@lesefluss/ui/drawer";
-import { useQuery } from "@tanstack/react-query";
+import { onlineManager, useQuery } from "@tanstack/react-query";
 import { Bookmark, BookOpenText, Globe, Languages, Loader2, Search } from "lucide-react";
 import type React from "react";
 import { Section } from "../../components/section-header";
+import { useDictionaries } from "../../services/db/hooks/use-dictionaries";
+import { dictionariesForBook } from "../../services/dictionaries/lookup";
 import { lookupWord } from "../../services/dictionary/client";
 import { dictionaryKeys } from "../../services/dictionary/query-keys";
 import { wikipediaEdition, wikipediaSearchUrl } from "../../services/wikipedia/client";
 import { openLink } from "../../utils/open-link";
 import { hyphenationLang } from "./hyphenation-lang";
+import { OfflineDictionarySections } from "./lookup-offline-sections";
 import { MAX_LOOKUP_WORDS, translateUrl, webSearchUrl, wordCount } from "./lookup-text";
 import { WikipediaSection } from "./lookup-wikipedia-section";
 
@@ -61,6 +64,9 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	const isOpen = word !== null;
 	const isPassage = wordCount(word ?? "") > MAX_LOOKUP_WORDS;
 	const edition = wikipediaEdition(hyphenationLang(lang));
+	// Loaded while the drawer is closed, so a lookup opens with every section in place.
+	const { data: imported } = useDictionaries();
+	const offline = dictionariesForBook(imported ?? [], lang);
 
 	return (
 		<Drawer
@@ -142,7 +148,12 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 							</p>
 						) : (
 							<>
-								<DictionarySection word={word} lang={lang} />
+								<OfflineDictionarySections word={word} lang={lang} dictionaries={offline} />
+								<DictionarySection
+									word={word}
+									lang={lang}
+									title={offline.length > 0 ? "Wiktionary" : "Dictionary"}
+								/>
 								<WikipediaSection text={word} edition={edition} />
 							</>
 						))}
@@ -152,7 +163,15 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	);
 };
 
-function DictionarySection({ word, lang }: { word: string; lang?: string | null }) {
+function DictionarySection({
+	word,
+	lang,
+	title,
+}: {
+	word: string;
+	lang?: string | null;
+	title: string;
+}) {
 	const { data, isPending, isError } = useQuery({
 		queryKey: dictionaryKeys.lookup(word, lang ?? null),
 		queryFn: ({ signal }) => lookupWord({ word, lang, signal }),
@@ -163,11 +182,7 @@ function DictionarySection({ word, lang }: { word: string; lang?: string | null 
 	const entry: DictionaryEntry | null = answersPhrase(word, data) ? (data?.entry ?? null) : null;
 
 	return (
-		<Section
-			title="Dictionary"
-			aside={<FallbackLang data={data} />}
-			data-testid="lookup-dictionary"
-		>
+		<Section title={title} aside={<FallbackLang data={data} />} data-testid="lookup-dictionary">
 			{isPending && (
 				// A short definition's height, so most answers move the drawer little.
 				<div className="flex h-[4lh] items-center justify-center text-sm">
@@ -177,7 +192,9 @@ function DictionarySection({ word, lang }: { word: string; lang?: string | null 
 
 			{isError && (
 				<p className="m-0 text-muted-foreground text-sm">
-					Could not load definition. Check your connection.
+					{isOffline()
+						? "Offline. This dictionary needs a connection."
+						: "Could not load definition. Check your connection."}
 				</p>
 			)}
 
@@ -235,6 +252,9 @@ function DictionarySection({ word, lang }: { word: string; lang?: string | null 
 		</Section>
 	);
 }
+
+const isOffline = () =>
+	!onlineManager.isOnline() || (typeof navigator !== "undefined" && navigator.onLine === false);
 
 /**
  * The catalog's key drops spaces, so "a part" finds "apart". An entry for another

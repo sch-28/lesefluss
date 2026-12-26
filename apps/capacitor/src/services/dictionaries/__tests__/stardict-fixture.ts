@@ -10,6 +10,10 @@ export type FixtureOptions = {
 	dictzipChunk?: number;
 	ifoExtra?: string;
 	stem?: string;
+	/** Null leaves it out, so each definition names its own types. Default `m`. */
+	sameTypeSequence?: string | null;
+	/** Definitions as raw bytes, for typed parts; replaces the encoded `words` definitions. */
+	rawDefinitions?: Uint8Array[];
 };
 
 export type Fixture = { ifo: File; idx: File; dict: File; syn: File | null; dictBytes: Uint8Array };
@@ -63,7 +67,8 @@ export function dictzip(data: Uint8Array, chunkLength: number): Uint8Array<Array
 export function buildStardict(options: FixtureOptions): Fixture {
 	const stem = options.stem ?? "test";
 	const bits = options.offsetBits ?? 32;
-	const defs = options.words.map(([, definition]) => encoder.encode(definition));
+	const defs =
+		options.rawDefinitions ?? options.words.map(([, definition]) => encoder.encode(definition));
 	const dictBytes = concat(defs);
 	const idxParts: Uint8Array[] = [];
 	let offset = 0;
@@ -93,7 +98,9 @@ export function buildStardict(options: FixtureOptions): Fixture {
 		...(bits === 64 ? ["idxoffsetbits=64"] : []),
 		...(syn ? [`synwordcount=${options.synonyms?.length}`] : []),
 		...(options.lang ? [`lang=${options.lang}`] : []),
-		"sametypesequence=m",
+		...(options.sameTypeSequence === null
+			? []
+			: [`sametypesequence=${options.sameTypeSequence ?? "m"}`]),
 		...(options.ifoExtra ? [options.ifoExtra] : []),
 		"",
 	];

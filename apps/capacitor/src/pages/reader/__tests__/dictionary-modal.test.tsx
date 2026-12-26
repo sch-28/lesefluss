@@ -1,6 +1,8 @@
 import type { DictionaryLookupResponse } from "@lesefluss/core";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DictionaryRow } from "../../../services/db/schema";
+import type { OfflineLookup } from "../../../services/dictionaries/lookup";
 import type { WikipediaSummary } from "../../../services/wikipedia/client";
 import { click, flush, type Rendered, render } from "../../../test/render";
 
@@ -16,6 +18,17 @@ vi.mock("../../../services/wikipedia/client", async (importOriginal) => ({
 }));
 const openLink = vi.hoisted(() => vi.fn());
 vi.mock("../../../utils/open-link", () => ({ openLink }));
+const getDictionaries = vi.hoisted(() => vi.fn(async (): Promise<DictionaryRow[]> => []));
+vi.mock("../../../services/db/queries/dictionaries", () => ({ getDictionaries }));
+const lookupOffline = vi.hoisted(() =>
+	vi.fn<(word: string, dictionaries: readonly DictionaryRow[]) => Promise<OfflineLookup[]>>(),
+);
+vi.mock("../../../services/dictionaries/lookup", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	lookupOffline: (word: string, dictionaries: readonly DictionaryRow[]) =>
+		lookupOffline(word, dictionaries),
+}));
+vi.mock("../../../services/dictionaries/store", () => ({ dictionaryStore: () => ({}) }));
 
 const { default: DictionaryModal } = await import("../dictionary-modal");
 
@@ -26,6 +39,8 @@ afterEach(() => {
 	lookupWord.mockReset();
 	fetchSummary.mockReset();
 	openLink.mockReset();
+	lookupOffline.mockReset();
+	getDictionaries.mockResolvedValue([]);
 });
 
 const response = (over: Partial<DictionaryLookupResponse>): DictionaryLookupResponse => ({
@@ -291,7 +306,7 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 			lookupWord.mockRejectedValue(new TypeError("Failed to fetch"));
 			fetchSummary.mockRejectedValue(new TypeError("Failed to fetch"));
 			await open("wizard");
-			expect(drawerText()).toContain("Could not load definition");
+			expect(drawerText()).toContain("Offline. This dictionary needs a connection.");
 			expect(drawerText()).toContain("Could not reach Wikipedia");
 		} finally {
 			onlineManager.setOnline(true);
@@ -334,5 +349,146 @@ describe("DictionaryModal selection actions (LESE-292)", () => {
 		expect(openLink).toHaveBeenCalledWith(
 			expect.stringMatching(/^https:\/\/en\.wikipedia\.org\/w\/index\.php\?search=It%20was/),
 		);
+	});
+});
+
+const dictionary = (over: Partial<DictionaryRow>): DictionaryRow => ({
+	id: "d1",
+	name: "Obst",
+	sourceLang: "de",
+	sortOrder: 0,
+	enabled: true,
+	status: "ready",
+	wordCount: 3,
+	bytes: 100,
+	ifoMeta: {
+		version: "2.4.2",
+		sameTypeSequence: "m",
+		author: null,
+		description: null,
+		website: null,
+		date: null,
+	},
+	files: { dict: "d1.dict", dictzip: false, dictBytes: 20 },
+	createdAt: 0,
+	...over,
+});
+
+const offlineEntry = (parts: OfflineLookup["entries"][number]["parts"], over = {}) => ({
+	dictionaryId: "d1",
+	failed: false,
+	entries: [{ headword: "Apfel", stemmed: false, parts, ...over }],
+});
+
+describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
+	beforeEach(() => {
+		getDictionaries.mockResolvedValue([dictionary({})]);
+		fetchSummary.mockResolvedValue({ kind: "none" });
+	});
+
+	it("shows the imported entry under its dictionary's name while offline, and says the online one is offline", async () => {
+		onlineManager.setOnline(false);
+		try {
+			lookupWord.mockRejectedValue(new TypeError("Failed to fetch"));
+			fetchSummary.mockRejectedValue(new TypeError("Failed to fetch"));
+			lookupOffline.mockResolvedValue([offlineEntry([{ kind: "text", text: "apple" }])]);
+			await open("Apfel");
+			const section = document.querySelector('[data-testid="lookup-offline-dictionary"]');
+			expect(section?.textContent).toContain("Obst");
+			expect(section?.textContent).toContain("apple");
+			expect(lookupOffline).toHaveBeenCalledWith("Apfel", [expect.objectContaining({ id: "d1" })]);
+			const online = document.querySelector('[data-testid="lookup-dictionary"]');
+			expect(online?.textContent).toContain("Wiktionary");
+			expect(online?.textContent).toContain("Offline. This dictionary needs a connection.");
+		} finally {
+			onlineManager.setOnline(true);
+		}
+	});
+
+	it("keeps the online part titled Dictionary when nothing is imported", async () => {
+		getDictionaries.mockResolvedValue([]);
+		lookupWord.mockResolvedValue(response({}));
+		await open("Apfel");
+		expect(document.querySelector('[data-testid="lookup-offline-dictionary"]')).toBeNull();
+		expect(document.querySelector('[data-testid="lookup-dictionary"] h2')?.textContent).toBe(
+			"Dictionary",
+		);
+		expect(lookupOffline).not.toHaveBeenCalled();
+	});
+
+	it("shows an entry's formatting, but no link, image, style or script from it", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([
+			offlineEntry([
+				{
+					kind: "markup",
+					format: "html",
+					text: '<b>apple</b><ol><li>fruit</li></ol><a href="https://evil.example">link</a><img src="x" onerror="window.__hit=1"><script>window.__hit=1</script><style>body{display:none}</style><p style="color:red" onclick="window.__hit=1">tree</p>',
+				},
+			]),
+		]);
+		await open("Apfel");
+		const section = document.querySelector(
+			'[data-testid="lookup-offline-dictionary"]',
+		) as HTMLElement;
+		expect(section.querySelector("b")?.textContent).toBe("apple");
+		expect(section.querySelector("ol li")?.textContent).toBe("fruit");
+		expect(section.textContent).toContain("link");
+		for (const selector of ["a", "img", "script", "style", "[style]", "[onclick]", "[href]"])
+			expect(section.querySelector(selector)).toBeNull();
+		expect((window as { __hit?: number }).__hit).toBeUndefined();
+	});
+
+	it("shows a long entry in part, and the rest after Show more", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		const long = `${"a".repeat(20_000)}TAIL`;
+		lookupOffline.mockResolvedValue([offlineEntry([{ kind: "text", text: long }])]);
+		await open("Apfel");
+		expect(drawerText()).not.toContain("TAIL");
+		await click(bodyButton("Show more") as HTMLElement);
+		expect(drawerText()).toContain("TAIL");
+		expect(bodyButton("Show more")).toBeUndefined();
+	});
+
+	it("names the word a stem was found for", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([
+			offlineEntry([{ kind: "text", text: "to go" }], { headword: "walk", stemmed: true }),
+		]);
+		await open("walked");
+		expect(drawerText()).toContain("walked → walk");
+	});
+
+	it("holds a loading height in the dictionary's section until its entry is read", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		let answer: (r: OfflineLookup[]) => void = () => {};
+		lookupOffline.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		await open("Apfel");
+		const section = () =>
+			document.querySelector('[data-testid="lookup-offline-dictionary"]') as HTMLElement;
+		expect(section().textContent).toContain("Obst");
+		expect(section().querySelector(".h-\\[4lh\\]")).not.toBeNull();
+		answer([offlineEntry([{ kind: "text", text: "apple" }])]);
+		await flush();
+		await flush();
+		expect(section().textContent).toContain("apple");
+	});
+
+	it("says when a dictionary could not be read, and still shows the others", async () => {
+		getDictionaries.mockResolvedValue([dictionary({}), dictionary({ id: "d2", name: "Fruit" })]);
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([
+			{ dictionaryId: "d1", entries: [], failed: true },
+			{ ...offlineEntry([{ kind: "text", text: "apple" }]), dictionaryId: "d2" },
+		]);
+		await open("Apfel");
+		const sections = [
+			...document.querySelectorAll('[data-testid="lookup-offline-dictionary"]'),
+		].map((s) => s.textContent);
+		expect(sections).toEqual([
+			"ObstThis dictionary could not be read.",
+			expect.stringContaining("Fruit"),
+		]);
+		expect(sections[1]).toContain("apple");
 	});
 });

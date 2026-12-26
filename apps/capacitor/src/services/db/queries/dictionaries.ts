@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, writeTransaction } from "../index";
 import { type DictionaryRow, dictionaries, dictionaryWords } from "../schema";
 
@@ -13,6 +13,41 @@ export async function getDictionaries(): Promise<DictionaryRow[]> {
 		.from(dictionaries)
 		.where(eq(dictionaries.status, "ready"))
 		.orderBy(asc(dictionaries.sortOrder), asc(dictionaries.createdAt));
+}
+
+export type DictionaryWordHit = {
+	dictionaryId: string;
+	key: string;
+	word: string | null;
+	offset: number;
+	size: number;
+};
+
+/** The words of enabled, ready dictionaries that fold to one of `keys`. */
+export async function findDictionaryWords(
+	keys: readonly string[],
+	limit: number,
+): Promise<DictionaryWordHit[]> {
+	if (keys.length === 0) return [];
+	return db
+		.select({
+			dictionaryId: dictionaryWords.dictionaryId,
+			key: dictionaryWords.key,
+			word: dictionaryWords.word,
+			offset: dictionaryWords.offset,
+			size: dictionaryWords.size,
+		})
+		.from(dictionaryWords)
+		.innerJoin(dictionaries, eq(dictionaries.id, dictionaryWords.dictionaryId))
+		.where(
+			and(
+				inArray(dictionaryWords.key, [...keys]),
+				eq(dictionaries.status, "ready"),
+				eq(dictionaries.enabled, true),
+			),
+		)
+		.orderBy(asc(dictionaryWords.offset))
+		.limit(limit);
 }
 
 export async function findReadyDictionary(name: string, wordCount: number): Promise<string | null> {

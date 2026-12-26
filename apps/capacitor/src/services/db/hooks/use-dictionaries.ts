@@ -5,7 +5,12 @@ import { getDictionaries } from "../queries/dictionaries";
 import { importedDictionaryKeys } from "./query-keys";
 
 export function useDictionaries() {
-	return useQuery({ queryKey: importedDictionaryKeys.all, queryFn: getDictionaries });
+	// Local data: the lookup drawer needs the list offline, where the default mode would pause.
+	return useQuery({
+		queryKey: importedDictionaryKeys.all,
+		queryFn: getDictionaries,
+		networkMode: "always",
+	});
 }
 
 export function useDictionaryImport() {
