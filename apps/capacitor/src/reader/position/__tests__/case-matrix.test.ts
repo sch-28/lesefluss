@@ -800,6 +800,19 @@ describe("§17 auto-scroll and jump history (LESE-290)", () => {
 		expect(await c.landed()).toEqual([900]);
 	});
 
+	it("I27: a search hit's ▲/▼ jumps add no steps; a jump from the list still does (LESE-416.1, D3)", async () => {
+		const c = setup();
+		c.controller.jump(500);
+		c.controller.unrecorded(() => c.controller.jump(900));
+		c.controller.unrecorded(() => c.controller.jump(1500));
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 1, later: 0 });
+		c.controller.jump(2000);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 2, later: 0 });
+		c.controller.stepJump(-1);
+		expect(c.controller.kept().word, "back to the last ▲/▼ hit shown").toBe(1500);
+		expect(await c.landed()).toEqual([]);
+	});
+
 	it("I27: stepping back to the first spot keeps browsing; Back returns to the saved place and clears the steps", async () => {
 		const c = setup();
 		const changed = vi.fn();

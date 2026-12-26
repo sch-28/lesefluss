@@ -58,10 +58,8 @@ export function useBrowseChrome(
 						<Button variant="ghost" onClick={() => setSpots(null)}>
 							Stay in the book
 						</Button>
-						<Button variant="outline" onClick={leave}>
-							Keep {spots.saved}
-						</Button>
 						<Button
+							variant="outline"
 							onClick={() => {
 								controller?.readFromHere();
 								leave();
@@ -69,6 +67,7 @@ export function useBrowseChrome(
 						>
 							Save {spots.browsed}
 						</Button>
+						<Button onClick={leave}>Keep {spots.saved}</Button>
 					</DialogFooter>
 				</DialogContent>
 			)}

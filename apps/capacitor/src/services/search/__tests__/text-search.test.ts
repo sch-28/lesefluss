@@ -150,6 +150,21 @@ describe("searchText", () => {
 		expect(group?.overview?.some((r) => r.bookId === "a2")).toBe(true);
 	});
 
+	it("lists the full Text list by book, then in text order, not in rank order (LESE-416.1)", async () => {
+		const gap = "word ".repeat(380);
+		await library({
+			a1: `${gap}needle ${gap}needle needle needle ${gap}`,
+			a2: `${gap}needle needle needle needle ${gap}needle ${gap}`,
+		});
+		const group = await searchText("needle");
+		const items = group?.items ?? [];
+		expect(items.map((r) => r.bookId)).toEqual(["a2", "a2", "a1", "a1"]);
+		for (const id of ["a1", "a2"]) {
+			const chars = items.filter((r) => r.bookId === id).map((r) => r.char ?? 0);
+			expect(chars).toEqual([...chars].sort((x, y) => x - y));
+		}
+	});
+
 	it("shows as a book's example the first hit at or after the reader's place, else its first (LESE-414.3)", async () => {
 		const passage = `${"word ".repeat(380)}needle `;
 		const text = passage.repeat(5);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "@/components/toast";
 import { useReaderInputSettings } from "@/hooks/use-reader-input-settings";
 import type { AutoScrollOwner } from "../position/auto-scroll";
 import type { PositionController } from "../position/types";
@@ -43,8 +44,12 @@ export function useAutoScroll(
 
 	const start = useCallback(() => {
 		if (!controller || !scroller || run.current) return;
+		const anchor = controller.browseAnchor();
 		const owner = controller.autoScroll();
 		if (!owner) return;
+		// Starting takes the browsed spot as the reading place, which saves it (LESE-416.1, D12).
+		if (anchor && controller.word() !== anchor.word)
+			toast.info("Reading from here", { id: "auto-scroll-reads-here" });
 		const pxPerLine = lineHeightOf(scroller);
 		let carry = 0;
 		let last = performance.now();

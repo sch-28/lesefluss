@@ -19,7 +19,7 @@ import { useDoubleTap } from "./use-double-tap";
 import { useLate } from "./use-late";
 import { useStripDetail } from "./use-strip-detail";
 import { useStripScheduler } from "./use-strip-draw";
-import { useStripGeometry } from "./use-strip-geometry";
+import { CROPPED_GUTTER, useStripGeometry } from "./use-strip-geometry";
 import { useStripRange } from "./use-strip-range";
 import { useStripTaps } from "./use-strip-taps";
 import { useStripZoom } from "./use-strip-zoom";
@@ -65,7 +65,6 @@ export function PageStrip(props: Props) {
 	const look = props.look ?? ORIGINAL_LOOK;
 	const host = useRef<HTMLDivElement>(null);
 	const layers = usePageLayers(host, renderer, props);
-	const { draw } = layers;
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
 	const box = useBox(host);
@@ -77,6 +76,7 @@ export function PageStrip(props: Props) {
 		range,
 		box,
 		zoom,
+		props.isCropped ? CROPPED_GUTTER : 0,
 	);
 	const [handle, setHandle] = useState<HeldStrip | null>(null);
 	const { pages: pagesRef, ...stripZoom } = useStripZoom(host, handle, zoom, frame, laidZoom);
@@ -117,7 +117,7 @@ export function PageStrip(props: Props) {
 	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
 	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
 	const taps = withWordPress(useStripTaps(isEink, middleTap, onStep, layers.tapAt), layers.press);
-	const pointers = useStripDrawPointers(draw ?? null, handle) ?? taps;
+	const pointers = useStripDrawPointers(layers.draw ?? null, handle) ?? taps;
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -135,8 +135,8 @@ export function PageStrip(props: Props) {
 			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
 			style={{
 				overflowAnchor: "none",
-				overflowX: level > ZOOM_FIT && !draw ? "auto" : "hidden",
-				touchAction: draw ? "none" : "pan-x pan-y",
+				overflowX: level > ZOOM_FIT && !layers.draw ? "auto" : "hidden",
+				touchAction: layers.draw ? "none" : "pan-x pan-y",
 			}}
 			data-zoom={Math.round(level * 100)}
 			data-testid="reader-strip"
@@ -169,11 +169,11 @@ export function PageStrip(props: Props) {
 								details={detailOf(index)}
 								overlay={layers.over(index)}
 							/>
-							{/* Muted grey shows on paper in every theme and page look; an overlay keeps the geometry, and with it the place. */}
+							{/* Muted grey shows on paper in every theme and page look; dashed, it reads as a cut, not a rule in the text. An overlay keeps the place. */}
 							{props.isCropped && index > 0 && (
 								<div
 									aria-hidden
-									className="absolute inset-x-0 top-0 h-px bg-muted-foreground/60"
+									className="absolute inset-x-0 top-0 border-muted-foreground/60 border-t border-dashed"
 									data-page-break
 								/>
 							)}

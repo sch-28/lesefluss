@@ -227,8 +227,8 @@ describe("a book of pages in the reader", () => {
 		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
 		expect([...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep Page 2 of 3",
 			"Save Page 3 of 3",
+			"Keep Page 2 of 3",
 		]);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});

@@ -360,9 +360,13 @@ describe("finishing and leaving a PDF (LESE-414.1)", () => {
 		await click(view.getButton("Leave the book"));
 		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep Page 1 of 5",
 			"Save Page 4 of 5",
+			"Keep Page 1 of 5",
 		]);
+		const keep = [...(dialog()?.querySelectorAll("button") ?? [])].at(-1);
+		expect(keep?.dataset.variant, "keeping the saved place is the default (LESE-416.1, D1)").toBe(
+			"default",
+		);
 		expect(goBack).not.toHaveBeenCalled();
 	});
 
@@ -375,8 +379,8 @@ describe("finishing and leaving a PDF (LESE-414.1)", () => {
 		await click(view.getButton("Leave the book"));
 		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep Page 1 of 5",
 			"Save Page 4 of 5",
+			"Keep Page 1 of 5",
 		]);
 		const footer = dialog()?.querySelector("[data-slot=dialog-footer]");
 		// Page labels outgrow one row of the dialog from the sm breakpoint up.

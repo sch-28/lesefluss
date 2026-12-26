@@ -1,6 +1,8 @@
 import type { KeptWord } from "../position/controller";
 import type { MountedSection } from "./layout";
 
+export { contextAbove } from "./jump-context";
+
 /**
  * What a jump to `word` shows above it: the section's leading content (a title image, a figure)
  * when `word` is its first, else the chapter title the renderer adds above the block `word`

@@ -539,8 +539,16 @@ html.eink .lf-page-selected {
 	background-color: color-mix(in srgb, var(--reading-text) 35%, transparent);
 }
 
+/* The thin underline tells a hit from a yellow highlight of the same tint. */
 ::highlight(lf-search) {
-	background-color: color-mix(in srgb, var(--primary, Mark) 30%, transparent);
+	background-color: var(--mark, Mark);
+	text-decoration: underline 1px var(--primary, currentColor);
+}
+
+/* Paints over its own lf-search mark, so the current hit reads twice as strong, underlined thicker. */
+::highlight(lf-search-current) {
+	background-color: var(--mark, Mark);
+	text-decoration: underline 2px var(--primary, currentColor);
 }
 
 ::highlight(lf-glossary) {
@@ -573,4 +581,9 @@ html.eink [data-active-underline="off"][data-voice] ::highlight(lf-active) {
 html.eink ::highlight(lf-search) {
 	background-color: transparent;
 	text-decoration: underline 3px var(--foreground);
+}
+
+html.eink ::highlight(lf-search-current) {
+	background-color: transparent;
+	text-decoration: underline 5px var(--foreground);
 }

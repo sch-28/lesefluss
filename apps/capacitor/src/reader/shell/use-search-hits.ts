@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Decorations } from "../decorations/decorations";
 import type { BookModel } from "../model/book-model";
+import { useHitMarks, useShowHit } from "./hit-jump";
 import { type HitsController, useHitSteps } from "./hit-steps";
 import { type SearchHits, searchHits } from "./search-hits";
 
@@ -15,14 +16,7 @@ export function useSearchHits(
 	controller?: HitsController | null,
 ) {
 	const [hits, setHits] = useState<SearchHits | null>(null);
-	const show = useCallback(
-		(next: SearchHits | null) => {
-			setHits(next);
-			if (next) goToWord(next.spans[next.index].start);
-			return !!next;
-		},
-		[goToWord],
-	);
+	const show = useShowHit(setHits, goToWord, controller);
 	const start = useCallback(
 		(charOffset: number, query: string) =>
 			!!searchable && show(searchHits(searchable.text, searchable.wordChars, query, charOffset)),
@@ -41,8 +35,7 @@ export function useSearchHits(
 		},
 		[goToWord],
 	);
-	const marks = hits?.marks;
-	useEffect(() => decorations?.set("search", marks ?? []), [decorations, marks]);
+	useHitMarks(decorations, hits);
 	return { hits, start, startAtWord, step, close, jumpToWord };
 }
 

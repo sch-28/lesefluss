@@ -5,6 +5,7 @@ export type DecorationGroup =
 	| `highlight-${(typeof HIGHLIGHT_GROUPS)[number]}`
 	| "selection"
 	| "search"
+	| "search-current"
 	| "glossary"
 	| "active";
 
@@ -40,7 +41,8 @@ const PRIORITY: Record<DecorationGroup, number> = {
 	"highlight-orange": 2,
 	"highlight-pink": 2,
 	search: 3,
-	active: 4,
+	"search-current": 4,
+	active: 5,
 };
 
 export type Decorations = {

@@ -14,6 +14,7 @@ function history(earlier: number, later: number) {
 			return () => {};
 		},
 		stepJump: vi.fn(),
+		unrecorded: (move) => move(),
 	};
 	const set = (next: typeof steps) =>
 		act(async () => {

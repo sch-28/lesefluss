@@ -116,6 +116,7 @@ export function PageChrome({
 					fullscreen={fullscreen}
 					canRest={!search.hits}
 					columnPx={column}
+					stripColumnPx={headerColumn}
 					header={
 						<ReaderHeader
 							book={book}

@@ -109,7 +109,7 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 						className="min-w-0 flex-[999]"
 						value={input}
 						onValueChange={(v) => setInput(v.slice(0, QUERY_MAX))}
-						placeholder="Search books and highlights"
+						placeholder="Search books, text and notes"
 						aria-label="Search everywhere"
 						maxLength={QUERY_MAX}
 						autoFocus

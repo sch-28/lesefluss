@@ -2,7 +2,7 @@ import { type Dispatch, type SetStateAction, useCallback, useEffect } from "reac
 import type { PositionController } from "../position/types";
 import type { SearchHits } from "./search-hits";
 
-export type HitsController = Pick<PositionController, "onBrowse">;
+export type HitsController = Pick<PositionController, "onBrowse" | "unrecorded">;
 
 /** The hits with the one current that ends after `word`, else the last (past a capped list: none, see isPast). */
 export function hitAtWord(hits: SearchHits, word: number): SearchHits {
@@ -27,7 +27,7 @@ export function stepHit(hits: SearchHits, by: 1 | -1): SearchHits {
 export function useHitSteps(
 	controller: HitsController | null | undefined,
 	hits: SearchHits | null,
-	show: (next: SearchHits) => void,
+	show: (next: SearchHits, isStep: boolean) => void,
 	setHits: Dispatch<SetStateAction<SearchHits | null>>,
 ) {
 	useEffect(
@@ -38,5 +38,5 @@ export function useHitSteps(
 			}),
 		[controller, setHits],
 	);
-	return useCallback((by: 1 | -1) => hits && show(stepHit(hits, by)), [hits, show]);
+	return useCallback((by: 1 | -1) => hits && show(stepHit(hits, by), true), [hits, show]);
 }

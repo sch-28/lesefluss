@@ -1600,18 +1600,32 @@ html.eink .reading-ruler-band {
 	border-bottom: 0;
 }
 
-/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. The jump steps keep theirs and drop their words instead. */
+/* A phone's strip shows no icons: the label, the step words and a "Page N of M" back button need the room. */
 @media (width < 40rem) {
-	.reader-browse-strip:not(.reader-browse-strip--bar) svg:not(.reader-browse-strip-step svg) {
+	.reader-browse-strip:not(.reader-browse-strip--bar) {
+		gap: 4px;
+		padding-inline: 12px;
+	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
 		display: none;
 	}
 
-	.reader-browse-strip:not(.reader-browse-strip--bar) .reader-browse-strip-step-label {
+	.reader-browse-strip:not(.reader-browse-strip--bar) button {
+		padding: 0 8px;
+	}
+
+	/* Next to a "Page N of M" back button the steps keep only their chevrons, so "Browsing" still shows. */
+	.reader-browse-strip:not(.reader-browse-strip--bar):has([data-long-place]) {
+		padding-inline: 8px;
+	}
+
+	.reader-browse-strip:has([data-long-place]) .reader-browse-strip-step-label {
 		display: none;
 	}
 
-	.reader-browse-strip:not(.reader-browse-strip--bar) button.reader-browse-strip-step {
-		padding: 0;
+	.reader-browse-strip:has([data-long-place]) .reader-browse-strip-step svg {
+		display: block;
 	}
 }
 

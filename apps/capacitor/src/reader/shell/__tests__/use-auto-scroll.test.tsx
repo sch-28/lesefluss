@@ -5,6 +5,8 @@ import type { AutoScrollOwner } from "../../position/auto-scroll";
 import type { PositionController } from "../../position/types";
 import { type AutoScroll, useAutoScroll } from "../use-auto-scroll";
 
+const info = vi.hoisted(() => vi.fn());
+vi.mock("@/components/toast", () => ({ toast: { info } }));
 vi.mock("@/hooks/use-reader-input-settings", () => ({
 	useReaderInputSettings: () => ({ autoScrollSpeed: 60, setAutoScrollSpeed: () => {} }),
 }));
@@ -75,7 +77,10 @@ afterEach(() => {
 describe("auto-scroll (§17 I26)", () => {
 	it("scrolls speed lines a minute and reports each move to its owner", async () => {
 		const handle = owner();
-		const controller = { autoScroll: () => handle } as unknown as PositionController;
+		const controller = {
+			autoScroll: () => handle,
+			browseAnchor: () => null,
+		} as unknown as PositionController;
 		const scroller = scrollerOf();
 		view = await render(<Probe controller={controller} scroller={scroller} />);
 		await act(async () => latest.start());
@@ -86,9 +91,34 @@ describe("auto-scroll (§17 I26)", () => {
 		expect(handle.moved).toHaveBeenCalled();
 	});
 
+	it("says it reads from the browsed spot when started while browsing, and not when reading (LESE-416.1)", async () => {
+		info.mockClear();
+		let anchor: { word: number; offsetPx: number } | null = { word: 10, offsetPx: 0 };
+		const controller = {
+			autoScroll: () => {
+				anchor = null;
+				return owner();
+			},
+			browseAnchor: () => anchor,
+			word: () => 500,
+		} as unknown as PositionController;
+		const scroller = scrollerOf();
+		view = await render(<Probe controller={controller} scroller={scroller} />);
+		await act(async () => latest.start());
+		expect(info).toHaveBeenCalledWith("Reading from here", expect.anything());
+
+		info.mockClear();
+		await act(async () => latest.close());
+		await act(async () => latest.start());
+		expect(info, "not browsing: the place was already the reading one").not.toHaveBeenCalled();
+	});
+
 	it("pauses once the controller took the position over", async () => {
 		const handle = owner();
-		const controller = { autoScroll: () => handle } as unknown as PositionController;
+		const controller = {
+			autoScroll: () => handle,
+			browseAnchor: () => null,
+		} as unknown as PositionController;
 		view = await render(<Probe controller={controller} scroller={scrollerOf()} />);
 		await act(async () => latest.start());
 		handle.current = false;
@@ -99,7 +129,10 @@ describe("auto-scroll (§17 I26)", () => {
 
 	it("pauses at the book's end, with the owner stopped", async () => {
 		const handle = owner();
-		const controller = { autoScroll: () => handle } as unknown as PositionController;
+		const controller = {
+			autoScroll: () => handle,
+			browseAnchor: () => null,
+		} as unknown as PositionController;
 		view = await render(<Probe controller={controller} scroller={scrollerOf(6)} />);
 		await act(async () => latest.start());
 		for (let i = 0; i < 20 && latest.status === "running"; i++) await frame(100);
@@ -109,7 +142,10 @@ describe("auto-scroll (§17 I26)", () => {
 
 	it("stops when read-aloud or RSVP starts, and cannot start then", async () => {
 		const handle = owner();
-		const controller = { autoScroll: () => handle } as unknown as PositionController;
+		const controller = {
+			autoScroll: () => handle,
+			browseAnchor: () => null,
+		} as unknown as PositionController;
 		const scroller = scrollerOf();
 		view = await render(<Probe controller={controller} scroller={scroller} />);
 		await act(async () => latest.start());

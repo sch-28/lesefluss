@@ -21,7 +21,7 @@ export function BrowseStrip(props: Props) {
 		>
 			<span className="reader-browse-strip-label" aria-hidden>
 				<Compass />
-				<span className="sm:hidden">Not saved</span>
+				<span className="sm:hidden">Browsing</span>
 				<span className="max-sm:hidden">{BROWSING_LABEL}</span>
 			</span>
 			<BrowseButtons {...props} />

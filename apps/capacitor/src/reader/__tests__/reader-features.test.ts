@@ -8,6 +8,7 @@ import {
 	chaptersOf,
 	lastIndexAtOrBefore,
 } from "../shell/book-outline";
+import { currentMarks } from "../shell/hit-jump";
 import { stepHit } from "../shell/hit-steps";
 import { type BackState, backStep } from "../shell/reader-back";
 import { searchHits } from "../shell/search-hits";
@@ -32,6 +33,17 @@ function book() {
 }
 
 describe("search hits", () => {
+	it("marks the current hit's own words apart, none past a capped list (LESE-416.1)", () => {
+		const model = book();
+		const apart = searchHits(model.text, model.wordChars, "p1w2 p1w7", -1);
+		const hits = searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p1w3"));
+		if (!apart || !hits) throw new Error("no hits");
+		expect(currentMarks(apart)).toEqual(apart.marks);
+		expect(currentMarks(hits)).toEqual([{ start: 13, end: 14 }]);
+		expect(currentMarks(stepHit(hits, 1))).toEqual([{ start: 14, end: 15 }]);
+		expect(currentMarks({ ...hits, isPast: true })).toEqual([]);
+	});
+
 	it("marks each hit's words, a hit of several words spanning them all", () => {
 		const model = book();
 		const across = searchHits(model.text, model.wordChars, "p1w9 P1W8", -1);

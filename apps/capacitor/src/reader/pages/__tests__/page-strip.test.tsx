@@ -116,7 +116,7 @@ describe("the scroll strip as pages' sizes land", () => {
 	});
 
 	it("with Crop margins marks each break between pages without moving any page (LESE-284 d-2)", async () => {
-		const tallies: { breaks: number; tops: string[] }[] = [];
+		const tallies: { breaks: number; tops: string[]; width: string }[] = [];
 		for (const isCropped of [false, true]) {
 			const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
 			const view = await render(
@@ -139,13 +139,43 @@ describe("the scroll strip as pages' sizes land", () => {
 			tallies.push({
 				breaks: view.container.querySelectorAll("[data-page-break]").length,
 				tops: pages.map((page) => (page.parentElement as HTMLElement).style.top),
+				width: (pages[0].parentElement?.parentElement as HTMLElement).style.width,
 			});
 			view.unmount();
 		}
 		expect(tallies[1].tops.length).toBeGreaterThan(1);
 		expect(tallies[0].breaks).toBe(0);
 		expect(tallies[1].breaks).toBe(tallies[1].tops.length - 1);
-		expect(tallies[1].tops).toEqual(tallies[0].tops);
+		// The breaks are overlays: a page moves only by the gutter's narrower width.
+		const narrower = 368 / 400;
+		expect(tallies[1].tops).toEqual(
+			tallies[0].tops.map((top) => `${Number.parseFloat(top) * narrower}px`),
+		);
+	});
+
+	it("with Crop margins keeps 16 px clear each side, where the page's own paper edge is gone (LESE-416.5, M13)", async () => {
+		const widths: string[] = [];
+		for (const isCropped of [false, true]) {
+			const { renderer, land } = rendererOf([1000, 1000], 0);
+			const view = await render(
+				<PageStrip
+					renderer={renderer}
+					startPage={0}
+					isEink={false}
+					onMount={() => () => {}}
+					onMiddleTap={() => {}}
+					onStep={() => {}}
+					zoom={createPageZoom()}
+					onFit={() => {}}
+					isCropped={isCropped}
+				/>,
+			);
+			await land();
+			const page = view.container.querySelector<HTMLElement>('[data-testid="page-view-page"]');
+			widths.push((page?.parentElement?.parentElement as HTMLElement).style.width);
+			view.unmount();
+		}
+		expect(widths).toEqual(["400px", "368px"]);
 	});
 
 	it("C9y: keeps the place when the strip gets shorter than the top it was at, which the browser clamps first", async () => {

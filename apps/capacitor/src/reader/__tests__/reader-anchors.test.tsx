@@ -237,8 +237,8 @@ describe("footnotes and in-book links", () => {
 		);
 		expect(
 			strip.querySelector(".reader-browse-strip-label .sm\\:hidden")?.textContent,
-			"a phone keeps what counts",
-		).toBe("Not saved");
+			"a phone names the state as the header does, leaving room for the step words (LESE-416.1)",
+		).toBe("Browsing");
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
 		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 		expect(text.contains(strip), "not in the text's flow").toBe(false);
@@ -411,8 +411,8 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(dialog()?.querySelector("p")).toBeNull();
 		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep 1%",
 			`Save ${browsed}`,
+			"Keep 1%",
 		]);
 		const overlay = document.querySelector<HTMLElement>("[data-slot=dialog-overlay]");
 		if (!overlay) throw new Error("no dialog overlay");

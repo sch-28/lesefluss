@@ -20,6 +20,7 @@ export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 				onClick={() => controller.back()}
 				aria-label={`Back to ${saved}, the saved place`}
 				data-testid="browse-back"
+				data-long-place={saved.length > 5 || undefined}
 			>
 				<span>
 					<Undo2 aria-hidden />

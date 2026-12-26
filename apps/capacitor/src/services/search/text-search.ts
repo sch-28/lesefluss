@@ -109,9 +109,16 @@ export function overviewOf(
 	return out;
 }
 
+/** Books in the rank order of their best hit, each book's hits in text order (D8). */
+export function inBookOrder(items: readonly SearchResult[]): SearchResult[] {
+	const byBook = new Map<string | null, SearchResult[]>();
+	for (const item of items) byBook.set(item.bookId, [...(byBook.get(item.bookId) ?? []), item]);
+	return [...byBook.values()].flatMap((hits) => hits.sort((a, b) => (a.char ?? 0) - (b.char ?? 0)));
+}
+
 /**
- * Passages of book text that hold every word of `raw`, best first, as the
- * Text group; null without a word to search or an index to search in. The
+ * Passages of book text that hold every word of `raw`, books best first and each book's in
+ * text order, as the Text group; null without a word to search or an index to search in. The
  * query reaches MATCH only through `ftsMatch`. Throws when the search fails.
  */
 export async function searchText(raw: string, signal?: AbortSignal): Promise<SearchGroup | null> {
@@ -130,7 +137,7 @@ export async function searchText(raw: string, signal?: AbortSignal): Promise<Sea
 	}
 	const readerChars = new Map(hits.map((hit) => [hit.bookId as string | null, hit.readerChar]));
 	const tokens = queryTokens(raw);
-	const items = hits.map((hit) => textResult(hit, texts.get(hit) ?? "", tokens));
+	const items = inBookOrder(hits.map((hit) => textResult(hit, texts.get(hit) ?? "", tokens)));
 	return {
 		kind: "text",
 		count: items.length,

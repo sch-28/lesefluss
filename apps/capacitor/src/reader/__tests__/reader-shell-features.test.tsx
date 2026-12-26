@@ -405,6 +405,34 @@ describe("the reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("Next and Previous hit add no Earlier step; a jump from the list still does (LESE-416.1, D3)", async () => {
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[0],
+		);
+		await click(view.getButton("Next hit"));
+		await click(view.getButton("Next hit"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view)).toContain("Hit 3 of 4");
+		expect(view.container.querySelector("[data-testid=browse-step-back]")).toBeNull();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.container.querySelector("[data-testid=browse-step-back]")).not.toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("after a jump and Back to the saved place, names the hit at or after it and steps on from there (LESE-414.3)", async () => {
 		db.getBook.mockResolvedValue({ ...(await db.getBook()), wordPosition: 20 });
 		view = await openReady();
