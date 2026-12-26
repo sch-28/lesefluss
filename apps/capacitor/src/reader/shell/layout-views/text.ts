@@ -60,9 +60,10 @@ export function buildTextView(
 	const { rectsFor } = layout;
 	const { subscribe: onMoved } = moves;
 	const { cue, onBarCue } = cues;
+	const scroller = page ? null : viewport;
 	const view = { api, decorations, overlays, input, rectsFor, ...steps, onMoved, cue, onBarCue };
 	return {
-		view: { ...view, pagesIn: page?.pagesIn ?? null, end: page?.end ?? end?.el ?? null },
+		view: { ...view, pagesIn: page?.pagesIn ?? null, end: page?.end ?? end?.el ?? null, scroller },
 		destroy() {
 			input.stop();
 			stopTabFocus();

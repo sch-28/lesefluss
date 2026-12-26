@@ -8,15 +8,13 @@ import { BROWSING_LABEL, BrowseBarRow, BrowseStrip } from "./browse-strip";
 import { percentOf, spotsToAsk } from "./leave-spots";
 import type { BookOutline } from "./outline";
 
-type Controller = Pick<PositionController, "kept" | "browseAnchor" | "back" | "readFromHere">;
-
 /**
  * The browse controls and the leave question. Scroll: the strip goes to the frame's strip slot.
  * Page view: `title` names the state in the header, `barRow` sits on the held-open bottom bar.
  * Header and Android back ask first; a background, swipe-away or kill keeps the saved place.
  */
 export function useBrowseChrome(
-	controller: Controller | undefined,
+	controller: PositionController | undefined,
 	outline: Pick<BookOutline, "wordCount"> | null | undefined,
 	browsing: boolean,
 	/** False while RSVP shows, which never browses, or the voice's own bar says where it is. */

@@ -695,6 +695,130 @@ describe("§17 intent inputs", () => {
 	});
 });
 
+describe("§17 auto-scroll and jump history (LESE-290)", () => {
+	it("I26: auto-scroll saves on its cadence, its scroll ends are no verdicts, and a touch stops it at the word at rest", async () => {
+		const c = setup();
+		const auto = c.controller.autoScroll();
+		if (!auto) throw new Error("the view owns the position");
+		c.state.scrollTop = 2400;
+		c.controller.scroll();
+		auto.moved();
+		c.state.scrollTop = 2600;
+		c.controller.scroll();
+		auto.moved();
+		c.controller.scrollEnd(2600);
+		expect(c.controller.playback(), "sync keeps a running auto-scroll's place").toBe("auto");
+		c.state.scrollTop = 2620;
+		c.controller.press();
+		expect(auto.isCurrent()).toBe(false);
+		expect(c.controller.playback()).toBeNull();
+		c.controller.release();
+		expect(c.controller.browseAnchor()).toBeNull();
+		expect(c.listener.mock.calls.map(([, source]) => source)).toEqual([
+			"auto-scroll",
+			"auto-scroll",
+			"auto-scroll",
+		]);
+		expect(await c.landed()).toEqual([120, 131]);
+	});
+
+	it("I26: a run too fast to be reading never browses; Pause, a wheel or a jump saves the word at rest", async () => {
+		const c = setup();
+		const auto = c.controller.autoScroll();
+		auto?.moved();
+		c.state.scrollTop = 100_000;
+		c.controller.scroll();
+		c.controller.scrollEnd(100_000);
+		auto?.stop();
+		expect(c.controller.browseAnchor()).toBeNull();
+		expect(c.controller.word()).toBe(5000);
+		expect(await c.landed()).toEqual([5000]);
+		c.clock.advance(OWNER_SAVE_MS);
+		c.controller.autoScroll();
+		c.state.scrollTop = 100_200;
+		c.controller.wheel();
+		expect(c.controller.word()).toBe(5010);
+		expect(await c.landed()).toEqual([5000, 5010]);
+		c.controller.autoScroll();
+		c.state.scrollTop = 100_400;
+		c.controller.jump(9000);
+		expect(c.controller.browseAnchor()?.word).toBe(5020);
+		expect(await c.landed()).toEqual([5000, 5010, 5020]);
+	});
+
+	it("I26: started while browsing it reads from the browsed spot; it never starts while RSVP or the voice holds the position", async () => {
+		const c = setup();
+		c.controller.jump(500);
+		const first = c.controller.autoScroll();
+		expect(first?.isCurrent()).toBe(true);
+		expect(c.controller.browseAnchor()).toBeNull();
+		first?.stop();
+		expect(c.controller.word()).toBe(500);
+		const auto = c.controller.autoScroll();
+		const rsvp = c.controller.rsvp();
+		expect(auto?.isCurrent()).toBe(false);
+		expect(c.controller.autoScroll()).toBeNull();
+		rsvp.exit();
+		listen(c);
+		expect(c.controller.autoScroll()).toBeNull();
+		expect(await c.landed()).toEqual([500]);
+	});
+
+	it("I26: a view swap mid-run ends it at the old view's word at rest, never at the new view's first word", async () => {
+		const c = setup();
+		const auto = c.controller.autoScroll();
+		c.state.scrollTop = 2400;
+		c.controller.scroll();
+		const swapped = fakeView(30);
+		c.controller.attach(swapped.view);
+		expect(auto?.isCurrent()).toBe(false);
+		expect(swapped.state.scrollTop).toBe(3600);
+		expect(await c.landed()).toEqual([120]);
+	});
+
+	it("I27: steps back and on through several jumps show each spot before its jump, saving nothing; Read here saves the stepped spot", async () => {
+		const c = setup();
+		c.controller.jump(500);
+		c.scrollTo(10_407);
+		c.controller.jump(900);
+		c.controller.jump(1500);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 3, later: 0 });
+		c.controller.stepJump(-1);
+		expect(c.state.scrollTop).toBe(18_000);
+		c.controller.stepJump(-1);
+		expect(c.state.scrollTop).toBe(10_420);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 1, later: 2 });
+		c.controller.stepJump(1);
+		expect(c.state.scrollTop).toBe(18_000);
+		c.controller.jump(2000);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 3, later: 0 });
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+		c.controller.stepJump(-1);
+		c.controller.readFromHere();
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 0, later: 0 });
+		expect(await c.landed()).toEqual([900]);
+	});
+
+	it("I27: stepping back to the first spot keeps browsing; Back returns to the saved place and clears the steps", async () => {
+		const c = setup();
+		const changed = vi.fn();
+		c.controller.onJumpSteps(changed);
+		c.controller.jump(500);
+		c.controller.jump(900);
+		c.controller.stepJump(-1);
+		c.controller.stepJump(-1);
+		expect(c.state.scrollTop).toBe(2000);
+		expect(c.controller.browseAnchor()?.word).toBe(100);
+		c.controller.stepJump(-1);
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 0, later: 2 });
+		c.controller.back();
+		expect(c.controller.jumpSteps()).toEqual({ earlier: 0, later: 0 });
+		expect(changed).toHaveBeenCalledTimes(5);
+		expect(await c.landed()).toEqual([]);
+	});
+});
+
 describe("§17 non-intent", () => {
 	it("N1b: a settings change during a live window saves the window's rest once, then re-aims at it", async () => {
 		const c = setup();

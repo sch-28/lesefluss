@@ -23,7 +23,7 @@ import {
 	unwrapChunks,
 	wrapChunks,
 } from "./page-chunks";
-import { keyTurn, readsRightToLeft, turnOfSide } from "./page-direction";
+import { keyTurn, readsRightToLeft, tapTurn, turnOfSide } from "./page-direction";
 import { createPageDrags, type DragTurn } from "./page-drag";
 import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
@@ -37,6 +37,7 @@ export type PageLayoutOptions = {
 	/** Off on e-ink and with reduced motion; off, a drag turns on release as a swipe. */
 	animate?: boolean;
 	turnStyle?: PageTurnStyle;
+	tapZones?: import("@lesefluss/core").TapZonePreset;
 	chunkWords?: number;
 	yieldToBrowser?: YieldToBrowser;
 };
@@ -258,9 +259,8 @@ export function createPageLayout(
 	const onClick = (event: MouseEvent) => {
 		if ((event.target as Element | null)?.closest("a, img, button")) return;
 		const zone = tapZone(view.getBoundingClientRect(), event.clientX);
-		if (zone) turn(turnOfSide(zone, rtl()));
+		if (zone) turn(tapTurn(zone, rtl(), options.tapZones));
 	};
-
 	const onWheel = wheelTurns(turn);
 	const drags = createPageDrags(view, clip, options.turnStyle ?? "slide", turn, () =>
 		sink?.turn(0),

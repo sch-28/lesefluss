@@ -697,6 +697,16 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	text-align: center;
 }
 
+.auto-scroll-controls {
+	width: max-content;
+}
+
+.auto-scroll-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
 .rsvp-wpm-label {
 	font-size: 0.75rem;
 	color: var(--reading-muted);
@@ -1590,11 +1600,28 @@ html.eink .reading-ruler-band {
 	border-bottom: 0;
 }
 
-/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. */
+/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. The jump steps keep theirs and drop their words instead. */
 @media (width < 40rem) {
-	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
+	.reader-browse-strip:not(.reader-browse-strip--bar) svg:not(.reader-browse-strip-step svg) {
 		display: none;
 	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar) .reader-browse-strip-step-label {
+		display: none;
+	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar) button.reader-browse-strip-step {
+		padding: 0;
+	}
+}
+
+.reader-browse-strip button.reader-browse-strip-step > span {
+	gap: 4px;
+}
+
+.reader-browse-strip button[aria-disabled="true"] {
+	opacity: 0.4;
+	cursor: default;
 }
 
 .reader-browse-strip-label {

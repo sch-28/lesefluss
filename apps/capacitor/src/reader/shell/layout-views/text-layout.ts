@@ -7,7 +7,7 @@ import type { LayoutOptions } from "../use-layout-view";
 /** The layout a text view lays its book out in; `page` is null in scroll, `scroll` in pages. */
 export function textLayout(
 	{ renderer, controller }: ReaderSession,
-	{ paginationStyle, pageTurnAnimation, pageTurnStyle, margin, columns }: LayoutOptions,
+	{ paginationStyle, pageTurnAnimation, pageTurnStyle, tapZones, margin, columns }: LayoutOptions,
 ) {
 	if (paginationStyle === "page") {
 		const page = createPageLayout(renderer, {
@@ -15,6 +15,7 @@ export function textLayout(
 			columns,
 			animate: pageTurnAnimation,
 			turnStyle: pageTurnStyle,
+			tapZones,
 		});
 		return { page, scroll: null, layout: page };
 	}

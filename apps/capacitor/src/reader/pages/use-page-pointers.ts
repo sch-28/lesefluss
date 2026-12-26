@@ -1,4 +1,5 @@
 import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
+import { useTapZones } from "@/utils/tap-zones";
 import { clickPairs, DOUBLE_TAP_MS, isNear } from "./click-pairs";
 import { type DrawArbiter, drawPressOf } from "./marks/draw-arbiter";
 import {
@@ -75,6 +76,7 @@ export function usePagePointers({
 	/** Drawing on the pages: a stroke takes its pointer, the rest only pan and zoom; nothing turns or taps. */
 	draw?: DrawArbiter | null;
 }) {
+	const tapZones = useTapZones();
 	const pointers = useRef(new Map<number, Point>());
 	const press = useRef<Press | null>(null);
 	const pinch = useRef<Pinch | null>(null);
@@ -189,19 +191,14 @@ export function usePagePointers({
 			const state = zoom.get();
 			const frame = zoom.frame();
 			const at = pointOf(event);
+			const edges = edgesOf(state, frame, direction);
 			press.current = {
 				id: event.pointerId,
 				start: at,
 				last: at,
 				at: event.timeStamp,
 				velocity: { x: 0, y: 0 },
-				context: {
-					zoom: state,
-					frame,
-					direction,
-					stoppedFling,
-					edges: edgesOf(state, frame, direction),
-				},
+				context: { zoom: state, frame, direction, tapZones, stoppedFling, edges },
 			};
 			words?.down(at, event.pointerType);
 		},

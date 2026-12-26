@@ -1,3 +1,4 @@
+import { tapTurn } from "@/utils/tap-zones";
 import type { gestureOf } from "./page-zones";
 import { type Direction, isAtEdge, type PageZoom, tapStep, type ZoomFrame } from "./page-zoom";
 
@@ -13,6 +14,7 @@ export type PressContext = {
 	/** Null until the page is measured. */
 	frame: ZoomFrame | null;
 	direction: Direction;
+	tapZones?: import("@lesefluss/core").TapZonePreset;
 	/** The press caught a page still gliding from a fling. */
 	stoppedFling: boolean;
 	/** Whether the page could pan no further toward each side as the press began. */
@@ -43,7 +45,7 @@ export function gestureToAction(
 	}
 	if (press.stoppedFling) return NONE;
 	if (gesture.zone === 0) return { kind: "bars" };
-	const by = reading(gesture.zone);
+	const by = tapTurn(gesture.zone, press.direction === "rtl", press.tapZones);
 	const step = press.frame && tapStep(press.zoom, press.frame, by, press.direction);
 	return step ? { kind: "move", to: step } : { kind: "turn", by };
 }

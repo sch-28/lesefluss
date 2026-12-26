@@ -3,19 +3,20 @@ import { useMemo, useRef } from "react";
 import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
-import type { Decorations } from "../decorations/decorations";
 import type { PositionController } from "../position/controller";
+import { useAutoScroll } from "./use-auto-scroll";
+import type { LayoutView } from "./use-layout-view";
 import type { RenderedBookProps } from "./use-reader-session";
 import { useRsvp } from "./use-rsvp";
 import { useVoice } from "./use-voice";
 
 export type Playback = ReturnType<typeof usePlayback>;
 
-/** RSVP and read aloud. */
+/** RSVP, read aloud and auto-scroll. */
 export function usePlayback(
 	controller: PositionController | undefined,
 	{ book, text, wordIndex, content }: RenderedBookProps,
-	decorations: Decorations | null,
+	view: LayoutView | null,
 	onFurthestRead: (sessionId: string, word: number | null) => void,
 ) {
 	const chapters = useMemo(() => queries.parseChapters(content.chapters), [content]);
@@ -32,7 +33,7 @@ export function usePlayback(
 		chapters,
 		cover,
 		controller,
-		decorations,
+		decorations: view?.decorations ?? null,
 		onFurthestRead,
 		beforeStart: () => beforeStart.current?.(),
 		inRsvp: () => inRsvp.current,
@@ -42,8 +43,11 @@ export function usePlayback(
 		hasChapters: chapters.length > 0,
 	});
 	inRsvp.current = rsvp.slot !== null;
+	const isBlocked = rsvp.slot !== null || voice.status !== "off";
+	const autoScroll = useAutoScroll(controller, view?.scroller ?? null, isBlocked);
 	return {
 		voice,
+		autoScroll,
 		rsvp: rsvp.slot,
 		isRsvpPlaying: rsvp.isPlaying,
 		wpm,

@@ -268,6 +268,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I23 | Resume with a dead session, owner still read-aloud | `setOwner(view)` first; record applied | U, D | exp | 206.15 |
 | I24 | RSVP exit while playing | last RSVP word persisted | U, E | exp | 206.12 |
 | I25 | Resume after a deliberate move while paused (not browsing) | the voice restarts at the reader's word (D12) | U, E | exp | 206.15 |
+| I26 | Auto-scroll (scroll layout): it runs, then a touch, wheel, key, jump or Pause stops it; also started while browsing, a view swap mid-run, a sync row mid-run | it owns the position while it runs: the view's word is saved at most every `OWNER_SAVE_MS` (source `auto-scroll`), its scroll ends are no verdicts and never browse; the stop pauses at once and saves the word at rest; started while browsing it reads from the browsed spot (M7); a view swap ends it at the old view's word; another device's row is kept off and offered, as while the voice speaks | U | exp | LESE-290 |
+| I27 | Several jumps while browsing, then steps back and forward through them | each step back shows the spot the view showed before that jump (its word at the top, as a jump shows it), forward undoes a step; nothing is saved and Back still returns to the saved place; a new jump drops the steps forward; Read here at a stepped spot saves it; ending browse clears the steps | U | exp | LESE-290 |
 
 ### Non-intent (must never save)
 | ID | Scenario | Expected | Test | Red | Owner |

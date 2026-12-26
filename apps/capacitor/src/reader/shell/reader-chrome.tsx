@@ -5,10 +5,10 @@ import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import type { Book } from "@/services/db/schema";
 import { chromeColumn } from "./chrome-column";
 import { ChromeFrame } from "./chrome-frame";
+import { DockedControls } from "./docked-controls";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { BookOutline } from "./outline";
-import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
 import { useReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
@@ -169,8 +169,8 @@ export function ReaderChrome({
 				bars={
 					<>
 						{!rsvp && (
-							<PlaybackControls
-								voice={voice}
+							<DockedControls
+								playback={playback}
 								language={book.language ?? null}
 								hasChapters={chapters.length > 0}
 								controller={controller}

@@ -6,6 +6,7 @@ import { closeMini, isMiniAvailable } from "@/pages/mini/open-mini";
 import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import type { ReaderMenuItem } from "@/pages/reader/more-menu";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { autoScrollItems } from "./auto-scroll-controls";
 import type { HeaderProps } from "./reader-header";
 import type { Playback } from "./use-playback";
 
@@ -108,6 +109,7 @@ export function wordMenuItems(
 			onSelect: () => openOrCloseListening(playback),
 			disabled,
 		}),
+		...autoScrollItems(playback.autoScroll, disabled),
 		...when(isMiniAvailable(), {
 			label: quickRsvp.isAttached ? "Quick RSVP · on" : "Quick RSVP",
 			icon: PictureInPicture,

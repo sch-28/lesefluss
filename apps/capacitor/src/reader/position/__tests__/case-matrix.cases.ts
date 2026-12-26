@@ -125,6 +125,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I2p: [{ test: SCROLL_INPUT, title: "I2p:" }, input("I2p:")],
 	I2q: { test: "src/reader/layouts/__tests__/scroll-speed.test.ts", title: "I2q:" },
 	I5b: here("I5b", CONTROLLER),
+	I26: "here",
+	I27: "here",
 	I5c: [{ test: WORD_AT_POINT, title: "I5c:" }, input("I5c:")],
 	L11h: [here("L11h", WRITER), { test: SAVE_WRITER, title: "L11h:" }, session("L11h:")],
 	L5c: session("L5c:"),

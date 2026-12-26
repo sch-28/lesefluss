@@ -2,11 +2,13 @@ import { useEffect, useRef } from "react";
 import { NotFound } from "@/components/app-shell/not-found";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useTheme } from "@/contexts/theme-context";
+import { useReaderInputSettings } from "@/hooks/use-reader-input-settings";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import { isPageBook } from "@/services/page-books";
 import { setReaderView, useReaderView } from "@/services/reader-view";
+import { TapZones } from "@/utils/tap-zones";
 import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
 import { ReaderOpening } from "./reader-opening";
@@ -51,6 +53,7 @@ export default function ReaderShell({
 	const pdf = view === "pages" && !isTextWanted ? withFile : null;
 	// A missing file keeps the choice; the book opens as text and Aa says why.
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);
+	const { tapZones } = useReaderInputSettings();
 
 	if (!book && !isBookPending && !isSyncing)
 		return (
@@ -69,22 +72,24 @@ export default function ReaderShell({
 			data-testid="reader-shell"
 			data-book-id={id}
 		>
-			{book && isPageBook(book) ? (
-				<PageBookShell
-					book={book}
-					filePath={withFile?.filePath ?? null}
-					jumpRequest={jumpRequest}
-				/>
-			) : !book || (pdf && isOnDevice === undefined) ? (
-				<>
-					<ReaderOpening book={book} />
-					<ReaderAnnouncer />
-				</>
-			) : pdf && isOnDevice ? (
-				<PdfPageShell book={pdf} />
-			) : (
-				<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} jumpRequest={jumpRequest} />
-			)}
+			<TapZones.Provider value={tapZones}>
+				{book && isPageBook(book) ? (
+					<PageBookShell
+						book={book}
+						filePath={withFile?.filePath ?? null}
+						jumpRequest={jumpRequest}
+					/>
+				) : !book || (pdf && isOnDevice === undefined) ? (
+					<>
+						<ReaderOpening book={book} />
+						<ReaderAnnouncer />
+					</>
+				) : pdf && isOnDevice ? (
+					<PdfPageShell book={pdf} />
+				) : (
+					<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} jumpRequest={jumpRequest} />
+				)}
+			</TapZones.Provider>
 		</div>
 	);
 }

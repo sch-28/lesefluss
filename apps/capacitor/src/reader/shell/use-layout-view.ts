@@ -1,7 +1,8 @@
-import type { PageTurnStyle } from "@lesefluss/core";
+import type { PageTurnStyle, TapZonePreset } from "@lesefluss/core";
 import { type RefObject, useEffect, useState } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useHiddenSystemSelectionMenu } from "@/services/selection-menu";
+import { useTapZones } from "@/utils/tap-zones";
 import type { Decorations } from "../decorations/decorations";
 import type { BookInput } from "../input/attach-input";
 import type { ShownSelection, WordSelection } from "../input/selection";
@@ -33,12 +34,15 @@ export type LayoutView = {
 	pagesIn: PageLayout["pagesIn"] | null;
 	/** What follows the book goes here: a block after its last line, or in pages the page after its last. */
 	end: HTMLElement | null;
+	/** The scroll layout's scrolling box, which auto-scroll moves; null in pages. */
+	scroller: HTMLElement | null;
 };
 
 export type LayoutOptions = {
 	paginationStyle: "scroll" | "page";
 	pageTurnAnimation: boolean;
 	pageTurnStyle: PageTurnStyle;
+	tapZones?: TapZonePreset;
 	margin: number;
 	columns: Required<PageColumns>;
 	onTwoFingerTap: () => void;
@@ -62,6 +66,7 @@ export function useLayoutView(
 ) {
 	useHiddenSystemSelectionMenu(hostRef);
 	const [view, setView] = useState<LayoutView | null>(null);
+	const tapZones = useTapZones();
 	const { paginationStyle, pageTurnAnimation, pageTurnStyle, margin } = options;
 	// The scroll layout's one column follows Text width through typography, without a rebuild.
 	const isPage = paginationStyle === "page";
@@ -71,7 +76,7 @@ export function useLayoutView(
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!host || !session) return;
-		const built = buildTextView(host, session, options);
+		const built = buildTextView(host, session, { ...options, tapZones });
 		setView(built.view);
 		return () => {
 			setView(null);
@@ -86,6 +91,7 @@ export function useLayoutView(
 		margin,
 		pageColumns,
 		pageTextWidth,
+		isPage ? tapZones : null,
 	]);
 	return view;
 }

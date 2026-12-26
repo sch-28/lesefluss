@@ -243,6 +243,21 @@ describe("what a press does to a page", () => {
 		});
 	});
 
+	it("follows the tap-zone preset on a side tap, but a swipe keeps its way", () => {
+		const swapped = press({ tapZones: "swapped" });
+		expect(gestureToAction({ kind: "tap", zone: -1 }, swapped)).toEqual({ kind: "turn", by: 1 });
+		expect(gestureToAction({ kind: "tap", zone: 1 }, swapped)).toEqual({ kind: "turn", by: -1 });
+		expect(gestureToAction({ kind: "swipe", direction: -1 }, swapped)).toEqual({
+			kind: "turn",
+			by: -1,
+		});
+		expect(gestureToAction({ kind: "tap", zone: -1 }, press({ tapZones: "forward" }))).toEqual({
+			kind: "turn",
+			by: 1,
+		});
+		expect(gestureToAction({ kind: "tap", zone: 0 }, swapped)).toEqual({ kind: "bars" });
+	});
+
 	it("reads the sides the other way round for right-to-left", () => {
 		expect(gestureToAction({ kind: "tap", zone: -1 }, press({ direction: "rtl" }))).toEqual({
 			kind: "turn",

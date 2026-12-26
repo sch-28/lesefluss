@@ -48,7 +48,14 @@ export type MoveVoice = (word: number) => void;
 export type Owner =
 	| { kind: "view" }
 	| { kind: "rsvp"; token: number; screen?: RsvpScreen }
-	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice };
+	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice }
+	| { kind: "auto"; token: number };
+
+/** Whose playback holds the position; a paused voice holds none. */
+export function playbackOf(owner: Owner) {
+	if (owner.kind === "view" || (owner.kind === "voice" && !owner.playing)) return null;
+	return owner.kind;
+}
 
 /** Telling skimming from reading by pace: the text browse detectors, at a view's pace. */
 export function createBrowseDetectors(now: () => number, skims = true, paceOf?: PaceOf) {

@@ -82,12 +82,7 @@ export function RenderedBook({
 	const tapBook = { id: props.book.id, wordIndex: props.wordIndex };
 	const taps = useAnnotationTaps(view, annotations, tapBook, highlightRef);
 	useSessionFeed(session, sittingRef, setBrowsing);
-	const playback = usePlayback(
-		controller,
-		props,
-		view?.decorations ?? null,
-		goal.reportFurthestRead,
-	);
+	const playback = usePlayback(controller, props, view, goal.reportFurthestRead);
 	pause.voiceRef.current = playback.voice;
 	useReadingRuler(view?.overlays.ruler ?? null, controller, readingRuler, !playback.rsvp);
 	const wordTaps = useWordTap(view, controller, session?.renderer.model, {

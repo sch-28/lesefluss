@@ -12,6 +12,8 @@ export function readsRightToLeft(sectionEl: HTMLElement): boolean {
 	return balance > 0;
 }
 
+export { tapTurn } from "@/utils/tap-zones";
+
 /** The turn a side of the screen asks for: in a right-to-left section the left side reads on. */
 export const turnOfSide = (side: 1 | -1, rtl: boolean): 1 | -1 => (rtl ? -side : side) as 1 | -1;
 

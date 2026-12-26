@@ -1,8 +1,10 @@
 import { BookOpen, Undo2 } from "lucide-react";
+import type { JumpHistory } from "../position/jump-history";
 import type { PositionController } from "../position/types";
+import { JumpSteps } from "./jump-steps";
 
 export type BrowseButtonsProps = {
-	controller: Pick<PositionController, "browseAnchor" | "back" | "readFromHere">;
+	controller: Pick<PositionController, "browseAnchor" | "back" | "readFromHere"> & JumpHistory;
 	/** The name of a place in the unit the view shows: a percent for text, "Page N of M" for pages. */
 	placeOf: (word: number) => string;
 };
@@ -12,6 +14,7 @@ export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 	const saved = placeOf(controller.browseAnchor()?.word ?? 0);
 	return (
 		<>
+			<JumpSteps controller={controller} />
 			<button
 				type="button"
 				onClick={() => controller.back()}

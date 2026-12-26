@@ -80,7 +80,7 @@ export function createExternalFollow(options: {
 					isRsvpPlaying:
 						(controller.playback() === "rsvp" && controller.isPlaying()) ||
 						(options.isPlayingElsewhere?.() ?? false),
-					isReadAloudPlaying: controller.playback() === "voice",
+					isReadAloudPlaying: controller.playback() === "voice" || controller.playback() === "auto",
 					isSkippedForPlaybackSave: !isInDb && isPlaybackSaveNewest,
 				},
 			);

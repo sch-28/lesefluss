@@ -18,6 +18,7 @@ import {
 	WRAPPING_SEGMENTS,
 } from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
+import { ReaderInputSection } from "@/components/settings/reader-input-section";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { StatusLineRows } from "@/components/settings/status-line-rows";
@@ -277,6 +278,8 @@ function ReaderSettings() {
 				</SettingsSection>
 
 				<ScreenSection />
+
+				<ReaderInputSection />
 
 				{IS_VOLUME_KEYS_SUPPORTED && (
 					<SettingsSection title="Hardware buttons">

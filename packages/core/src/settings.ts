@@ -32,6 +32,10 @@ export type ReaderTextWidth = (typeof READER_TEXT_WIDTHS)[number];
 export const PAGE_TURN_STYLES = ["page", "slide"] as const;
 export type PageTurnStyle = (typeof PAGE_TURN_STYLES)[number];
 
+/** What a tap on a side third of a page does. Swapped: the left side goes on. Forward: both sides go on. */
+export const TAP_ZONE_PRESETS = ["default", "swapped", "forward"] as const;
+export type TapZonePreset = (typeof TAP_ZONE_PRESETS)[number];
+
 /** What the reader's status line can show, in the order Settings lists and stores them. */
 export const READER_STATUS_ITEMS = [
 	"page",
@@ -116,6 +120,8 @@ export const DEFAULT_SETTINGS = {
 	READER_TEXT_WIDTH: "medium", // 'narrow' | 'medium' | 'wide' | 'full' on windows 600px and wider; device-local
 	READER_STATUS_LINE: false, // a line of reading facts under the text while the bars are hidden; device-local
 	READER_STATUS_ITEMS: "page,percent,chapterLeft,clock", // comma list of READER_STATUS_ITEMS; device-local
+	TAP_ZONES: "default", // a TAP_ZONE_PRESETS id for the page side taps; device-local
+	AUTO_SCROLL_SPEED: 20, // auto-scroll lines per minute in scroll layout; device-local
 	USE_OWN_STORAGE: false, // the opt-in to S3/OPDS connections; device-local
 	// Read aloud (device-local: voices belong to the phone's speech engine)
 	TTS_WPM: 180, // read-aloud speed in words per minute
@@ -153,6 +159,7 @@ export const SETTING_CONSTRAINTS = {
 	TTS_WPM: { min: 80, max: 500, step: 10 },
 	TTS_PITCH: { min: 0.5, max: 2.0, step: 0.1 },
 	TTS_REWIND_WORDS: { min: 0, max: 30, step: 1 },
+	AUTO_SCROLL_SPEED: { min: 4, max: 80, step: 2 },
 } as const;
 
 /**

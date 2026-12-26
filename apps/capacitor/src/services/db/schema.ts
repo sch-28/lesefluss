@@ -11,6 +11,7 @@ import {
 	type ReadingGoalStatus,
 	type ReadingMode,
 	type SpeedWindow,
+	type TapZonePreset,
 	type ThemeMode,
 	type ThemeSide,
 	type WishlistKind,
@@ -139,6 +140,8 @@ export const settings = sqliteTable("settings", {
 	readerStatusItems: text("reader_status_items")
 		.notNull()
 		.default("page,percent,chapterLeft,clock"),
+	tapZones: text("tap_zones").$type<TapZonePreset>().notNull().default("default"),
+	autoScrollSpeed: integer("auto_scroll_speed").notNull().default(20),
 	useOwnStorage: integer("use_own_storage", { mode: "boolean" }).notNull().default(false),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),

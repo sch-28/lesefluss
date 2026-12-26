@@ -23,7 +23,7 @@ export function feedSession(
 	let generation = 0;
 	// Only the reader's own settles are reading activity; a jump or an Undo is not.
 	const stopMoves = controller.subscribe((_word, source) => {
-		if (source === "settle") sink.markActivity();
+		if (source === "settle" || source === "auto-scroll") sink.markActivity();
 	});
 	const stopBrowse = controller.onBrowse((event) => {
 		if (event.kind === "enter") {
