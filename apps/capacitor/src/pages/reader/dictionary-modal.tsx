@@ -13,14 +13,14 @@ import { onlineManager, useQuery } from "@tanstack/react-query";
 import { Bookmark, BookOpenText, Globe, Languages, Loader2, Search } from "lucide-react";
 import type React from "react";
 import { Section } from "../../components/section-header";
-import { useDictionaries } from "../../services/db/hooks/use-dictionaries";
-import { dictionariesForBook } from "../../services/dictionaries/lookup";
+import { useLookupSources } from "../../services/db/hooks/use-dictionaries";
+import { type LookupSource, sourcesForBook } from "../../services/dictionaries/order";
 import { lookupWord } from "../../services/dictionary/client";
 import { dictionaryKeys } from "../../services/dictionary/query-keys";
 import { wikipediaEdition, wikipediaSearchUrl } from "../../services/wikipedia/client";
 import { openLink } from "../../utils/open-link";
 import { hyphenationLang } from "./hyphenation-lang";
-import { OfflineDictionarySections } from "./lookup-offline-sections";
+import { OfflineDictionarySection, useOfflineLookup } from "./lookup-offline-sections";
 import { MAX_LOOKUP_WORDS, translateUrl, webSearchUrl, wordCount } from "./lookup-text";
 import { WikipediaSection } from "./lookup-wikipedia-section";
 
@@ -65,8 +65,8 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	const isPassage = wordCount(word ?? "") > MAX_LOOKUP_WORDS;
 	const edition = wikipediaEdition(hyphenationLang(lang));
 	// Loaded while the drawer is closed, so a lookup opens with every section in place.
-	const { data: imported } = useDictionaries();
-	const offline = dictionariesForBook(imported ?? [], lang);
+	// Until the order is read no section shows, so a turned-off Wiktionary is never asked.
+	const sources = sourcesForBook(useLookupSources() ?? [], lang);
 
 	return (
 		<Drawer
@@ -148,12 +148,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 							</p>
 						) : (
 							<>
-								<OfflineDictionarySections word={word} lang={lang} dictionaries={offline} />
-								<DictionarySection
-									word={word}
-									lang={lang}
-									title={offline.length > 0 ? "Wiktionary" : "Dictionary"}
-								/>
+								<DictionarySections word={word} lang={lang} sources={sources} />
 								<WikipediaSection text={word} edition={edition} />
 							</>
 						))}
@@ -162,6 +157,38 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 		</Drawer>
 	);
 };
+
+/** One section per enabled dictionary, in the order `sources` gives. */
+function DictionarySections({
+	word,
+	lang,
+	sources,
+}: {
+	word: string;
+	lang?: string | null;
+	sources: readonly LookupSource[];
+}) {
+	const imported = sources.flatMap((s) => (s.kind === "imported" ? [s.dictionary] : []));
+	const offline = useOfflineLookup(word, lang, imported);
+	return sources.map((source) =>
+		source.kind === "wiktionary" ? (
+			<DictionarySection
+				key={source.id}
+				word={word}
+				lang={lang}
+				title={imported.length > 0 ? "Wiktionary" : "Dictionary"}
+			/>
+		) : (
+			<OfflineDictionarySection
+				key={source.id}
+				word={word}
+				dictionary={source.dictionary}
+				isPending={offline.isPending}
+				result={offline.data?.find((r) => r.dictionaryId === source.id)}
+			/>
+		),
+	);
+}
 
 function DictionarySection({
 	word,

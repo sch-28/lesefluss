@@ -16,6 +16,7 @@ import {
 } from "../db/queries/dictionaries";
 import type { DictionaryFiles } from "../db/schema";
 import type { OriginalsBackend } from "../originals/paths";
+import { languageFromName } from "./language";
 import {
 	DICTZIP_HEAD_BYTES,
 	dictzipReader,
@@ -467,7 +468,7 @@ function classify(files: readonly File[]): { kind: "loose" } | { kind: "archive"
 	return { kind: "archive", file: archive };
 }
 
-async function removeStoredFiles(store: OriginalsBackend, id: string): Promise<void> {
+export async function removeStoredFiles(store: OriginalsBackend, id: string): Promise<void> {
 	const files = await store.list().catch(() => []);
 	await Promise.all(
 		files
@@ -531,7 +532,7 @@ export async function importDictionary(
 		const row = {
 			id: ctx.id,
 			name: ifo.bookName,
-			sourceLang: ifo.lang,
+			sourceLang: ifo.lang ?? languageFromName(ifo.bookName),
 			wordCount: ifo.wordCount,
 			bytes: dict.files.dictBytes + gathered.idx.byteLength + (gathered.syn?.byteLength ?? 0),
 			ifoMeta: {

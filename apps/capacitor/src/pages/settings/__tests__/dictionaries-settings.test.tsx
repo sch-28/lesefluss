@@ -15,14 +15,30 @@ vi.mock("@/components/app-shell/page-header", () => ({
 
 const state = vi.hoisted(() => ({
 	dictionaries: undefined as DictionaryRow[] | undefined,
+	order: "",
+	wiktionaryEnabled: true,
 	importing: { status: "idle" } as DictionaryImportState,
 }));
-vi.mock("@/services/db/hooks", () => ({
-	queryHooks: {
-		useDictionaries: () => ({ data: state.dictionaries }),
-		useDictionaryImport: () => state.importing,
-	},
-}));
+const saveSettings = vi.hoisted(() => vi.fn());
+const updateDictionary = vi.hoisted(() => vi.fn());
+const removeDictionary = vi.hoisted(() => vi.fn());
+vi.mock("@/services/db/hooks", async () => {
+	const { orderedSources } = await import("../../../services/dictionaries/order");
+	return {
+		queryHooks: {
+			useLookupSources: () =>
+				state.dictionaries &&
+				orderedSources(state.dictionaries, {
+					order: state.order,
+					wiktionaryEnabled: state.wiktionaryEnabled,
+				}),
+			useDictionaryImport: () => state.importing,
+			useSaveSettings: () => ({ mutate: saveSettings }),
+			useUpdateDictionary: () => ({ mutate: updateDictionary }),
+			useRemoveDictionary: () => ({ mutate: removeDictionary }),
+		},
+	};
+});
 const addDictionary = vi.hoisted(() => vi.fn());
 vi.mock("@/services/dictionaries", () => ({ addDictionary }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -50,6 +66,8 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	state.dictionaries = undefined;
+	state.order = "";
+	state.wiktionaryEnabled = true;
 	state.importing = { status: "idle" } as DictionaryImportState;
 	vi.clearAllMocks();
 });
@@ -67,6 +85,20 @@ async function renderPage() {
 	await flush();
 	return view;
 }
+
+const rowIds = (page: Rendered) =>
+	[...page.container.querySelectorAll<HTMLElement>('[data-testid="dictionary-row"]')].map(
+		(r) => r.dataset.source,
+	);
+const bodyButtonOrNull = (name: string) =>
+	([...document.body.querySelectorAll("button, [role='menuitem']")].find(
+		(b) => b.textContent?.trim() === name,
+	) as HTMLButtonElement | undefined) ?? null;
+const bodyButton = (name: string) => {
+	const button = bodyButtonOrNull(name);
+	if (!button) throw new Error(`No button named ${name}`);
+	return button;
+};
 
 async function pick(page: Rendered, files: File[]) {
 	const input = page.container.querySelector<HTMLInputElement>(
@@ -92,12 +124,88 @@ describe("Settings > Dictionaries", () => {
 		expect(page.text()).toContain("No dictionaries yet.");
 	});
 
-	it("lists a dictionary with its name, language, word count and size", async () => {
+	it("lists a dictionary with its name, word count, size and language", async () => {
 		state.dictionaries = [ROW];
 		const page = await renderPage();
-		const row = page.container.querySelector('[data-testid="dictionary-row"]');
+		const row = page.container.querySelector('[data-source="d1"]');
 		expect(row?.textContent).toContain("Deutsch–English");
-		expect(row?.textContent).toMatch(/German · 123k words · 12 MB/);
+		expect(row?.textContent).toMatch(/123k words · 12 MB/);
+		expect(page.getButton("Language of Deutsch–English").textContent).toContain("German");
+	});
+
+	it("offers Any language for a dictionary without one (LESE-142.3)", async () => {
+		state.dictionaries = [{ ...ROW, sourceLang: null }];
+		const page = await renderPage();
+		expect(page.getButton("Language of Deutsch–English").textContent).toContain("Any language");
+	});
+
+	it("lists Wiktionary in the order, after the imported dictionaries by default (LESE-142.3)", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		expect(rowIds(page)).toEqual(["d1", "wiktionary"]);
+		expect(page.text()).toContain("Wiktionary");
+	});
+
+	it("saves the order a Move up gives, Wiktionary included (LESE-142.3)", async () => {
+		state.dictionaries = [ROW, { ...ROW, id: "d2", name: "Obst" }];
+		const page = await renderPage();
+		await click(page.getButton("More for Wiktionary"));
+		await click(bodyButton("Move up"));
+		expect(saveSettings).toHaveBeenCalledWith(
+			{ dictionaryOrder: "d1 wiktionary d2" },
+			expect.anything(),
+		);
+		expect(rowIds(page)).toEqual(["d1", "wiktionary", "d2"]);
+	});
+
+	it("shows no empty menu for Wiktionary alone (LESE-142.3)", async () => {
+		state.dictionaries = [];
+		const page = await renderPage();
+		expect(page.queryButton("More for Wiktionary")).toBeNull();
+		expect(page.queryButton("Use Wiktionary")).not.toBeNull();
+	});
+
+	it("offers no Move up on the first row and no Move down on the last", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		await click(page.getButton("More for Deutsch–English"));
+		expect(bodyButton("Move up").disabled).toBe(true);
+		expect(bodyButton("Move down").disabled).toBe(false);
+	});
+
+	it("turns a dictionary and Wiktionary off with their switches (LESE-142.3)", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		await click(page.getButton("Use Deutsch–English"));
+		expect(updateDictionary).toHaveBeenCalledWith({ id: "d1", patch: { enabled: false } });
+		await click(page.getButton("Use Wiktionary"));
+		expect(saveSettings).toHaveBeenCalledWith({ wiktionaryEnabled: false });
+	});
+
+	it("removes a dictionary only after its confirm, and offers no Remove for Wiktionary (LESE-142.3)", async () => {
+		state.dictionaries = [ROW];
+		const page = await renderPage();
+		await click(page.getButton("More for Wiktionary"));
+		expect(bodyButtonOrNull("Remove")).toBeNull();
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await flush();
+
+		await click(page.getButton("More for Deutsch–English"));
+		await click(bodyButton("Remove"));
+		expect(removeDictionary).not.toHaveBeenCalled();
+		expect(document.body.textContent).toContain('Remove "Deutsch–English"?');
+		expect(document.body.textContent).toContain("freeing 12 MB");
+		const confirm = [
+			...document.body.querySelectorAll('[role="alertdialog"] button, [role="dialog"] button'),
+		]
+			.filter((b) => b.textContent?.trim() === "Remove")
+			.at(-1) as HTMLElement;
+		await click(confirm);
+		expect(removeDictionary).toHaveBeenCalledWith("d1", expect.anything());
+		// The closing dialog keeps its text while it animates out.
+		expect(document.body.textContent).not.toContain('Remove ""?');
 	});
 
 	it("shows the import with its phase, percent and a Cancel that stops it", async () => {

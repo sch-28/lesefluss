@@ -29,6 +29,10 @@ vi.mock("../../../services/dictionaries/lookup", async (importOriginal) => ({
 		lookupOffline(word, dictionaries),
 }));
 vi.mock("../../../services/dictionaries/store", () => ({ dictionaryStore: () => ({}) }));
+const lookupSettings = vi.hoisted(() => ({ dictionaryOrder: "", wiktionaryEnabled: true }));
+vi.mock("../../../services/db/hooks/use-settings", () => ({
+	settingsHooks: { useSettings: () => ({ data: lookupSettings, isPending: false }) },
+}));
 
 const { default: DictionaryModal } = await import("../dictionary-modal");
 
@@ -41,6 +45,8 @@ afterEach(() => {
 	openLink.mockReset();
 	lookupOffline.mockReset();
 	getDictionaries.mockResolvedValue([]);
+	lookupSettings.dictionaryOrder = "";
+	lookupSettings.wiktionaryEnabled = true;
 });
 
 const response = (over: Partial<DictionaryLookupResponse>): DictionaryLookupResponse => ({
@@ -490,5 +496,50 @@ describe("DictionaryModal imported dictionaries (LESE-142.2)", () => {
 			expect.stringContaining("Fruit"),
 		]);
 		expect(sections[1]).toContain("apple");
+	});
+
+	const sectionTitles = () =>
+		[
+			...document.querySelectorAll(
+				'[data-testid="lookup-offline-dictionary"] h2, [data-testid="lookup-dictionary"] h2',
+			),
+		].map((h) => h.textContent);
+
+	it("shows the dictionaries in the order set in Settings, and none that is turned off (LESE-142.3)", async () => {
+		getDictionaries.mockResolvedValue([
+			dictionary({ sourceLang: null }),
+			dictionary({ id: "d2", name: "Fruit", sourceLang: null }),
+			dictionary({ id: "d3", name: "Off", sourceLang: null, enabled: false }),
+		]);
+		lookupSettings.dictionaryOrder = "d2 wiktionary d1 d3";
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([]);
+		await open("Apfel");
+		expect(sectionTitles()).toEqual(["Fruit", "Wiktionary", "Obst"]);
+		expect(lookupOffline).toHaveBeenCalledWith("Apfel", [
+			expect.objectContaining({ id: "d2" }),
+			expect.objectContaining({ id: "d1" }),
+		]);
+	});
+
+	it("asks no Wiktionary when it is turned off (LESE-142.3)", async () => {
+		lookupSettings.wiktionaryEnabled = false;
+		lookupOffline.mockResolvedValue([]);
+		await open("Apfel");
+		expect(sectionTitles()).toEqual(["Obst"]);
+		expect(lookupWord).not.toHaveBeenCalled();
+	});
+
+	it("puts the dictionaries of the book's language first (LESE-142.3)", async () => {
+		getDictionaries.mockResolvedValue([
+			dictionary({ id: "d1", name: "Deutsch", sourceLang: "de" }),
+			dictionary({ id: "d2", name: "English", sourceLang: "en" }),
+		]);
+		lookupSettings.dictionaryOrder = "d1 d2 wiktionary";
+		lookupWord.mockResolvedValue(response({}));
+		lookupOffline.mockResolvedValue([]);
+		await open("Apfel");
+		// The drawer opens with lang "en": English and Wiktionary match it, Deutsch does not.
+		expect(sectionTitles()).toEqual(["English", "Wiktionary", "Deutsch"]);
 	});
 });

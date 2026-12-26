@@ -736,6 +736,13 @@
       "when": 1789518400000,
       "tag": "0119_dictionaries",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "6",
+      "when": 1789604800000,
+      "tag": "0120_dictionary_order",
+      "breakpoints": true
     }
   ]
 }

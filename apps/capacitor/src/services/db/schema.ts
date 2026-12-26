@@ -150,6 +150,9 @@ export const settings = sqliteTable("settings", {
 	ttsVoices: text("tts_voices").notNull().default("{}"),
 	ttsFollow: integer("tts_follow", { mode: "boolean" }).notNull().default(true),
 	rsvpAudio: integer("rsvp_audio", { mode: "boolean" }).notNull().default(false),
+	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
+	dictionaryOrder: text("dictionary_order").notNull().default(""),
+	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),
 	updatedAt: integer("updated_at").notNull(),
 });
 
@@ -747,8 +750,8 @@ export type CustomFontRow = typeof customFonts.$inferSelect;
 /**
  * Device-only, never synced: a StarDict dictionary the user added. The words
  * live in `dictionary_words`, the definitions in the stored `.dict`/`.dict.dz`
- * file named in `files`. A row still `importing` at start-up is a crashed
- * import and is removed with its words and files.
+ * file named in `files`. A row still `importing` or `removing` at start-up is a
+ * crashed import or removal and is removed with its words and files.
  */
 export const dictionaries = sqliteTable("dictionaries", {
 	id: text("id").primaryKey(),
@@ -764,7 +767,7 @@ export const dictionaries = sqliteTable("dictionaries", {
 	createdAt: integer("created_at").notNull(),
 });
 
-export type DictionaryStatus = "importing" | "ready";
+export type DictionaryStatus = "importing" | "ready" | "removing";
 export type DictionaryIfoMeta = {
 	version: string;
 	sameTypeSequence: string | null;

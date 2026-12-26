@@ -97,6 +97,18 @@ export async function markDictionaryReady(id: string): Promise<void> {
 	await db.update(dictionaries).set({ status: "ready" }).where(eq(dictionaries.id, id));
 }
 
+/** Out of the list and every lookup at once, before its words are deleted batch by batch. */
+export async function markDictionaryRemoving(id: string): Promise<void> {
+	await db.update(dictionaries).set({ status: "removing" }).where(eq(dictionaries.id, id));
+}
+
+export async function updateDictionary(
+	id: string,
+	patch: Partial<Pick<DictionaryRow, "enabled" | "sourceLang">>,
+): Promise<void> {
+	await db.update(dictionaries).set(patch).where(eq(dictionaries.id, id));
+}
+
 const DELETE_BATCH = 20_000;
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -121,12 +133,13 @@ export async function deleteDictionaryRows(id: string): Promise<void> {
 	await db.delete(dictionaries).where(eq(dictionaries.id, id));
 }
 
-export async function getDictionaryIds(): Promise<{ ready: string[]; importing: string[] }> {
+/** `unfinished`: an import or a removal a crash cut short. */
+export async function getDictionaryIds(): Promise<{ ready: string[]; unfinished: string[] }> {
 	const rows = await db
 		.select({ id: dictionaries.id, status: dictionaries.status })
 		.from(dictionaries);
 	return {
 		ready: rows.filter((r) => r.status === "ready").map((r) => r.id),
-		importing: rows.filter((r) => r.status === "importing").map((r) => r.id),
+		unfinished: rows.filter((r) => r.status !== "ready").map((r) => r.id),
 	};
 }

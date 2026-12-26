@@ -2,6 +2,7 @@ import { log } from "../../utils/log";
 import { findDictionaryWords } from "../db/queries/dictionaries";
 import type { DictionaryRow } from "../db/schema";
 import type { OriginalsBackend } from "../originals/paths";
+import { primaryLang } from "./order";
 import {
 	DICTZIP_HEAD_BYTES,
 	dictzipReader,
@@ -27,9 +28,6 @@ const ROW_LIMIT = 200;
 // "s" before "es": "rates" must find rate, not rat; "boxes" still finds box since "boxe" misses.
 const ENGLISH_ENDINGS = ["'s", "’s", "ing", "ed", "s", "es"];
 
-const primaryLang = (lang: string | null | undefined) =>
-	lang?.trim().toLowerCase().split(/[-_ ]/)[0] || null;
-
 /** The folded word first, then for an English book the word without a plain ending. */
 export function lookupKeys(word: string, bookLang: string | null | undefined): string[] {
 	const key = lookupKey(word);
@@ -43,21 +41,12 @@ export function lookupKeys(word: string, bookLang: string | null | undefined): s
 	return keys;
 }
 
-/**
- * Enabled dictionaries in the order the drawer shows them: those in the book's
- * language or without one first, each group in the user's order.
- */
-export function dictionariesForBook(
-	dictionaries: readonly DictionaryRow[],
-	bookLang: string | null | undefined,
-): DictionaryRow[] {
-	const lang = primaryLang(bookLang);
-	const enabled = dictionaries.filter((d) => d.enabled && d.status === "ready");
-	const matches = (d: DictionaryRow) => !lang || !d.sourceLang || d.sourceLang === lang;
-	return [...enabled.filter(matches), ...enabled.filter((d) => !matches(d))];
-}
-
 const readers = new Map<string, Promise<RangeSource>>();
+
+/** Drops a removed dictionary's open file. */
+export function forgetDefinitions(dictionaryId: string): void {
+	readers.delete(dictionaryId);
+}
 
 function openDefinitions(store: OriginalsBackend, dictionary: DictionaryRow): Promise<RangeSource> {
 	const cached = readers.get(dictionary.id);

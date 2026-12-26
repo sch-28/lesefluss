@@ -25,7 +25,13 @@ afterAll(close);
 
 const { importDictionary } = await import("../import");
 const { getDictionaries } = await import("../../db/queries/dictionaries");
-const { lookupOffline, lookupKeys, dictionariesForBook } = await import("../lookup");
+const { lookupOffline, lookupKeys } = await import("../lookup");
+const { DEFAULT_LOOKUP_ORDER, orderedSources, sourcesForBook } = await import("../order");
+
+const importedForBook = (rows: Awaited<ReturnType<typeof getDictionaries>>, lang: string | null) =>
+	sourcesForBook(orderedSources(rows, DEFAULT_LOOKUP_ORDER), lang).flatMap((s) =>
+		s.kind === "imported" ? [s.dictionary.name] : [],
+	);
 
 let store: ReturnType<typeof memoryStore>;
 
@@ -158,20 +164,20 @@ describe("looking a word up offline", () => {
 		await add(fruit);
 		raw.exec("UPDATE dictionaries SET enabled = 0");
 		const all = await getDictionaries();
-		expect(dictionariesForBook(all, "de")).toEqual([]);
+		expect(importedForBook(all, "de")).toEqual([]);
 		expect(await lookupOffline("Apfel", all, store, "de")).toEqual([
 			{ dictionaryId: all[0]?.id, entries: [], failed: false },
 		]);
 	});
 });
 
-describe("dictionariesForBook", () => {
+describe("sourcesForBook", () => {
 	it("puts the book's language and language-less dictionaries first, each in the user's order", async () => {
 		await add({ name: "En", lang: "en", words: [["a", "a"]] });
 		await add({ name: "Any", words: [["b", "b"]] });
 		await add({ name: "De", lang: "de", words: [["c", "c"]] });
 		const rows = await getDictionaries();
-		const order = (lang: string | null) => dictionariesForBook(rows, lang).map((d) => d.name);
+		const order = (lang: string | null) => importedForBook(rows, lang);
 		expect(order("de-AT")).toEqual(["Any", "De", "En"]);
 		expect(order(null)).toEqual(["En", "Any", "De"]);
 	});

@@ -20,8 +20,13 @@ vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn()
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => null }));
 afterAll(close);
 
-const { addDictionary, cleanUpDictionaries } = await import("..");
-const { addImportingDictionary, getDictionaries } = await import("../../db/queries/dictionaries");
+const { addDictionary, cleanUpDictionaries, removeDictionary } = await import("..");
+const { addImportingDictionary, getDictionaries, markDictionaryRemoving } = await import(
+	"../../db/queries/dictionaries"
+);
+
+const wordCount = (id: string) =>
+	raw.prepare("SELECT COUNT(*) AS n FROM dictionary_words WHERE dictionary_id = ?").get(id);
 
 describe("start-up clean-up", () => {
 	it("removes an import a crash left and keeps the ready dictionaries", async () => {
@@ -65,6 +70,21 @@ describe("start-up clean-up", () => {
 		expect(raw.prepare("SELECT COUNT(*) AS n FROM dictionaries").get()).toEqual({ n: 1 });
 	});
 
+	it("finishes a removal a crash broke off (LESE-142.3)", async () => {
+		const added = await addDictionary(
+			filesOf(buildStardict({ name: "Crash", words: [["c", "z"]] })),
+		);
+		if (!added.ok) throw new Error("not added");
+		const [row] = (await getDictionaries()).filter((d) => d.name === added.name).slice(-1);
+		if (!row) throw new Error("no row");
+		await markDictionaryRemoving(row.id);
+
+		await cleanUpDictionaries();
+		expect((await getDictionaries()).some((d) => d.id === row.id)).toBe(false);
+		expect(wordCount(row.id)).toEqual({ n: 0 });
+		expect([...store.files.keys()].some((k) => k.startsWith(row.id))).toBe(false);
+	});
+
 	it("reports a refusal with its message", async () => {
 		const result = await addDictionary([new File(["x"], "d.7z")]);
 		expect(result).toEqual({
@@ -72,5 +92,24 @@ describe("start-up clean-up", () => {
 			cancelled: false,
 			message: "Unpack the archive first and pick the files inside.",
 		});
+	});
+});
+
+describe("removeDictionary (LESE-142.3)", () => {
+	it("deletes the row, its words and its files, and keeps the other dictionaries", async () => {
+		await addDictionary(filesOf(buildStardict({ name: "Keep", words: [["k", "v"]] })));
+		await addDictionary(filesOf(buildStardict({ name: "Gone", words: [["g", "v"]] })));
+		const rows = await getDictionaries();
+		const gone = rows.find((d) => d.name === "Gone");
+		const keep = rows.find((d) => d.name === "Keep");
+		if (!gone || !keep) throw new Error("not added");
+		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(true);
+
+		await removeDictionary(gone.id);
+		expect((await getDictionaries()).map((d) => d.id)).not.toContain(gone.id);
+		expect(wordCount(gone.id)).toEqual({ n: 0 });
+		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(false);
+		expect(wordCount(keep.id)).not.toEqual({ n: 0 });
+		expect([...store.files.keys()].some((k) => k.startsWith(keep.id))).toBe(true);
 	});
 });

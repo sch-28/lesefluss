@@ -6,7 +6,11 @@ import { NOTICE_ACTION_CLASS } from "../../components/notice-bar";
 import { Section } from "../../components/section-header";
 import { importedDictionaryKeys } from "../../services/db/hooks/query-keys";
 import type { DictionaryRow } from "../../services/db/schema";
-import { lookupOffline, type OfflineEntry } from "../../services/dictionaries/lookup";
+import {
+	lookupOffline,
+	type OfflineEntry,
+	type OfflineLookup,
+} from "../../services/dictionaries/lookup";
 import { type EntryNode, type EntryTag, sanitizeMarkup } from "../../services/dictionaries/markup";
 import type { EntryPart } from "../../services/dictionaries/stardict/entry";
 import { dictionaryStore } from "../../services/dictionaries/store";
@@ -16,17 +20,13 @@ export const ENTRY_PREVIEW_CHARS = 20_000;
 
 const NOTE_CLASS = "m-0 text-muted-foreground text-sm";
 
-/** One section per imported dictionary, answered from the device alone. */
-export function OfflineDictionarySections({
-	word,
-	lang,
-	dictionaries,
-}: {
-	word: string;
-	lang?: string | null;
-	dictionaries: readonly DictionaryRow[];
-}) {
-	const { data, isPending } = useQuery({
+/** One query for every imported dictionary the drawer shows, answered from the device alone. */
+export function useOfflineLookup(
+	word: string,
+	lang: string | null | undefined,
+	dictionaries: readonly DictionaryRow[],
+) {
+	return useQuery({
 		queryKey: [...importedDictionaryKeys.lookup(word, lang ?? null), dictionaries.map((d) => d.id)],
 		queryFn: async () => {
 			const store = dictionaryStore();
@@ -36,31 +36,40 @@ export function OfflineDictionarySections({
 		// Nothing here needs the network; the default mode would pause offline.
 		networkMode: "always",
 	});
+}
 
-	return dictionaries.map((dictionary) => {
-		const result = data?.find((r) => r.dictionaryId === dictionary.id);
-		return (
-			<Section key={dictionary.id} title={dictionary.name} data-testid="lookup-offline-dictionary">
-				{isPending ? (
-					// The online dictionary's loading height, so both sections load alike.
-					<div className="flex h-[4lh] items-center justify-center text-sm">
-						<Loader2 className="size-5 animate-spin text-muted-foreground" />
-					</div>
-				) : !result || result.failed ? (
-					<p className={NOTE_CLASS}>This dictionary could not be read.</p>
-				) : result.entries.length === 0 ? (
-					<p className={NOTE_CLASS}>No entry for &ldquo;{word}&rdquo;.</p>
-				) : (
-					<div className="flex flex-col gap-4">
-						{result.entries.map((entry, i) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: a dictionary may list one headword twice; the list is fixed per lookup
-							<OfflineEntryView key={i} word={word} entry={entry} />
-						))}
-					</div>
-				)}
-			</Section>
-		);
-	});
+export function OfflineDictionarySection({
+	word,
+	dictionary,
+	isPending,
+	result,
+}: {
+	word: string;
+	dictionary: DictionaryRow;
+	isPending: boolean;
+	result: OfflineLookup | undefined;
+}) {
+	return (
+		<Section title={dictionary.name} data-testid="lookup-offline-dictionary">
+			{isPending ? (
+				// The online dictionary's loading height, so both sections load alike.
+				<div className="flex h-[4lh] items-center justify-center text-sm">
+					<Loader2 className="size-5 animate-spin text-muted-foreground" />
+				</div>
+			) : !result || result.failed ? (
+				<p className={NOTE_CLASS}>This dictionary could not be read.</p>
+			) : result.entries.length === 0 ? (
+				<p className={NOTE_CLASS}>No entry for &ldquo;{word}&rdquo;.</p>
+			) : (
+				<div className="flex flex-col gap-4">
+					{result.entries.map((entry, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: a dictionary may list one headword twice; the list is fixed per lookup
+						<OfflineEntryView key={i} word={word} entry={entry} />
+					))}
+				</div>
+			)}
+		</Section>
+	);
 }
 
 function OfflineEntryView({ word, entry }: { word: string; entry: OfflineEntry }) {

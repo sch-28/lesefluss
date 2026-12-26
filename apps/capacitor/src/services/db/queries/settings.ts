@@ -107,6 +107,8 @@ export async function getSettings(): Promise<Settings> {
 		ttsVoices: DEFAULT_SETTINGS.TTS_VOICES,
 		ttsFollow: DEFAULT_SETTINGS.TTS_FOLLOW,
 		rsvpAudio: DEFAULT_SETTINGS.RSVP_AUDIO,
+		dictionaryOrder: "",
+		wiktionaryEnabled: true,
 		// Per-resource sync opt-outs default on; local-only, never synced.
 		syncHighlights: true,
 		syncGlossary: true,
