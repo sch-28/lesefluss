@@ -109,6 +109,7 @@ export async function getSettings(): Promise<Settings> {
 		rsvpAudio: DEFAULT_SETTINGS.RSVP_AUDIO,
 		dictionaryOrder: "",
 		wiktionaryEnabled: true,
+		wikipediaEnabled: true,
 		// Per-resource sync opt-outs default on; local-only, never synced.
 		syncHighlights: true,
 		syncGlossary: true,

@@ -97,7 +97,7 @@ describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
 		]);
 	});
 
-	it("in Double moves Direction and the spread rows into Page order, keeping five rows (LESE-284); in Scroll keeps Fit in place, disabled", async () => {
+	it("in Double moves Direction and the spread rows into Page order, keeping five rows (LESE-284); in Scroll keeps Fit in place, disabled, and drops Direction (LESE-416.3)", async () => {
 		setPageLayout(textPdf.id, "double");
 		expect(await rowsOf(textPdf)).toEqual([
 			"page-layout",
@@ -113,7 +113,6 @@ describe("Aa for a text PDF shown as Pages (LESE-352)", () => {
 		expect(await rowsOf(textPdf)).toEqual([
 			"page-layout",
 			"fit-disabled",
-			"direction",
 			"rotation",
 			"crop-margins",
 		]);

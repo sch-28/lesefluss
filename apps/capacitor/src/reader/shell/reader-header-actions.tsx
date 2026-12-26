@@ -55,7 +55,7 @@ export function ReaderHeaderActions({
 				pageOptions={
 					words ? null : (
 						<>
-							{!isDouble && <DirectionRow book={book} />}
+							{!isDouble && !isScroll && <DirectionRow book={book} />}
 							<RotationRow book={book} />
 							<CropRow book={book} />
 						</>

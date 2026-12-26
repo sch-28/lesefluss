@@ -16,16 +16,16 @@ const { min, max, step } = SETTING_CONSTRAINTS.AUTO_SCROLL_SPEED;
 
 /** How taps turn pages and how fast auto-scroll runs; on this device only. */
 export function ReaderInputSection() {
-	const { tapZones, setTapZones, autoScrollSpeed, setAutoScrollSpeed } = useReaderInputSettings();
+	const { tapZones, setTapZones, autoScrollSpeed, setAutoScrollSpeed, isEinkMode } =
+		useReaderInputSettings();
 	const hint = TAP_ZONE_OPTIONS.find((option) => option.value === tapZones)?.hint;
 	return (
-		<SettingsSection title="Taps and scrolling">
+		<SettingsSection title={isEinkMode ? "Taps" : "Taps and scrolling"}>
 			<SettingsRow stacked className="gap-2">
 				<div className="flex flex-col">
 					<span className="text-foreground text-sm">Tap zones</span>
 					<span className="text-muted-foreground text-xs">
-						{hint} Mirrored in right-to-left books. The middle shows the bars. In page mode and Page
-						view. On this device only.
+						{hint} The middle shows the bars. For page mode, PDFs and comics, on this device.
 					</span>
 				</div>
 				<SegmentedControl
@@ -36,16 +36,19 @@ export function ReaderInputSection() {
 					{...WRAPPING_SEGMENTS}
 				/>
 			</SettingsRow>
-			<StepperRow
-				label="Auto-scroll speed"
-				hint="Lines a minute. Start it from ⋯ in scroll mode. On this device only."
-				value={autoScrollSpeed}
-				display={`${autoScrollSpeed}/min`}
-				min={min}
-				max={max}
-				step={step}
-				onChange={setAutoScrollSpeed}
-			/>
+			{/* E-ink reads in pages only, so there is no scroll mode to run. */}
+			{!isEinkMode && (
+				<StepperRow
+					label="Auto-scroll speed"
+					hint="Start it from ⋯ in scroll mode. On this device only."
+					value={autoScrollSpeed}
+					display={`${autoScrollSpeed} lines/min`}
+					min={min}
+					max={max}
+					step={step}
+					onChange={setAutoScrollSpeed}
+				/>
+			)}
 		</SettingsSection>
 	);
 }

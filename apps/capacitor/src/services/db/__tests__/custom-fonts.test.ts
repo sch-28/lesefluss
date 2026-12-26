@@ -10,12 +10,12 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { addAndPickFont, addFontFile, loadCustomFonts, removeFont, restoreFont } = await import(
-	"../hooks/use-custom-fonts"
-);
+const { addAndPickFont, addFontFile, loadCustomFonts, removeFont, renameFont, restoreFont } =
+	await import("../hooks/use-custom-fonts");
 const { removeCustomFont } = await import("../queries/custom-fonts");
 const { getSettings, saveSettings } = await import("../queries/settings");
 const { registeredCustomFont } = await import("../../../theme/custom-fonts");
+const { sfntWithNames } = await import("../../../theme/__tests__/sfnt-fixture");
 
 function fontFile(name: string, head: string, fill = 1): File {
 	const bytes = new Uint8Array(64).fill(fill);
@@ -35,6 +35,27 @@ describe("added fonts on this device", () => {
 		const fonts = await loadCustomFonts();
 		expect(fonts.map((f) => [f.value, f.label])).toEqual([[first.ok && first.id, "My Font"]]);
 		expect(raw.prepare("SELECT format FROM custom_fonts").get()).toEqual({ format: "otf" });
+	});
+
+	it("names a font from its own family name before the file name (LESE-416.3)", async () => {
+		const bytes = sfntWithNames([
+			{ platform: 3, language: 0x409, id: 1, text: "Atkinson Hyperlegible" },
+		]);
+		const added = await addFontFile(new File([bytes], "AtkinsonHyperlegible-Regular.ttf"));
+		if (!added.ok) throw new Error("not added");
+		expect((await loadCustomFonts()).map((f) => f.label)).toEqual(["Atkinson Hyperlegible"]);
+	});
+
+	it("renames a font, trimmed and capped, and ignores a blank name (LESE-416.3)", async () => {
+		const added = await addFontFile(fontFile("Old.ttf", "true", 4));
+		if (!added.ok) throw new Error("not added");
+		await loadCustomFonts();
+		await renameFont({ id: added.id, name: `  ${"N".repeat(80)}  ` });
+		const [renamed] = await loadCustomFonts();
+		expect(renamed.label).toBe("N".repeat(60));
+		expect(raw.prepare("SELECT name FROM custom_fonts").get()).toEqual({ name: "N".repeat(60) });
+		await renameFont({ id: added.id, name: "   " });
+		expect(raw.prepare("SELECT name FROM custom_fonts").get()).toEqual({ name: "N".repeat(60) });
 	});
 
 	it("refuses a file that is not a font and stores nothing", async () => {

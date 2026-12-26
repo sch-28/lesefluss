@@ -9,20 +9,35 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@lesefluss/ui/drawer";
-import { onlineManager, useQuery } from "@tanstack/react-query";
-import { Bookmark, BookOpenText, Globe, Languages, Loader2, Search } from "lucide-react";
+import { cn } from "@lesefluss/ui/utils";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { BookMarked, BookOpenText, Globe, Languages, Loader2, Search } from "lucide-react";
 import type React from "react";
+import { NOTICE_ACTION_CLASS } from "../../components/notice-bar";
 import { Section } from "../../components/section-header";
 import { useLookupSources } from "../../services/db/hooks/use-dictionaries";
+import { settingsHooks } from "../../services/db/hooks/use-settings";
 import { type LookupSource, sourcesForBook } from "../../services/dictionaries/order";
 import { lookupWord } from "../../services/dictionary/client";
 import { dictionaryKeys } from "../../services/dictionary/query-keys";
+import { useIsOnline } from "../../services/social/cache";
 import { wikipediaEdition, wikipediaSearchUrl } from "../../services/wikipedia/client";
 import { openLink } from "../../utils/open-link";
 import { hyphenationLang } from "./hyphenation-lang";
-import { OfflineDictionarySection, useOfflineLookup } from "./lookup-offline-sections";
-import { MAX_LOOKUP_WORDS, webSearchUrl, wordCount } from "./lookup-text";
-import { WikipediaSection } from "./lookup-wikipedia-section";
+import {
+	isOfflineMiss,
+	OfflineDictionarySection,
+	useOfflineLookup,
+} from "./lookup-offline-sections";
+import {
+	lookupErrorText,
+	MAX_LOOKUP_WORDS,
+	noEntryText,
+	webSearchUrl,
+	wordCount,
+} from "./lookup-text";
+import { useWikipediaSummary, WikipediaSection } from "./lookup-wikipedia-section";
 import { openTranslation } from "./open-translation";
 
 export interface DictionaryModalProps {
@@ -65,9 +80,15 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 	const isOpen = word !== null;
 	const isPassage = wordCount(word ?? "") > MAX_LOOKUP_WORDS;
 	const edition = wikipediaEdition(hyphenationLang(lang));
+	const isOnline = useIsOnline();
+	const navigate = useNavigate();
 	// Loaded while the drawer is closed, so a lookup opens with every section in place.
-	// Until the order is read no section shows, so a turned-off Wiktionary is never asked.
-	const sources = sourcesForBook(useLookupSources() ?? [], lang);
+	// Until the order is read no section shows, so a turned-off source is never asked.
+	const lookupSources = useLookupSources();
+	const { data: settings } = settingsHooks.useSettings();
+	const sources = sourcesForBook(lookupSources ?? [], lang);
+	const showsWikipedia = lookupSources !== undefined && (settings?.wikipediaEnabled ?? true);
+	const wordAction = !isPassage && word;
 
 	return (
 		<Drawer
@@ -78,7 +99,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 		>
 			{/* A lookup's height is fixed from the start: answers arriving fill it, or scroll inside it, and never move the bottom-anchored drawer or its buttons. */}
 			<DrawerContent
-				className={isPassage ? undefined : "h-[min(36rem,85vh)]"}
+				className={isPassage ? undefined : "h-[min(32rem,70vh)] md:h-[min(26rem,60vh)]"}
 				data-testid="lookup-drawer"
 			>
 				<DrawerHeader className="flex flex-row items-center justify-between gap-2">
@@ -87,33 +108,33 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 						The meaning of the selected text
 					</DrawerDescription>
 					<div className="flex items-center gap-1">
-						{onSearch && word && (
+						{onSearch && wordAction && (
 							<Button
 								variant="ghost"
 								size="icon"
-								onClick={() => onSearch(word)}
+								onClick={() => onSearch(wordAction)}
 								aria-label="Search in book"
 								title="Search in book"
 							>
 								<Search />
 							</Button>
 						)}
-						{onAddToGlossary && word && (
+						{onAddToGlossary && wordAction && (
 							<Button
 								variant="ghost"
 								size="icon"
-								onClick={() => onAddToGlossary(word)}
+								onClick={() => onAddToGlossary(wordAction)}
 								aria-label="Add to glossary"
 								title="Add to glossary"
 							>
-								<Bookmark />
+								<BookMarked />
 							</Button>
 						)}
 					</div>
 				</DrawerHeader>
 
-				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-6">
-					{/* Nothing leaves the device for these until their tap. */}
+				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6">
+					{/* Nothing leaves the device for these until their tap. Translate may open an app that works offline. */}
 					<div className="flex flex-wrap gap-2">
 						<Button variant="outline" size="sm" onClick={() => word && void openTranslation(word)}>
 							<Languages />
@@ -122,20 +143,31 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 						<Button
 							variant="outline"
 							size="sm"
+							disabled={!isOnline}
 							onClick={() => word && openLink(webSearchUrl(word))}
+							aria-label="Search the web"
 						>
 							<Globe />
-							Search the web
+							Web
 						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => word && openLink(wikipediaSearchUrl(edition, word))}
-						>
-							<BookOpenText />
-							Search Wikipedia
-						</Button>
+						{!isPassage && (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={!isOnline}
+								onClick={() => word && openLink(wikipediaSearchUrl(edition, word))}
+								aria-label="Search Wikipedia"
+							>
+								<BookOpenText />
+								Wikipedia
+							</Button>
+						)}
 					</div>
+					{!isOnline && (
+						<p className="m-0 pt-2 text-muted-foreground text-xs" data-testid="lookup-offline-note">
+							Offline. Searching the web needs a connection.
+						</p>
+					)}
 
 					{word &&
 						(isPassage ? (
@@ -144,69 +176,129 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 								Translate or search a longer passage.
 							</p>
 						) : (
-							<>
-								<DictionarySections word={word} lang={lang} sources={sources} />
-								<WikipediaSection text={word} edition={edition} />
-							</>
+							<LookupResults
+								word={word}
+								lang={lang}
+								sources={sources}
+								edition={edition}
+								showsWikipedia={showsWikipedia}
+							/>
 						))}
+
+					<div className="mt-auto pt-6">
+						<button
+							type="button"
+							className={cn(NOTICE_ACTION_CLASS, "text-sm")}
+							onClick={() => {
+								onClose();
+								void navigate({ to: "/tabs/settings/dictionaries" });
+							}}
+						>
+							Manage dictionaries
+						</button>
+					</div>
 				</div>
 			</DrawerContent>
 		</Drawer>
 	);
 };
 
-/** One section per enabled dictionary, in the order `sources` gives. */
-function DictionarySections({
+/**
+ * One section per source in the order `sources` gives, Wikipedia last. Sources
+ * that answered with no entry fold into one line under them, so a phrase or a
+ * book in another language does not stack empty sections.
+ */
+function LookupResults({
 	word,
 	lang,
 	sources,
+	edition,
+	showsWikipedia,
 }: {
 	word: string;
 	lang?: string | null;
 	sources: readonly LookupSource[];
+	edition: string;
+	showsWikipedia: boolean;
 }) {
 	const imported = sources.flatMap((s) => (s.kind === "imported" ? [s.dictionary] : []));
 	const offline = useOfflineLookup(word, lang, imported);
-	return sources.map((source) =>
-		source.kind === "wiktionary" ? (
-			<DictionarySection
-				key={source.id}
-				word={word}
-				lang={lang}
-				title={imported.length > 0 ? "Wiktionary" : "Dictionary"}
-			/>
-		) : (
+	const online = useWiktionary(
+		word,
+		lang,
+		sources.some((s) => s.kind === "wiktionary"),
+	);
+	const wikipedia = useWikipediaSummary(word, edition, showsWikipedia);
+	const onlineEntry = answersPhrase(word, online.data) ? (online.data?.entry ?? null) : null;
+
+	const missed: string[] = [];
+	const sections = sources.map((source) => {
+		if (source.kind === "wiktionary") {
+			if (online.isSuccess && !onlineEntry) {
+				missed.push(WIKTIONARY);
+				return null;
+			}
+			return <WiktionarySection key={source.id} query={online} entry={onlineEntry} />;
+		}
+		const result = offline.data?.find((r) => r.dictionaryId === source.id);
+		if (isOfflineMiss(offline.isPending, result)) {
+			missed.push(source.dictionary.name);
+			return null;
+		}
+		return (
 			<OfflineDictionarySection
 				key={source.id}
 				word={word}
 				dictionary={source.dictionary}
 				isPending={offline.isPending}
-				result={offline.data?.find((r) => r.dictionaryId === source.id)}
+				result={result}
 			/>
-		),
+		);
+	});
+	const isWikipediaMiss = wikipedia.data?.kind === "none";
+	if (showsWikipedia && isWikipediaMiss) missed.push("Wikipedia");
+
+	return (
+		<>
+			{sections}
+			{showsWikipedia && !isWikipediaMiss && (
+				<WikipediaSection edition={edition} query={wikipedia} />
+			)}
+			{missed.length > 0 && (
+				<p className="m-0 pt-6 text-muted-foreground text-sm" data-testid="lookup-no-entry">
+					{noEntryText(word, missed)}
+				</p>
+			)}
+		</>
 	);
 }
 
-function DictionarySection({
-	word,
-	lang,
-	title,
-}: {
-	word: string;
-	lang?: string | null;
-	title: string;
-}) {
-	const { data, isPending, isError } = useQuery({
+const WIKTIONARY = "Wiktionary";
+
+function useWiktionary(word: string, lang: string | null | undefined, enabled: boolean) {
+	return useQuery({
 		queryKey: dictionaryKeys.lookup(word, lang ?? null),
 		queryFn: ({ signal }) => lookupWord({ word, lang, signal }),
 		staleTime: Number.POSITIVE_INFINITY,
+		enabled,
 		// Offline, the default mode would pause the query on a spinner instead of saying so.
 		networkMode: "always",
 	});
-	const entry: DictionaryEntry | null = answersPhrase(word, data) ? (data?.entry ?? null) : null;
+}
 
+function WiktionarySection({
+	query: { data, isPending, isError },
+	entry,
+}: {
+	query: UseQueryResult<DictionaryLookupResponse>;
+	entry: DictionaryEntry | null;
+}) {
 	return (
-		<Section title={title} aside={<FallbackLang data={data} />} data-testid="lookup-dictionary">
+		<Section
+			title={WIKTIONARY}
+			aside={<FallbackLang data={data} />}
+			data-testid="lookup-dictionary"
+		>
 			{isPending && (
 				// A short definition's height, so most answers move the drawer little.
 				<div className="flex h-[4lh] items-center justify-center text-sm">
@@ -215,17 +307,7 @@ function DictionarySection({
 			)}
 
 			{isError && (
-				<p className="m-0 text-muted-foreground text-sm">
-					{isOffline()
-						? "Offline. This dictionary needs a connection."
-						: "Could not load definition. Check your connection."}
-				</p>
-			)}
-
-			{!isPending && !isError && !entry && (
-				<p className="m-0 text-muted-foreground text-sm">
-					No definition found for &ldquo;{word}&rdquo;.
-				</p>
+				<p className="m-0 text-muted-foreground text-sm">{lookupErrorText(WIKTIONARY)}</p>
 			)}
 
 			{entry && (
@@ -276,9 +358,6 @@ function DictionarySection({
 		</Section>
 	);
 }
-
-const isOffline = () =>
-	!onlineManager.isOnline() || (typeof navigator !== "undefined" && navigator.onLine === false);
 
 /**
  * The catalog's key drops spaces, so "a part" finds "apart". An entry for another

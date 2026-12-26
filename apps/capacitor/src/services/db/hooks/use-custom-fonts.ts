@@ -5,15 +5,23 @@ import {
 	checkFontFile,
 	customFontId,
 	FONT_FILE_MESSAGES,
+	FONT_NAME_MAX,
+	fontNameFromBytes,
 	fontNameFromFile,
 	registerCustomFont,
 	registeredCustomFont,
+	renameRegisteredFont,
 	unregisterCustomFont,
 } from "../../../theme/custom-fonts";
 import type { FontFamily } from "../../../theme/reader-fonts";
 import { sha256OfBytes } from "../../originals/paths";
 import { queries } from "../queries";
-import { addCustomFont, getCustomFontRows, removeCustomFont } from "../queries/custom-fonts";
+import {
+	addCustomFont,
+	getCustomFontRows,
+	removeCustomFont,
+	renameCustomFont,
+} from "../queries/custom-fonts";
 import type { CustomFontRow } from "../schema";
 import { customFontKeys, settingsKeys } from "./query-keys";
 
@@ -48,7 +56,7 @@ export async function addFontFile(file: File, now = Date.now()): Promise<AddFont
 	const id = customFontId(await sha256OfBytes(bytes));
 	await addCustomFont({
 		id,
-		name: fontNameFromFile(file.name),
+		name: fontNameFromBytes(bytes) ?? fontNameFromFile(file.name),
 		format: check.format,
 		data: arrayBufferToBase64(bytes),
 		createdAt: now,
@@ -75,6 +83,13 @@ export async function removeFont(id: string): Promise<RemovedFont | null> {
 	return row && { row, wasPicked };
 }
 
+export async function renameFont({ id, name }: { id: string; name: string }): Promise<void> {
+	const trimmed = name.trim().slice(0, FONT_NAME_MAX);
+	if (!trimmed) return;
+	await renameCustomFont(id, trimmed);
+	renameRegisteredFont(id, trimmed);
+}
+
 export async function restoreFont({ row, wasPicked }: RemovedFont): Promise<void> {
 	await addCustomFont(row);
 	if (wasPicked) await queries.saveSettings({ readerCustomFont: row.id });
@@ -98,5 +113,9 @@ export function useCustomFontMutations() {
 		mutationFn: restoreFont,
 		onSuccess: refresh,
 	});
-	return { add, remove, restore };
+	const rename = useMutation({
+		mutationFn: renameFont,
+		onSuccess: refresh,
+	});
+	return { add, remove, restore, rename };
 }

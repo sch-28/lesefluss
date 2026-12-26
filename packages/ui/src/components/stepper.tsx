@@ -41,7 +41,8 @@ export function Stepper({
 			data-slot="stepper"
 			data-testid={testId}
 			className={cn(
-				"m-0 inline-flex min-w-0 items-center rounded-full border border-border p-0",
+				// Never squeezed below its buttons (the + would spill over the border); a value wider than the row wraps.
+				"m-0 inline-flex max-w-full shrink-0 items-center rounded-full border border-border p-0",
 				className,
 			)}
 		>

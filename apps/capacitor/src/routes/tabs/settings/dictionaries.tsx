@@ -15,7 +15,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { ActionSheet } from "@/components/action-sheet";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LanguagePicker } from "@/components/language-picker";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { PageBody } from "@/components/page-body";
@@ -25,8 +24,7 @@ import { toast } from "@/components/toast";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { dropIndex } from "@/pages/library/ordered-collection";
 import { queryHooks } from "@/services/db/hooks";
-import type { DictionaryRow } from "@/services/db/schema";
-import { addDictionary } from "@/services/dictionaries";
+import { addDictionary, REMOVE_UNDO_MS } from "@/services/dictionaries";
 import type { DictionaryImportState } from "@/services/dictionaries/import-state";
 import { type LookupSource, moveSource, serializeOrder } from "@/services/dictionaries/order";
 import { formatBytes } from "@/utils/format-bytes";
@@ -50,8 +48,9 @@ function DictionariesSettings() {
 
 	const add = async (files: File[]) => {
 		const result = await addDictionary(files);
-		if (result.ok) toast.success(`Added "${result.name}"`);
-		else if (!result.cancelled) toast.error(result.message);
+		// One id, so the success replaces a refusal from the pick before.
+		if (result.ok) toast.success(`Added "${result.name}"`, { id: ADD_TOAST_ID });
+		else if (!result.cancelled) toast.error(result.message, { id: ADD_TOAST_ID });
 	};
 
 	return (
@@ -60,16 +59,21 @@ function DictionariesSettings() {
 			<PageBody width="text">
 				<SettingsSection
 					title="Lookup order"
-					hint="A lookup shows the dictionaries in this order, those in the book's language first. They stay on this device and are not synced."
+					hint="A lookup shows the dictionaries in this order, those in the book's language first, and Wikipedia last. They stay on this device and are not synced."
 				>
-					{importing.status === "running" && <ImportRow state={importing} />}
 					<ReservedCard isPending={sources === undefined} height="8rem">
-						{sources && <SourceList sources={sources} />}
+						{sources && (
+							<SourceList
+								sources={sources}
+								importing={importing.status === "running" ? importing : null}
+							/>
+						)}
 					</ReservedCard>
 					{sources && !hasImported && importing.status !== "running" && (
 						<p className={`${LIST_ROW} ${LIST_ROW_SUB}`} data-testid="dictionaries-empty">
-							No dictionaries yet. Add the .ifo, .idx and .dict files of a StarDict dictionary
-							together, or one .zip or .tar.gz that holds them.
+							No offline dictionaries yet. They look words up without a connection. Free StarDict
+							dictionaries are on the web: pick their .ifo, .idx and .dict files together, or the
+							one .zip or .tar.gz they come in.
 						</p>
 					)}
 				</SettingsSection>
@@ -104,10 +108,25 @@ function DictionariesSettings() {
 
 type DropTarget = { index: number; after: boolean };
 
-function SourceList({ sources: stored }: { sources: LookupSource[] }) {
+const ADD_TOAST_ID = "dictionary-add";
+
+/** Before a row's text when the rows have a grip, so text lines up in every row. */
+const GripSpace = () => <span aria-hidden className="size-5 shrink-0" />;
+
+const DROP_LINE = "relative before:absolute before:inset-x-0 before:h-0.5 before:bg-primary";
+
+function SourceList({
+	sources: stored,
+	importing,
+}: {
+	sources: LookupSource[];
+	importing: Extract<DictionaryImportState, { status: "running" }> | null;
+}) {
+	const { data: settings } = queryHooks.useSettings();
 	const saveSettings = queryHooks.useSaveSettings();
 	const update = queryHooks.useUpdateDictionary();
 	const remove = queryHooks.useRemoveDictionary();
+	const restore = queryHooks.useRestoreDictionary();
 	// Native drag needs a mouse; touch and screen readers move through the row menu.
 	const isFinePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
 	// The new order shows at once; the settings refetch after the write replaces it.
@@ -118,9 +137,6 @@ function SourceList({ sources: stored }: { sources: LookupSource[] }) {
 	const canDrag = isFinePointer && sources.length > 1;
 
 	const [menuFor, setMenuFor] = useState<string | null>(null);
-	// The dictionary stays set after the confirm closes, so its text holds through the exit.
-	const [removing, setRemoving] = useState<DictionaryRow | null>(null);
-	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [dragFrom, setDragFrom] = useState<number | null>(null);
 	const [dropAt, setDropAt] = useState<DropTarget | null>(null);
 
@@ -138,6 +154,26 @@ function SourceList({ sources: stored }: { sources: LookupSource[] }) {
 		if (source.kind === "wiktionary") saveSettings.mutate({ wiktionaryEnabled: enabled });
 		else update.mutate({ id: source.id, patch: { enabled } });
 	};
+
+	const removeWithUndo = (id: string, name: string) =>
+		remove.mutate(id, {
+			onSuccess: () =>
+				toast.success(`Removed "${name}"`, {
+					duration: REMOVE_UNDO_MS,
+					countdown: true,
+					action: {
+						label: "Undo",
+						onClick: () =>
+							restore.mutate(id, {
+								onSuccess: (restored) => {
+									if (!restored) toast.error(`"${name}" is already removed.`);
+								},
+								onError: () => toast.error(`"${name}" could not be brought back.`),
+							}),
+					},
+				}),
+			onError: () => toast.error("The dictionary could not be removed."),
+		});
 
 	const endDrag = () => {
 		setDragFrom(null);
@@ -157,8 +193,9 @@ function SourceList({ sources: stored }: { sources: LookupSource[] }) {
 						className={cn(
 							LIST_ROW,
 							dragFrom === index && "opacity-40",
-							edge === "before" && "shadow-[inset_0_2px_0_0_var(--color-primary)]",
-							edge === "after" && "shadow-[inset_0_-2px_0_0_var(--color-primary)]",
+							edge && DROP_LINE,
+							edge === "before" && "before:top-0",
+							edge === "after" && "before:bottom-0",
 						)}
 						data-testid="dictionary-row"
 						data-source={source.id}
@@ -193,51 +230,86 @@ function SourceList({ sources: stored }: { sources: LookupSource[] }) {
 						{canDrag && (
 							<GripVertical aria-hidden className="shrink-0 cursor-grab text-muted-foreground" />
 						)}
-						{source.kind === "wiktionary" ? (
-							<span className="flex min-w-0 flex-1 flex-col">
-								<span className={LIST_ROW_LABEL}>Wiktionary</span>
-								<span className={LIST_ROW_SUB}>Online, in the book's language</span>
-							</span>
-						) : (
-							<span className="flex min-w-0 flex-1 flex-col gap-1">
-								<span className="flex min-w-0 flex-col">
-									<span className={`${LIST_ROW_LABEL} truncate`}>{source.dictionary.name}</span>
-									<span className={LIST_ROW_SUB}>
-										{formatCompactCount(source.dictionary.wordCount)} words ·{" "}
-										{formatBytes(source.dictionary.bytes)}
+						{/* The language picker gets a line of its own, so a large text size never squeezes the name. */}
+						<span className="flex min-w-0 flex-1 flex-col gap-2">
+							{/* Below 10rem for the name, the controls take a line of their own instead of squeezing it. */}
+							<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+								{source.kind === "wiktionary" ? (
+									<span className="flex min-w-0 flex-1 basis-40 flex-col">
+										<span className={LIST_ROW_LABEL}>Wiktionary</span>
+										<span className={LIST_ROW_SUB}>Online, in the book's language</span>
 									</span>
+								) : (
+									<span className="flex min-w-0 flex-1 basis-40 flex-col">
+										<span className={`${LIST_ROW_LABEL} break-words`}>
+											{source.dictionary.name}
+										</span>
+										<span className={LIST_ROW_SUB}>
+											{formatCompactCount(source.dictionary.wordCount)} words ·{" "}
+											{formatBytes(source.dictionary.bytes)}
+										</span>
+									</span>
+								)}
+								<span className="ms-auto flex shrink-0 items-center gap-3">
+									<Switch
+										className="shrink-0"
+										checked={source.enabled}
+										onCheckedChange={(enabled) => setEnabled(source, enabled)}
+										aria-label={`Use ${sourceName(source)}`}
+									/>
+									{/* Alone in the list, Wiktionary has nothing to move and cannot be removed. */}
+									{sources.length > 1 || source.kind === "imported" ? (
+										<Button
+											variant="ghost"
+											size="icon"
+											className="shrink-0"
+											aria-label={`More for ${sourceName(source)}`}
+											onClick={() => setMenuFor(source.id)}
+										>
+											<MoreHorizontal />
+										</Button>
+									) : (
+										<span aria-hidden className="size-8 shrink-0" />
+									)}
 								</span>
+							</span>
+							{source.kind === "imported" && (
 								<LanguagePicker
 									value={source.dictionary.sourceLang}
 									onChange={(sourceLang) => update.mutate({ id: source.id, patch: { sourceLang } })}
 									noneLabel={ANY_LANGUAGE}
+									isNoneAChoice
 									hint="Looked up first in books of this language"
 									aria-label={`Language of ${source.dictionary.name}`}
 									className="max-w-56"
 								/>
-							</span>
-						)}
-						<Switch
-							checked={source.enabled}
-							onCheckedChange={(enabled) => setEnabled(source, enabled)}
-							aria-label={`Use ${sourceName(source)}`}
-						/>
-						{/* Alone in the list, Wiktionary has nothing to move and cannot be removed. */}
-						{sources.length > 1 || source.kind === "imported" ? (
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={`More for ${sourceName(source)}`}
-								onClick={() => setMenuFor(source.id)}
-							>
-								<MoreHorizontal />
-							</Button>
-						) : (
-							<span aria-hidden className="size-8 shrink-0" />
-						)}
+							)}
+						</span>
 					</div>
 				);
 			})}
+
+			{/* Wikipedia answers what no dictionary has, so it stays last and cannot be moved. */}
+			<div className={LIST_ROW} data-testid="dictionary-row" data-source="wikipedia">
+				{canDrag && <GripSpace />}
+				<span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+					<span className="flex min-w-0 flex-1 basis-40 flex-col">
+						<span className={LIST_ROW_LABEL}>Wikipedia</span>
+						<span className={LIST_ROW_SUB}>Online, always last</span>
+					</span>
+					<span className="ms-auto flex shrink-0 items-center gap-3">
+						<Switch
+							className="shrink-0"
+							checked={settings?.wikipediaEnabled ?? true}
+							onCheckedChange={(enabled) => saveSettings.mutate({ wikipediaEnabled: enabled })}
+							aria-label="Use Wikipedia"
+						/>
+						<span aria-hidden className="size-8 shrink-0" />
+					</span>
+				</span>
+			</div>
+
+			{importing && <ImportRow state={importing} hasGrip={canDrag} />}
 
 			<ActionSheet
 				open={!!menuSource}
@@ -264,31 +336,12 @@ function SourceList({ sources: stored }: { sources: LookupSource[] }) {
 									label: "Remove",
 									icon: Trash2,
 									destructive: true,
-									onSelect: () => {
-										setRemoving(menuSource.dictionary);
-										setConfirmOpen(true);
-									},
+									onSelect: () =>
+										removeWithUndo(menuSource.dictionary.id, menuSource.dictionary.name),
 								},
 							]
 						: []),
 				]}
-			/>
-
-			<ConfirmDialog
-				open={confirmOpen}
-				onOpenChange={setConfirmOpen}
-				title={`Remove "${removing?.name ?? ""}"?`}
-				description={`Its files and word list are deleted from this device, freeing ${formatBytes(removing?.bytes ?? 0)}. To use it again, add it again.`}
-				confirmLabel="Remove"
-				destructive
-				onConfirm={() => {
-					const dictionary = removing;
-					if (!dictionary) return;
-					remove.mutate(dictionary.id, {
-						onSuccess: () => toast.success(`Removed "${dictionary.name}"`),
-						onError: () => toast.error("The dictionary could not be removed."),
-					});
-				}}
 			/>
 		</>
 	);
@@ -301,11 +354,18 @@ const sourceName = (source: LookupSource) =>
 
 const PHASE_LABEL = { copying: "Copying", words: "Adding words" } as const;
 
-function ImportRow({ state }: { state: Extract<DictionaryImportState, { status: "running" }> }) {
+function ImportRow({
+	state,
+	hasGrip,
+}: {
+	state: Extract<DictionaryImportState, { status: "running" }>;
+	hasGrip: boolean;
+}) {
 	const percent = Math.round((state.progress?.fraction ?? 0) * 100);
 	const phase = state.progress ? PHASE_LABEL[state.progress.phase] : "Reading";
 	return (
 		<div className={LIST_ROW} role="status" data-testid="dictionary-importing">
+			{hasGrip && <GripSpace />}
 			<span className="flex min-w-0 flex-1 flex-col gap-2">
 				<span className={`${LIST_ROW_LABEL} truncate`}>{state.label}</span>
 				<span className={LIST_ROW_SUB}>

@@ -57,6 +57,7 @@ type NavRowProps = {
 			onClick: () => void;
 			/** Acts in place (plays, opens an editor) instead of going to a page, so no chevron. */
 			inPlace?: boolean;
+			disabled?: boolean;
 	  }
 );
 
@@ -68,8 +69,8 @@ export function NavRow(props: NavRowProps) {
 			{Icon && <Icon className={iconClassName ?? "size-5 text-muted-foreground"} />}
 			<div className="min-w-0 flex-1">
 				<div className={LIST_ROW_LABEL}>{title}</div>
-				{/* Two lines, not one: a large font scale would leave a single line a few words. */}
-				<div className={cn("line-clamp-2", LIST_ROW_SUB)}>{subtitle}</div>
+				{/* A summary gets two lines, as a large font scale would leave one a few words; an action's description is read whole. */}
+				<div className={cn(!inPlace && "line-clamp-2", LIST_ROW_SUB)}>{subtitle}</div>
 			</div>
 			{!inPlace && <ChevronRight className="size-4 text-muted-foreground" />}
 		</>
@@ -86,7 +87,12 @@ export function NavRow(props: NavRowProps) {
 		);
 	}
 	return (
-		<button type="button" onClick={props.onClick} className={cls}>
+		<button
+			type="button"
+			onClick={props.onClick}
+			disabled={"disabled" in props && props.disabled}
+			className={cn(cls, "disabled:pointer-events-none disabled:opacity-50")}
+		>
 			{content}
 		</button>
 	);

@@ -144,7 +144,7 @@ function ReaderSettings() {
 					<StepperRow
 						label="Text size"
 						value={fontSize}
-						display={`${fontSize}px`}
+						display={String(fontSize)}
 						min={READER_FONT_SIZE.min}
 						max={READER_FONT_SIZE.max}
 						step={READER_FONT_SIZE.step}

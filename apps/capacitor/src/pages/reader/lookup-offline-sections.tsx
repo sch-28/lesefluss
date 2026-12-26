@@ -38,6 +38,10 @@ export function useOfflineLookup(
 	});
 }
 
+/** Answered with nothing: the drawer folds it into one line with the other misses. */
+export const isOfflineMiss = (isPending: boolean, result: OfflineLookup | undefined) =>
+	!isPending && !!result && !result.failed && result.entries.length === 0;
+
 export function OfflineDictionarySection({
 	word,
 	dictionary,
@@ -58,8 +62,6 @@ export function OfflineDictionarySection({
 				</div>
 			) : !result || result.failed ? (
 				<p className={NOTE_CLASS}>This dictionary could not be read.</p>
-			) : result.entries.length === 0 ? (
-				<p className={NOTE_CLASS}>No entry for &ldquo;{word}&rdquo;.</p>
 			) : (
 				<div className="flex flex-col gap-4">
 					{result.entries.map((entry, i) => (

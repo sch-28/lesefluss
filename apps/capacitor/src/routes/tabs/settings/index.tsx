@@ -44,6 +44,7 @@ import { APPEARANCE_MODE_LABELS, useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { BLEConnectionState } from "@/services/ble";
 import { queryHooks } from "@/services/db/hooks";
+import { lookupSummary } from "@/services/dictionaries/order";
 import { areRemindersSupported } from "@/services/goal-reminders";
 import { isPushSupported } from "@/services/push";
 import { SYNC_ENABLED } from "@/services/sync";
@@ -71,6 +72,10 @@ const SPEED_SUBTITLES: Record<SpeedWindow, string> = {
 function SettingsLanding() {
 	const navigate = useNavigate();
 	const { data: settings, isPending } = queryHooks.useSettings();
+	const dictionariesSubtitle = lookupSummary(
+		queryHooks.useLookupSources(),
+		settings?.wikipediaEnabled ?? true,
+	);
 	const isReadAloudMissing = useIsReadAloudMissing();
 	const { connectionState, connectedDevice } = useBLE();
 	const { themeLabel, appearanceMode, isEinkMode, customTheme } = useTheme();
@@ -173,7 +178,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={BookA}
 						title="Dictionaries"
-						subtitle="Look up words while reading"
+						subtitle={dictionariesSubtitle}
 						to="/tabs/settings/dictionaries"
 					/>
 				</SettingsSection>
@@ -208,7 +213,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={SlidersHorizontal}
 						title="General"
-						subtitle="Text size · Startup · Reading mode"
+						subtitle="App text · Startup · Reading mode"
 						to="/tabs/settings/general"
 					/>
 					{IS_DESKTOP && (

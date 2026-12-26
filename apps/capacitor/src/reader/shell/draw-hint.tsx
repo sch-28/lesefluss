@@ -1,8 +1,12 @@
 import { Button } from "@lesefluss/ui/button";
 import { useEffect, useState } from "react";
+import { FINE_POINTER_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 
 // Per install, not synced: each device teaches its own fingers once.
 const SEEN_KEY = "lesefluss:draw-hint-seen";
+const MOUSE = "Drag to draw, hold Space and drag to move";
+const TOUCH = "One finger draws, two fingers move and zoom";
+const PEN = "With a pen, the pen draws and a finger moves the page.";
 
 function isSeen(): boolean {
 	try {
@@ -21,6 +25,7 @@ function markSeen(): void {
 /** Drawing mode's first-use hint: shown on the first start only, until Got it or Done. */
 export function DrawHint() {
 	const [isShown, setShown] = useState(() => !isSeen());
+	const hasMouse = useMediaQuery(FINE_POINTER_QUERY);
 	useEffect(() => {
 		if (isShown) markSeen();
 	}, [isShown]);
@@ -32,13 +37,8 @@ export function DrawHint() {
 			data-testid="draw-hint"
 		>
 			<div className="min-w-0 flex-1">
-				<p className="m-0 font-medium text-foreground text-sm">
-					One finger draws, two fingers move and zoom
-				</p>
-				<p className="m-0 text-muted-foreground text-xs">
-					With a pen, the pen draws and a finger moves the page. With a mouse, hold Space and drag
-					to move.
-				</p>
+				<p className="m-0 font-medium text-foreground text-sm">{hasMouse ? MOUSE : TOUCH}</p>
+				{!hasMouse && <p className="m-0 text-muted-foreground text-xs">{PEN}</p>}
 			</div>
 			<Button variant="ghost" size="sm" onClick={() => setShown(false)}>
 				Got it

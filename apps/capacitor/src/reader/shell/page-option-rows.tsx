@@ -40,15 +40,14 @@ export function LayoutRow({ bookId }: { bookId: string }) {
 	);
 }
 
-/** "Direction", in More page options: kept with the book; a scroll strip reads top to bottom either way. */
+/** "Direction", in More page options (not in Scroll) or Page order: kept with the book. */
 export function DirectionRow({ book }: { book: Book }) {
 	const { options, change } = usePageOptions(book);
-	const isScroll = usePageLayout(book.id) === "scroll";
 	const syncs = useSyncsWithBook();
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="direction">
 			<span className="text-muted-foreground text-xs">
-				Direction · {isScroll ? "for single pages" : syncs ? "syncs with the book" : "this book"}
+				Direction · {syncs ? "syncs with the book" : "this book"}
 			</span>
 			<SegmentedControl<PageDirection>
 				aria-label="Direction"

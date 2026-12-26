@@ -152,6 +152,7 @@ vi.mock("@/services/db/hooks", () => ({
 		useLastReadBookId: () => ({ data: null, isPending: false }),
 		useSeriesList: () => ({ data: [] }),
 		useHighlightCounts: () => ({ data: state.highlightCounts }),
+		useLookupSources: () => [],
 	},
 }));
 

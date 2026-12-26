@@ -9,7 +9,7 @@ const appearance = vi.hoisted(() => ({
 	fontChoices: [
 		{ value: "literata", label: "Literata", stack: "Literata, serif" },
 		{ value: "sans", label: "Sans", stack: "sans-serif" },
-	],
+	] as { value: string; label: string; name?: string; stack: string }[],
 	hyphenation: null,
 	isBold: false,
 	textAlign: "left",
@@ -368,6 +368,34 @@ describe("AppearancePopover", () => {
 		await click(serif);
 		expect(appearance.setFontFamily).toHaveBeenCalledTimes(1);
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("offers Remove on an added font only and Add font at row size (LESE-416.3)", async () => {
+		const choices = appearance.fontChoices;
+		appearance.fontChoices = [
+			...choices,
+			{
+				value: "font:abc",
+				label: "My Font",
+				name: "My Font",
+				stack: '"LF Custom abc", sans-serif',
+			},
+		];
+		try {
+			const body = await mount();
+			const fontButton = body.querySelector<HTMLElement>('[aria-label^="Font: "]');
+			if (!fontButton) throw new Error("no font button");
+			await click(fontButton);
+			const list = body.querySelector('[data-testid="appearance-fonts"]');
+			const removes = [...(list?.querySelectorAll("[aria-label^='Remove ']") ?? [])];
+			expect(removes.map((b) => b.getAttribute("aria-label"))).toEqual(["Remove My Font"]);
+			const add = [...(list?.querySelectorAll("button") ?? [])].find(
+				(b) => b.textContent === "Add font",
+			);
+			expect(add?.querySelector("span")?.className).toContain("text-sm");
+		} finally {
+			appearance.fontChoices = choices;
+		}
 	});
 
 	it("below 600 px keeps the Scroll/Page switch and offers no Columns or Text width (LESE-296)", async () => {

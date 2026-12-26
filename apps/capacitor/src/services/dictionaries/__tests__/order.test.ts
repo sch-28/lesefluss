@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DictionaryRow } from "../../db/schema";
-import { moveSource, orderedSources, serializeOrder, sourcesForBook } from "../order";
+import {
+	lookupSummary,
+	moveSource,
+	orderedSources,
+	serializeOrder,
+	sourcesForBook,
+} from "../order";
 
 const row = (id: string, over: Partial<DictionaryRow> = {}) =>
 	({ id, name: id, sourceLang: null, enabled: true, status: "ready", ...over }) as DictionaryRow;
@@ -73,5 +79,16 @@ describe("sourcesForBook", () => {
 	it("leaves out what is turned off", () => {
 		const sources = order([row("a", { enabled: false }), row("b")], "", false);
 		expect(ids(sourcesForBook(sources, "en"))).toEqual(["b"]);
+	});
+});
+
+describe("lookupSummary (LESE-416.3)", () => {
+	it("names what a lookup asks, and says when all is off", () => {
+		expect(lookupSummary(order([row("a"), row("b", { enabled: false })], ""), true)).toBe(
+			"1 offline · Wiktionary · Wikipedia",
+		);
+		expect(lookupSummary(order([], "", true), false)).toBe("Wiktionary");
+		expect(lookupSummary(order([], "", false), false)).toBe("All off");
+		expect(lookupSummary(undefined, true)).toBe("Look up words while reading");
 	});
 });

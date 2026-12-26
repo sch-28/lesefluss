@@ -2,8 +2,8 @@ import type { ThemeSide } from "@lesefluss/core";
 import { InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { createFileRoute } from "@tanstack/react-router";
-import { Check, Moon, Palette, RotateCcw, Sun } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Moon, Palette, RotateCcw, Sun } from "lucide-react";
 import type React from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
@@ -12,6 +12,8 @@ import {
 	customSwatchStyle,
 	ImportThemeRow,
 	NewThemeCard,
+	ThemeCardFace,
+	themeCardFrame,
 	useCustomThemeActions,
 } from "@/components/settings/custom-themes";
 import { NavRow, RowLabel, SettingsRow } from "@/components/settings/settings-row";
@@ -124,11 +126,23 @@ function AppearanceSettings() {
 							}}
 							options={MODE_OPTIONS}
 							disabled={isEinkMode}
+							// Wraps rather than overlaps when large text makes a label wider than its share of the row.
+							className="flex-wrap"
+							itemClassName="min-w-fit px-2"
 						/>
 						<p className="m-0 mt-2 text-muted-foreground text-xs">
-							{isEinkMode
-								? "E-ink display is on and uses its own black-on-white look. Your themes come back when you turn it off."
-								: MODE_HINTS[appearanceMode]}
+							{isEinkMode ? (
+								<>
+									E-ink display is on and uses its own black-on-white look. Your themes come back
+									when you{" "}
+									<Link to="/tabs/settings/general" className="touch-hit text-primary underline">
+										turn it off in General
+									</Link>
+									.
+								</>
+							) : (
+								MODE_HINTS[appearanceMode]
+							)}
 						</p>
 					</SettingsRow>
 					{appearanceMode === "scheduled" && !isEinkMode && (
@@ -159,7 +173,7 @@ function AppearanceSettings() {
 						>
 							<SettingsRow stacked>
 								<div className="@container">
-									<div className="grid @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
+									<div className="grid @max-[16rem]:grid-cols-1 @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
 										{themesFor(side).map((theme) => (
 											<ThemePreviewCard
 												key={theme.id}
@@ -192,7 +206,11 @@ function AppearanceSettings() {
 													actions={actions}
 												/>
 											))}
-										<NewThemeCard side={side} onCreate={() => actions.create(side)} />
+										<NewThemeCard
+											side={side}
+											onCreate={() => actions.create(side)}
+											disabled={isEinkMode}
+										/>
 									</div>
 								</div>
 							</SettingsRow>
@@ -204,7 +222,7 @@ function AppearanceSettings() {
 					title="More"
 					className={isThemeHardToRead ? "theme-safe bg-background text-foreground" : undefined}
 				>
-					<ImportThemeRow onFile={(file) => void actions.importFile(file)} />
+					<ImportThemeRow onFile={(file) => void actions.importFile(file)} disabled={isEinkMode} />
 					<NavRow
 						icon={RotateCcw}
 						title="Reset theme to default"
@@ -272,26 +290,15 @@ function SystemThemeCard({
 			aria-pressed={isChosen}
 			aria-label={`${theme.name}, ${theme.mode} theme, colours from your device`}
 			data-theme-card={theme.id}
-			className={cn(
-				"flex min-w-0 flex-col overflow-hidden rounded-xl border-2 text-left transition-colors",
-				isChosen ? "border-primary" : "border-border hover:border-muted-foreground/30",
-				disabled && "opacity-50",
-			)}
+			className={cn(themeCardFrame(isChosen), disabled && "opacity-50")}
 		>
-			<span
-				className="flex h-20 flex-col gap-2 p-3 font-serif text-xs"
-				style={customSwatchStyle(theme)}
-			>
-				<span className="h-2.5 rounded-sm" style={{ backgroundColor: theme.colors.accent }} />
-				<span className="line-clamp-2">Call me Ishmael. Some years ago…</span>
-			</span>
-			<span className="flex min-h-12 flex-col justify-center bg-card px-3 py-2 text-sm">
-				<span className="flex min-w-0 items-center gap-2">
-					<span className="min-w-0 flex-1 truncate font-medium text-foreground">{theme.name}</span>
-					{isChosen && <Check className="size-4 shrink-0 text-primary" />}
-				</span>
-				<span className="text-muted-foreground text-xs">From your wallpaper</span>
-			</span>
+			<ThemeCardFace
+				swatchStyle={customSwatchStyle(theme)}
+				accentStyle={{ backgroundColor: theme.colors.accent }}
+				name={theme.name}
+				isChosen={isChosen}
+				sub={<span className="text-muted-foreground text-xs">From your wallpaper</span>}
+			/>
 		</button>
 	);
 }
@@ -316,26 +323,16 @@ function ThemePreviewCard({
 			aria-pressed={isChosen}
 			aria-label={`${theme.label}, ${theme.mode} theme`}
 			data-theme-card={theme.id}
-			className={cn(
-				"flex min-w-0 flex-col overflow-hidden rounded-xl border-2 text-left transition-colors",
-				isChosen ? "border-primary" : "border-border hover:border-muted-foreground/30",
-				disabled && "opacity-50",
-			)}
+			className={cn(themeCardFrame(isChosen), disabled && "opacity-50")}
 		>
-			<span
-				className={cn("flex h-20 flex-col gap-2 border-0 p-3 font-serif text-xs", theme.swatch)}
-			>
-				<span className="h-2.5 rounded-sm bg-current/15" />
-				<span className="line-clamp-2">Call me Ishmael. Some years ago…</span>
-			</span>
-			<span className="flex items-center gap-2 bg-card px-3 py-2 text-sm">
-				<span className="min-w-0 flex-1 truncate font-medium text-foreground">{theme.label}</span>
-				{isChosen ? (
-					<Check className="size-4 shrink-0 text-primary" />
-				) : (
+			<ThemeCardFace
+				swatchClassName={theme.swatch}
+				name={theme.label}
+				isChosen={isChosen}
+				nameEnd={
 					isDefault && <span className="shrink-0 text-muted-foreground text-xs">default</span>
-				)}
-			</span>
+				}
+			/>
 		</button>
 	);
 }

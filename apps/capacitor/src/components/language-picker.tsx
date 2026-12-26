@@ -24,6 +24,8 @@ type Props = {
 	fileLanguage?: string | null;
 	/** What no language means here, e.g. "Any language". */
 	noneLabel?: string;
+	/** No language is a real choice ("Any language"), drawn like a picked value, not a placeholder. */
+	isNoneAChoice?: boolean;
 	/** What the language is used for. */
 	hint?: string;
 	"aria-label"?: string;
@@ -41,6 +43,7 @@ export const LanguagePicker: React.FC<Props> = ({
 	onChange,
 	fileLanguage,
 	noneLabel = "Not set",
+	isNoneAChoice = false,
 	hint = "Used for hyphenation and RSVP",
 	"aria-label": ariaLabel,
 	className,
@@ -59,9 +62,8 @@ export const LanguagePicker: React.FC<Props> = ({
 			aria-label={ariaLabel}
 			className={className}
 			onClick={isDesktop ? undefined : () => setOpen(true)}
-			value={value ? languageOption(value).name : null}
+			value={value ? languageOption(value).name : isNoneAChoice ? noneLabel : null}
 			placeholder={noneLabel}
-			trailing={value && <span className="text-muted-foreground text-xs">{value}</span>}
 		/>
 	);
 

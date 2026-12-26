@@ -24,7 +24,9 @@ vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn()
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => null }));
 afterAll(close);
 
-const { addDictionary, cleanUpDictionaries, removeDictionary } = await import("..");
+const { addDictionary, cleanUpDictionaries, removeDictionary, restoreDictionary } = await import(
+	".."
+);
 const { addImportingDictionary, getDictionaries, markDictionaryRemoving } = await import(
 	"../../db/queries/dictionaries"
 );
@@ -101,6 +103,22 @@ describe("start-up clean-up", () => {
 		expect(dictionaryImport.get().status).toBe("idle");
 	});
 
+	it("labels the import row by the picked file, then by the dictionary's own name (LESE-416.2)", async () => {
+		const { dictionaryImport } = await import("../import-state");
+		const labels: string[] = [];
+		const stop = dictionaryImport.subscribe(() => {
+			const current = dictionaryImport.get();
+			if (current.status === "running" && labels.at(-1) !== current.label)
+				labels.push(current.label);
+		});
+		const files = filesOf(buildStardict({ name: "Großes Wörterbuch", words: [["w", "v"]] }));
+		const result = await addDictionary(files);
+		stop();
+		expect(result).toMatchObject({ ok: true, name: "Großes Wörterbuch" });
+		expect(labels.at(-1)).toBe("Großes Wörterbuch");
+		expect(labels[0]).not.toBe("Großes Wörterbuch");
+	});
+
 	it("reports a refusal with its message", async () => {
 		const result = await addDictionary([new File(["x"], "d.7z")]);
 		expect(result).toEqual({
@@ -122,12 +140,48 @@ describe("removeDictionary (LESE-142.3)", () => {
 		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(true);
 
 		vacuums = 0;
-		await removeDictionary(gone.id);
+		await removeDictionary(gone.id, 0);
 		await vi.waitFor(() => expect(vacuums).toBe(1));
 		expect((await getDictionaries()).map((d) => d.id)).not.toContain(gone.id);
 		expect(wordCount(gone.id)).toEqual({ n: 0 });
 		expect([...store.files.keys()].some((k) => k.startsWith(gone.id))).toBe(false);
 		expect(wordCount(keep.id)).not.toEqual({ n: 0 });
 		expect([...store.files.keys()].some((k) => k.startsWith(keep.id))).toBe(true);
+	});
+
+	it("takes a dictionary out at once, and deletes it only after the Undo time (LESE-416.2)", async () => {
+		await addDictionary(filesOf(buildStardict({ name: "Later", words: [["l", "v"]] })));
+		const later = (await getDictionaries()).find((d) => d.name === "Later");
+		if (!later) throw new Error("not added");
+		await removeDictionary(later.id, 50);
+		expect((await getDictionaries()).map((d) => d.id)).not.toContain(later.id);
+		expect(wordCount(later.id)).not.toEqual({ n: 0 });
+		await vi.waitFor(() => {
+			expect(wordCount(later.id)).toEqual({ n: 0 });
+			expect([...store.files.keys()].some((k) => k.startsWith(later.id))).toBe(false);
+		});
+		expect(await restoreDictionary(later.id)).toBe(false);
+	});
+
+	it("brings a dictionary back whole with Undo (LESE-416.2)", async () => {
+		await addDictionary(filesOf(buildStardict({ name: "Back", words: [["b", "v"]] })));
+		const back = (await getDictionaries()).find((d) => d.name === "Back");
+		if (!back) throw new Error("not added");
+		await removeDictionary(back.id, 60_000);
+		expect(await restoreDictionary(back.id)).toBe(true);
+		expect((await getDictionaries()).map((d) => d.id)).toContain(back.id);
+		expect(wordCount(back.id)).not.toEqual({ n: 0 });
+		expect([...store.files.keys()].some((k) => k.startsWith(back.id))).toBe(true);
+	});
+
+	it("keeps a dictionary removed twice and then undone", async () => {
+		await addDictionary(filesOf(buildStardict({ name: "Twice", words: [["t", "v"]] })));
+		const twice = (await getDictionaries()).find((d) => d.name === "Twice");
+		if (!twice) throw new Error("not added");
+		await removeDictionary(twice.id, 30);
+		await removeDictionary(twice.id, 30);
+		expect(await restoreDictionary(twice.id)).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 80));
+		expect(wordCount(twice.id)).not.toEqual({ n: 0 });
 	});
 });

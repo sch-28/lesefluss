@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import { buildStardict, filesOf } from "../src/services/dictionaries/__tests__/stardict-fixture";
 import { BIG_BOOK_TITLE, seedBigBook } from "./helpers/big-book";
 import { textLayoutProblems, textLayoutProblemsWhileScrolling } from "./helpers/layout-check";
 import { openBookFromLibrary, resetStorage } from "./helpers/seed";
@@ -18,6 +19,7 @@ test.use({ contextOptions: { reducedMotion: "reduce" } });
 const SETTINGS_PAGES = [
 	"",
 	"general",
+	"appearance",
 	"reader",
 	"dictionaries",
 	"read-aloud",
@@ -75,6 +77,53 @@ async function mockCatalog(page: Page) {
 	});
 }
 
+/** A dictionary with a long name, so its row wraps at 200 % (LESE-416.3). */
+async function importDictionary(page: Page) {
+	const fixture = buildStardict({
+		name: "Großes Wörterbuch der deutschen Gegenwartssprache",
+		lang: "de",
+		words: [["Apfel", "eine Frucht"]],
+	});
+	const files = await Promise.all(
+		filesOf(fixture).map(async (file) => ({
+			name: file.name,
+			mimeType: "application/octet-stream",
+			buffer: Buffer.from(await file.arrayBuffer()),
+		})),
+	);
+	await page.getByTestId("dictionary-add-file").setInputFiles(files);
+	await expect(
+		page.getByTestId("dictionary-row").filter({ hasText: "Großes Wörterbuch" }),
+	).toBeVisible();
+}
+
+const FONT_FIXTURE = new URL(
+	"../src/services/export/drawings/__tests__/fixtures/noto-sans-hebrew-subset.ttf",
+	import.meta.url,
+).pathname;
+
+/** Words split over two lines although the line has room for them (LESE-416.3). */
+function midWordBreaks(page: Page): Promise<string[]> {
+	return page.evaluate(() => {
+		const found: string[] = [];
+		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const box = node.parentElement;
+			if (!box || box.closest("[aria-hidden=true], script, style")) continue;
+			const room = box.getBoundingClientRect().width;
+			for (const word of (node.textContent ?? "").matchAll(/\S+/g)) {
+				const range = document.createRange();
+				range.setStart(node, word.index);
+				range.setEnd(node, word.index + word[0].length);
+				const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+				const width = rects.reduce((sum, r) => sum + r.width, 0);
+				if (rects.length > 1 && width < room - 1) found.push(word[0]);
+			}
+		}
+		return found;
+	});
+}
+
 async function expectFits(page: Page, what: string, root?: string) {
 	const problems = root
 		? await textLayoutProblems(page, root)
@@ -114,9 +163,25 @@ for (const scale of SCALES) {
 				const route = `/tabs/settings/${sub}`;
 				await page.goto(route);
 				await expect(page.locator("header h1").first()).toBeVisible();
-				if (sub === "dictionaries")
+				if (sub === "dictionaries") {
 					await expect(page.getByTestId("dictionaries-empty")).toBeVisible();
+					await expectFits(page, `${route} empty`, undefined);
+					await importDictionary(page);
+					// A reload drops the import's toast, which would sit over the list.
+					await page.reload();
+					await expect(
+						page.getByTestId("dictionary-row").filter({ hasText: "Großes Wörterbuch" }),
+					).toBeVisible();
+				}
+				if (sub === "reader") {
+					await page.getByTestId("font-add-file").first().setInputFiles(FONT_FIXTURE);
+					await expect(page.getByRole("button", { name: /^Rename / })).toBeVisible();
+					await page.reload();
+					await expect(page.locator("header h1").first()).toBeVisible();
+				}
 				await expectFits(page, route, undefined);
+				if (["dictionaries", "appearance", "reader"].includes(sub))
+					expect(await midWordBreaks(page), `${route} words split mid-word`).toEqual([]);
 			}
 		});
 

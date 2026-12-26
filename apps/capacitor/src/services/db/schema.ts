@@ -153,6 +153,7 @@ export const settings = sqliteTable("settings", {
 	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
 	dictionaryOrder: text("dictionary_order").notNull().default(""),
 	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),
+	wikipediaEnabled: integer("wikipedia_enabled", { mode: "boolean" }).notNull().default(true),
 	updatedAt: integer("updated_at").notNull(),
 });
 

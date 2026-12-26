@@ -109,6 +109,16 @@ describe("Settings > Reader > Layout (LESE-296)", () => {
 	});
 });
 
+describe("Settings > Reader > Text size (LESE-416.3)", () => {
+	it("shows the bare size, as Aa does, without a px unit", async () => {
+		appearance.values = { fontSize: 23 };
+		view = await render(<ReaderSettings />);
+		expect(view.text()).toContain("23");
+		expect(view.text()).not.toContain("23px");
+		expect(view.text()).not.toContain("23 px");
+	});
+});
+
 describe("Settings > Reader > Hyphenate (LESE-291)", () => {
 	const hyphenSwitch = () => {
 		const el = view?.container.querySelector<HTMLElement>("#reader-hyphenation");
