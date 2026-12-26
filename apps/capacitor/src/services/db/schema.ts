@@ -745,6 +745,59 @@ export type CustomFontFormat = "ttf" | "otf" | "woff2";
 export type CustomFontRow = typeof customFonts.$inferSelect;
 
 /**
+ * Device-only, never synced: a StarDict dictionary the user added. The words
+ * live in `dictionary_words`, the definitions in the stored `.dict`/`.dict.dz`
+ * file named in `files`. A row still `importing` at start-up is a crashed
+ * import and is removed with its words and files.
+ */
+export const dictionaries = sqliteTable("dictionaries", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	sourceLang: text("source_lang"),
+	sortOrder: integer("sort_order").notNull(),
+	enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+	status: text("status").$type<DictionaryStatus>().notNull().default("importing"),
+	wordCount: integer("word_count").notNull(),
+	bytes: integer("bytes").notNull(),
+	ifoMeta: text("ifo_meta", { mode: "json" }).$type<DictionaryIfoMeta>().notNull(),
+	files: text("files", { mode: "json" }).$type<DictionaryFiles>().notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+export type DictionaryStatus = "importing" | "ready";
+export type DictionaryIfoMeta = {
+	version: string;
+	sameTypeSequence: string | null;
+	author: string | null;
+	description: string | null;
+	website: string | null;
+	date: string | null;
+};
+/** The stored definitions file; `dictzip` is set when it is a random-access `.dict.dz`. */
+export type DictionaryFiles = { dict: string; dictzip: boolean; dictBytes: number };
+export type DictionaryRow = typeof dictionaries.$inferSelect;
+
+/**
+ * One headword or synonym of a dictionary. `key` is the folded form a lookup
+ * matches on; `word` is the headword as written, null when it equals `key`.
+ * A synonym row points at its headword's definition.
+ */
+export const dictionaryWords = sqliteTable(
+	"dictionary_words",
+	{
+		dictionaryId: text("dictionary_id").notNull(),
+		key: text("key").notNull(),
+		word: text("word"),
+		offset: integer("offset").notNull(),
+		size: integer("size").notNull(),
+	},
+	(t) => [
+		index("dictionary_words_key_idx").on(t.key, t.dictionaryId),
+		index("dictionary_words_dictionary_idx").on(t.dictionaryId),
+	],
+);
+
+/**
  * A title saved from Explore without importing it. `ref` is what the import
  * takes: a catalog id or a series URL. Tombstoned on delete (`deleted`) so the
  * delete syncs; the pull hard-deletes the row once the server holds the tombstone.

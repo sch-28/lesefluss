@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
 	Bell,
+	BookA,
 	BookOpen,
 	Cloud,
 	CloudCheck,
@@ -168,6 +169,12 @@ function SettingsLanding() {
 						title="Speed & estimates"
 						subtitle={SPEED_SUBTITLES[settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW]}
 						to="/tabs/settings/speed"
+					/>
+					<NavRow
+						icon={BookA}
+						title="Dictionaries"
+						subtitle="Look up words while reading"
+						to="/tabs/settings/dictionaries"
 					/>
 				</SettingsSection>
 

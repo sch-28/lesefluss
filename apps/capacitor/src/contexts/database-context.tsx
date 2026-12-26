@@ -12,6 +12,7 @@ import {
 } from "../services/db/driver";
 import { bookKeys, statsKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
+import { startDictionaryCleanup } from "../services/dictionaries";
 import { startOriginalsMaintenance } from "../services/originals";
 import { queryClient } from "../services/query-client";
 import { startTextIndex } from "../services/search/text-index";
@@ -134,6 +135,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					startCoverShrink();
 					startOriginalsMaintenance();
 					startBlobsMaintenance();
+					startDictionaryCleanup();
 					startTextIndex();
 				})
 				.catch((err) => {

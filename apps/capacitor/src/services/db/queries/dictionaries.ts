@@ -1,0 +1,97 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import { db, writeTransaction } from "../index";
+import { type DictionaryRow, dictionaries, dictionaryWords } from "../schema";
+
+export type NewDictionaryWord = { key: string; word: string | null; offset: number; size: number };
+
+/** SQLite caps one statement at 999 parameters; five a row keeps well under. */
+const ROWS_PER_INSERT = 180;
+
+export async function getDictionaries(): Promise<DictionaryRow[]> {
+	return db
+		.select()
+		.from(dictionaries)
+		.where(eq(dictionaries.status, "ready"))
+		.orderBy(asc(dictionaries.sortOrder), asc(dictionaries.createdAt));
+}
+
+export async function findReadyDictionary(name: string, wordCount: number): Promise<string | null> {
+	const [row] = await db
+		.select({ id: dictionaries.id })
+		.from(dictionaries)
+		.where(
+			and(
+				eq(dictionaries.status, "ready"),
+				eq(dictionaries.name, name),
+				eq(dictionaries.wordCount, wordCount),
+			),
+		)
+		.limit(1);
+	return row?.id ?? null;
+}
+
+/** Added last in the list, still `importing` until its words are in. */
+export async function addImportingDictionary(
+	row: Omit<DictionaryRow, "sortOrder" | "status" | "enabled">,
+): Promise<void> {
+	await writeTransaction(async (tx) => {
+		const [last] = await tx
+			.select({ order: sql<number | null>`max(${dictionaries.sortOrder})`.as("max_order") })
+			.from(dictionaries);
+		await tx
+			.insert(dictionaries)
+			.values({ ...row, sortOrder: (last?.order ?? -1) + 1, status: "importing", enabled: true });
+	});
+}
+
+/** One batch in one transaction, so a crash keeps whole batches only. */
+export async function addDictionaryWords(
+	dictionaryId: string,
+	words: readonly NewDictionaryWord[],
+): Promise<void> {
+	await writeTransaction(async (tx) => {
+		for (let i = 0; i < words.length; i += ROWS_PER_INSERT) {
+			await tx
+				.insert(dictionaryWords)
+				.values(words.slice(i, i + ROWS_PER_INSERT).map((w) => ({ dictionaryId, ...w })));
+		}
+	});
+}
+
+export async function markDictionaryReady(id: string): Promise<void> {
+	await db.update(dictionaries).set({ status: "ready" }).where(eq(dictionaries.id, id));
+}
+
+const DELETE_BATCH = 20_000;
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * In batches: millions of words in one statement would hold the single connection,
+ * reading-position saves included. The row goes last, so a crash midway leaves it
+ * for the start-up clean-up to finish.
+ */
+export async function deleteDictionaryRows(id: string): Promise<void> {
+	for (;;) {
+		const left = await db
+			.select({ id: dictionaryWords.dictionaryId })
+			.from(dictionaryWords)
+			.where(eq(dictionaryWords.dictionaryId, id))
+			.limit(1);
+		if (left.length === 0) break;
+		await db.run(
+			sql`DELETE FROM ${dictionaryWords} WHERE rowid IN (SELECT rowid FROM ${dictionaryWords} WHERE ${dictionaryWords.dictionaryId} = ${id} LIMIT ${DELETE_BATCH})`,
+		);
+		await breathe();
+	}
+	await db.delete(dictionaries).where(eq(dictionaries.id, id));
+}
+
+export async function getDictionaryIds(): Promise<{ ready: string[]; importing: string[] }> {
+	const rows = await db
+		.select({ id: dictionaries.id, status: dictionaries.status })
+		.from(dictionaries);
+	return {
+		ready: rows.filter((r) => r.status === "ready").map((r) => r.id),
+		importing: rows.filter((r) => r.status === "importing").map((r) => r.id),
+	};
+}

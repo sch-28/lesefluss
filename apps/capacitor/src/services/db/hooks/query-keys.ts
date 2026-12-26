@@ -126,6 +126,11 @@ export const customFontKeys = {
 	all: ["custom-fonts"] as const,
 };
 
+/** Device-only, never synced: a sync pull never re-reads them. */
+export const importedDictionaryKeys = {
+	all: ["dictionaries"] as const,
+};
+
 /** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
 export const storageFileKeys = {
 	size: (bookId: string) => ["storage-file", "size", bookId] as const,

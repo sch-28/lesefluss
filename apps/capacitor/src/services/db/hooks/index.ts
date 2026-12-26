@@ -34,6 +34,7 @@ import { connectorHooks } from "./use-connectors";
 import { useCustomFontMutations, useCustomFonts } from "./use-custom-fonts";
 import { useCustomThemeMutations, useCustomThemes } from "./use-custom-themes";
 import { dangerZoneHooks } from "./use-danger-zone";
+import { useDictionaries, useDictionaryImport } from "./use-dictionaries";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
 import { readingGoalHooks } from "./use-reading-goals";
@@ -127,6 +128,8 @@ export const queryHooks = {
 	/** Fonts the user added on this device, registered for the reader. */
 	useCustomFonts,
 	useCustomFontMutations,
+	useDictionaries,
+	useDictionaryImport,
 
 	// ── Highlights ─────────────────────────────────────────────────────────
 	/** All highlights for a book, ordered by position. */

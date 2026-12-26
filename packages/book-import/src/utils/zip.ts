@@ -159,10 +159,14 @@ export async function readZipDirectory(source: PdfByteSource): Promise<ZipEntry[
  * `COMIC_UNSUPPORTED` for a method other than stored or deflate, and
  * `IMPORT_TOO_LARGE` past the entry cap or the inflation ratio.
  */
-export function entryIssue(entry: ZipEntry, maxRatio: number = ZIP_LIMITS.ratio): string | null {
+export function entryIssue(
+	entry: ZipEntry,
+	maxRatio: number = ZIP_LIMITS.ratio,
+	maxBytes: number = ZIP_LIMITS.entryBytes,
+): string | null {
 	if (entry.isEncrypted) return "COMIC_ENCRYPTED";
 	if (entry.method !== METHOD_STORED && entry.method !== METHOD_DEFLATE) return "COMIC_UNSUPPORTED";
-	if (entry.size > ZIP_LIMITS.entryBytes) return "IMPORT_TOO_LARGE";
+	if (entry.size > maxBytes) return "IMPORT_TOO_LARGE";
 	if (entry.method === METHOD_STORED && entry.compressedSize !== entry.size) return "COMIC_DAMAGED";
 	if (entry.compressedSize > maxDeflated(entry.size)) return "COMIC_DAMAGED";
 	if (entry.size > Math.max(1, entry.compressedSize) * maxRatio) return "IMPORT_TOO_LARGE";
@@ -170,11 +174,11 @@ export function entryIssue(entry: ZipEntry, maxRatio: number = ZIP_LIMITS.ratio)
 }
 
 /** zlib's conservative deflateBound: real encoders split stored blocks well below 64 KiB. */
-const maxDeflated = (size: number) =>
+export const maxDeflated = (size: number) =>
 	size + Math.floor((size + 7) / 8) + Math.floor((size + 63) / 64) + 5;
 
-function assertReadable(entry: ZipEntry, maxRatio?: number): void {
-	const issue = entryIssue(entry, maxRatio);
+function assertReadable(entry: ZipEntry, maxRatio?: number, maxBytes?: number): void {
+	const issue = entryIssue(entry, maxRatio, maxBytes);
 	if (issue === "IMPORT_TOO_LARGE") throw new ImportLimitError(issue);
 	if (issue) throw new Error(issue);
 }
@@ -236,14 +240,16 @@ async function inflate(compressed: Uint8Array, limit: number, whole: boolean): P
 
 /**
  * The whole inflated entry, never more than it declared. `maxRatio` replaces
- * the picture-sized inflation ratio for a caller that bounds the size itself.
+ * the picture-sized inflation ratio for a caller that bounds the size itself;
+ * `maxBytes` replaces the per-entry cap.
  */
 export async function readZipEntry(
 	source: PdfByteSource,
 	entry: ZipEntry,
 	maxRatio?: number,
+	maxBytes?: number,
 ): Promise<Uint8Array> {
-	assertReadable(entry, maxRatio);
+	assertReadable(entry, maxRatio, maxBytes);
 	const offset = await dataOffset(source, entry);
 	const stored = await source.read(offset, entry.compressedSize);
 	if (stored.byteLength !== entry.compressedSize) throw damaged();
@@ -267,6 +273,73 @@ export async function readZipEntryHead(
 	// Pictures barely deflate, so as many stored bytes inflate to about as many.
 	const stored = await source.read(offset, Math.min(entry.compressedSize, want));
 	return inflate(stored, want, false);
+}
+
+/**
+ * `input` inflated, fed to the decoder in small slices: a decoder may inflate a
+ * whole chunk at once and queue it all, whatever the reader asks for, so the
+ * slice bounds how much one step of a bomb can put in memory before a cap sees it.
+ */
+export function inflateStream(
+	input: ReadableStream<Uint8Array>,
+	format: "gzip" | "deflate-raw",
+): ReadableStream<Uint8Array> {
+	const slices = new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({
+		transform(chunk, controller) {
+			for (let at = 0; at < chunk.byteLength; at += INFLATE_SLICE_BYTES) {
+				controller.enqueue(chunk.subarray(at, at + INFLATE_SLICE_BYTES) as Uint8Array<ArrayBuffer>);
+			}
+		},
+	});
+	return input.pipeThrough(slices).pipeThrough(new DecompressionStream(format));
+}
+
+const STREAM_READ_BYTES = 1024 * 1024;
+
+/**
+ * An entry too large to hold in memory, inflated range by range. It yields
+ * exactly the size the entry declared, at most `maxBytes`; a stream that runs
+ * past it or ends early is damage.
+ */
+export async function* streamZipEntry(
+	source: PdfByteSource,
+	entry: ZipEntry,
+	maxBytes: number,
+): AsyncGenerator<Uint8Array> {
+	assertReadable(entry, undefined, maxBytes);
+	const offset = await dataOffset(source, entry);
+	let read = 0;
+	const stored = new ReadableStream<Uint8Array<ArrayBuffer>>({
+		async pull(controller) {
+			if (read >= entry.compressedSize) return controller.close();
+			const length = Math.min(STREAM_READ_BYTES, entry.compressedSize - read);
+			const bytes = await source.read(offset + read, length);
+			if (bytes.byteLength !== length) return controller.error(damaged());
+			read += length;
+			controller.enqueue(bytes as Uint8Array<ArrayBuffer>);
+		},
+	});
+	const reader = (
+		entry.method === METHOD_STORED ? stored : inflateStream(stored, "deflate-raw")
+	).getReader();
+	let length = 0;
+	try {
+		for (;;) {
+			let next: ReadableStreamReadResult<Uint8Array>;
+			try {
+				next = await reader.read();
+			} catch {
+				throw damaged();
+			}
+			if (next.done) break;
+			length += next.value.byteLength;
+			if (length > entry.size) throw damaged();
+			yield next.value;
+		}
+	} finally {
+		void reader.cancel().catch(() => undefined);
+	}
+	if (length !== entry.size) throw damaged();
 }
 
 /** The codes a reader of some other kind of archive refuses with, in place of the comic ones. */

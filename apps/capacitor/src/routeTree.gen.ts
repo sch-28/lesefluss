@@ -31,6 +31,7 @@ import { Route as TabsSettingsAppearanceRouteImport } from './routes/tabs/settin
 import { Route as TabsSettingsDesktopRouteImport } from './routes/tabs/settings/desktop'
 import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
 import { Route as TabsSettingsDiagnosticsRouteImport } from './routes/tabs/settings/diagnostics'
+import { Route as TabsSettingsDictionariesRouteImport } from './routes/tabs/settings/dictionaries'
 import { Route as TabsSettingsExportRouteImport } from './routes/tabs/settings/export'
 import { Route as TabsSettingsGeneralRouteImport } from './routes/tabs/settings/general'
 import { Route as TabsSettingsGoalsRouteImport } from './routes/tabs/settings/goals'
@@ -176,6 +177,12 @@ const TabsSettingsDiagnosticsRoute = TabsSettingsDiagnosticsRouteImport.update({
   path: '/tabs/settings/diagnostics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsDictionariesRoute =
+  TabsSettingsDictionariesRouteImport.update({
+    id: '/tabs/settings/dictionaries',
+    path: '/tabs/settings/dictionaries',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const TabsSettingsExportRoute = TabsSettingsExportRouteImport.update({
   id: '/tabs/settings/export',
   path: '/tabs/settings/export',
@@ -370,6 +377,7 @@ export interface FileRoutesByFullPath {
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -427,6 +435,7 @@ export interface FileRoutesByTo {
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -485,6 +494,7 @@ export interface FileRoutesById {
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -544,6 +554,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -601,6 +612,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -658,6 +670,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -716,6 +729,7 @@ export interface RootRouteChildren {
   TabsSettingsDesktopRoute: typeof TabsSettingsDesktopRoute
   TabsSettingsDeviceRoute: typeof TabsSettingsDeviceRoute
   TabsSettingsDiagnosticsRoute: typeof TabsSettingsDiagnosticsRoute
+  TabsSettingsDictionariesRoute: typeof TabsSettingsDictionariesRoute
   TabsSettingsExportRoute: typeof TabsSettingsExportRoute
   TabsSettingsGeneralRoute: typeof TabsSettingsGeneralRoute
   TabsSettingsGoalsRoute: typeof TabsSettingsGoalsRoute
@@ -908,6 +922,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/settings/diagnostics'
       fullPath: '/tabs/settings/diagnostics'
       preLoaderRoute: typeof TabsSettingsDiagnosticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/dictionaries': {
+      id: '/tabs/settings/dictionaries'
+      path: '/tabs/settings/dictionaries'
+      fullPath: '/tabs/settings/dictionaries'
+      preLoaderRoute: typeof TabsSettingsDictionariesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/settings/export': {
@@ -1164,6 +1185,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsSettingsDesktopRoute: TabsSettingsDesktopRoute,
   TabsSettingsDeviceRoute: TabsSettingsDeviceRoute,
   TabsSettingsDiagnosticsRoute: TabsSettingsDiagnosticsRoute,
+  TabsSettingsDictionariesRoute: TabsSettingsDictionariesRoute,
   TabsSettingsExportRoute: TabsSettingsExportRoute,
   TabsSettingsGeneralRoute: TabsSettingsGeneralRoute,
   TabsSettingsGoalsRoute: TabsSettingsGoalsRoute,

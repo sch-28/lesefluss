@@ -200,7 +200,7 @@ export async function resetAppData(): Promise<void> {
 	}
 
 	if (Capacitor.isNativePlatform()) {
-		for (const path of ["books", "originals"]) {
+		for (const path of ["books", "originals", "dictionaries"]) {
 			try {
 				await Filesystem.rmdir({ path, directory: Directory.Data, recursive: true });
 			} catch (err) {
