@@ -80,7 +80,8 @@ export function SignedOutSocial({
 			)}
 			<p className="m-0 mt-4 flex items-start gap-2 text-muted-foreground text-xs leading-snug">
 				<Lock className="mt-px size-3.5 shrink-0" />
-				Private by design: no public search, people find you only through your invite link.
+				Private by design: no public search, people find you only through your invite link or your
+				exact handle.
 			</p>
 		</TrailerCard>
 	);

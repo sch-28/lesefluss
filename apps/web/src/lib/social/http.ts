@@ -41,6 +41,13 @@ export function invalidPayloadResponse(): Response {
 	return Response.json({ error: "Invalid payload", reason: "invalid" }, { status: 400 });
 }
 
+/** One bucket for every way of sending a friend request. */
+export const FRIEND_REQUEST_LIMIT: RouteLimit = {
+	key: "social-friend-request",
+	max: 30,
+	windowMs: 60 * 60_000,
+};
+
 export const AVATAR_RATE_LIMIT: RateLimitOptions = { max: 10, windowMs: 10 * 60_000 };
 
 /** A client-supplied IANA zone, or undefined when it is missing or unknown to this runtime. */

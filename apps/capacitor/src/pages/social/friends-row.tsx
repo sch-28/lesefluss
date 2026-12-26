@@ -2,6 +2,7 @@ import type { SocialRelationships } from "@lesefluss/core";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Link } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
+import { AddByHandleField } from "@/components/social/add-by-handle-field";
 import { ProgressBar, SECTION_ACTION, SocialSection } from "@/components/social/social-ui";
 import { formatPercent } from "@/utils/format-percent";
 
@@ -50,6 +51,8 @@ export function FriendsRow({ friends }: { friends: SocialRelationships["friends"
 					</li>
 				))}
 			</ul>
+			<p className="m-0 mt-2 text-muted-foreground text-xs">Know their handle?</p>
+			<AddByHandleField className="mt-2" />
 		</SocialSection>
 	);
 }
