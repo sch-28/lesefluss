@@ -48,14 +48,14 @@ describe("probeScannedFile (LESE-414.4)", () => {
 		expect(a.sha256).toBe(await shaOf("%PDF same bytes"));
 		expect(b.sha256).toBe(a.sha256);
 		expect(other.sha256).not.toBe(a.sha256);
-		expect(a.inLibrary).toBe(false);
+		expect(a.libraryBook).toBeNull();
 	});
 
 	it("knows a file the library holds as a book copy or as a page book's source", async () => {
 		library.copies.add(await shaOf("%PDF kept copy"));
 		library.pageSources.add(await shaOf("%PDF page book"));
-		expect((await probeScannedFile(scanned("a.pdf", "%PDF kept copy"))).inLibrary).toBe(true);
-		expect((await probeScannedFile(scanned("b.pdf", "%PDF page book"))).inLibrary).toBe(true);
-		expect((await probeScannedFile(scanned("c.pdf", "%PDF new"))).inLibrary).toBe(false);
+		expect((await probeScannedFile(scanned("a.pdf", "%PDF kept copy"))).libraryBook).not.toBeNull();
+		expect((await probeScannedFile(scanned("b.pdf", "%PDF page book"))).libraryBook).not.toBeNull();
+		expect((await probeScannedFile(scanned("c.pdf", "%PDF new"))).libraryBook).toBeNull();
 	});
 });

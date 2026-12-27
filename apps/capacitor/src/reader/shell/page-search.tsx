@@ -34,6 +34,18 @@ export function usePdfSearch(
 	return { index: status ? null : index, status };
 }
 
+/** The first word on `page` or after it; pages rise with the words. */
+function firstWordOn(page: number, wordCount: number, pageOf: (word: number) => number): number {
+	let low = 0;
+	let high = wordCount;
+	while (low < high) {
+		const mid = (low + high) >> 1;
+		if (pageOf(mid) < page) low = mid + 1;
+		else high = mid;
+	}
+	return low;
+}
+
 const pagePlace = (page: number) => `Page ${page + 1}`;
 
 /**
@@ -42,10 +54,16 @@ const pagePlace = (page: number) => `Page ${page + 1}`;
  */
 export function usePageSearch(
 	source: PageSearchSource | null,
-	on: { book: Book; view: PageNav | null; pageOf: (word: number) => number; sheets: Sheets },
+	on: {
+		book: Book;
+		view: PageNav | null;
+		page: number;
+		pageOf: (word: number) => number;
+		sheets: Sheets;
+	},
 	controller: PositionController,
 ) {
-	const { book, view, pageOf, sheets } = on;
+	const { book, view, page, pageOf, sheets } = on;
 	const [hasOpened, setOpened] = useState(false);
 	if (sheets.sheets.search && !hasOpened) setOpened(true);
 	const index = source?.index ?? null;
@@ -74,6 +92,10 @@ export function usePageSearch(
 				: null,
 		[wordChars, pageOf],
 	);
+	const fromChar = useMemo(
+		() => (wordChars ? (wordChars[firstWordOn(page, wordChars.length, pageOf)] ?? 0) : 0),
+		[wordChars, page, pageOf],
+	);
 	const isOn = !!source && !!view;
 	const open = () => sheets.open("search");
 	const isFree = () => !!view && !sheets.isAnyOpen;
@@ -94,6 +116,7 @@ export function usePageSearch(
 				onJump={nav.start}
 				onJumpWord={nav.jumpToWord}
 				placeOf={placeOf}
+				fromChar={fromChar}
 			/>
 		),
 	};
@@ -138,6 +161,7 @@ function PageSearchSheet({
 	onJump: (charOffset: number, query: string) => void;
 	onJumpWord: (word: number) => void;
 	placeOf: SearchModalProps["placeOf"];
+	fromChar: number;
 }) {
 	const { data: highlights = NONE } = queryHooks.useHighlights(book.id);
 	return (

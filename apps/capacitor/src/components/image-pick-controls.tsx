@@ -61,6 +61,8 @@ export const ImagePickControls: React.FC<Props> = ({
 					type="button"
 					variant="outline"
 					size="sm"
+					wrapLabel
+					className="max-w-full"
 					disabled={isReading}
 					aria-describedby={hintId}
 					onClick={() => fileInput.current?.click()}

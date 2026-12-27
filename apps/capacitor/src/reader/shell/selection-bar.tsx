@@ -60,7 +60,16 @@ export function SelectionBar({
 	};
 	const ref = useRef<HTMLDivElement>(null);
 	const drawerOpen = lookup !== null || note !== null;
-	const marks = useSelectionMarks(view, hostRef, words, highlights, ref);
+	const step = savedId ? "styled" : "actions";
+	const marks = useSelectionMarks(
+		view,
+		hostRef,
+		words,
+		highlights,
+		ref,
+		// Share comes in with the saved row, a moment after the step, and widens the bar.
+		`${step} ${savedRow !== undefined}`,
+	);
 	const keepRef = useRef(false);
 	keepRef.current = drawerOpen || selection.moving;
 
@@ -87,7 +96,7 @@ export function SelectionBar({
 			>
 				<SelectionToolbar
 					ref={ref}
-					step={savedId ? "styled" : "actions"}
+					step={step}
 					selectedColor={(savedRow?.color as HighlightColor | undefined) ?? null}
 					onHighlight={() => void (savedId ?? saved.create("yellow"))}
 					onCopy={thenDone(() => void copySelection(textOf(model, words)))}

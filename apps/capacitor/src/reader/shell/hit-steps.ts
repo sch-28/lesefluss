@@ -4,20 +4,22 @@ import type { SearchHits } from "./search-hits";
 
 export type HitsController = Pick<PositionController, "onBrowse" | "unrecorded">;
 
-/** The hits with the one current that ends after `word`, else the last (past a capped list: none, see isPast). */
+/** The hits with the one current that ends after `word`, else the last of the book. */
 export function hitAtWord(hits: SearchHits, word: number): SearchHits {
 	const after = hits.spans.findIndex((span) => span.end > word);
-	if (after < 0)
-		return { ...hits, index: hits.spans.length - 1, isAhead: false, isPast: hits.isCapped };
-	return { ...hits, index: after, isAhead: hits.spans[after].start > word };
+	if (after >= 0) return { ...hits, index: after, isAhead: hits.spans[after].start > word };
+	return hits.all
+		? hitAtWord(hits.all(), word)
+		: { ...hits, index: hits.spans.length - 1, isAhead: false };
 }
 
-/** The next or previous hit, wrapping at the ends. */
+/** The next or previous hit, wrapping at the ends of the book; a step past a stopped search finds the rest first. */
 export function stepHit(hits: SearchHits, by: 1 | -1): SearchHits {
 	if (by === 1 && hits.isAhead) return { ...hits, isAhead: false };
-	if (by === -1 && hits.isPast) return { ...hits, isPast: false };
+	const isPastEnd = by === 1 ? hits.index === hits.spans.length - 1 : hits.index === 0;
+	if (isPastEnd && hits.all) return stepHit({ ...hits.all(), index: hits.index }, by);
 	const count = hits.spans.length;
-	return { ...hits, index: (hits.index + by + count) % count, isAhead: false, isPast: false };
+	return { ...hits, index: (hits.index + by + count) % count, isAhead: false };
 }
 
 /**

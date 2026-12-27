@@ -224,10 +224,10 @@ export function ShareCollectionSheet({
 						<>
 							<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-what">
 								Your friend gets the list: {formatCount(entries.length)}{" "}
-								{entries.length === 1 ? "title" : "titles"}, numbers and the order, plus a match key
-								per entry where this device has one, so their own files link up. No files, no
-								pictures, and no storage links unless you include them below. Later edits reach them
-								only when you share again.
+								{entries.length === 1 ? "title" : "titles"}, numbers and the order. Books they
+								already own link up by themselves. No files and no pictures are sent, and no links
+								to your cloud storage unless you include them below. Later edits reach them only
+								when you share again.
 							</p>
 							<ShareStorageNotes unread={unfingerprinted} connections={connections.data ?? []} />
 							<RadioGroup

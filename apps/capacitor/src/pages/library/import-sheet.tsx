@@ -68,7 +68,7 @@ const SOURCES: Source[] = [
 	{
 		key: "readingList",
 		icon: ListOrdered,
-		title: "Import reading list",
+		title: "Import reading order",
 		subtitle: "Ordered collection from a list, link or .cbl",
 	},
 ];

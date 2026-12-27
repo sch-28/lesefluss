@@ -42,6 +42,7 @@ export function useSelectionMarks(
 	words: WordSelection,
 	highlights: readonly Highlight[] | undefined,
 	toolbarRef: RefObject<HTMLElement | null>,
+	toolbarStep: string,
 ) {
 	const startRef = useRef<HTMLDivElement>(null);
 	const endRef = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function useSelectionMarks(
 	placeRef.current = place;
 	const isOnScreen = useCallback(() => placeRef.current(), []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: new words are placed at once, not on the next move
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new words and a toolbar of another width are placed at once, not on the next move
 	useLayoutEffect(() => {
 		placeRef.current();
 		const place = () => placeRef.current();
@@ -94,7 +95,7 @@ export function useSelectionMarks(
 			window.removeEventListener("scroll", place, { capture: true });
 			window.removeEventListener("resize", later);
 		};
-	}, [view, words]);
+	}, [view, words, toolbarStep]);
 
 	const handle = (edge: SelectionEdge, ref: RefObject<HTMLDivElement | null>) => (
 		<div

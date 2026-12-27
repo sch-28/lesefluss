@@ -11,6 +11,7 @@ import {
 	readingDaysOf,
 	startOfYear,
 	statSelectionOf,
+	wordsReadOf,
 } from "./profile-stats";
 
 const NOW = Date.UTC(2026, 10, 6);
@@ -27,6 +28,18 @@ function sitting(mode: SpeedRow["mode"], minutes: number, wpm: number, daysAgo =
 }
 
 const speedsOf = (rows: SpeedRow[]) => profileSpeeds(computeSpeedModel(rows, { now: NOW }));
+
+describe("wordsReadOf (LESE-432.11)", () => {
+	const books = [{ wordCount: 1000, wordPosition: 900, positionUnit: null }];
+
+	it("counts sittings, not how far a book was jumped to", () => {
+		expect(wordsReadOf([{ wordsRead: 120, durationMs: 5 * MIN }], books)).toBe(120);
+	});
+
+	it("falls back to the places in the books without a synced sitting", () => {
+		expect(wordsReadOf([], books)).toBe(900);
+	});
+});
 
 describe("profileSpeeds", () => {
 	it("gives a reader of both modes both speeds, apart", () => {

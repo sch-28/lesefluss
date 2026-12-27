@@ -90,7 +90,7 @@ describe("parseReadingOrderText", () => {
 		expect(parseReadingOrderText("Avengers #1\nnotes").name).toBe("Avengers reading order");
 		expect(parseReadingOrderText("Infinity (Event)").name).toBe("Infinity reading order");
 		expect(parseReadingOrderText("just words").name).toBe("just words");
-		expect(parseReadingOrderText("").name).toBe("Reading list");
+		expect(parseReadingOrderText("").name).toBe("Reading order");
 		expect(() => parseReadingOrderText("Avengers #1-500\n".repeat(5))).toThrow(
 			"READING_LIST_TOO_LARGE",
 		);

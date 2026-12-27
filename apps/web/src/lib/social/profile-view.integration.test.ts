@@ -24,6 +24,7 @@ import { listFeed } from "./feed";
 import { listRelationships } from "./friends";
 import { claimHandle } from "./handle";
 import { getOwnProfile, updateOwnProfile } from "./profile";
+import { ownerWordsRead } from "./profile-stats";
 import { mayViewCover, resolveProfileView } from "./profile-view";
 
 type CoverHandler = (ctx: { request: Request; params: { token: string } }) => Promise<Response>;
@@ -316,8 +317,8 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 		const self = await resolveProfileView(owner, owner, { now });
 		expect(self.sections.stats).toEqual({
 			booksFinishedThisYear: 1,
-			// 400 + 990 + 1000 + 0 + 250 (article counts) + 100 + 30; hidden and deleted excluded
-			wordsRead: 2770,
+			// s1 only, the same number friends see
+			wordsRead: 3000,
 			// s3, under a minute, adds no time
 			readingTimeMs: 600_000,
 			readingSpeedWpm: 300,
@@ -341,6 +342,11 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 			expect(json).not.toContain(leak);
 		}
 		expect(json).not.toContain("base64");
+	});
+
+	test("the account page's words come from sittings and count a hidden book too", async () => {
+		// s1 and hidden s2; the deleted s4 and s3, under a minute, count nothing.
+		expect(await ownerWordsRead(db, owner, [])).toBe(12_000);
 	});
 
 	test("milestones count visible books only and reach friends without the owner's totals", async () => {

@@ -105,7 +105,7 @@ function visibleBooksOf(userId: string) {
 }
 
 /** The sessions of the owner's visible books, the only ones a profile counts. */
-function loadVisibleSessions(exec: DbExecutor, userId: string) {
+function loadVisibleSessions(exec: DbExecutor, userId: string, books = visibleBooksOf(userId)) {
 	return exec
 		.select({
 			mode: syncReadingSessions.mode,
@@ -123,11 +123,7 @@ function loadVisibleSessions(exec: DbExecutor, userId: string) {
 			),
 		)
 		.where(
-			and(
-				eq(syncReadingSessions.userId, userId),
-				eq(syncReadingSessions.deleted, false),
-				visibleBooksOf(userId),
-			),
+			and(eq(syncReadingSessions.userId, userId), eq(syncReadingSessions.deleted, false), books),
 		);
 }
 
@@ -181,6 +177,18 @@ function streakOf(sessions: VisibleSession[], timeZone: string | undefined, now:
 	return streakFromDays(readDays, openDays[openDays.length - 1] ?? "", openDays[0]);
 }
 
+const sittingWords = (sessions: Pick<VisibleSession, "wordsRead">[]) =>
+	sessions.reduce((sum, s) => sum + s.wordsRead, 0);
+
+/** Counted by sittings, as the app counts; a jump ahead in a book is no words read. */
+export const wordsReadOf = (
+	sessions: Pick<VisibleSession, "wordsRead" | "durationMs">[],
+	books: PositionRow[],
+) =>
+	sessions.length > 0
+		? sittingWords(sessions.filter((s) => s.durationMs >= REAL_SITTING_MS))
+		: positionWordsRead(books);
+
 const sittingMs = (sessions: VisibleSession[]) =>
 	sessions.reduce((sum, s) => sum + sittingMinutes(s.durationMs) * 60_000, 0);
 
@@ -229,13 +237,23 @@ export async function profileStatsFor(
 
 	return {
 		booksFinishedThisYear,
-		wordsRead: positionWordsRead(books),
+		wordsRead: wordsReadOf(sessions, books),
 		readingTimeMs: sessions.length > 0 ? sittingMs(realSittings) : null,
 		readingSpeedWpm: measuredReadingSpeed(model),
 		speeds: profileSpeeds(model),
 		currentStreakDays: streak?.current ?? null,
 		longestStreakDays: streak?.longest ?? null,
 	};
+}
+
+/** The owner's total on their account page, where books hidden from the profile count too. */
+export async function ownerWordsRead(
+	exec: DbExecutor,
+	userId: string,
+	books: PositionRow[],
+): Promise<number> {
+	const own = and(eq(syncBooks.userId, userId), eq(syncBooks.deleted, false));
+	return wordsReadOf(await loadVisibleSessions(exec, userId, own), books);
 }
 
 export type ProfileStatSelection = { stats: ProfileStatKey[]; period: ProfileStatPeriod };
@@ -295,7 +313,7 @@ export async function profileSelectedStatsFor(
 	}
 	if (wants("wordsRead")) {
 		if (hasSessions) {
-			result.wordsRead = periodSittings.reduce((sum, s) => sum + s.wordsRead, 0);
+			result.wordsRead = sittingWords(periodSittings);
 		} else if (selection.period === "all") {
 			result.wordsRead = positionWordsRead(
 				await exec

@@ -21,6 +21,8 @@ import {
 	sourceIdentityOf,
 } from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
+import type { ImportSlot } from "@/services/db/queries/collections";
+import { slotFromParam } from "../collection-import-request";
 import { FileRow, FolderRow, PickAllRow } from "./entry-rows";
 import { ImportFooter } from "./import-footer";
 import { ImportResult } from "./import-result";
@@ -58,13 +60,18 @@ export function directConnection(
 	return usable.length === 1 ? usable[0] : null;
 }
 
-/** `intoCollectionId`: the collection every import joins, when the browser was opened from it. */
+/**
+ * `intoCollectionId`: the collection every import joins, when the browser was
+ * opened from it. `slot`: the empty place in it that one imported file takes.
+ */
 export default function StorageBrowserPage({
 	connectionId,
 	intoCollectionId: askedInto,
+	slot,
 }: {
 	connectionId?: string;
 	intoCollectionId?: string;
+	slot?: string;
 }) {
 	const { data: settings } = queryHooks.useSettings();
 	const { data: connections } = queryHooks.useConnections();
@@ -86,6 +93,7 @@ export default function StorageBrowserPage({
 				connection={connection}
 				backTo={connectionId ? "/tabs/library/storage" : "/tabs/library"}
 				intoCollectionId={intoCollectionId}
+				slot={slotFromParam(slot, intoCollectionId)}
 			/>
 		);
 	}
@@ -98,6 +106,7 @@ export default function StorageBrowserPage({
 					connections={settings === undefined ? undefined : connections}
 					missing={!!connectionId && connections !== undefined}
 					intoCollectionId={intoCollectionId}
+					slot={slot}
 				/>
 			</PageBody>
 		</div>
@@ -109,11 +118,13 @@ function ConnectionList({
 	connections,
 	missing,
 	intoCollectionId,
+	slot,
 }: {
 	enabled: boolean;
 	connections: Connection[] | undefined;
 	missing: boolean;
 	intoCollectionId: string | undefined;
+	slot: string | undefined;
 }) {
 	const usable = connections?.filter((c) => c.connectedHere) ?? [];
 	if (connections === undefined) return <div className={LOADING_HEIGHT} />;
@@ -148,7 +159,11 @@ function ConnectionList({
 					<Link
 						key={c.id}
 						to="/tabs/library/storage"
-						search={{ connection: c.id, ...(intoCollectionId ? { into: intoCollectionId } : {}) }}
+						search={{
+							connection: c.id,
+							...(intoCollectionId ? { into: intoCollectionId } : {}),
+							...(intoCollectionId && slot ? { slot } : {}),
+						}}
 						className={cn(LIST_ROW, "hover:bg-muted")}
 						data-testid="storage-connection"
 					>
@@ -251,13 +266,15 @@ function Browser({
 	connection,
 	backTo,
 	intoCollectionId,
+	slot,
 }: {
 	connection: Connection;
 	backTo: "/tabs/library/storage" | "/tabs/library";
 	intoCollectionId: string | undefined;
+	slot: ImportSlot | undefined;
 }) {
 	const router = useRouter();
-	const browser = useStorageBrowser(connection.id, connection.label, intoCollectionId);
+	const browser = useStorageBrowser(connection.id, connection.label, intoCollectionId, slot);
 	const { data: collections } = queryHooks.useCollections();
 	const into = intoCollectionId ? collections?.find((c) => c.id === intoCollectionId) : undefined;
 	const [query, setQuery] = useState("");

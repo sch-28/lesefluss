@@ -1,3 +1,4 @@
+import { BOOK_DESCRIPTION_MAX } from "@lesefluss/core";
 import type { Book as EpubBook } from "epubjs";
 import ePub from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
@@ -24,6 +25,7 @@ import {
 	MAX_IMAGE_ANCHORS_PER_BOOK,
 	prepareImage,
 } from "../utils/image-analysis";
+import { plainText } from "../utils/plain-text";
 import { assertBytes } from "../utils/raw-input";
 import { canParseEpub } from "./matchers";
 import { type OpfSeries, readOpfSeries } from "./opf-series";
@@ -47,6 +49,7 @@ export const epubParser: Parser = {
 			imageAnchors,
 			seriesName,
 			seriesIndex,
+			description,
 		} = await parseEpub(
 			input.bytes,
 			input.fileName,
@@ -66,6 +69,7 @@ export const epubParser: Parser = {
 			imageAnchors,
 			seriesName,
 			seriesIndex,
+			description,
 			fileFormat: "epub",
 			original: { bytes: input.bytes, extension: "epub" },
 		};
@@ -203,7 +207,12 @@ export function encryptsMoreThanFonts(xml: string): boolean {
 export function readEpubMetadata(
 	book: EpubBook,
 	filename: string,
-): { title: string; author: string | null; language: string | null } {
+): {
+	title: string;
+	author: string | null;
+	language: string | null;
+	description: string | null;
+} {
 	const meta = book.packaging?.metadata;
 	return {
 		title: meta?.title || titleFromFileName(filename),
@@ -211,6 +220,7 @@ export function readEpubMetadata(
 		// `dc:language`, verbatim. Stored unnormalised: "en-GB" is as legitimate
 		// as "en", and the dictionary lookup reduces it to a primary subtag itself.
 		language: meta?.language?.trim() || null,
+		description: plainText(meta?.description ?? "", BOOK_DESCRIPTION_MAX),
 	};
 }
 
@@ -261,10 +271,11 @@ async function parseEpub(
 		language: string | null;
 		images: ImportImage[] | null;
 		imageAnchors: ImportImageAnchor[] | null;
+		description: string | null;
 	} & OpfSeries
 > {
 	const book = await openEpubBook(buffer);
-	const { title, author, language } = readEpubMetadata(book, filename);
+	const { title, author, language, description } = readEpubMetadata(book, filename);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);
 
 	const coverImage = await extractCover(book);
@@ -415,6 +426,7 @@ async function parseEpub(
 		chapters,
 		linkRanges: linkRanges.length > 0 ? linkRanges : null,
 		language,
+		description,
 		images: images.length > 0 ? images : null,
 		imageAnchors: imageAnchors.length > 0 ? imageAnchors : null,
 		seriesName,

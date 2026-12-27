@@ -102,7 +102,7 @@ export function parseReadingOrderText(text: string, name = ""): ReadingOrderText
 			cleanName(name) ||
 			titleName ||
 			(firstSeries ? cleanName(`${firstSeries} reading order`) : "") ||
-			"Reading list",
+			"Reading order",
 		entries,
 		// The title line became the name, so it is not a skipped line.
 		unparsed: titleName ? unparsed.slice(1) : unparsed,

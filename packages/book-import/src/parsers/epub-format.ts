@@ -377,6 +377,7 @@ async function fixedLayoutPages(
 		coverImage,
 		chapters: null,
 		language: pages.metadata.language ?? fallback.language,
+		description: fallback.description,
 		seriesName,
 		seriesIndex,
 		fileFormat: "epub",
@@ -406,7 +407,7 @@ async function parseBook(
 	if (opf !== null && isFixedLayoutPackage(opf, apple))
 		return fixedLayoutPages(book, fileName, bytes, ctx);
 
-	const { title, author, language } = readEpubMetadata(book, fileName);
+	const { title, author, language, description } = readEpubMetadata(book, fileName);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);
 	const coverImage = await extractCover(book);
 
@@ -495,6 +496,7 @@ async function parseBook(
 		chapters: legacy.chapters,
 		linkRanges: legacy.linkRanges.length > 0 ? legacy.linkRanges : null,
 		language,
+		description,
 		images: images.length > 0 ? images : null,
 		imageAnchors: legacy.imageAnchors.length > 0 ? legacy.imageAnchors : null,
 		seriesName,

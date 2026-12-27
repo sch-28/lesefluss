@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
-import { ArrowDown, ArrowUp, BookOpen, Play, Plus, SearchX, Trash2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, BookOpen, Info, Play, Plus, SearchX, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ActionSheet } from "../../components/action-sheet";
@@ -77,6 +78,7 @@ const OrderedCollectionView: React.FC<Props> = ({
 	view,
 	belowToolbar = false,
 }) => {
+	const navigate = useNavigate();
 	const members = queryHooks.useCollectionMembers(collection.id);
 	const entries = queryHooks.useCollectionEntries(collection.id);
 	const reorder = queryHooks.useReorderCollection();
@@ -274,6 +276,17 @@ const OrderedCollectionView: React.FC<Props> = ({
 						icon: BookOpen,
 						onSelect: () => {
 							if (menuRow) onOpenBook(menuRow.book);
+						},
+					},
+					{
+						label: "Book details",
+						icon: Info,
+						onSelect: () => {
+							if (menuRow)
+								void navigate({
+									to: "/tabs/library/book/$id",
+									params: { id: menuRow.book.id },
+								});
 						},
 					},
 					{

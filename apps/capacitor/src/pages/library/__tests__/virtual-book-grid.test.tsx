@@ -149,6 +149,11 @@ describe("VirtualBookGrid", () => {
 
 		press(grid, 0, 40);
 		press(book, 0, 0);
+		// A collection card in selection mode is inert: the tap lands on its wrapper (LESE-432.9 ac-4).
+		const keeps = document.createElement("div");
+		keeps.dataset.keepsSelection = "";
+		grid.append(keeps);
+		press(keeps, 0, 0);
 		expect(onBackgroundTap).not.toHaveBeenCalled();
 
 		const card = document.createElement("button");

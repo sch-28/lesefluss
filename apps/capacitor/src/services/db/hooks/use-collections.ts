@@ -247,6 +247,19 @@ function useRemoveBooksFromCollection() {
 	);
 }
 
+/** Undo of a removal: revives the same rows, which kept their #N and position. */
+function useRestoreBooksToCollection() {
+	return useCollectionMutation(
+		async ({ collection, bookIds }: { collection: RemovedFrom; bookIds: string[] }) => {
+			const { id, seriesKey, coverBookId, coverImage } = collection;
+			// Taking a series' last book out deleted the series.
+			if (seriesKey)
+				await queries.restoreEmptiedSeries(id, seriesKey, undefined, { coverBookId, coverImage });
+			await queries.addBooksToCollection(id, bookIds);
+		},
+	);
+}
+
 /**
  * Takes one book or entry out of a collection, with an Undo toast. Undo revives the same row,
  * which kept its #N and position; collection rows sync newest-wins, so it beats the removal.
@@ -254,15 +267,7 @@ function useRemoveBooksFromCollection() {
 function useRemoveFromCollection() {
 	const removeBooks = useRemoveBooksFromCollection();
 	const removeEntry = useRemoveCollectionEntry();
-	const restoreBook = useCollectionMutation(
-		async ({ collection, bookId }: { collection: RemovedFrom; bookId: string }) => {
-			const { id, seriesKey, coverBookId, coverImage } = collection;
-			// Taking a series' last book out deleted the series.
-			if (seriesKey)
-				await queries.restoreEmptiedSeries(id, seriesKey, undefined, { coverBookId, coverImage });
-			await queries.addBooksToCollection(id, [bookId]);
-		},
-	);
+	const restoreBooks = useRestoreBooksToCollection();
 	const restoreEntry = useCollectionMutation((id: string) => queries.restoreCollectionEntry(id));
 	return (
 		collection: RemovedFrom,
@@ -272,7 +277,7 @@ function useRemoveFromCollection() {
 			"bookId" in item
 				? [
 						removeBooks.mutateAsync({ collectionId: collection.id, bookIds: [item.bookId] }),
-						() => restoreBook.mutate({ collection, bookId: item.bookId }),
+						() => restoreBooks.mutate({ collection, bookIds: [item.bookId] }),
 					]
 				: [removeEntry.mutateAsync(item.entryId), () => restoreEntry.mutate(item.entryId)];
 		// Not a per-call onSuccess: that is lost once the page unmounts, as after a series' last book.
@@ -290,6 +295,7 @@ type RemovedFrom = Pick<Collection, "id" | "name" | "seriesKey" | "coverBookId" 
 
 export const collectionHooks = {
 	useRemoveFromCollection,
+	useRestoreBooksToCollection,
 	useCollections,
 	useCollectionEntries,
 	useCollectionBookIds,

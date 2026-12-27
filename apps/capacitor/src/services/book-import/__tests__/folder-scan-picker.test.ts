@@ -37,6 +37,7 @@ describe("batch picker on the web", () => {
 		expect(configured?.webkitdirectory).toBe(true);
 		expect(configured?.multiple).toBe(true);
 		expect(scan.files.map((file) => file.name)).toEqual(["Morning Star.epub"]);
+		expect(scan.otherFiles, "the picture is left out, and counted").toBe(1);
 	});
 
 	it("opens a plain multi-file picker on a phone, and says so", async () => {

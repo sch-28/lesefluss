@@ -14,11 +14,16 @@ import { sha256OfBytes } from "../originals";
 import { parseAndCommit, pipelineOptions } from "./pipeline";
 import { readScannedFile, type ScannedFile } from "./sources/folder-scan";
 
-export type ScannedProbe = { probe: BookProbe; sha256: string; inLibrary: boolean };
+export type ScannedProbe = {
+	probe: BookProbe;
+	sha256: string;
+	/** The live book that already has this file. */
+	libraryBook: Book | null;
+};
 
 /**
  * Title, author, and cover for a review screen, and the file's fingerprint with
- * whether a live book already has it, as the single-file import checks.
+ * the live book that already has it, if any, as the single-file import checks.
  *
  * Throws `FILE_TOO_LARGE` or `FILE_READ_FAILED` if the bytes cannot be read;
  * only the probe itself is total, degrading an unreadable book to its filename.
@@ -28,8 +33,8 @@ export async function probeScannedFile(file: ScannedFile): Promise<ScannedProbe>
 	// Before the probe: pdf.js may take the buffer over.
 	const sha256 = await sha256OfBytes(input.bytes);
 	const probe = await probeBookMetadata(input, pipelineOptions);
-	const inLibrary = !!((await findBookCopy(sha256)) ?? (await findPageBookBySource(sha256)));
-	return { probe, sha256, inLibrary };
+	const libraryBook = (await findBookCopy(sha256)) ?? (await findPageBookBySource(sha256));
+	return { probe, sha256, libraryBook };
 }
 
 /**

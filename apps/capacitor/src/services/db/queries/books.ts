@@ -66,6 +66,7 @@ import {
 	readingGoals,
 	readingSessions,
 } from "../schema";
+import { handOverEntryLinks, reviveEntriesOfBook } from "./collection-entries";
 import { deleteSeriesEmptiedByBook } from "./collections";
 import { takeServerCustomCover } from "./covers";
 import { handOverOriginalUpload } from "./original-uploads";
@@ -1381,6 +1382,8 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 		.where(eq(books.id, id));
 	await rememberDroppedSource(id);
 	clearPendingPosition(id);
+	if (mergedInto) await handOverEntryLinks(id, mergedInto);
+	else await reviveEntriesOfBook(id);
 	await deleteSeriesEmptiedByBook(id);
 	// Cascade book-scoped glossary entries; global ones (bookId IS NULL) survive
 	await db.delete(glossaryEntries).where(eq(glossaryEntries.bookId, id));

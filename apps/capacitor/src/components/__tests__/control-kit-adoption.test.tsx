@@ -52,7 +52,10 @@ describe("controls on the kit", () => {
 		view = await render(
 			<SeriesNumberStep
 				name="Red Rising"
-				books={[{ id: "b1", title: "Red Rising" } as Book]}
+				books={[
+					{ id: "b1", title: "Red Rising" } as Book,
+					{ id: "b2", title: "Golden Son" } as Book,
+				]}
 				members={new Map()}
 				isApplying={false}
 				onBack={vi.fn()}

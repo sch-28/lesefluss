@@ -24,7 +24,11 @@ import {
 	upgradeFromReimport,
 } from "../services/book-upgrade";
 import { bookKeys, collectionKeys } from "../services/db/hooks/query-keys";
-import { appendBooksToCollection } from "../services/db/queries/collections";
+import {
+	appendBooksToCollection,
+	fillCollectionSlot,
+	type ImportSlot,
+} from "../services/db/queries/collections";
 import { setBookCustomCover } from "../services/db/queries/covers";
 import type { Book } from "../services/db/schema";
 import { scheduleSyncPush } from "../services/sync";
@@ -35,6 +39,13 @@ type ImportStaging = {
 	 *  confirms it. */
 	stage: (staged: StagedImport) => void;
 };
+
+/**
+ * Where in its target collection a book goes: an empty place, the end, or
+ * nowhere because the reader sent it to another series. The place the import
+ * was started from unless said otherwise.
+ */
+export type ImportPlace = ImportSlot | "end" | "elsewhere";
 
 /** What the Add book page shows and does for the head of the queue. */
 export type ImportQueue = {
@@ -53,7 +64,12 @@ export type ImportQueue = {
 	isBusy: boolean;
 	/** `series` only when the reader changed the series row. */
 	/** `cover` is a picture the reader picked on the confirm, stored as the book's own cover. */
-	commit: (values: BookEditValues, series?: ImportSeriesChoice, cover?: string | null) => void;
+	commit: (
+		values: BookEditValues,
+		series?: ImportSeriesChoice,
+		cover?: string | null,
+		place?: ImportPlace,
+	) => void;
 	attach: () => void;
 	/** Drops the head; a queued import still gets its turn. */
 	discard: () => void;
@@ -93,10 +109,15 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 
 	// After the book is written, a failure here must not fail the import: the
 	// entry would stay queued and a retry would write the book a second time.
-	const joinTarget = async (staged: StagedImport, book: Book): Promise<boolean | null> => {
-		if (!staged.targetCollectionId) return null;
+	const joinTarget = async (
+		staged: StagedImport,
+		book: Book,
+		place: ImportPlace = staged.targetSlot ?? "end",
+	): Promise<boolean | null> => {
+		if (!staged.targetCollectionId || place === "elsewhere") return null;
 		try {
-			await appendBooksToCollection(staged.targetCollectionId, [book.id]);
+			if (place === "end") await appendBooksToCollection(staged.targetCollectionId, [book.id]);
+			else await fillCollectionSlot(place, book.id);
 		} catch (error) {
 			log.warn("book-import", "joining the collection failed:", error);
 			return false;
@@ -112,11 +133,13 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			values,
 			series,
 			cover,
+			place,
 		}: {
 			staged: StagedImport;
 			values: BookEditValues;
 			series?: ImportSeriesChoice;
 			cover?: string | null;
+			place?: ImportPlace;
 		}) => {
 			const book = await commitStagedImport(staged, editValuesToPatch(values), series, (title) =>
 				toast.warning(`Added "${title}", but its file couldn't be kept.`),
@@ -127,7 +150,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 					toast.warning(`Added "${book.title}", but not the cover you picked`);
 				});
 			}
-			return { book, joined: await joinTarget(staged, book) };
+			return { book, joined: await joinTarget(staged, book, place) };
 		},
 		onSuccess: ({ book, joined }, { staged }) => {
 			// The import only counts as done here, not when parsing finished.
@@ -180,6 +203,18 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		},
 	});
 	const { mutate: linkPageBook } = link;
+	// The file is a book here already: the collection takes that book, not a second copy.
+	const joinOwned = useMutation({
+		mutationFn: async ({ staged, book }: { staged: StagedImport; book: Book }) => {
+			if ((await joinTarget(staged, book)) !== true) throw new Error("join failed");
+		},
+		onSuccess: (_, { staged, book }) => {
+			dropEntry(staged);
+			toast.success(`"${book.title}" is in your library already. Added to the collection`);
+		},
+		onError: (_, { staged, book }) => setLookup({ staged, target: { kind: "copy", book } }),
+	});
+	const { mutate: joinOwnedBook } = joinOwned;
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
@@ -187,6 +222,8 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			(target) => {
 				if (stale) return;
 				if (target?.kind === "page-book") linkPageBook({ staged: current, target });
+				else if (target?.kind === "copy" && current.targetCollectionId)
+					joinOwnedBook({ staged: current, book: target.book });
 				else setLookup({ staged: current, target });
 			},
 			(error) => {
@@ -197,7 +234,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		return () => {
 			stale = true;
 		};
-	}, [current, linkPageBook]);
+	}, [current, linkPageBook, joinOwnedBook]);
 	const isCheckingAttach = !!current && lookup?.staged !== current;
 	const found = isCheckingAttach ? null : (lookup?.target ?? null);
 	const attachTarget = found?.kind === "copy" ? null : found;
@@ -234,21 +271,23 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		},
 	});
 
-	const isBusy = commit.isPending || attach.isPending || link.isPending;
+	const isBusy = commit.isPending || attach.isPending || link.isPending || joinOwned.isPending;
 
 	// The mutations keep their variables, and those hold the whole book text
 	// plus the original file bytes. Resetting once the queue drains releases them.
 	const { reset: resetCommit } = commit;
 	const { reset: resetAttach } = attach;
 	const { reset: resetLink } = link;
+	const { reset: resetJoinOwned } = joinOwned;
 	useEffect(() => {
 		if (queue.length === 0) {
 			resetCommit();
 			resetAttach();
 			resetLink();
+			resetJoinOwned();
 			setHandled(0);
 		}
-	}, [queue.length, resetCommit, resetAttach, resetLink]);
+	}, [queue.length, resetCommit, resetAttach, resetLink, resetJoinOwned]);
 
 	const discard = useCallback(() => {
 		if (current) dropEntry(current);
@@ -321,8 +360,8 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		isCommitting: commit.isPending,
 		isAttaching: attach.isPending,
 		isBusy,
-		commit: (values, series, cover) => {
-			if (current) commit.mutate({ staged: current, values, series, cover });
+		commit: (values, series, cover, place) => {
+			if (current) commit.mutate({ staged: current, values, series, cover, place });
 		},
 		attach: () => {
 			if (current && attachTarget) attach.mutate({ staged: current, target: attachTarget });

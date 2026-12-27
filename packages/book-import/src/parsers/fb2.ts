@@ -1,3 +1,4 @@
+import { BOOK_DESCRIPTION_MAX } from "@lesefluss/core";
 import { bytesSource } from "../comic/archive";
 import { blankDocument, convertDocument, documentPayload } from "../convert/document";
 import { blobToDataUrl, type ImageSource, ImageStore } from "../convert/image-store";
@@ -99,6 +100,7 @@ export async function parseFb2(bytes: Uint8Array, ctx: Fb2Context): Promise<Book
 			language: meta.language,
 			seriesName: meta.seriesName,
 			seriesIndex: meta.seriesIndex,
+			description: meta.description,
 			coverImage,
 			fileFormat: "fb2",
 			original: ctx.original,
@@ -135,6 +137,7 @@ type Fb2Meta = {
 	seriesName: string | null;
 	seriesIndex: number | null;
 	coverKey: string | null;
+	description: string | null;
 };
 
 function readMeta(root: Element, fileName: string): Fb2Meta {
@@ -150,6 +153,9 @@ function readMeta(root: Element, fileName: string): Fb2Meta {
 	const sequence = firstNamed(info, "sequence");
 	const seriesName = oneLine(sequence?.getAttribute("name")) || null;
 	const number = Number.parseFloat(sequence?.getAttribute("number") ?? "");
+	const annotation = Array.from(firstNamed(info, "annotation")?.children ?? [])
+		.map((p) => oneLine(p.textContent))
+		.filter(Boolean);
 	const cover = firstNamed(firstNamed(info, "coverpage"), "image");
 	return {
 		title: oneLine(firstNamed(info, "book-title")?.textContent) || titleFromFileName(fileName),
@@ -157,6 +163,7 @@ function readMeta(root: Element, fileName: string): Fb2Meta {
 		language: oneLine(firstNamed(info, "lang")?.textContent) || null,
 		seriesName,
 		seriesIndex: seriesName && Number.isFinite(number) && number >= 0 ? number : null,
+		description: annotation.join("\n").slice(0, BOOK_DESCRIPTION_MAX).trim() || null,
 		coverKey: cover ? localKey(hrefOf(cover)) : null,
 	};
 }

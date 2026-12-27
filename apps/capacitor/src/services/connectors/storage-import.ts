@@ -19,9 +19,11 @@ import {
 	appendBooksToCollection,
 	type CollectionFolder,
 	createCollectionWithBooks,
+	fillCollectionSlot,
 	getCollectionByFolder,
 	getCollectionMembers,
 	getCollections,
+	type ImportSlot,
 	normalizeCollectionName,
 	setCollectionDisplay,
 	setCollectionFolder,
@@ -266,6 +268,8 @@ export type RemoteBatchOptions = {
 	collectionName?: string;
 	/** A collection that exists: the files join it at its end, already-imported ones too. */
 	intoCollectionId?: string;
+	/** An empty place in that collection: a single file takes it. */
+	intoSlot?: ImportSlot;
 	/** How a new collection is made; a folder's existing collection keeps its own. */
 	collectionShape?: CollectionShape;
 	/** The folder they were listed from (`StorageSource.folderPath`): its collection is found by it. */
@@ -294,6 +298,7 @@ async function importEach({
 	files,
 	collectionName,
 	intoCollectionId,
+	intoSlot,
 	collectionShape,
 	folderPath,
 	mode,
@@ -362,7 +367,8 @@ async function importEach({
 	const bookIds = files.flatMap((f) => bookIdByKey.get(f.key) ?? []);
 	let collectionId: string | null = null;
 	if (intoCollectionId && bookIds.length > 0 && !wasStopped(signal)) {
-		await appendBooksToCollection(intoCollectionId, bookIds);
+		if (intoSlot && bookIds.length === 1) await fillCollectionSlot(intoSlot, bookIds[0]);
+		else await appendBooksToCollection(intoCollectionId, bookIds);
 		collectionId = intoCollectionId;
 	} else if (collectionName && bookIds.length > 0 && !wasStopped(signal)) {
 		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;

@@ -120,7 +120,15 @@ describe("Settings > Dictionaries", () => {
 	it("reserves the list while it loads", async () => {
 		const page = await renderPage();
 		expect(page.container.querySelector('[role="status"]')).not.toBeNull();
-		expect(page.container.querySelector('[data-testid="dictionaries-empty"]')).toBeNull();
+		expect(page.container.querySelector('[data-testid="dictionaries-empty"]')?.className).toContain(
+			"invisible",
+		);
+	});
+
+	it("holds the place of the two rows every list has (LESE-432.11)", async () => {
+		const page = await renderPage();
+		const held = page.container.querySelector('[data-testid="reserved-card"]');
+		expect(held?.querySelectorAll('[data-testid="dictionary-row"]')).toHaveLength(2);
 	});
 
 	it("says when there is none yet", async () => {

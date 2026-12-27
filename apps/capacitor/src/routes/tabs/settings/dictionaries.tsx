@@ -61,7 +61,14 @@ function DictionariesSettings() {
 					title="Lookup order"
 					hint="A lookup shows the dictionaries in this order, those in the book's language first, and Wikipedia last. They stay on this device and are not synced."
 				>
-					<ReservedCard isPending={sources === undefined} height="8rem">
+					<ReservedCard
+						isPending={sources === undefined}
+						shape={
+							<div className="divide-y divide-border">
+								<SourceList sources={DEFAULT_SOURCES} importing={null} />
+							</div>
+						}
+					>
 						{sources && (
 							<SourceList
 								sources={sources}
@@ -69,8 +76,11 @@ function DictionariesSettings() {
 							/>
 						)}
 					</ReservedCard>
-					{sources && !hasImported && importing.status !== "running" && (
-						<p className={`${LIST_ROW} ${LIST_ROW_SUB}`} data-testid="dictionaries-empty">
+					{!hasImported && importing.status !== "running" && (
+						<p
+							className={cn(LIST_ROW, LIST_ROW_SUB, !sources && "invisible")}
+							data-testid="dictionaries-empty"
+						>
 							No offline dictionaries yet. They look words up without a connection. Free StarDict
 							dictionaries are on the web: pick their .ifo, .idx and .dict files together, or the
 							one .zip or .tar.gz they come in.
@@ -105,6 +115,9 @@ function DictionariesSettings() {
 		</div>
 	);
 }
+
+/** The list without imported dictionaries, whose height holds the place while it loads. */
+const DEFAULT_SOURCES: LookupSource[] = [{ kind: "wiktionary", id: "wiktionary", enabled: true }];
 
 type DropTarget = { index: number; after: boolean };
 

@@ -18,6 +18,15 @@ const PlainList: KindList = ({ items, row }) => (
 	<div className="-mx-2 flex flex-col">{items.map(row)}</div>
 );
 
+/** The rows on screen, in their order: what Enter in the field opens and the arrows walk. */
+export function shownResults(
+	groups: readonly SearchGroup[],
+	kind: SearchKind | null,
+): readonly SearchResult[] {
+	const only = kind ? groups.find((g) => g.kind === kind) : undefined;
+	return only ? only.items : groups.flatMap((g) => (g.overview ?? g.items).slice(0, ALL_VIEW_ROWS));
+}
+
 type Props = {
 	groups: readonly SearchGroup[];
 	kind: SearchKind | null;

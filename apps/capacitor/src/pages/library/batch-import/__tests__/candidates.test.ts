@@ -140,7 +140,7 @@ describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
 		const candidates = toCandidates([file("ticket.pdf", "pdf"), file("b.epub")]);
 		const after = applyProbe(candidates, "ticket.pdf", probe({ title: "Ticket" }), library(), {
 			sha256: sha,
-			inLibrary: true,
+			libraryBookId: "owned",
 		});
 		expect(after.map((c) => c.selected)).toEqual([false, true]);
 		expect([...duplicatesOf(after, library())]).toEqual([["ticket.pdf", "library"]]);
@@ -151,7 +151,7 @@ describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
 		for (const key of ["a/ticket.pdf", "b/ticket (1).pdf"])
 			candidates = applyProbe(candidates, key, probe({ title: "Ticket" }), library(), {
 				sha256: sha,
-				inLibrary: false,
+				libraryBookId: null,
 			});
 		expect(candidates.map((c) => c.selected)).toEqual([true, false]);
 		expect([...duplicatesOf(candidates, library())]).toEqual([["b/ticket (1).pdf", "scan"]]);
@@ -168,7 +168,7 @@ describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
 		for (const key of ["a/ticket.pdf", "b/ticket (1).pdf"])
 			candidates = applyProbe(candidates, key, probe({ title: "Ticket" }), library(), {
 				sha256: sha,
-				inLibrary: false,
+				libraryBookId: null,
 			});
 		expect([...twinFileKeys(candidates)]).toEqual(["a/ticket.pdf", "b/ticket (1).pdf"]);
 	});
@@ -177,14 +177,28 @@ describe("a file the library or the scan already has (LESE-414.4 ac-1)", () => {
 		let candidates = toCandidates([file("a.pdf", "pdf"), file("b.pdf", "pdf")]);
 		candidates = applyProbe(candidates, "a.pdf", probe(), library(), {
 			sha256: sha,
-			inLibrary: false,
+			libraryBookId: null,
 		});
 		candidates = applyProbe(candidates, "b.pdf", probe(), library(), {
 			sha256: "b".repeat(64),
-			inLibrary: false,
+			libraryBookId: null,
 		});
 		expect(candidates.map((c) => c.selected)).toEqual([true, true]);
 		expect(duplicatesOf(candidates, library()).size).toBe(0);
+	});
+});
+
+describe("importing into a collection (LESE-432.9)", () => {
+	it("keeps a file the library has ticked, so that book joins, and still skips a title twin", () => {
+		const owned = { sha256: "a".repeat(64), libraryBookId: "owned" };
+		const other = { sha256: "b".repeat(64), libraryBookId: null };
+		let candidates = toCandidates([file("a.epub"), file("b.epub")]);
+		const twin = probe({ title: "Dune" });
+		candidates = applyProbe(candidates, "a.epub", twin, library("Dune"), owned, true);
+		candidates = applyProbe(candidates, "b.epub", twin, library("Dune"), other, true);
+		expect(candidates.map((c) => c.selected)).toEqual([true, false]);
+		const all = setSelection(candidates, true, library("Dune"), undefined, true);
+		expect(all.map((c) => c.selected)).toEqual([true, false]);
 	});
 });
 

@@ -17,6 +17,7 @@ afterAll(close);
 
 const collections = await import("../queries/collections");
 const entries = await import("../queries/collection-entries");
+const books = await import("../queries/books");
 const { reconcileCollections, scheduleCollectionReconcile } = await import(
 	"../../series-collections"
 );
@@ -287,5 +288,110 @@ describe("entries keep their collection", () => {
 		expect(await entries.hasLiveCollectionEntries()).toBe(true);
 		raw.prepare("UPDATE collections SET deleted = 1 WHERE id = ?").run(shelf.id);
 		expect(await entries.hasLiveCollectionEntries()).toBe(false);
+	});
+});
+
+describe("deleting a book that holds an entry's place (LESE-432.9)", () => {
+	async function listWithDune(series = false) {
+		const shelf = series
+			? await collections.createSeriesCollection("Saga", 1)
+			: await collections.createCollection("Hugo winners", 1);
+		await collections.setCollectionOrdered(shelf.id, true, 2);
+		const entry = await entries.addCollectionEntry(
+			shelf.id,
+			{ title: "Dune", seriesIndex: 3, position: 0.5, sourceSha256: SHA },
+			5,
+		);
+		insertBook("aaaaaaaa", { source_sha256: SHA, added_at: 10 });
+		await reconcileCollections();
+		return { shelf, entry };
+	}
+
+	it("puts the entry back at its place, and the same file links to it again", async () => {
+		const { shelf, entry } = await listWithDune();
+		await books.deleteBook("aaaaaaaa");
+		expect(await entries.getCollectionEntries(shelf.id)).toMatchObject([
+			{ id: entry.id, title: "Dune", seriesIndex: 3, position: 0.5, sourceSha256: SHA },
+		]);
+		const [synced] = await entries.getAllCollectionEntriesForSync();
+		expect(synced).toMatchObject({ deleted: false, linkedBookId: null });
+		expect(synced.updatedAt).toBeGreaterThan(5);
+
+		insertBook("cccccccc", { source_sha256: SHA, added_at: 20 });
+		expect(await reconcileCollections()).toBe(1);
+		expect(liveMembers(shelf.id)).toContainEqual({
+			bookId: "cccccccc",
+			seriesIndex: 3,
+			position: 0.5,
+		});
+		expect(await entries.getCollectionEntries(shelf.id)).toEqual([]);
+	});
+
+	it("follows the place the reader moved the book to, and forgets a book taken out", async () => {
+		const { shelf } = await listWithDune();
+		raw.exec("UPDATE collection_books SET series_index = 7, position = 2");
+		await books.deleteBook("aaaaaaaa");
+		expect(await entries.getCollectionEntries(shelf.id)).toMatchObject([
+			{ seriesIndex: 7, position: 2 },
+		]);
+
+		raw.exec("DELETE FROM collection_entries; DELETE FROM collection_books; DELETE FROM books");
+		const { shelf: second } = await listWithDune();
+		await collections.removeBooksFromCollection(second.id, ["aaaaaaaa"], 30);
+		await books.deleteBook("aaaaaaaa");
+		expect(await entries.getCollectionEntries(second.id)).toEqual([]);
+	});
+
+	it("keeps a series alive when its only book goes", async () => {
+		const { shelf } = await listWithDune(true);
+		await books.deleteBook("aaaaaaaa");
+		expect(await entries.getCollectionEntries(shelf.id)).toHaveLength(1);
+		expect(raw.prepare("SELECT deleted FROM collections WHERE id = ?").get(shelf.id)).toMatchObject(
+			{ deleted: 0 },
+		);
+	});
+});
+
+describe("filling an empty place (LESE-432.9)", () => {
+	it("takes the entry's place", async () => {
+		const shelf = await collections.createCollection("List", 1);
+		const entry = await entries.addCollectionEntry(
+			shelf.id,
+			{ title: "Dune", seriesIndex: 2, position: 0.5 },
+			5,
+		);
+		insertBook("aaaaaaaa");
+		await collections.fillCollectionSlot(
+			{ collectionId: shelf.id, kind: "entry", entryId: entry.id, index: 2 },
+			"aaaaaaaa",
+		);
+		expect(liveMembers(shelf.id)).toEqual([{ bookId: "aaaaaaaa", seriesIndex: 2, position: 0.5 }]);
+		expect(entryRow(entry.id)).toEqual({ deleted: 1, linkedBookId: "aaaaaaaa" });
+	});
+
+	it("takes the empty number, or the end when another book has it by now", async () => {
+		const shelf = await collections.createCollection("List", 1);
+		await collections.setCollectionOrdered(shelf.id, true, 2);
+		insertBook("aaaaaaaa");
+		insertBook("bbbbbbbb");
+		const slot = { collectionId: shelf.id, kind: "number", index: 4 } as const;
+		await collections.fillCollectionSlot(slot, "aaaaaaaa");
+		await collections.fillCollectionSlot(slot, "bbbbbbbb");
+		const members = liveMembers(shelf.id);
+		expect(members[0]).toMatchObject({ bookId: "aaaaaaaa", seriesIndex: 4 });
+		expect(members[1]?.bookId).toBe("bbbbbbbb");
+		expect(members[1]?.seriesIndex).not.toBe(4);
+	});
+
+	it("takes a number whose book was deleted", async () => {
+		const shelf = await collections.createCollection("List", 1);
+		await collections.setCollectionOrdered(shelf.id, true, 2);
+		insertBook("aaaaaaaa");
+		insertBook("bbbbbbbb");
+		const slot = { collectionId: shelf.id, kind: "number", index: 4 } as const;
+		await collections.fillCollectionSlot(slot, "aaaaaaaa");
+		await books.deleteBook("aaaaaaaa");
+		await collections.fillCollectionSlot(slot, "bbbbbbbb");
+		expect(liveMembers(shelf.id)[1]).toMatchObject({ bookId: "bbbbbbbb", seriesIndex: 4 });
 	});
 });

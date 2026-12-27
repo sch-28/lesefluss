@@ -75,6 +75,7 @@ function useRelationshipMutation<TVariables, TResult = unknown>(
 		mutationFn: run,
 		onSuccess: () => {
 			void client.invalidateQueries({ queryKey: socialKeys.relationships });
+			void client.invalidateQueries({ queryKey: socialKeys.profileViews });
 			// Ending a friendship hides the other person's feed events.
 			void client.invalidateQueries({ queryKey: socialKeys.feed });
 		},

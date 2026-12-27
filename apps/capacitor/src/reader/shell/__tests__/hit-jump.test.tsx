@@ -9,7 +9,6 @@ const hits: SearchHits = {
 	spans: [{ start: 900, end: 901 }],
 	marks: [{ start: 900, end: 901 }],
 	index: 0,
-	isCapped: false,
 };
 
 let show: (next: SearchHits | null, isStep?: boolean) => boolean = () => false;

@@ -13,7 +13,7 @@ import { useDesktopOverlay } from "@/hooks/use-media-query";
 import type { SearchGroup, SearchKind, SearchResult } from "@/services/search/library-search";
 import { QUERY_MAX } from "@/services/search/marked";
 import { SearchKindChips } from "./search-kind-chips";
-import { SearchResults } from "./search-results";
+import { SearchResults, shownResults } from "./search-results";
 
 const NO_COVERS: ReadonlyMap<string, string> = new Map();
 
@@ -28,14 +28,16 @@ type Props = {
 	query: string;
 	onQueryChange: (query: string) => void;
 	groups: readonly SearchGroup[];
-	/** The chosen kind; a kind without hits shows All. */
+	/** The chosen kind; a kind without hits shows All, or the only kind there is. */
 	kind: SearchKind | null;
 	onKindChange: (kind: SearchKind | null) => void;
 	labels: Record<SearchKind, string>;
 	onOpen: (result: SearchResult) => void;
 	/** Shown in place of the hint and results while there is nothing to search. */
 	status?: string | null;
-	/** A line under the results, e.g. that a kind stopped at its cap. */
+	/** Above the results, e.g. a way to the hit nearest the place on screen. */
+	lead?: React.ReactNode;
+	/** Under the results, e.g. the way to more of them. */
 	note?: React.ReactNode;
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
 	onCloseAutoFocus?: (event: Event) => void;
@@ -58,7 +60,8 @@ export function SearchSheet(props: Props) {
 	}, [isOpen]);
 
 	const hasQuery = query.trim() !== "";
-	const shownKind = kind && groups.some((g) => g.kind === kind) ? kind : null;
+	const only = groups.length === 1 ? groups[0].kind : null;
+	const shownKind = kind && groups.some((g) => g.kind === kind) ? kind : only;
 
 	return (
 		<Drawer
@@ -87,6 +90,12 @@ export function SearchSheet(props: Props) {
 						aria-label={props.fieldLabel}
 						placeholder={props.placeholder}
 						value={query}
+						onKeyDown={(e) => {
+							if (e.key !== "Enter" || e.nativeEvent.isComposing || props.status || !hasQuery)
+								return;
+							const [first] = shownResults(groups, shownKind);
+							if (first) props.onOpen(first);
+						}}
 						onValueChange={(v) => props.onQueryChange(v.slice(0, QUERY_MAX))}
 						maxLength={QUERY_MAX}
 						autoComplete="off"
@@ -100,6 +109,7 @@ export function SearchSheet(props: Props) {
 							kind={shownKind}
 							onKindChange={props.onKindChange}
 							labels={props.labels}
+							hasAll={!only}
 						/>
 					)}
 				</div>
@@ -112,6 +122,7 @@ export function SearchSheet(props: Props) {
 						<p className="m-0 py-8 text-center text-muted-foreground text-sm">No results</p>
 					) : (
 						<>
+							{props.lead}
 							<SearchResults
 								groups={groups}
 								kind={shownKind}

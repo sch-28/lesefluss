@@ -207,6 +207,7 @@ export function ReaderChrome({
 				<ReaderSheets
 					book={book}
 					text={outline.searchable?.text ?? ""}
+					viewChar={outline.searchable?.wordChars[tracked.word ?? 0] ?? 0}
 					sheets={sheets.sheets}
 					setSheets={sheets.setSheets}
 					chapters={chapters}

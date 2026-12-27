@@ -5,9 +5,8 @@ import type { WordSpan } from "../layouts/layout";
 import type { HitsController } from "./hit-steps";
 import type { SearchHits } from "./search-hits";
 
-/** The marks of the current hit, which the reader draws apart from the rest; none past a capped list. */
+/** The marks of the current hit, which the reader draws apart from the rest. */
 export function currentMarks(hits: SearchHits): WordSpan[] {
-	if (hits.isPast) return [];
 	const { start, end } = hits.spans[hits.index];
 	return hits.marks.filter((mark) => mark.start >= start && mark.end <= end);
 }

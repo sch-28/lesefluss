@@ -1600,7 +1600,8 @@ html.eink .reading-ruler-band {
 	border-bottom: 0;
 }
 
-/* A phone's strip shows no icons: the label, the step words and a "Page N of M" back button need the room. */
+/* A phone's strip shows an icon only on the way back to a percent, which would say nothing alone:
+   the label, the step words and a "Page N of M" back button need the room. */
 @media (width < 40rem) {
 	.reader-browse-strip:not(.reader-browse-strip--bar) {
 		gap: 4px;
@@ -1609,6 +1610,12 @@ html.eink .reading-ruler-band {
 
 	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
 		display: none;
+	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar)
+		.reader-browse-strip-back:not([data-long-place])
+		svg {
+		display: block;
 	}
 
 	.reader-browse-strip:not(.reader-browse-strip--bar) button {
@@ -1687,6 +1694,20 @@ html.eink .reading-ruler-band {
 	content: "";
 	position: absolute;
 	inset: -4px 0;
+}
+
+@media (hover: hover) {
+	.reader-browse-strip button:not([aria-disabled="true"], .reader-browse-strip-primary):hover {
+		background: var(--muted);
+	}
+
+	.reader-browse-strip button.reader-browse-strip-primary:hover {
+		opacity: 0.9;
+	}
+
+	.selection-toolbar-action:hover {
+		background: var(--muted);
+	}
 }
 
 .reader-browse-strip button > span {

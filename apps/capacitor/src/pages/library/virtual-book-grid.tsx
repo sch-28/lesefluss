@@ -45,15 +45,16 @@ export function columnsFor(widthPx: number, remPx: number): number {
 	return cols === 3 && widthPx < TWO_COLUMNS_BELOW_REM * remPx ? 2 : cols;
 }
 
-function viewportColumns(): number {
+function viewportColumns(maxWidthPx: number): number {
 	const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-	return columnsFor(window.innerWidth, remPx);
+	return columnsFor(Math.min(window.innerWidth, maxWidthPx), remPx);
 }
 
-export function useGridColumns(): number {
-	const [cols, setCols] = useState(viewportColumns);
+/** `maxWidthPx` is the page's column where it is narrower than the grid's. */
+export function useGridColumns(maxWidthPx = Number.POSITIVE_INFINITY): number {
+	const [cols, setCols] = useState(() => viewportColumns(maxWidthPx));
 	useLayoutEffect(() => {
-		const update = () => setCols(viewportColumns());
+		const update = () => setCols(viewportColumns(maxWidthPx));
 		update();
 		window.addEventListener("resize", update);
 		// The app font size lands on the root's inline style after the grid mounts on a cold start.
@@ -63,7 +64,7 @@ export function useGridColumns(): number {
 			window.removeEventListener("resize", update);
 			rootStyle.disconnect();
 		};
-	}, []);
+	}, [maxWidthPx]);
 	return cols;
 }
 
@@ -231,7 +232,9 @@ const VirtualBookGrid: React.FC<Props> = ({
 				const from = pressAt.current;
 				pressAt.current = null;
 				if (e.button !== 0) return;
-				if (!onBackgroundTap || (e.target as Element).closest("button, a, [data-book-id]")) return;
+				if (!onBackgroundTap) return;
+				if ((e.target as Element).closest("button, a, [data-book-id], [data-keeps-selection]"))
+					return;
 				if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP_SLOP_PX) return;
 				onBackgroundTap();
 				swallowNextClick();

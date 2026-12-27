@@ -24,7 +24,7 @@ export function SectionHeader({
 				{subtitle != null && <p className="m-0 text-muted-foreground text-sm">{subtitle}</p>}
 			</div>
 			{aside != null && (
-				<div className="flex shrink-0 items-center text-muted-foreground text-sm tabular-nums">
+				<div className="flex max-w-full shrink-0 items-center text-muted-foreground text-sm tabular-nums">
 					{aside}
 				</div>
 			)}

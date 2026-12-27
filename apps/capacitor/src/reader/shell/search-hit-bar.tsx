@@ -6,7 +6,6 @@ import type { SearchHitNav } from "./use-search-hits";
 export function SearchHitBar({ nav }: { nav: SearchHitNav }) {
 	const { hits } = nav;
 	if (!hits) return null;
-	const count = `${hits.spans.length}${hits.isCapped ? "+" : ""}`;
 	return (
 		<div
 			className="mx-auto flex w-full max-w-[var(--reader-column,700px)] items-center gap-2 bg-background px-4 pt-2"
@@ -15,7 +14,8 @@ export function SearchHitBar({ nav }: { nav: SearchHitNav }) {
 			data-toast-clear
 		>
 			<span className="flex-1 text-muted-foreground text-sm" role="status">
-				{hits.isPast ? `${count} hits` : `Hit ${hits.index + 1} of ${count}`}
+				Hit {hits.index + 1} of {hits.spans.length}
+				{hits.all && "+"}
 			</span>
 			<IconButton aria-label="Previous hit" title="Previous hit" onClick={() => nav.step(-1)}>
 				<ChevronUp />

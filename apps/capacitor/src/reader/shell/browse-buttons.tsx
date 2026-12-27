@@ -19,6 +19,7 @@ export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 			<JumpSteps controller={controller} />
 			<button
 				type="button"
+				className="reader-browse-strip-back"
 				onClick={() => controller.back()}
 				aria-label={`Back to ${saved}, the saved place`}
 				data-testid="browse-back"
@@ -26,8 +27,10 @@ export function BrowseButtons({ controller, placeOf }: BrowseButtonsProps) {
 			>
 				<span>
 					<Undo2 aria-hidden />
-					{place}
-					{total && <span className="reader-browse-strip-place-total">{total}</span>}
+					<span>
+						{place}
+						{total && <span className="reader-browse-strip-place-total">{total}</span>}
+					</span>
 				</span>
 			</button>
 			<button

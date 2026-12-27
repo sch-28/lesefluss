@@ -43,7 +43,7 @@ export function useReadingListImport(
 			if (known) toast.warning(known.msg);
 			else {
 				log.warn("collections", "reading list import failed:", err);
-				toast.error("Couldn't import the reading list");
+				toast.error("Couldn't import the reading order");
 			}
 			return;
 		} finally {

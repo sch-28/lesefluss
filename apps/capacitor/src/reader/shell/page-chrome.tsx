@@ -21,6 +21,7 @@ import { PageContents } from "./page-contents";
 import { DrawRail } from "./page-drawing-controls";
 import { useHasPageSheet } from "./page-highlights-tab";
 import { PageHints } from "./page-hints";
+import { pageKeyCommands } from "./page-key-commands";
 import { usePageReaderBack } from "./page-reader-back";
 import { NO_TEXT, type PageSearchSource, usePageSearch } from "./page-search";
 import { PausableView, type ShownPause } from "./pausable-view";
@@ -100,12 +101,16 @@ export function PageChrome({
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
 	const drawing = usePageDrawing(book, fullscreen, pageComment);
 	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
-	const search = usePageSearch(searchSource, { book, view, pageOf, sheets }, controller);
+	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());
 	const isFree = () => !!view && !sheets.isAnyOpen;
-	useRegisterCommands([pageBookmarkCommand(bookmarks, isFree), ...search.commands]);
+	useRegisterCommands([
+		pageBookmarkCommand(bookmarks, isFree),
+		...search.commands,
+		...pageKeyCommands({ isOpen: !!view, isDrawing: drawing.isOn, isScroll, direction }),
+	]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	const hasText = !!searchSource && searchSource.status !== NO_TEXT;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });

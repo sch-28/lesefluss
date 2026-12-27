@@ -738,6 +738,9 @@ function drawSpeed(
 
 const RTL_TEXT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
+const UNSPACED_TEXT =
+	/[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]/u;
+
 /** Wraps `text` at the largest size from `max` down whose lines fit `maxHeight`; the smallest size truncates. */
 function fitParagraph(
 	ctx: Ctx,
@@ -748,11 +751,11 @@ function fitParagraph(
 	max: number,
 	min: number,
 ): { size: number; lineH: number; lines: string[] } {
-	const words = text.split(/\s+/).filter(Boolean);
+	const words = text.split(/\s+/).filter((w) => w && !UNSPACED_TEXT.test(w));
 	const keepsWordsWhole = () => words.every((w) => ctx.measureText(w).width <= maxWidth);
 	setFont(ctx, font(min));
 	// A long word (a German compound) shrinks the text rather than break mid-word, as long as
-	// some size keeps it whole; text without spaces (CJK, Thai) breaks at any size.
+	// some size keeps it whole; text without spaces (CJK, Thai) breaks between characters.
 	const isWholePossible = keepsWordsWhole();
 	for (let size = max; size > min; size -= 4) {
 		setFont(ctx, font(size));

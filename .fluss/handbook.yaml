@@ -88,7 +88,8 @@ solutions:
       - One presentation (page or dialog) per create kind: collection, series and smart shelf are
         created the same way.
       - A page's create action uses one button variant across pages.
-      - A "New X" screen offers no toggle that turns it into another kind.
+      - A "New X" screen offers no toggle that turns it into another kind; the exception is
+        the "As series" switch on New collection.
 
       **Desktop sidebar** (LESE-369, LESE-373)
       - Section headings (Smart shelves, Collections, Series) always show, an empty section's too;

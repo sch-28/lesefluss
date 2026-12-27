@@ -13,7 +13,7 @@ vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useImportReadingList: () => ({ mutateAsync, reset: () => {}, isPending: false }),
 		useSetCollectionDisplay: () => ({ mutate: setDisplay }),
-		useCollections: () => ({ data: [{ name: "Reading list" }] }),
+		useCollections: () => ({ data: [{ name: "Reading order" }] }),
 	},
 }));
 
@@ -101,7 +101,7 @@ describe("useReadingListImport", () => {
 	it("tells the dialog which names collections already have", async () => {
 		view = await render(<Harness />);
 		await click(view.getButton("Import"));
-		expect(view.getButton("Create collection").dataset.takenNames).toBe("Reading list");
+		expect(view.getButton("Create collection").dataset.takenNames).toBe("Reading order");
 	});
 
 	it("closes the dialog once the collection is made", async () => {
@@ -124,6 +124,6 @@ describe("useReadingListImport", () => {
 	it("names an unexpected failure", async () => {
 		mutateAsync.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
 		await runImport();
-		expect(toast.error).toHaveBeenCalledWith("Couldn't import the reading list");
+		expect(toast.error).toHaveBeenCalledWith("Couldn't import the reading order");
 	});
 });

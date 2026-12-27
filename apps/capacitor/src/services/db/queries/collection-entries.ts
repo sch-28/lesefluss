@@ -145,6 +145,76 @@ export async function restoreCollectionEntry(id: string, now = serverNow()): Pro
 		.where(eq(collectionEntries.id, id));
 }
 
+/**
+ * A deleted book leaves its places in the lists it was linked into as missing
+ * entries again, one per list, where the book last stood. A book the reader had
+ * taken out of a list leaves nothing there. Runs before an emptied series is
+ * dropped, which a live entry prevents.
+ */
+export async function reviveEntriesOfBook(bookId: string, now = serverNow()): Promise<void> {
+	const rows = await db
+		.select({
+			id: collectionEntries.id,
+			collectionId: collectionEntries.collectionId,
+			entryIndex: sql<number | null>`${collectionEntries.seriesIndex}`.as("entry_index"),
+			entrySha: sql<string | null>`${collectionEntries.sourceSha256}`.as("entry_sha"),
+			seriesIndex: collectionBooks.seriesIndex,
+			position: collectionBooks.position,
+			bookSha: sql<string | null>`${books.sourceSha256}`.as("book_sha"),
+		})
+		.from(collectionEntries)
+		.innerJoin(
+			collectionBooks,
+			and(
+				eq(collectionBooks.collectionId, collectionEntries.collectionId),
+				eq(collectionBooks.bookId, collectionEntries.linkedBookId),
+			),
+		)
+		.innerJoin(collections, eq(collections.id, collectionEntries.collectionId))
+		.innerJoin(books, eq(books.id, collectionEntries.linkedBookId))
+		.where(
+			and(
+				eq(collectionEntries.linkedBookId, bookId),
+				eq(collectionEntries.deleted, true),
+				eq(collectionBooks.deleted, false),
+				eq(collections.deleted, false),
+			),
+		)
+		.orderBy(asc(collectionEntries.createdAt), asc(collectionEntries.id));
+	const byCollection = new Map<string, (typeof rows)[number]>();
+	for (const row of rows) {
+		const picked = byCollection.get(row.collectionId);
+		const holdsPlace = row.entryIndex === row.seriesIndex;
+		if (!picked || (holdsPlace && picked.entryIndex !== picked.seriesIndex))
+			byCollection.set(row.collectionId, row);
+	}
+	for (const row of byCollection.values()) {
+		await db
+			.update(collectionEntries)
+			.set({
+				deleted: false,
+				linkedBookId: null,
+				seriesIndex: row.seriesIndex,
+				position: row.position,
+				sourceSha256: row.entrySha ?? row.bookSha,
+				updatedAt: now,
+			})
+			.where(eq(collectionEntries.id, row.id));
+	}
+}
+
+/** After a merge the kept copy holds the places the dropped one had taken. */
+export async function handOverEntryLinks(
+	fromBookId: string,
+	toBookId: string,
+	now = serverNow(),
+): Promise<void> {
+	await db
+		.update(collectionEntries)
+		.set({ linkedBookId: toBookId, updatedAt: now })
+		.where(eq(collectionEntries.linkedBookId, fromBookId));
+}
+
 export type EntryOrder = { entryId: string; seriesIndex: number | null; position: number | null };
 
 /** Writes #N and manual positions of a collection's entries, as `setMembershipOrder` does for books. */

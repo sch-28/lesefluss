@@ -1,5 +1,6 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImportSlot } from "../../../../services/db/queries/collections";
 import { flush, type Rendered, render } from "../../../../test/render";
 
 const files = [
@@ -11,17 +12,18 @@ let pickerKind: "folder" | "files" = "folder";
 let scanError: Error | null = null;
 const toastWarning = vi.fn();
 const appendBooksToCollection = vi.fn(async (_id: string, _bookIds: string[]) => {});
+const fillCollectionSlot = vi.fn(async (_slot: unknown, _bookId: string) => {});
 const toastError = vi.fn();
 let releaseProbes: () => void = () => {};
 /** Each probed file's fingerprint and whether the library has it, by name; else its own name. */
-let fileFacts: Record<string, { sha256: string; inLibrary: boolean }> = {};
+let fileFacts: Record<string, { sha256: string; libraryBook: { id: string } | null }> = {};
 let probesDone = Promise.resolve();
 
 vi.mock("../../../../services/book-import", () => ({
 	batchPickerKind: () => pickerKind,
 	pickBookFolder: async () => {
 		if (scanError) throw scanError;
-		return { files: scanFiles, truncated: false };
+		return { files: scanFiles, truncated: false, otherFiles: 0 };
 	},
 	probeScannedFile: async (file: { name: string }) => {
 		await probesDone;
@@ -32,13 +34,14 @@ vi.mock("../../../../services/book-import", () => ({
 				coverImage: null,
 				format: "epub",
 			},
-			...(fileFacts[file.name] ?? { sha256: file.name, inLibrary: false }),
+			...(fileFacts[file.name] ?? { sha256: file.name, libraryBook: null }),
 		};
 	},
 	importScannedFile: async (file: { id: string }) => ({ id: `book-${file.id}` }),
 }));
 vi.mock("../../../../services/db/queries/collections", () => ({
 	appendBooksToCollection: (id: string, bookIds: string[]) => appendBooksToCollection(id, bookIds),
+	fillCollectionSlot: (slot: unknown, bookId: string) => fillCollectionSlot(slot, bookId),
 }));
 vi.mock("../../../../services/sync", () => ({ scheduleSyncPush: () => {} }));
 vi.mock("../../../../components/toast", () => ({
@@ -55,16 +58,18 @@ const onClose = () => {};
 const Probe = ({
 	target,
 	titles = NO_TITLES,
+	slot,
 }: {
 	target?: string;
+	slot?: ImportSlot;
 	titles?: ReadonlySet<string>;
 }) => {
-	hook = useFolderImport(titles, onClose, target);
+	hook = useFolderImport(titles, onClose, target, slot);
 	return null;
 };
 
-async function importFolder(target?: string) {
-	rendered = await render(<Probe target={target} />);
+async function importFolder(target?: string, slot?: ImportSlot) {
+	rendered = await render(<Probe target={target} slot={slot} />);
 	await act(async () => hook.start());
 	await flush();
 	await act(async () => hook.beginImport());
@@ -78,6 +83,7 @@ beforeEach(() => {
 	pickerKind = "folder";
 	scanError = null;
 	appendBooksToCollection.mockReset();
+	fillCollectionSlot.mockReset();
 	toastError.mockClear();
 	toastWarning.mockClear();
 });
@@ -98,6 +104,32 @@ describe("useFolderImport into a collection", () => {
 		await importFolder("c1");
 		expect(hook.result).toMatchObject({ imported: 2, failures: [] });
 		expect(toastError).toHaveBeenCalledWith("1 book couldn't be added to the collection");
+	});
+
+	it("adds an owned file's book to the collection instead of a second copy (LESE-432.9)", async () => {
+		fileFacts = { "a.epub": { sha256: "kept", libraryBook: { id: "owned" } } };
+		await importFolder("c1");
+		expect(appendBooksToCollection.mock.calls).toEqual([
+			["c1", ["owned"]],
+			["c1", ["book-f2"]],
+		]);
+		expect(hook.result?.imported).toBe(2);
+		expect(hook.joinedOwned).toBe(1);
+	});
+
+	it("puts a single file on the empty place the import was started from (LESE-432.9 ac-3)", async () => {
+		const slot: ImportSlot = { collectionId: "c1", kind: "number", index: 3 };
+		scanFiles = [files[0]];
+		await importFolder("c1", slot);
+		expect(fillCollectionSlot.mock.calls).toEqual([[slot, "book-f1"]]);
+		expect(appendBooksToCollection).not.toHaveBeenCalled();
+		rendered.unmount();
+
+		scanFiles = files;
+		fillCollectionSlot.mockClear();
+		await importFolder("c1", slot);
+		expect(fillCollectionSlot).not.toHaveBeenCalled();
+		expect(appendBooksToCollection).toHaveBeenCalledTimes(2);
 	});
 
 	it("joins nothing without a target", async () => {
@@ -136,9 +168,9 @@ describe("useFolderImport duplicates by file (LESE-414.4 ac-1)", () => {
 	it("marks a file the library has and a second identical file, and imports neither", async () => {
 		scanFiles = [...files, { id: "f3", name: "c.epub", path: "c.epub" }];
 		fileFacts = {
-			"a.epub": { sha256: "same", inLibrary: false },
-			"b.epub": { sha256: "same", inLibrary: false },
-			"c.epub": { sha256: "kept", inLibrary: true },
+			"a.epub": { sha256: "same", libraryBook: null },
+			"b.epub": { sha256: "same", libraryBook: null },
+			"c.epub": { sha256: "kept", libraryBook: { id: "owned" } },
 		};
 		rendered = await render(<Probe />);
 		await act(async () => hook.start());

@@ -21,7 +21,7 @@ import {
 } from "@/services/connectors/storage-source";
 import { bookKeys, collectionKeys } from "@/services/db/hooks/query-keys";
 import { getBookIdsBySource } from "@/services/db/queries/books";
-import { getCollectionBookIds } from "@/services/db/queries/collections";
+import { getCollectionBookIds, type ImportSlot } from "@/services/db/queries/collections";
 import { scheduleSyncPush } from "@/services/sync";
 import { log } from "@/utils/log";
 import { redactLocator } from "@/utils/redact";
@@ -106,12 +106,14 @@ function keptTrail(connectionId: string, root: Crumb): Crumb[] {
  * current one, the picked files and the import that runs. The trail stays in
  * memory, never in the route, so a catalog address never lands in history.
  * With `intoCollectionId` every import joins that collection, and only its own
- * books count as already there.
+ * books count as already there. A single file takes `intoSlot`, the empty place
+ * the import was started from.
  */
 export function useStorageBrowser(
 	connectionId: string,
 	connectionLabel: string,
 	intoCollectionId?: string,
+	intoSlot?: ImportSlot,
 ) {
 	const qc = useQueryClient();
 	const { stage } = useImportStaging();
@@ -419,7 +421,7 @@ export function useStorageBrowser(
 		if (!source || run || !asked) return;
 		const { files } = asked;
 		if (intoCollectionId) {
-			await importBatch(files, settings, { intoCollectionId }, {}, null);
+			await importBatch(files, settings, { intoCollectionId, intoSlot }, {}, null);
 			return;
 		}
 		// One loose file goes to the Add-book page like a picked one, to check its details there.
@@ -474,7 +476,7 @@ export function useStorageBrowser(
 	const importBatch = async (
 		files: StorageFile[],
 		settings: ImportSettings,
-		target: { collectionName?: string; intoCollectionId?: string },
+		target: { collectionName?: string; intoCollectionId?: string; intoSlot?: ImportSlot },
 		collectionShape: CollectionShape,
 		folderPath: string | null,
 	): Promise<RemoteImportResult | null> => {

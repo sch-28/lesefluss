@@ -95,6 +95,14 @@ describe("FB2 import", () => {
 		expect(r.original?.extension).toBe("fb2");
 	});
 
+	it("keeps the annotation as the book's description (LESE-432.11)", async () => {
+		const book = fb2("<body><section><p>Text.</p></section></body>", {
+			head: "<annotation><p>Five  families.</p><p>One <emphasis>war</emphasis>.</p></annotation>",
+		});
+		expect((await parse(bytesOf(book))).description).toBe("Five families.\nOne war.");
+		expect((await parse(bytesOf(BOOK))).description).toBeNull();
+	});
+
 	it("makes sections chapters with headings, keeps emphasis, poems, epigraphs and quotes", async () => {
 		const r = await parse(bytesOf(BOOK));
 		const markup = r.markup;

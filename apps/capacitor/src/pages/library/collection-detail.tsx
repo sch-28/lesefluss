@@ -53,7 +53,7 @@ import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import CardMoreButton from "./card-more-button";
 import { collectionCoverSrc } from "./collection-cover";
 import { useCollectionDownloadAll } from "./collection-download-all";
-import { usePassImportToLibrary } from "./collection-import-request";
+import { requestSlotImport, usePassImportToLibrary } from "./collection-import-request";
 import { isKeepBusy, keepOffline, keepOfflineRuns } from "./keep-offline-row";
 import {
 	type CollectionSlot,
@@ -175,7 +175,12 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		else navigate({ to: "/tabs/reader/$id", params: { id: bookId }, search: { collection: id } });
 	};
 	const openAddBooks = () => navigate({ to: "/tabs/library/collections/$id/add", params: { id } });
-	const openImport = () => navigate({ to: "/tabs/library/import" });
+	const importFor = (slot: Exclude<CollectionSlot, { kind: "book" }>) =>
+		requestSlotImport(
+			slot.kind === "entry"
+				? { collectionId: id, kind: "entry", entryId: slot.entry.id, index: slot.index }
+				: { collectionId: id, kind: "number", index: slot.index },
+		);
 
 	const commit = (next: MovableSlot[]) => {
 		const writes = renumberSlots(next);
@@ -302,7 +307,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		const place = slot.kind === "entry" ? listPlaces.placeOf(slot.entry.id) : null;
 		return [
 			...(slot.kind === "entry" ? placeActions(slot.entry, place) : []),
-			{ label: "Import", icon: Download, onSelect: openImport },
+			{ label: "Import", icon: Download, onSelect: () => importFor(slot) },
 			...moves,
 			...(slot.kind === "entry"
 				? [
@@ -351,7 +356,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const onSlot = (slot: CollectionSlot) => {
 		if (slot.kind === "book" && !isReordering) openBook(slot.row.book);
 		// A gap has nothing to remove or move: its one action runs at once.
-		else if (slot.kind === "gap") openImport();
+		else if (slot.kind === "gap") importFor(slot);
 		else setMenuFor(slot);
 	};
 
@@ -461,9 +466,9 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			<section className="mt-6" data-testid="collection-entries">
 				<SectionHeader
 					title="Entries"
-					className="items-center"
+					className="flex-wrap items-center"
 					aside={
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
 							{isOrdered && movable.length > 1 && (
 								<Button
 									variant={isReordering ? "default" : "ghost"}

@@ -131,7 +131,7 @@ describe("sharing on a collection's page", () => {
 		await click("Share collection");
 		expect(view.text()).toContain("2 titles, numbers and the order");
 		expect(view.text()).toContain(
-			"No files, no pictures, and no storage links unless you include them below.",
+			"No files and no pictures are sent, and no links to your cloud storage unless you include them below.",
 		);
 		expect(view.getButton("Share").disabled).toBe(true);
 		await pickAnna();

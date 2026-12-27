@@ -98,6 +98,6 @@ export function parseReadingList(
 	const name =
 		clean(listName, COLLECTION_NAME_MAX) ||
 		clean(fileName.replace(/\.cbl$/i, ""), COLLECTION_NAME_MAX) ||
-		"Reading list";
+		"Reading order";
 	return { name, entries };
 }

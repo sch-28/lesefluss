@@ -222,7 +222,7 @@ describe("CollectionPickerSheet", () => {
 		await click(rows()[0] as HTMLElement);
 		expect(remove).not.toHaveBeenCalled();
 
-		await click(view.getButton("Clear #N"));
+		await click(view.getButton("No number"));
 		await click(view.getButton("Apply"));
 		expect(addNumbered.mock.calls[0]?.[0]?.numbers).toEqual(
 			new Map([
@@ -232,6 +232,19 @@ describe("CollectionPickerSheet", () => {
 		);
 		await click(view.getButton("Remove from Dune"));
 		expect(remove).toHaveBeenCalledWith({ collectionId: "series-dune", bookIds: ["a", "b"] });
+	});
+
+	it("asks only for the number when one book is added (LESE-432.11)", async () => {
+		collections = [
+			collection({ id: "series-dune", name: "Dune", ordered: true, seriesKey: "dune" }),
+		];
+		members = [{ bookId: "z", seriesIndex: 3 }];
+		view = await render(
+			<CollectionPickerSheet books={[book("a", "Dune")]} open onClose={vi.fn()} />,
+		);
+		await click(rows()[0] as HTMLElement);
+		expect(document.querySelector('[aria-label="Numbering"]')).toBeNull();
+		expect(numberRows()).toEqual(["#4 Dune"]);
 	});
 
 	it("offers no Remove in Set #N when none of the books is in the series yet", async () => {

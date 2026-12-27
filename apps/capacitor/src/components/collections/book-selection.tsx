@@ -12,6 +12,7 @@ import { useGridColumns, useScroller } from "../../pages/library/virtual-book-gr
 import type { Book } from "../../services/db/schema";
 import { bookTitle } from "../../utils/entry-title";
 import BookCover from "../book-cover";
+import { PAGE_WIDTH_PX } from "../page-container";
 
 export type QuickFilter = { id: string; label: string; matches: (book: Book) => boolean };
 
@@ -69,7 +70,7 @@ export const BookSelection: React.FC<Props> = ({
 	const startMargin = boxed ? 0 : page.startMargin;
 	// The box is not mounted while the library is empty, so its observers wait for the first book.
 	const fades = useEdgeFades(listRef, boxed && books.length > 0);
-	const gridCols = useGridColumns();
+	const gridCols = useGridColumns(PAGE_WIDTH_PX.text);
 	const cols = layout === "grid" ? gridCols : 1;
 
 	const items = useMemo(() => buildLibraryItems([...books], [], new Map()), [books]);

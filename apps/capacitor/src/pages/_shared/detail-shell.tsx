@@ -261,8 +261,9 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 								))}
 							{facts && facts.length > 0 && (
 								// Every fact leads with its dot; the frame clips the dot that starts each
-								// line, so a wrap never leaves one dangling.
-								<div className="mt-2 overflow-hidden text-muted-foreground text-xs">
+								// line, so a wrap never leaves one dangling. Sideways only: the status and the
+								// stars reach above and below the line to be tapped.
+								<div className="mt-2 overflow-x-clip text-muted-foreground text-xs">
 									<div className="-ml-4 flex flex-wrap items-center gap-y-1">
 										{facts.map((fact, i) => (
 											<span

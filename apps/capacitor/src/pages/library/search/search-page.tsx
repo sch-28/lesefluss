@@ -3,12 +3,12 @@ import { cn } from "@lesefluss/ui/utils";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { PageBody } from "@/components/page-body";
 import { SearchKindChips } from "@/components/search/search-kind-chips";
-import { SearchResults } from "@/components/search/search-results";
+import { SearchResults, shownResults } from "@/components/search/search-results";
 import { VirtualKindList } from "@/components/search/virtual-kind-list";
 import { useMediaQuery, WIDE_QUERY } from "@/hooks/use-media-query";
 import GlossaryEntryModal from "@/pages/reader/glossary-entry-modal";
@@ -90,10 +90,25 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 
 	const visible = (shownKind ? groups?.filter((g) => g.kind === shownKind) : groups) ?? [];
 	const results = visible.flatMap((g) => g.items);
-	const first = shownKind ? results[0] : (visible[0]?.overview ?? visible[0]?.items)?.[0];
+	const rows = shownResults(groups ?? [], shownKind);
+	const first = rows[0];
 	const picked = isWide ? (results.find((r) => r.id === pickedId) ?? first ?? null) : null;
 	const hasQuery = normalizeQuery(input) !== "";
 	const isTyping = normalizeQuery(input) !== normalizeQuery(query);
+	const listRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (pickedId)
+			listRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+	}, [pickedId]);
+	const onFieldKey = (e: KeyboardEvent) => {
+		if (e.nativeEvent.isComposing || !hasQuery || isTyping || isStale || !first) return;
+		if (e.key === "Enter") void open(picked ?? first);
+		else if (isWide && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+			e.preventDefault();
+			const at = rows.findIndex((r) => r.id === picked?.id) + (e.key === "ArrowDown" ? 1 : -1);
+			setPickedId(rows[Math.min(Math.max(at, 0), rows.length - 1)].id);
+		}
+	};
 	const textNote = <TextSearchNote coverage={coverage} failed={text.failed} onRetry={text.retry} />;
 	const isLoading = groups === null || normalizeQuery(query) === "";
 
@@ -109,6 +124,7 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 						className="min-w-0 flex-[999]"
 						value={input}
 						onValueChange={(v) => setInput(v.slice(0, QUERY_MAX))}
+						onKeyDown={onFieldKey}
 						placeholder="Search books, text and notes"
 						aria-label="Search everywhere"
 						maxLength={QUERY_MAX}
@@ -150,7 +166,10 @@ export default function LibrarySearchPage({ q, kind }: { q: string; kind: Search
 						aria-busy={isStale || isTyping}
 					>
 						<SearchKindChips groups={groups} kind={shownKind} onKindChange={setKind} />
-						<div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-6">
+						<div
+							ref={listRef}
+							className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-6"
+						>
 							<SearchResults
 								groups={groups}
 								kind={shownKind}

@@ -11,7 +11,7 @@ import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
 import { readsEnd } from "../shell/finish-on-end";
 import { linkedPages, type PagePositions, wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
-import { attachStripView } from "../shell/layout-views/strip";
+import { attachStripView, LINE_GAP_PX } from "../shell/layout-views/strip";
 import { feedSession } from "../shell/session-feed";
 
 const VIEWPORT = 800;
@@ -441,18 +441,18 @@ describe("the scroll strip on the position controller", () => {
 		const { controller, view, viewport, saves, settle } = open({ word: 1250, wordTops });
 		view.api.goToWord(1800);
 		expect(viewport.scrollTop, "the even spread puts word 1800 at 80 % of page 2").toBe(
-			1000 + 0.8 * 2000 - BROWSE_STRIP_PX,
+			1000 + 0.8 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
 		);
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(viewport.scrollTop, "the word's own line, 20 % down page 2").toBe(
-			1000 + 0.2 * 2000 - BROWSE_STRIP_PX,
+			1000 + 0.2 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
 		);
 		settle();
 		view.api.goToWord(1250);
 		view.api.goToWord(1800);
 		expect(viewport.scrollTop, "read already, the next jump lands there at once").toBe(
-			1000 + 0.2 * 2000 - BROWSE_STRIP_PX,
+			1000 + 0.2 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
 		);
 		settle();
 		expect(saves).toEqual([]);

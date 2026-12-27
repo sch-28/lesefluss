@@ -33,7 +33,6 @@ describe("hitAtWord (LESE-414.3)", () => {
 		],
 		marks: [],
 		index: 0,
-		isCapped: false,
 	};
 
 	it("lets Next show a hit ahead of the place first, then step on; Previous goes back from it", () => {
@@ -46,13 +45,20 @@ describe("hitAtWord (LESE-414.3)", () => {
 		expect(stepHit(hitAtWord(hits, 51), 1).index).toBe(2);
 	});
 
-	it("names no hit when the place lies past every loaded hit of a capped list (LESE-414)", () => {
-		const back = hitAtWord({ ...hits, isCapped: true }, 95);
-		expect(back).toMatchObject({ index: 2, isPast: true });
-		expect(stepHit(back, -1)).toMatchObject({ index: 2, isPast: false });
-		expect(stepHit(back, 1)).toMatchObject({ index: 0, isPast: false });
-		expect(hitAtWord({ ...hits, isCapped: true }, 30).isPast).toBeFalsy();
-		expect(hitAtWord(hits, 95).isPast).toBe(false);
+	const all = () => ({
+		...hits,
+		spans: [...hits.spans, { start: 130, end: 131 }, { start: 170, end: 171 }],
+	});
+
+	it("finds the rest of a stopped search when a step or the place passes its last hit (LESE-432.10)", () => {
+		const stopped: SearchHits = { ...hits, all };
+		const on = stepHit({ ...stopped, index: 2 }, 1);
+		expect(on.index).toBe(3);
+		expect(on.spans).toHaveLength(5);
+		expect(stepHit({ ...stopped, index: 0 }, -1).index).toBe(4);
+		expect(stepHit({ ...stopped, index: 1 }, 1)).toMatchObject({ index: 2, all });
+		expect(hitAtWord(stopped, 95)).toMatchObject({ index: 3, isAhead: true });
+		expect(hitAtWord(stopped, 200)).toMatchObject({ index: 4, isAhead: false });
 	});
 
 	it("makes current the hit at or after the word, else the last", () => {

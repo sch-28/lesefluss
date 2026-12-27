@@ -191,8 +191,8 @@ export async function commitBook(
 	const blobs = await toBlobImages(parsed);
 	const payload = blobs?.payload ?? parsed;
 	const pageFile =
-		!options.stored && payload.pageCount && payload.original
-			? await keepPageFile(payload.original)
+		!options.stored && payload.original && (payload.pageCount || blobs?.blobs.length)
+			? await keepFileFirst(payload.original)
 			: null;
 	const startedAt = performance.now();
 	try {
@@ -202,7 +202,7 @@ export async function commitBook(
 				addedAt,
 				size,
 				stored: options.stored ?? pageFile?.stored,
-				fingerprint: pageFile?.fingerprint,
+				fingerprint: payload.pageCount ? pageFile?.fingerprint : undefined,
 			}),
 			payload.content,
 			coverImage,
@@ -223,7 +223,7 @@ export async function commitBook(
 		throw err;
 	}
 	pageFile?.done();
-	if (pageFile && !pageFile.stored) {
+	if (payload.pageCount && pageFile && !pageFile.stored) {
 		const title = await liveTitle(id);
 		if (title !== null) options.onPageFileNotKept?.(title);
 	}
@@ -233,15 +233,19 @@ export async function commitBook(
 		`committed ${id}: ${size} bytes in ${Math.round(performance.now() - startedAt)} ms`,
 	);
 
-	// The book is readable now. A text book's original file copy and the image rows are
-	// megabytes over the native bridge, so they land after the Add book page
+	// The book is readable now. An imageless text book's original file copy and the image rows
+	// are megabytes over the native bridge, so they land after the Add book page
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
 	const fromDeviceFile = isFromDeviceFile(extras);
-	const backgroundWork = finishImportInBackground(id, payload, blobs, fromDeviceFile).then(() =>
-		linkImportedPages(id, payload.pageLeads),
-	);
+	const backgroundWork = finishImportInBackground(
+		id,
+		payload,
+		blobs,
+		fromDeviceFile,
+		!!pageFile?.stored,
+	).then(() => linkImportedPages(id, payload.pageLeads));
 	if (options.awaitBackgroundWork) await backgroundWork;
 	if (fromDeviceFile)
 		void backgroundWork
@@ -332,10 +336,10 @@ type PageFile = { stored?: StoredOriginal; fingerprint?: string; done: () => voi
 
 /**
  * Kept before the row exists, so a reload or kill never leaves a page book
- * without its file; a kill before the insert leaves only an unnamed file for
+ * without its file, nor a book with pictures without the file they are repaired from; a kill before the insert leaves only an unnamed file for
  * the start-up sweep. `done` lifts the sweep's hold once the row names the file.
  */
-async function keepPageFile(original: NonNullable<BookPayload["original"]>): Promise<PageFile> {
+async function keepFileFirst(original: NonNullable<BookPayload["original"]>): Promise<PageFile> {
 	const backend = platformBackend();
 	if (backend) {
 		try {
@@ -345,7 +349,7 @@ async function keepPageFile(original: NonNullable<BookPayload["original"]>): Pro
 				done: kept.done,
 			};
 		} catch (err) {
-			log.warn("book-import", "Failed to keep a page book's file; keeping book without it:", err);
+			log.warn("book-import", "Failed to keep the file before the row:", err);
 		}
 	}
 	return { fingerprint: await sha256OfBytes(original.bytes), done: () => {} };
@@ -362,15 +366,16 @@ function isFromDeviceFile(extras: ImportExtras): boolean {
 	return !extras.source && !extras.catalogId && !extras.sourceUrl && !extras.sourceConnectorId;
 }
 
-/** Everything but a page book's file, which `keepPageFile` kept before the insert. */
+/** Everything but the file when `isKept`: `keepFileFirst` kept it before the insert. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
 	fromDeviceFile: boolean,
+	isKept: boolean,
 ): Promise<void> {
 	if (payload.original && !payload.pageCount) {
-		const kept = await saveOriginalFile(id, payload.original);
+		const kept = isKept || (await saveOriginalFile(id, payload.original));
 		if (kept && payload.fileFormat === "pdf") await openNewPdfAsPages(id);
 		// Lazily: the upload pulls in the sync client, which an import does not need otherwise.
 		// A file from this device waits for its default place (`placeNewImport`), which queues it when that is this device.

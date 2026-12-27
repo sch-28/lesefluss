@@ -233,6 +233,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	}, [members, mode.kind]);
 	const create = queryHooks.useCreateCollectionWithBooks();
 	const edit = queryHooks.useEditCollection();
+	const restore = queryHooks.useRestoreBooksToCollection();
 	const isSaving = create.isPending || edit.isPending;
 
 	const added = useMemo(
@@ -372,6 +373,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		}
 		isLeavingRef.current = true;
 		leave();
+		if (collection && removed.length > 0) {
+			toast.success(`Removed ${books(removed.length)} from ${trimmed || collection.name}`, {
+				action: {
+					label: "Undo",
+					onClick: () => restore.mutate({ collection, bookIds: removed }),
+				},
+			});
+		}
 		if (displayChanged) {
 			const id = mode.id;
 			const isCard = display === "card";
@@ -565,7 +574,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					>
 						<ListOrdered className="size-5 shrink-0 text-muted-foreground" />
 						<span className="min-w-0 flex-1">
-							<span className="block font-medium text-sm">Import reading list</span>
+							<span className="block font-medium text-sm">Import reading order</span>
 							<span className="block text-muted-foreground text-xs">
 								Paste a list, load a link or pick a .cbl, as an ordered collection
 							</span>

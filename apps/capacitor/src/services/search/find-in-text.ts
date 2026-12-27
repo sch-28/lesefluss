@@ -5,8 +5,10 @@ import { type Folded, folded, type WordMatch, wordMatches, wordPattern } from ".
 /** One place the query is found: from its first matched word to its last, and each word's `[start, end)`. */
 export type TextHit = { start: number; end: number; matches: [number, number][] };
 
-/** Hits listed per book search; a list at the cap means at least that many. */
+/** Hits listed per book search, and per "Show more" in the open book. */
 export const BOOK_HIT_LIMIT = 100;
+/** Hits counted, marked and stepped through in the open book; the rest are found once a step reaches them. */
+export const BOOK_STEP_LIMIT = 5000;
 
 let cached: { text: string; folded: Folded; passages: Passage[] } | null = null;
 

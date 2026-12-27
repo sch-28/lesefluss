@@ -1,5 +1,6 @@
 import type { BookPayload } from "@lesefluss/book-import";
 import type { BookStatus } from "@lesefluss/core";
+import type { ImportSlot } from "../db/queries/collections";
 
 export type { BookPayload, Chapter, RawInput } from "@lesefluss/book-import";
 
@@ -66,6 +67,8 @@ export type StagedImport = {
 	cleanup?: () => void;
 	/** The collection the import was started from; the book joins it on commit or attach. */
 	targetCollectionId?: string;
+	/** The empty place of that collection the import was started from; the book takes it. */
+	targetSlot?: ImportSlot;
 	/** Held until `cleanup`, which drops it again unless a book row names it by then. */
 	stored?: StoredOriginal;
 	/** The browser did not grant persistent storage, so it may delete stored files. */

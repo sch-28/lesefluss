@@ -18,6 +18,7 @@ const editCollection = vi.fn(async (_vars: unknown) => {});
 const editMutate = vi.fn();
 const toastSuccess = vi.fn();
 const deleteCollection = vi.fn();
+const restoreBooks = vi.fn();
 const watchFolder = vi.fn(async () => "w1");
 const unwatchFolder = vi.fn(async () => {});
 vi.mock("../../../services/connectors/folder-watch", () => ({
@@ -100,6 +101,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
 		useImportReadingList: () => ({ mutateAsync: importList, reset: () => {}, isPending: false }),
 		useSetCollectionDisplay: () => ({ mutate: vi.fn() }),
+		useRestoreBooksToCollection: () => ({ mutate: restoreBooks }),
 		useDeleteCollection: () => ({ mutate: deleteCollection }),
 		useBulkBookActions: () => ({ run: vi.fn() }),
 		useEditCollection: () => ({
@@ -573,6 +575,17 @@ describe("CollectionBooksPage", () => {
 			id: "c1",
 			edit: { name: "Old books", ordered: true, add: ["b3"], remove: ["b2"] },
 		});
+		const [message, options] = toastSuccess.mock.calls[0] as [
+			string,
+			{ action: { label: string; onClick: () => void } },
+		];
+		expect(message).toBe("Removed 1 book from Old books");
+		expect(options.action.label).toBe("Undo");
+		options.action.onClick();
+		expect(restoreBooks).toHaveBeenCalledWith({
+			collection: expect.objectContaining({ id: "c1" }),
+			bookIds: ["b2"],
+		});
 	});
 
 	it("deletes the collection from the bottom of its edit form, books kept unless ticked (LESE-370)", async () => {
@@ -731,7 +744,7 @@ describe("CollectionBooksPage", () => {
 		await type("collection-name", "Draft");
 		await click(
 			button(
-				"Import reading listPaste a list, load a link or pick a .cbl, as an ordered collection",
+				"Import reading orderPaste a list, load a link or pick a .cbl, as an ordered collection",
 			),
 		);
 		expect(importList).not.toHaveBeenCalled();
@@ -749,10 +762,10 @@ describe("CollectionBooksPage", () => {
 
 	it("offers no reading list import when opened as a series or for an existing collection", async () => {
 		await open("/tabs/library/collections/new?series=true");
-		expect(body()).not.toContain("Import reading list");
+		expect(body()).not.toContain("Import reading order");
 		rendered.unmount();
 		await open("/tabs/library/collections/c1/edit");
-		expect(body()).not.toContain("Import reading list");
+		expect(body()).not.toContain("Import reading order");
 	});
 
 	it("leaves for the library's import sheet from Import new files", async () => {

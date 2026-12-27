@@ -30,7 +30,7 @@ function StylePicker({ drawing }: { drawing: PageDrawing }) {
 	const { color, width } = drawing.style;
 	return (
 		<div className="flex flex-col gap-3">
-			<fieldset className="flex gap-1">
+			<fieldset className="flex flex-wrap gap-1">
 				<legend className="sr-only">Colour</legend>
 				{MARK_COLOR_KEYS.map((key) => (
 					<IconButton
@@ -45,7 +45,7 @@ function StylePicker({ drawing }: { drawing: PageDrawing }) {
 					</IconButton>
 				))}
 			</fieldset>
-			<fieldset className="flex gap-1">
+			<fieldset className="flex flex-wrap gap-1">
 				<legend className="sr-only">Width</legend>
 				{MARK_WIDTHS.map((key) => (
 					<IconButton
@@ -88,7 +88,12 @@ export function StyleButton({
 					<ColourDot color={color} />
 				</IconButton>
 			</PopoverTrigger>
-			<PopoverContent side={side} align="center" sideOffset={8} className="w-auto p-2">
+			<PopoverContent
+				side={side}
+				align="center"
+				sideOffset={8}
+				className="w-auto max-w-[calc(100vw-1rem)] p-2"
+			>
 				<StylePicker drawing={drawing} />
 			</PopoverContent>
 		</Popover>

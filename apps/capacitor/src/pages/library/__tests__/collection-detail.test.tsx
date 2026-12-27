@@ -89,7 +89,9 @@ vi.mock("../../../components/social/collection-read-card", () => ({
 }));
 
 const { default: CollectionDetail } = await import("../collection-detail");
-const { collectionImportRequest } = await import("../collection-import-request");
+const { collectionImportRequest, slotFromParam, slotToParam, takeImportSlot } = await import(
+	"../collection-import-request"
+);
 
 const collection = (overrides: Record<string, unknown> = {}) => ({
 	id: "c1",
@@ -153,8 +155,14 @@ beforeEach(() => {
 	state.entries = [entry("x", 2)];
 	state.collection = collection();
 });
-afterEach(() => {
+/** The library page, which answers an import request a collection passed on. */
+function Library() {
+	collectionImportRequest.useHandler(() => {});
+	return null;
+}
+afterEach(async () => {
 	view?.unmount();
+	(await render(<Library />)).unmount();
 	view = undefined;
 });
 
@@ -312,6 +320,44 @@ describe("CollectionDetail", () => {
 			search: { collection: "c1" },
 			replace: true,
 		});
+	});
+
+	it("Import on a missing entry and on an empty number asks for a file for that place (LESE-432.9)", async () => {
+		state.collection = collection({ seriesKey: "saga" });
+		state.members = [member("a", 1), member("b", 4)];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		navigate.mockClear();
+		const [missing, gap] = document.body.querySelectorAll<HTMLElement>(
+			"[data-testid=collection-missing]",
+		);
+		await act(async () => gap.click());
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library",
+			search: { collection: "c1" },
+			replace: false,
+		});
+		expect(takeImportSlot()).toEqual({ collectionId: "c1", kind: "number", index: 3 });
+		expect(takeImportSlot(), "handed out once").toBeNull();
+
+		await act(async () => missing.click());
+		await act(async () => buttonNamed("Import").click());
+		expect(takeImportSlot()).toEqual({
+			collectionId: "c1",
+			kind: "entry",
+			entryId: "x",
+			index: 2,
+		});
+	});
+
+	it("an import place survives the storage page's address", () => {
+		const entryId = "0123456789abcdef";
+		const place = { collectionId: "c1", kind: "entry", entryId, index: null } as const;
+		expect(slotFromParam(slotToParam(place), "c1")).toEqual(place);
+		const number = { collectionId: "c1", kind: "number", index: 2.5 } as const;
+		expect(slotFromParam(slotToParam(number), "c1")).toEqual(number);
+		expect(slotFromParam("e-nothex", "c1")).toBeUndefined();
+		expect(slotFromParam("n-2", undefined)).toBeUndefined();
 	});
 
 	it("a watched storage folder shows no watch box, and Download all sits with the other actions (LESE-426)", async () => {

@@ -111,6 +111,27 @@ describe("the selection bar follows its selection (LESE-274)", () => {
 		expect(view.decorations.set).toHaveBeenLastCalledWith("selection", []);
 	});
 
+	it("is placed again when its buttons change with the saved highlight (LESE-432.11)", async () => {
+		const rects = vi.fn(() => [new DOMRect(330, 100, 60, 20)]);
+		const { asMarks } = stubView(rects);
+		const selection = { id: 1, words: { start: 1, end: 2 }, moving: false };
+		const r = await render(bar(asMarks, selection));
+		const button =
+			document.querySelector<HTMLElement>('[aria-label="Highlight"]') ??
+			[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Highlight");
+		const before = rects.mock.calls.length;
+		await r.rerender(bar(asMarks, selection));
+		expect(rects.mock.calls.length, "an unchanged bar stays").toBe(before);
+		db.add.mockImplementation((_row, on) => on?.onSuccess?.());
+		await act(async () => button?.click());
+		const styled = rects.mock.calls.length;
+		expect(styled).toBeGreaterThan(before);
+		db.highlights = [{ ...row(1, 2), id: db.add.mock.calls[0][0].id }];
+		await r.rerender(bar(asMarks, selection));
+		expect(rects.mock.calls.length, "Share came in with the saved row").toBeGreaterThan(styled);
+		r.unmount();
+	});
+
 	it("lets the word under a moving end be found through its own handles and toolbar", async () => {
 		const { asMarks } = stubView(() => [new DOMRect(10, 100, 60, 20)]);
 		const r = await render(bar(asMarks, { id: 1, words: { start: 1, end: 2 }, moving: true }));

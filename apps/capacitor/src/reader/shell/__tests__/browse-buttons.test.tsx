@@ -32,5 +32,9 @@ describe("the browse strip's Back button", () => {
 		view = await render(<BrowseButtons controller={controller} placeOf={() => "42%"} />);
 		const back = view.getButton("Back to 42%, the saved place");
 		expect(back.querySelector(".reader-browse-strip-place-total")).toBeNull();
+		expect(back.classList, "its arrow stays on a phone: LESE-432.10").toContain(
+			"reader-browse-strip-back",
+		);
+		expect(back.querySelector("svg")).not.toBeNull();
 	});
 });

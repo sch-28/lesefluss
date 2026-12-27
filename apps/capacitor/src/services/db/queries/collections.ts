@@ -20,7 +20,7 @@ import {
 	collectionEntries,
 	collections,
 } from "../schema";
-import { tombstoneEntriesOfCollection } from "./collection-entries";
+import { applyEntryLinks, tombstoneEntriesOfCollection } from "./collection-entries";
 
 // 16 bound columns per collection row stays under SQLite's 999 parameters.
 const CHUNK_SIZE = 62;
@@ -532,19 +532,29 @@ async function isCollectionOrdered(id: string): Promise<boolean> {
 	return row?.ordered ?? false;
 }
 
+const byTitle = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
 /**
  * A manual position comes first; otherwise a member's `updatedAt` is when it
  * joined, since a plain collection writes a membership row only when a book
- * joins or leaves. A #N cleared by a series write moves it too.
+ * joins or leaves. A #N cleared by a series write moves it too. Books that joined
+ * together go by title, 2 before 10.
  */
 async function numberUnnumberedMembers(collectionId: string, now: number): Promise<void> {
 	const members = await getCollectionMembers(collectionId);
+	const titleRows = await db
+		.select({ id: books.id, title: books.title })
+		.from(books)
+		.innerJoin(collectionBooks, eq(books.id, collectionBooks.bookId))
+		.where(eq(collectionBooks.collectionId, collectionId));
+	const titles = new Map(titleRows.map((row) => [row.id, row.title]));
 	const unnumbered = members
 		.filter((m) => m.seriesIndex === null)
 		.sort(
 			(a, b) =>
 				(a.position ?? Number.POSITIVE_INFINITY) - (b.position ?? Number.POSITIVE_INFINITY) ||
-				a.updatedAt - b.updatedAt,
+				a.updatedAt - b.updatedAt ||
+				byTitle.compare(titles.get(a.bookId) ?? "", titles.get(b.bookId) ?? ""),
 		)
 		.map((m) => m.bookId);
 	if (unnumbered.length === 0) return;
@@ -615,6 +625,57 @@ export async function appendBooksToCollection(
 	}
 	// After the add: a failed add leaves the book in its old series, not in none.
 	if (target?.seriesKey) await leaveOtherSeries(collectionId, fresh, now);
+}
+
+/** The empty place of a list an import was started from: a missing entry, or a number no book has. */
+export type ImportSlot = { collectionId: string } & (
+	| { kind: "entry"; entryId: string; index: number | null }
+	| { kind: "number"; index: number }
+);
+
+/**
+ * Puts a book on the empty place the reader imported it for. A place taken or
+ * removed in the meantime makes it an ordinary add at the end.
+ */
+export async function fillCollectionSlot(
+	slot: ImportSlot,
+	bookId: string,
+	now = serverNow(),
+): Promise<void> {
+	const { collectionId } = slot;
+	if (slot.kind === "entry") {
+		const [entry] = await db
+			.select()
+			.from(collectionEntries)
+			.where(and(eq(collectionEntries.id, slot.entryId), eq(collectionEntries.deleted, false)));
+		if (!entry) return appendBooksToCollection(collectionId, [bookId], now);
+		const { seriesIndex, position } = entry;
+		await applyEntryLinks(
+			[{ entryId: entry.id, collectionId, bookId, join: true, seriesIndex, position }],
+			now,
+		);
+	} else {
+		const [taken] = await db
+			.select({ bookId: collectionBooks.bookId })
+			.from(collectionBooks)
+			.innerJoin(books, and(eq(books.id, collectionBooks.bookId), eq(books.deleted, false)))
+			.where(
+				and(
+					eq(collectionBooks.collectionId, collectionId),
+					eq(collectionBooks.seriesIndex, slot.index),
+					ne(collectionBooks.bookId, bookId),
+					liveMember,
+				),
+			)
+			.limit(1);
+		if (taken) return appendBooksToCollection(collectionId, [bookId], now);
+		await addBooksToCollection(collectionId, [bookId], now, new Map([[bookId, slot.index]]));
+	}
+	const [target] = await db
+		.select({ seriesKey: collections.seriesKey })
+		.from(collections)
+		.where(eq(collections.id, collectionId));
+	if (target?.seriesKey) await leaveOtherSeries(collectionId, [bookId], now);
 }
 
 export async function getCollectionBookIds(collectionId: string): Promise<string[]> {

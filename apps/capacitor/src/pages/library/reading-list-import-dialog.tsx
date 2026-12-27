@@ -39,7 +39,7 @@ const UNPARSED_SHOWN = 20;
 export const TYPING_SETTLE_MS = 600;
 const ENTRIES_SHOWN = 5;
 
-/** A default name that no collection has yet: "Reading list 2" beside "Reading list". */
+/** A default name that no collection has yet: "Reading order 2" beside "Reading order". */
 export function unusedName(name: string, taken: readonly string[]): string {
 	const names = new Set(taken.map((n) => n.trim().toLowerCase()));
 	if (!names.has(name.toLowerCase())) return name;
@@ -146,7 +146,7 @@ export function ReadingListImportDialog({
 		} catch (err) {
 			if (!(err instanceof Error && err.message === "CANCELLED")) {
 				setLoaded(null);
-				setLoadError(errorMessage(err, "Couldn't load this reading list"));
+				setLoadError(errorMessage(err, "Couldn't load this reading order"));
 			}
 		} finally {
 			setIsLoading(false);
@@ -171,7 +171,7 @@ export function ReadingListImportDialog({
 			onOpenChange={(next) => {
 				if (!next) onClose();
 			}}
-			title="Import reading list"
+			title="Import reading order"
 			description="Paste a list with one issue per line, load a reading order from comicbookreadingorders.com, or pick a ComicRack .cbl file."
 			dismissable={!isCreating}
 			contentClassName="sm:max-w-xl"
@@ -191,7 +191,7 @@ export function ReadingListImportDialog({
 					)}
 				>
 					<SegmentedControl
-						aria-label="Reading list source"
+						aria-label="Reading order source"
 						value={source}
 						onValueChange={changeSource}
 						options={SOURCES}
@@ -200,7 +200,7 @@ export function ReadingListImportDialog({
 
 					{source === "paste" && (
 						<textarea
-							aria-label="Reading list"
+							aria-label="Reading order"
 							rows={preview ? 3 : 6}
 							value={text}
 							onChange={(e) => setText(e.target.value)}

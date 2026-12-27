@@ -286,6 +286,31 @@ describe("library search view (LESE-9.1)", () => {
 		expect(router.state.location.search).toEqual({ at: 42 });
 	});
 
+	it("Enter opens the first hit, on a wide screen the one the arrows moved to (LESE-432.11)", async () => {
+		search.answer = groupsFor;
+		const key = (name: string) =>
+			act(async () => {
+				input().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+			});
+		const router = await open("/tabs/library/search?q=dune");
+		await flush();
+		await key("Enter");
+		await flush();
+		expect(router.state.location.pathname).toBe("/tabs/reader/b1");
+		view?.unmount();
+
+		wide.on = true;
+		const wideRouter = await open("/tabs/library/search?q=dune");
+		await flush();
+		await key("ArrowUp");
+		await key("ArrowDown");
+		await key("ArrowDown");
+		expect(view?.container.querySelector("[aria-current]")?.textContent).toContain("the dune 1");
+		await key("Enter");
+		await flush();
+		expect(wideRouter.state.location.search).toEqual({ at: 42 });
+	});
+
 	it("shows a hint before typing and says when nothing matches", async () => {
 		search.answer = () => [];
 		await open("/tabs/library/search");

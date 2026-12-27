@@ -12,6 +12,8 @@ import { CLOSED, type SheetState } from "./use-sheets";
 type Props = {
 	book: Book;
 	text: string;
+	/** The char offset of the word on screen. */
+	viewChar: number;
 	sheets: SheetState;
 	setSheets: (next: SheetState) => void;
 	chapters: Chapter[];
@@ -41,6 +43,7 @@ export function ReaderSheets(props: Props) {
 				isOpen={sheets.search}
 				onClose={close}
 				content={props.text}
+				fromChar={props.viewChar}
 				onJump={props.searchHits.start}
 				highlights={highlights}
 				wordCount={props.wordCount}

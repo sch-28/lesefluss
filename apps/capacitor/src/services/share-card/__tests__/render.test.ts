@@ -233,6 +233,12 @@ describe("quote wrapping", () => {
 		}
 	});
 
+	it("a long run without spaces does not shrink a quote (LESE-432.11)", () => {
+		const sizeOf = (quote: string) => drawnQuoteLines(quote, "story")[0]?.font;
+		const spaced = "Die Katze schlief.";
+		expect(sizeOf(`猫。 ${"吾輩は猫である".repeat(5)}`)).toBe(sizeOf(spaced));
+	});
+
 	it("shrinks a quote with a long word rather than break the word", () => {
 		const word = "Geschwindigkeitsbegrenzungsüberschreitung";
 		for (const format of ["story", "square"] as const) {

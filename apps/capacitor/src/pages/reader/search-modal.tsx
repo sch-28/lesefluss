@@ -1,9 +1,15 @@
+import { Button } from "@lesefluss/ui/button";
 import { useMemo, useRef, useState } from "react";
 import { BOOK_KIND_LABEL } from "@/components/search/kinds";
 import { SearchSheet } from "@/components/search/search-sheet";
 import type { Highlight } from "@/services/db/schema";
 import { searchBookHighlights } from "@/services/search/book-search";
-import { BOOK_HIT_LIMIT, findInText, type TextHit } from "@/services/search/find-in-text";
+import {
+	BOOK_HIT_LIMIT,
+	BOOK_STEP_LIMIT,
+	findInText,
+	type TextHit,
+} from "@/services/search/find-in-text";
 import type {
 	SearchResult as Hit,
 	SearchGroup,
@@ -24,6 +30,8 @@ export interface SearchModalProps {
 	/** A jump preview to a highlight's word: the saved place stays until Read here. */
 	onJumpWord: (word: number) => void;
 	initialQuery?: string;
+	/** The char offset of the place on screen: a long list offers the next hit from there. */
+	fromChar?: number;
 	/** Where a hit is, by its char offset or word; its share of the book by default. */
 	placeOf?: { char: (offset: number) => string; word: (word: number) => string } | null;
 	/** Why there is nothing to search, in place of the results. */
@@ -49,11 +57,14 @@ export function hitSnippet(content: string, hit: TextHit): Marked {
 		: line;
 }
 
-/** The text hits as rows, each at its char offset (its id) and where it is. */
-function textGroup(content: string, query: string, placeOf: (offset: number) => string) {
-	const found = findInText(content, query);
-	if (found.length === 0) return null;
-	const items = found.map(
+/** The first `rows` text hits, each at its char offset (its id) and where it is, with the count of all. */
+function textGroup(
+	content: string,
+	found: readonly TextHit[],
+	rows: number,
+	placeOf: (offset: number) => string,
+): SearchGroup {
+	const items = found.slice(0, rows).map(
 		(hit): Hit => ({
 			kind: "text",
 			id: String(hit.start),
@@ -67,13 +78,12 @@ function textGroup(content: string, query: string, placeOf: (offset: number) => 
 			date: null,
 		}),
 	);
-	const group: SearchGroup = {
+	return {
 		kind: "text",
-		count: items.length,
-		isCapped: items.length === BOOK_HIT_LIMIT,
+		count: found.length,
+		isCapped: found.length === BOOK_STEP_LIMIT,
 		items,
 	};
-	return group;
 }
 
 /** Search inside the open book: its text, and its highlights and notes. */
@@ -96,23 +106,32 @@ export default function SearchModal(props: SearchModalProps) {
 	if (!isOpen) lastInitialRef.current = undefined;
 
 	const query = normalizeQuery(input);
-	const { placeOf } = props;
-	const groups = useMemo(() => {
-		const text = textGroup(content, query, (offset) =>
+	const [rows, setRows] = useState(BOOK_HIT_LIMIT);
+	const [listedQuery, setListedQuery] = useState(query);
+	if (query !== listedQuery) {
+		setListedQuery(query);
+		setRows(BOOK_HIT_LIMIT);
+	}
+	const { placeOf, fromChar = 0 } = props;
+	const hits = useMemo(() => findInText(content, query, BOOK_STEP_LIMIT), [content, query]);
+	const charPlace = useMemo(
+		() => (offset: number) =>
 			placeOf ? placeOf.char(offset) : formatPercent(Math.round((offset / content.length) * 100)),
-		);
+		[content, placeOf],
+	);
+	const groups = useMemo(() => {
 		const found = searchBookHighlights(highlights, query, wordCount);
 		const marks = placeOf
 			? found.map((h) => (h.word === null ? h : { ...h, place: placeOf.word(h.word) }))
 			: found;
 		return [
-			...(text ? [text] : []),
+			...(hits.length > 0 ? [textGroup(content, hits, rows, charPlace)] : []),
 			...(marks.length > 0
 				? [{ kind: "highlight" as const, count: marks.length, items: marks }]
 				: []),
 		];
-	}, [content, query, highlights, wordCount, placeOf]);
-	const isCapped = groups[0]?.kind === "text" && groups[0].isCapped;
+	}, [content, query, hits, rows, charPlace, highlights, wordCount, placeOf]);
+	const next = hits.length > BOOK_HIT_LIMIT ? hits.find((hit) => hit.end > fromChar) : undefined;
 
 	const open = (hit: Hit) => {
 		if (hit.kind === "text") onJump(Number(hit.id), query);
@@ -136,11 +155,32 @@ export default function SearchModal(props: SearchModalProps) {
 			labels={BOOK_KIND_LABEL}
 			onOpen={open}
 			status={props.status}
+			lead={
+				next &&
+				next !== hits[0] && (
+					<Button
+						variant="outline"
+						className="mb-3 w-full md:w-fit"
+						onClick={() => {
+							onJump(next.start, query);
+							onClose();
+						}}
+					>
+						Next hit from here
+						<span className="font-normal text-muted-foreground">{charPlace(next.start)}</span>
+					</Button>
+				)
+			}
 			note={
-				isCapped && (
-					<p className="m-0 pt-3 text-muted-foreground text-xs">
-						Only the first {BOOK_HIT_LIMIT} hits in the text are listed.
-					</p>
+				(kind === "text" || groups.length === 1) &&
+				hits.length > rows && (
+					<Button
+						variant="ghost"
+						className="mt-3 w-full md:w-fit"
+						onClick={() => setRows((shown) => shown + BOOK_HIT_LIMIT)}
+					>
+						Show more hits
+					</Button>
 				)
 			}
 			onCloseAutoFocus={props.onCloseAutoFocus}

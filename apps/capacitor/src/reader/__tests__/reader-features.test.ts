@@ -33,7 +33,7 @@ function book() {
 }
 
 describe("search hits", () => {
-	it("marks the current hit's own words apart, none past a capped list (LESE-416.1)", () => {
+	it("marks the current hit's own words apart (LESE-416.1)", () => {
 		const model = book();
 		const apart = searchHits(model.text, model.wordChars, "p1w2 p1w7", -1);
 		const hits = searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p1w3"));
@@ -41,7 +41,6 @@ describe("search hits", () => {
 		expect(currentMarks(apart)).toEqual(apart.marks);
 		expect(currentMarks(hits)).toEqual([{ start: 13, end: 14 }]);
 		expect(currentMarks(stepHit(hits, 1))).toEqual([{ start: 14, end: 15 }]);
-		expect(currentMarks({ ...hits, isPast: true })).toEqual([]);
 	});
 
 	it("marks each hit's words, a hit of several words spanning them all", () => {
@@ -70,7 +69,19 @@ describe("search hits", () => {
 		if (!hits) return;
 		expect(stepHit({ ...hits, index: 9 }, 1).index).toBe(0);
 		expect(stepHit({ ...hits, index: 0 }, -1).index).toBe(9);
-		expect(hits.isCapped).toBe(false);
+		expect(hits.all).toBeUndefined();
+	});
+
+	it("counts on past its limit only once a step or the place needs it (LESE-432.10)", () => {
+		const model = book();
+		const capped = searchHits(model.text, model.wordChars, "p1", -1, 4);
+		expect(capped?.spans).toHaveLength(4);
+		if (!capped) return;
+		const next = stepHit({ ...capped, index: 3 }, 1);
+		expect(next.index).toBe(4);
+		expect(next.spans).toHaveLength(10);
+		const far = model.text.indexOf("p1w7");
+		expect(searchHits(model.text, model.wordChars, "p1", far, 4)).toMatchObject({ index: 7 });
 	});
 
 	it("starts a jump from inside or past the hits at the next hit, else the last", () => {

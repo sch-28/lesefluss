@@ -14,6 +14,9 @@ import { watchStripScrolls } from "./strip-scrolls";
 import { spotTop } from "./strip-spot";
 import { stripWordAim } from "./strip-word-aim";
 
+/** Between the browse row and the line a jump lands on. */
+export const LINE_GAP_PX = 12;
+
 export type StripView = ReturnType<typeof attachStripView>;
 
 /**
@@ -84,7 +87,10 @@ export function attachStripView(
 				show(page, null);
 				return turned.top;
 			}
-			const y = strip.yOf(aimOf(kept)) - insetOf(kept);
+			const aim = aimOf(kept);
+			const inset = insetOf(kept);
+			// A line lands clear of the browse row; a page's top meets it.
+			const y = strip.yOf(aim) - inset - (inset && aim.fraction > 0 ? LINE_GAP_PX : 0);
 			const top = strip.aim(y - kept.offsetPx * strip.zoomLevel());
 			show(placeOf(kept.word).page, kept.word);
 			return top;

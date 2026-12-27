@@ -90,9 +90,9 @@ describe("ImportSheet reading list entry", () => {
 	it("offers a .cbl import and starts it on tap", async () => {
 		const onPick = vi.fn();
 		const text = await renderMenu("folder", onPick);
-		expect(text).toContain("Import reading list");
+		expect(text).toContain("Import reading order");
 		const { click } = await import("../../../test/render");
-		await click(view?.getButton(/Import reading list/) as HTMLButtonElement);
+		await click(view?.getButton(/Import reading order/) as HTMLButtonElement);
 		expect(onPick).toHaveBeenCalledTimes(1);
 	});
 });

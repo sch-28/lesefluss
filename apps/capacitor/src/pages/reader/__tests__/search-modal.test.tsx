@@ -105,6 +105,36 @@ describe("the search inside a book", () => {
 		expect(calls.onJump).toHaveBeenCalledTimes(1);
 	});
 
+	it("reaches every hit of a common word: more rows, and the next one from the place on screen (LESE-432.10)", async () => {
+		const calls = { onJump: vi.fn(), onJumpWord: vi.fn(), onClose: vi.fn() };
+		const long = Array.from({ length: 250 }, (_, i) => `needle ${i} hay.`).join(" ");
+		const at = long.indexOf("180 hay");
+		view = await render(
+			<SearchModal
+				isOpen
+				content={long}
+				fromChar={at}
+				highlights={[]}
+				wordCount={750}
+				{...calls}
+			/>,
+		);
+		await type("needle");
+		const chips = [...document.querySelectorAll("[data-slot=filter-chip]")];
+		expect(
+			chips.map((c) => c.textContent),
+			"All would repeat the only kind",
+		).toEqual(["Text250"]);
+		expect(rows()).toHaveLength(100);
+		await click(view?.getButton("Show more hits") as HTMLButtonElement);
+		await click(view?.getButton("Show more hits") as HTMLButtonElement);
+		expect(rows()).toHaveLength(250);
+		expect(view?.queryButton("Show more hits")).toBeNull();
+		await click(view?.getButton(/^Next hit from here/) as HTMLButtonElement);
+		expect(calls.onJump).toHaveBeenCalledWith(long.indexOf("needle 181"), "needle");
+		expect(calls.onClose).toHaveBeenCalledTimes(1);
+	});
+
 	it("opens as a panel at the right with a mouse on a wide screen and from the bottom on touch", async () => {
 		pointer.isDesktop = true;
 		await open();
