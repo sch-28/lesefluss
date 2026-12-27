@@ -57,18 +57,40 @@ describe("the library's not-synced line (LESE-422)", () => {
 		view = await render(<Library />);
 		expect(view.text()).toBe("");
 		await failTimes(1);
-		expect(view.text()).toContain(`Not synced since ${formatSince(HOURS_AGO)}`);
+		expect(view.text()).toContain(
+			`Not synced since ${formatSince(HOURS_AGO)}. Your changes are only on this device for now. · Retry`,
+		);
+		expect(view.text()).not.toMatch(/safe|saved/i);
 		await act(async () => view?.getButton("Retry").click());
 		expect(onRetry).toHaveBeenCalledOnce();
 		await act(() => recordSyncSuccess());
 		expect(view.text()).toBe("");
 	});
 
+	it("adds no second period after a time that ends in one", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const clock = vi.spyOn(Date.prototype, "toLocaleTimeString").mockReturnValue("8:05 p.m.");
+		try {
+			// Same day, so the line shows a clock time.
+			vi.setSystemTime(new Date(2026, 11, 21, 21, 0));
+			await act(() => recordSyncSuccess(new Date(2026, 11, 21, 20, 5).getTime()));
+			view = await render(<Library />);
+			await failTimes(1);
+			expect(view.text()).toContain(".m. Your changes are only on this device for now.");
+			expect(view.text()).not.toContain("..");
+		} finally {
+			clock.mockRestore();
+			vi.useRealTimers();
+		}
+	});
+
 	it("says not synced yet when this account never synced", async () => {
 		await act(() => _resetSyncHealthForTests());
 		view = await render(<Library />);
 		await failTimes(1);
-		expect(view.text()).toContain("Not synced yet");
+		expect(view.text()).toContain(
+			"Not synced yet. Your changes are only on this device for now. · Retry",
+		);
 	});
 
 	it("shows after one failure once the last good sync turns 30 min old", async () => {

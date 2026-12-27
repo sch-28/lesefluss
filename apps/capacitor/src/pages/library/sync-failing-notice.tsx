@@ -33,6 +33,9 @@ export function useSyncFailingNotice(isLoggedIn: boolean) {
 	};
 }
 
+// Some locales end a time in a period ("8:05 p.m.").
+const withPeriod = (text: string) => (text.endsWith(".") ? text : `${text}.`);
+
 export function SyncFailingNotice({
 	lastSyncedAt,
 	isSyncing,
@@ -50,11 +53,16 @@ export function SyncFailingNotice({
 			icon={<CloudOff className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
 			onDismiss={onDismiss}
 		>
-			{lastSyncedAt === null ? "Not synced yet" : `Not synced since ${formatSince(lastSyncedAt)}`}
-			{" · "}
-			<NoticeAction onClick={onRetry} disabled={isSyncing}>
-				<BusyLabel isBusy={isSyncing} label="Retry" busyLabel="Retrying…" />
-			</NoticeAction>
+			{withPeriod(
+				lastSyncedAt === null ? "Not synced yet" : `Not synced since ${formatSince(lastSyncedAt)}`,
+			)}
+			{" Your changes are only on this device for now."}{" "}
+			<span className="whitespace-nowrap">
+				{"· "}
+				<NoticeAction onClick={onRetry} disabled={isSyncing}>
+					<BusyLabel isBusy={isSyncing} label="Retry" busyLabel="Retrying…" />
+				</NoticeAction>
+			</span>
 		</NoticeBar>
 	);
 }

@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -304,6 +305,22 @@ describe("sharing a list with a friend", () => {
 				'2 books from "Home NAS" link up for your friend once this device can reach "Home NAS" again.',
 				'One book from "Office" links up for your friend once a device connected to "Office" has read it. Not connected here.',
 			]);
+		});
+		it("says native devices read the books on Wi-Fi (LESE-423)", async () => {
+			const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+			try {
+				await showWith([book("b1", "Men at Arms"), book("b2", "Feet of Clay")]);
+				expect(text("share-collection-later")).toBe(
+					"2 books from your storage link up for your friend a little later, once this device has read them on Wi-Fi.",
+				);
+				view.unmount();
+				await showWith([book("b1", "Men at Arms")]);
+				expect(text("share-collection-later")).toBe(
+					"One book from your storage links up for your friend a little later, once this device has read it on Wi-Fi.",
+				);
+			} finally {
+				native.mockRestore();
+			}
 		});
 	});
 

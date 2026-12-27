@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Button } from "@lesefluss/ui/button";
 import { useEffect, useState } from "react";
 import {
@@ -60,6 +61,13 @@ export function ShareStorageNotes({
 		};
 	}, [unreadKey]);
 
+	// Only native reads wait for Wi-Fi (the queue's mayRead).
+	const onWifi = Capacitor.isNativePlatform() && (
+		<>
+			{" on "}
+			<span className="whitespace-nowrap">Wi-Fi</span>
+		</>
+	);
 	const connectionOf = new Map(connections.map((c) => [c.id, c]));
 	const later: UnreadStorageBook[] = [];
 	const waiting = new Map<string, { connection: StorageConnection; count: number }>();
@@ -87,8 +95,9 @@ export function ShareStorageNotes({
 			{later.length > 0 && (
 				<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-later">
 					{later.length === 1
-						? "One book from your storage links up for your friend a little later, once this device has read it."
-						: `${formatCount(later.length)} books from your storage link up for your friend a little later, once this device has read them.`}
+						? "One book from your storage links up for your friend a little later, once this device has read it"
+						: `${formatCount(later.length)} books from your storage link up for your friend a little later, once this device has read them`}
+					{onWifi}.
 				</p>
 			)}
 			{[...waiting.values()].map(({ connection, count }) => (
