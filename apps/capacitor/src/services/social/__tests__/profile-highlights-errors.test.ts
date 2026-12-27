@@ -13,6 +13,9 @@ describe("highlightShareErrorMessage", () => {
 			highlightShareErrorMessage(refused(409, "book_limit")),
 		);
 		expect(highlightShareErrorMessage(refused(403, "suspended"))).toMatch(/suspend/i);
+		expect(highlightShareErrorMessage(refused(409, "highlight_removed"))).toMatch(
+			/removed after a report/,
+		);
 		expect(highlightShareErrorMessage(refused(429))).toMatch(/try again|too many|later/i);
 	});
 

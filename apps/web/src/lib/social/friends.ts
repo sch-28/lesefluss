@@ -23,6 +23,7 @@ import {
 } from "~/db/schema";
 import { sharesActiveBuddyRead } from "./buddy-read-eligibility";
 import { SocialError } from "./errors";
+import { activeHandleOwner } from "./handle";
 import { runHooks, socialHooks } from "./hooks";
 // These listen to the events emitted below; importing them here makes sure
 // they are registered before the first event fires.
@@ -203,14 +204,6 @@ async function isAtOutgoingRequestCap(exec: DbExecutor, me: string, now: Date): 
 	return (outgoing?.n ?? 0) >= MAX_PENDING_OUTGOING_REQUESTS;
 }
 
-async function handleOwner(exec: DbExecutor, handle: string): Promise<string | null> {
-	const [row] = await exec
-		.select({ userId: socialProfile.userId })
-		.from(socialProfile)
-		.where(eq(socialProfile.handle, handle));
-	return row?.userId ?? null;
-}
-
 /**
  * A friend request to whoever holds this exact handle now. Every case that
  * must not tell the sender more (no such handle, a malformed one, a block
@@ -233,16 +226,14 @@ export async function sendFriendRequestByHandle(
 	// Before the handle is looked up, so at the cap a taken handle answers like a free one.
 	if (await isAtOutgoingRequestCap(db, me, now)) throw new SocialError("limit_reached");
 
-	const targetId = await handleOwner(db, handle);
+	const targetId = await activeHandleOwner(db, handle);
 	if (!targetId) throw new SocialError("not_found");
 	return db.transaction(async (tx) => {
 		await lockUsers(tx, me, targetId);
 		// The handle may have moved to someone else before the lock.
-		if ((await handleOwner(tx, handle)) !== targetId) throw new SocialError("not_found");
+		if ((await activeHandleOwner(tx, handle)) !== targetId) throw new SocialError("not_found");
 		const outcome = await requestWithin(tx, me, targetId, now, true);
-		const target = (await loadSocialUsers(tx, [targetId])).get(targetId);
-		if (!target) throw new SocialError("not_found");
-		return { outcome, person: identityOf(target) };
+		return { outcome, handle };
 	});
 }
 

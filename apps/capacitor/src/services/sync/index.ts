@@ -53,6 +53,7 @@ import {
 	serverReadsAllOriginalFormats,
 	serverSendsPictureDelta,
 	serverSharesConnectors,
+	serverSharesHighlights,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesFolderWatch,
@@ -145,7 +146,7 @@ import {
 	serverMovesPlacesNow,
 	setServerMovesPlaces,
 } from "./server-place-moves";
-import { setServerSharesConnectors } from "./server-shares";
+import { setServerSharesConnectors, setServerSharesHighlights } from "./server-shares";
 import { setServerYieldsTextOriginals } from "./server-text-originals";
 import {
 	clearToken,
@@ -1097,6 +1098,10 @@ export async function pullSync(): Promise<Set<string>> {
 			() => {},
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
+		await setServerSharesHighlights(serverSharesHighlights(data.serverCapabilities)).catch(
+			() => {},
+		);
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesHighlights });
 		await setServerMovesPlaces(serverMovesPlaces(data.serverCapabilities)).catch(() => {});
 		await setServerYieldsTextOriginals(serverYieldsTextOriginals(data.serverCapabilities)).catch(
 			() => {},

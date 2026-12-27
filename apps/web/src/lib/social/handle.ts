@@ -6,7 +6,7 @@ import {
 	validateHandle,
 } from "@lesefluss/core";
 import { and, eq, isNull } from "drizzle-orm";
-import { db, type Tx } from "~/db";
+import { type DbExecutor, db, type Tx } from "~/db";
 import { user } from "~/db/auth-schema";
 import { type SocialHandle, socialHandle, socialProfile } from "~/db/schema";
 import { isUniqueViolation } from "~/lib/db-errors";
@@ -33,6 +33,15 @@ function isHandleFreeFor(row: SocialHandle | undefined, userId: string, now: Dat
 	if (!row.releasedAt) return row.userId === userId;
 	if (daysLeft(row.releasedAt, HANDLE_RELEASE_HOLD_DAYS, now) <= 0) return true;
 	return row.reclaimable && row.userId === userId;
+}
+
+/** Who holds this normalized handle now, by its `social_handle` primary key. */
+export async function activeHandleOwner(exec: DbExecutor, handle: string): Promise<string | null> {
+	const [row] = await exec
+		.select({ userId: socialHandle.userId })
+		.from(socialHandle)
+		.where(and(eq(socialHandle.handle, handle), isNull(socialHandle.releasedAt)));
+	return row?.userId ?? null;
 }
 
 function normalizeOrReject(raw: string): string {

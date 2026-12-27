@@ -104,7 +104,7 @@ export function useAddFriendByHandle() {
 /** What the add-by-handle field says after a send. */
 export function addByHandleMessage(result: AddFriendByHandleResult): string {
 	if (result.outcome === "own_handle") return "That's your own handle.";
-	const name = `${result.person.name} (@${result.person.handle})`;
+	const name = `@${result.handle}`;
 	switch (result.outcome) {
 		case "sent":
 			return `Friend request sent to ${name}.`;

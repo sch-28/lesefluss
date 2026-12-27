@@ -1,5 +1,5 @@
 import { FIRST_CONTENT_REV, MAX_CONTENT_REV, textChangedSince } from "./book-revisions";
-import { PICTURE_DELTA_CAPABILITY } from "./sync-pictures";
+import { PICTURE_DELTA_CAPABILITY, PICTURES_CAPABILITY } from "./sync-pictures";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -25,7 +25,9 @@ export type SyncCapability =
 	| typeof STORAGE_COPIES_CAPABILITY
 	| typeof ORIGINAL_FORMATS_V2_CAPABILITY
 	| typeof TEXT_ORIGINALS_YIELD_CAPABILITY
-	| typeof PICTURE_DELTA_CAPABILITY;
+	| typeof PICTURE_DELTA_CAPABILITY
+	| typeof PICTURES_CAPABILITY
+	| typeof HIGHLIGHT_SHARES_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -113,6 +115,13 @@ export const ORIGINAL_FORMATS_V2_CAPABILITY = "original-formats:v2";
  */
 export const TEXT_ORIGINALS_YIELD_CAPABILITY = "text-originals-yield";
 
+/**
+ * A server that shares highlights with friends (social highlight-shares).
+ * Only a server lists it: a client stops asking which highlights it shares once
+ * a pull found a server without it, so an older server is not asked on every page view.
+ */
+export const HIGHLIGHT_SHARES_CAPABILITY = "highlight-shares";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -126,6 +135,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	PAGE_COMMENTS_CAPABILITY,
 	STORAGE_COPIES_CAPABILITY,
 	ORIGINAL_FORMATS_V2_CAPABILITY,
+	PICTURES_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
@@ -135,6 +145,7 @@ export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	PLACE_MOVES_CAPABILITY,
 	TEXT_ORIGINALS_YIELD_CAPABILITY,
 	PICTURE_DELTA_CAPABILITY,
+	HIGHLIGHT_SHARES_CAPABILITY,
 ];
 
 /**
@@ -179,6 +190,10 @@ export function serverReadsAllOriginalFormats(
 
 export function serverSharesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(CONNECTOR_SHARING_CAPABILITY) ?? false;
+}
+
+export function serverSharesHighlights(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(HIGHLIGHT_SHARES_CAPABILITY) ?? false;
 }
 
 export function serverMovesPlaces(serverCapabilities: readonly string[] | undefined): boolean {

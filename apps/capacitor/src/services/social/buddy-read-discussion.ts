@@ -14,6 +14,7 @@ import { queries } from "../db/queries";
 import type { Highlight } from "../db/schema";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
+import { pushBeforeShare } from "./profile-highlights";
 
 // Without it the server takes this client for one that only holds a book's first revision.
 const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
@@ -192,7 +193,7 @@ export const useDiscussionSettings = (id: string) =>
  * The server only knows a highlight after a push, and only accepts one with
  * its text. A highlight made before text was stored gets it filled in here.
  */
-export function useShareHighlight(buddyReadId: string, syncNow: () => Promise<void>) {
+export function useShareHighlight(buddyReadId: string) {
 	const client = useQueryClient();
 	return useDiscussionMutation(
 		buddyReadId,
@@ -205,7 +206,7 @@ export function useShareHighlight(buddyReadId: string, syncNow: () => Promise<vo
 				});
 				await client.invalidateQueries({ queryKey: bookKeys.highlights(input.highlight.bookId) });
 			}
-			await syncNow();
+			await pushBeforeShare();
 			return discussionClient.share({ buddyReadId, highlightId: input.highlight.id });
 		},
 	);

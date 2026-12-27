@@ -292,7 +292,7 @@ export type AddFriendByHandleOutcome =
 
 export type AddFriendByHandleResult =
 	| { outcome: "own_handle" }
-	| { outcome: Exclude<AddFriendByHandleOutcome, "own_handle">; person: SocialIdentity };
+	| { outcome: Exclude<AddFriendByHandleOutcome, "own_handle">; handle: string };
 
 /** Strips a leading @ and surrounding space; case is left to the server's lookup. */
 export function handleFromInput(raw: string): string {
@@ -710,6 +710,8 @@ export function profileHighlightErrorMessage(reason: string | undefined): string
 			return `You can share at most ${PROFILE_HIGHLIGHTS_PER_BOOK} highlights per book.`;
 		case "not_shareable":
 			return "Highlights of this book can't be shared.";
+		case "highlight_removed":
+			return "This highlight was removed after a report and cannot be shared again.";
 		case "suspended":
 			return "Sharing is suspended for your account. Check your inbox for details.";
 		default:

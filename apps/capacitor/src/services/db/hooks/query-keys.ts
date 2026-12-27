@@ -314,6 +314,7 @@ export const syncKeys = {
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,
 	serverSharesConnectors: ["sync", "server-shares-connectors"] as const,
+	serverSharesHighlights: ["sync", "server-shares-highlights"] as const,
 	serverMovesPlaces: ["sync", "server-moves-places"] as const,
 };
 

@@ -11,6 +11,7 @@ import {
 	ORIGINAL_FORMATS_V2_CAPABILITY,
 	originalFormatFor,
 	type PageOptions,
+	PICTURES_CAPABILITY,
 	parseHavePictures,
 	parseHaveRevs,
 	parseSyncCapabilities,
@@ -183,7 +184,7 @@ function getUserSyncData(
 	sessionTombstonesSince: number | null = null,
 	capabilities: ReadonlySet<string> = new Set(),
 	haveRevs: ReadonlyMap<string, HaveRev> = new Map(),
-	havePictures: HavePictures = new Map(),
+	havePictures: HavePictures | null = null,
 ): Promise<SyncResponse> {
 	return db.transaction(
 		(tx) =>
@@ -279,7 +280,7 @@ async function readUserSyncData(
 	sessionTombstonesSince: number | null,
 	capabilities: ReadonlySet<string>,
 	haveRevs: ReadonlyMap<string, HaveRev>,
-	havePictures: HavePictures,
+	havePictures: HavePictures | null,
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -833,7 +834,7 @@ export async function answerPull(
 		Number.isSafeInteger(since) && since >= 0 ? since : null,
 		capabilities,
 		parseHaveRevs(haveRevs),
-		parseHavePictures(havePictures),
+		capabilities.has(PICTURES_CAPABILITY) ? parseHavePictures(havePictures) : null,
 	);
 	return Response.json({
 		...data,
@@ -844,12 +845,14 @@ export async function answerPull(
 
 /**
  * Absent until a reader picks a cover, so an untouched book costs the pull
- * nothing, and absent too when the client holds this revision already.
+ * nothing, and absent too when the client holds this revision already or
+ * reads no pictures (`havePictures` null).
  */
 function customCoverFields(
 	b: { bookId: string; customCover: string | null; customCoverUpdatedAt: Date | null },
-	havePictures: HavePictures,
+	havePictures: HavePictures | null,
 ): Pick<SyncResponseBook, "customCover" | "customCoverUpdatedAt"> {
+	if (!havePictures) return {};
 	// A null stamp tells a client that listed a cover the server lacks to push it;
 	// leaving the fields out would read as "held".
 	if (!b.customCoverUpdatedAt)
@@ -862,8 +865,9 @@ function customCoverFields(
 /** Absent when the client holds the same picture: an absent image keeps the client's. */
 function glossaryImageField(
 	e: { entryId: string; image: string | null },
-	havePictures: HavePictures,
+	havePictures: HavePictures | null,
 ): Pick<SyncGlossaryEntry, "image"> {
+	if (!havePictures) return {};
 	const held = havePictures.get(glossaryPictureKey(e.entryId));
 	if (e.image && held !== undefined && held === pictureFingerprint(e.image)) return {};
 	return { image: e.image };
