@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import type { PageRect } from "./page-content";
 import type { PageRenderer, PageSize } from "./page-renderer";
 
@@ -25,11 +25,18 @@ export function wholeSize(renderer: PageRenderer, index: number): PageSize | nul
 		: size;
 }
 
+const WHOLE_PAGE: PageRect = { x: 0, y: 0, width: 1, height: 1 };
+const ShownPart = createContext(WHOLE_PAGE);
+
+/** The part of the page a trimmed page's layers show, in fractions of the whole page. */
+export const useShownPart = () => useContext(ShownPart);
+
 /** What lies on the whole page (`crop` its part shown), clipped to that part. */
 export function CropBox({ crop, children }: { crop: PageRect | null; children: ReactNode }) {
 	if (!crop) return children;
 	return (
-		<div className="absolute inset-0 overflow-hidden" {...{ [CROP_CLIP]: "" }}>
+		// Clip, not hidden: focus scrolls a hidden box, which would move the marks off their page.
+		<div className="absolute inset-0 overflow-clip" {...{ [CROP_CLIP]: "" }}>
 			<div
 				className="absolute"
 				style={{
@@ -39,7 +46,7 @@ export function CropBox({ crop, children }: { crop: PageRect | null; children: R
 					height: `${100 / crop.height}%`,
 				}}
 			>
-				{children}
+				<ShownPart.Provider value={crop}>{children}</ShownPart.Provider>
 			</div>
 		</div>
 	);

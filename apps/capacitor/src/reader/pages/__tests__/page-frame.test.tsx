@@ -67,7 +67,7 @@ describe("CropBox (LESE-284)", () => {
 			</CropBox>,
 		);
 		const clip = view.container.querySelector<HTMLElement>(`[${CROP_CLIP}]`);
-		expect(clip?.className).toContain("overflow-hidden");
+		expect(clip?.className).toContain("overflow-clip");
 		const whole = view.container.querySelector('[data-testid="overlay"]')?.parentElement;
 		expect(whole?.style.left).toBe("-12.5%");
 		expect(whole?.style.top).toBe("-40%");

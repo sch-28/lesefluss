@@ -3,6 +3,7 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { Pencil, Trash2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { PageMarkColor, PageMarkWidth } from "@/services/db/schema";
+import { useShownPart } from "../crop-box";
 import { turnedPoint } from "./mark-coords";
 import {
 	MARK_COLORS,
@@ -11,29 +12,16 @@ import {
 	type MarkShape,
 	NOTE_FONT_OF_PAGE,
 	NOTE_INK,
-	type NoteGeom,
 	type PageMark,
 } from "./mark-model";
 import { type Bounds, shownBounds } from "./mark-shapes";
 import { editNote, NOTE_ID } from "./mark-tools";
+import { noteBoxStyle } from "./note-box-style";
 import type { PageDrawing } from "./page-drawing";
 
 type Note = Extract<MarkShape, { kind: "text" }>;
 /** A picked mark's buttons go below it when it sits this near the page's top. */
 const NEAR_TOP = 0.15;
-
-/** A note's place and size on the shown page: its letters scale with the page, upright whatever its turn. */
-function noteBoxStyle(geom: NoteGeom, rotation: PageRotation): CSSProperties {
-	const at = turnedPoint(geom.x / MARK_UNITS, geom.y / MARK_UNITS, rotation);
-	const unit = rotation === 90 || rotation === 270 ? "cqh" : "cqw";
-	const width = `${(geom.w / MARK_UNITS) * 100}${unit}`;
-	return {
-		left: `min(${at.x * 100}%, calc(100% - ${width}))`,
-		top: `${at.y * 100}%`,
-		width,
-		maxHeight: `${(1 - at.y) * 100}%`,
-	};
-}
 
 // ui-rules-allow: inline-style-type -- a note is reader content and scales with its page
 function notePaperStyle(color: PageMarkColor, width: PageMarkWidth, rotation: PageRotation) {
@@ -62,8 +50,9 @@ function NoteBox({
 	isPicked?: boolean;
 	children?: ReactNode;
 }) {
+	const part = useShownPart();
 	return (
-		<div className="absolute flex flex-col" style={noteBoxStyle(note.geom, rotation)}>
+		<div className="absolute flex flex-col" style={noteBoxStyle(note, rotation, part)}>
 			<div
 				{...(id ? { [NOTE_ID]: id } : {})}
 				data-testid="page-note"
@@ -136,11 +125,15 @@ function PickedShape({ drawing, mark }: { drawing: PageDrawing; mark: PageMark }
 }
 
 function NoteEditor({ drawing, rotation }: { drawing: PageDrawing; rotation: PageRotation }) {
+	const part = useShownPart();
 	const editor = drawing.marks.note();
 	if (!editor) return null;
 	const { color, width } = editor.style;
 	return (
-		<div className="absolute flex flex-col" style={noteBoxStyle(editor.geom, rotation)}>
+		<div
+			className="absolute flex flex-col"
+			style={noteBoxStyle({ geom: editor.geom, width }, rotation, part)}
+		>
 			<textarea
 				key={`${editor.markId}:${editor.geom.x}:${editor.geom.y}`}
 				// biome-ignore lint/a11y/noAutofocus: the note is written where it was just placed

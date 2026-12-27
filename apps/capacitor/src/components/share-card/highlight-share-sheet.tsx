@@ -9,6 +9,7 @@ import {
 	AtSign,
 	BookOpenText,
 	Check,
+	EyeOff,
 	Loader2,
 	LogIn,
 	RotateCw,
@@ -40,6 +41,7 @@ import {
 import { asksServerHighlightShares } from "@/services/sync/server-shares";
 import { SharedHighlightQuote } from "../social/shared-highlight-quote";
 import { toast } from "../toast";
+import { friendsShareReach } from "./friends-share-reach";
 import { ShareCardSheet } from "./share-card-sheet";
 
 /** The highlight's text: stored, or taken from the local book for rows that predate the column. */
@@ -159,6 +161,7 @@ function FriendsStep({
 	block,
 	fix,
 	isOnline,
+	reach,
 	existing,
 	onRetryProfile,
 	isRetryingProfile,
@@ -172,6 +175,8 @@ function FriendsStep({
 	block: string | null;
 	fix: keyof typeof FIXES | null;
 	isOnline: boolean;
+	/** Null while the own profile is not loaded, which also blocks the share. */
+	reach: ReturnType<typeof friendsShareReach> | null;
 	existing: OwnHighlightShare | undefined;
 	onRetryProfile: () => void;
 	isRetryingProfile: boolean;
@@ -195,7 +200,7 @@ function FriendsStep({
 			{ highlight, text, includeNote: includeNote && !!note, isSpoiler, isShared: !!existing },
 			{
 				onSuccess: () => {
-					toast.success(existing ? "Changes saved" : "Shared with your friends");
+					toast.success(existing ? "Changes saved" : (reach?.sharedToast ?? "Shared"));
 					onDone();
 				},
 				onError: (err) => setError(highlightShareErrorMessage(err)),
@@ -214,11 +219,16 @@ function FriendsStep({
 	};
 
 	const fixAction = fix ? FIXES[fix] : null;
+	const leaveFor = (
+		to: "/tabs/settings/social/visibility" | "/tabs/settings/sync" | "/tabs/social",
+	) => {
+		onDone();
+		void navigate({ to });
+	};
 	const runFix = () => {
 		if (!fixAction) return;
 		if (!fixAction.to) return onRetryProfile();
-		onDone();
-		void navigate({ to: fixAction.to });
+		leaveFor(fixAction.to);
 	};
 
 	return (
@@ -235,7 +245,7 @@ function FriendsStep({
 					</span>
 				)}
 				<DrawerDescription className="sr-only">
-					Share this highlight on your profile and in your friends' feeds.
+					Share this highlight with your friends.
 				</DrawerDescription>
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5">
@@ -247,10 +257,28 @@ function FriendsStep({
 						<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 						{block}
 					</p>
+				) : reach?.isVisible === false ? (
+					<div
+						className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-3"
+						data-testid="friends-share-hidden"
+					>
+						<p className="m-0 flex items-start gap-2 font-medium text-sm">
+							<EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+							{reach.text}
+						</p>
+						<Button
+							variant="outline"
+							className="self-start"
+							disabled={isBusy}
+							onClick={() => leaveFor("/tabs/settings/social/visibility")}
+						>
+							Change who sees it
+						</Button>
+					</div>
 				) : (
 					<p className="m-0 flex items-start gap-2 text-muted-foreground text-sm">
 						<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-						Shown on your profile and in your friends' feeds. Only friends can see it.
+						{reach?.text}
 					</p>
 				)}
 				<SharedHighlightQuote
@@ -317,19 +345,21 @@ function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
 	const shares = useOwnHighlightShares(isLoggedIn && hasHandle);
 	const isShareLookupOn = isLoggedIn && hasHandle && asksServerHighlightShares(serverSharing);
 	const { data: settings } = queryHooks.useSettings();
+	const existing = shares.data?.shares.find((s) => s.highlightId === highlight.id);
 	return {
 		isLoggedIn,
 		isProfileFailed,
 		retryProfile: () => void profile.refetch(),
 		isRetryingProfile: profile.isFetching,
 		hasHandle,
+		reach: profile.data ? friendsShareReach(profile.data, !!existing) : null,
 		isOnline,
 		isServerSharing: serverSharing !== false,
 		isShareStateUnknown: isShareLookupOn && shares.isError && !shares.data,
 		isHighlightSyncOn: settings?.syncHighlights ?? true,
 		isBookSynced: !!book && !book.deleted && isSyncEligible(book),
 		isSuspended: shares.data?.sharingSuspended ?? false,
-		existing: shares.data?.shares.find((s) => s.highlightId === highlight.id),
+		existing,
 		isLoading:
 			isLoggedIn &&
 			(profile.isPending ||
@@ -418,6 +448,7 @@ export function HighlightShareSheet({
 				block={block}
 				fix={friendsShareFix(blockState)}
 				isOnline={friends.isOnline}
+				reach={friends.reach}
 				existing={friends.existing}
 				onRetryProfile={friends.retryProfile}
 				isRetryingProfile={friends.isRetryingProfile}

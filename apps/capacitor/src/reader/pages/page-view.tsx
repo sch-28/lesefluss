@@ -156,7 +156,7 @@ export function PageView(props: Props) {
 	return (
 		<div
 			ref={host}
-			className="relative flex min-h-0 flex-1 touch-none select-none overflow-hidden px-4 py-3"
+			className="relative flex min-h-0 flex-1 touch-none select-none overflow-clip px-4 py-3"
 			data-testid="reader-pages"
 			data-page={index + 1}
 			data-spread={spread.length > 1 ? spread.map((page) => page + 1).join("-") : undefined}

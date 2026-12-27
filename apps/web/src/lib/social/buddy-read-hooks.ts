@@ -1,12 +1,8 @@
+import type { Tx } from "~/db";
 import { cancelInvitesBetween } from "./buddy-reads";
-import { socialHooks } from "./hooks";
 
-// A pending invite needs the friendship to be taken, so its end frees the seat
-// and removes the item instead of leaving a dead invite until it expires.
-socialHooks.onFriendshipRemoved.push(async (tx, a, b) => {
+// A pending invite needs the friendship to be taken, so its end (or a block) frees the
+// seat and removes the item instead of leaving a dead invite until it expires.
+export async function withdrawBuddyInvites(tx: Tx, a: string, b: string): Promise<void> {
 	await cancelInvitesBetween(tx, a, b, new Date());
-});
-
-socialHooks.onBlock.push(async (tx, blockerId, blockedId) => {
-	await cancelInvitesBetween(tx, blockerId, blockedId, new Date());
-});
+}

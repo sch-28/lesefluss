@@ -8,6 +8,9 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 const state = vi.hoisted(() => ({
 	isLoggedIn: true,
 	handle: "jan" as string | null,
+	visibility: "friends",
+	showHighlights: true,
+	feedEnabled: true,
 	profileFailed: false,
 	refetchProfile: vi.fn(),
 	isOnline: true,
@@ -42,7 +45,16 @@ vi.mock("../../../services/social/profile", () => ({
 	useOwnSocialProfile: () =>
 		state.profileFailed
 			? { data: undefined, isPending: false, isError: true, refetch: state.refetchProfile }
-			: { data: { handle: state.handle }, isPending: false, isError: false },
+			: {
+					data: {
+						handle: state.handle,
+						visibility: state.visibility,
+						showHighlights: state.showHighlights,
+						feedEnabled: state.feedEnabled,
+					},
+					isPending: false,
+					isError: false,
+				},
 }));
 vi.mock("../../../services/social/profile-highlights", () => ({
 	highlightShareErrorMessage: () => "You can share at most 20 highlights per book.",
@@ -89,6 +101,7 @@ vi.mock("@lesefluss/ui/drawer", () => {
 	};
 });
 
+const { toast } = await import("../../toast");
 const { HighlightShareSheet, friendsShareBlockReason, friendsShareFix } = await import(
 	"../highlight-share-sheet"
 );
@@ -115,6 +128,9 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	state.isLoggedIn = true;
 	state.handle = "jan";
+	state.visibility = "friends";
+	state.showHighlights = true;
+	state.feedEnabled = true;
 	state.profileFailed = false;
 	state.refetchProfile.mockReset();
 	state.isOnline = true;
@@ -229,6 +245,40 @@ describe("HighlightShareSheet", () => {
 		expect(v.text()).toContain("Only friends can see it.");
 	});
 
+	it("says a private profile hides the highlight and leads to the visibility setting (LESE-432.3)", async () => {
+		state.visibility = "private";
+		state.shareMutate.mockImplementation((_input, opts: { onSuccess: () => void }) =>
+			opts.onSuccess(),
+		);
+		const v = await open();
+		await click(v.getButton("Share with friends"));
+		expect(v.text()).toContain("Your profile is private, so friends can't see this highlight.");
+		expect(v.text()).not.toContain("in your friends' feeds");
+		await click(v.getButton("Share with friends"));
+		expect(toast.success).toHaveBeenLastCalledWith(
+			"Shared, but hidden while your profile is private",
+		);
+		await v.unmount();
+		const again = await open();
+		await click(again.getButton("Share with friends"));
+		await click(again.getButton("Change who sees it"));
+		expect(state.navigate).toHaveBeenCalledWith({ to: "/tabs/settings/social/visibility" });
+	});
+
+	it("says what friends get when only the highlights section or the feed is off (LESE-432.3)", async () => {
+		state.feedEnabled = false;
+		const v = await open();
+		await click(v.getButton("Share with friends"));
+		expect(v.text()).toContain("Shown on your profile. Only friends can see it.");
+		expect(v.queryButton("Change who sees it")).toBeNull();
+		await v.unmount();
+		state.showHighlights = false;
+		const again = await open();
+		await click(again.getButton("Share with friends"));
+		expect(again.text()).toContain("Shared highlights are switched off on your profile");
+		expect(again.getButton("Change who sees it").disabled).toBe(false);
+	});
+
 	it("leads a signed-out reader to sign in, with the options off", async () => {
 		state.isLoggedIn = false;
 		const v = await open(highlight({ note: "Darrow!" }));
@@ -271,6 +321,7 @@ describe("HighlightShareSheet", () => {
 		await click(v.getButton("Edit friends share"));
 		expect(v.getButton("Save changes").disabled).toBe(true);
 		expect(v.getButton("Unshare").disabled).toBe(false);
+		expect(v.text()).toContain("Shown on your profile. Only friends can see it.");
 	});
 
 	it("saves changed options on an existing share without a fresh sync", async () => {

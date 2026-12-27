@@ -1,0 +1,205 @@
+import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
+import { expect, type Page, test } from "@playwright/test";
+import { openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { PHONE } from "./position/fixtures";
+
+/** Text notes and strokes by touch on a PDF's page, whole and with its margins cropped (LESE-432). */
+test.use({ viewport: PHONE, hasTouch: true });
+
+const TITLE = "Wide Margins";
+const LINES = Array.from({ length: 40 }, (_, i) => [
+	{ x: 170, text: `Line ${i + 1}: the harbour was quiet all that morning.` },
+]);
+
+async function openPages(page: Page, options: { cropMargins: boolean }) {
+	await resetStorage(page);
+	await page.goto("/tabs/library");
+	await page.getByRole("button", { name: "Add book" }).click();
+	const chooser = page.waitForEvent("filechooser");
+	await page
+		.getByRole("menuitem", { name: /^Import file/ })
+		.or(page.getByRole("button", { name: /^Import file/ }))
+		.click();
+	await (await chooser).setFiles({
+		name: "margins.pdf",
+		mimeType: "application/pdf",
+		buffer: Buffer.from(buildPdf({ title: TITLE, pages: [[LINES]] })),
+	});
+	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
+	await expect(page.locator(`[data-book-title="${TITLE}"]`)).toHaveCount(1, { timeout: 20_000 });
+	await openBookFromLibrary(page, TITLE);
+	const bookId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+	await page.evaluate(
+		async ([id, pageOptions]) => {
+			localStorage.setItem(`lesefluss:page-layout:${id}`, "single");
+			localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "pages" }));
+			localStorage.setItem("lesefluss:draw-hint-seen", "1");
+			await window.__lesefluss_e2e_db?.execute(
+				`UPDATE books SET page_options = '${pageOptions}' WHERE id = '${id}'`,
+			);
+		},
+		[bookId, JSON.stringify({ direction: "ltr", coverAlone: true, ...options })],
+	);
+	await page.goto(`/tabs/reader/${bookId}`);
+	await expect(page.getByTestId("page-view-page")).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator("[data-crop-clip]")).toHaveCount(options.cropMargins ? 1 : 0);
+	return bookId;
+}
+
+async function pickTool(page: Page, tool: string) {
+	await page.getByTestId("draw-tool").tap();
+	await page.getByTestId(`draw-tool-${tool}`).tap();
+	await expect(page.getByTestId("draw-tool-sheet")).toHaveCount(0);
+}
+
+const editor = (page: Page) => page.getByTestId("note-editor");
+
+/** Past the mouse events a tap's touch end is followed by, which is when a note lost its focus. */
+const settled = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+	);
+
+async function shownPage(page: Page) {
+	const box = await page.getByTestId("page-view-page").boundingBox();
+	if (!box) throw new Error("no page shown");
+	return box;
+}
+
+type Mark = { kind: string; text: string | null; geom: string };
+const marksOf = (page: Page, bookId: string) =>
+	page.evaluate(
+		(id) =>
+			window.__lesefluss_e2e_db?.query(
+				`SELECT kind, text, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
+			),
+		bookId,
+	) as Promise<Mark[]>;
+
+/** How far each clipped or zoomed box above the marks was scrolled: focus must never move one. */
+const scrolled = (page: Page) =>
+	page.evaluate(() => {
+		const found: number[] = [];
+		let node = document.querySelector("[data-marks-surface]");
+		while (node) {
+			if (node.scrollLeft || node.scrollTop) found.push(node.scrollLeft, node.scrollTop);
+			node = node.parentElement;
+		}
+		return found;
+	});
+
+for (const cropMargins of [false, true]) {
+	test(`a tap with the Text tool opens a note that takes typing, left, middle and right (LESE-432.2)${cropMargins ? ", margins cropped" : ""}`, async ({
+		page,
+	}) => {
+		const bookId = await openPages(page, { cropMargins });
+		await page.getByTestId("draw-start").tap();
+		await pickTool(page, "text");
+		const box = await shownPage(page);
+		for (const [i, side] of [0.08, 0.5, 0.94].entries()) {
+			await page.touchscreen.tap(box.x + box.width * side, box.y + box.height * (0.3 + i * 0.15));
+			await settled(page);
+			await expect(editor(page), `tapped at ${side}`).toBeFocused();
+			await page.keyboard.type(`note ${i}`);
+			expect(await scrolled(page)).toEqual([]);
+			const paper = await editor(page).boundingBox();
+			expect(paper?.x).toBeGreaterThanOrEqual(box.x - 1);
+			expect((paper?.x ?? 0) + (paper?.width ?? 0)).toBeLessThanOrEqual(box.x + box.width + 1);
+			await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.85);
+			await expect(editor(page)).toHaveCount(0);
+		}
+		await expect
+			.poll(async () => (await marksOf(page, bookId)).map((mark) => mark.text).sort())
+			.toEqual(["note 0", "note 1", "note 2"]);
+	});
+}
+
+test("a tap outside an empty note closes it and keeps nothing (LESE-432.2)", async ({ page }) => {
+	const bookId = await openPages(page, { cropMargins: false });
+	await page.getByTestId("draw-start").tap();
+	await pickTool(page, "text");
+	const box = await shownPage(page);
+	await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.3);
+	await settled(page);
+	await expect(editor(page)).toBeFocused();
+	await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.7);
+	await settled(page);
+	await expect(editor(page)).toHaveCount(0);
+	expect(await marksOf(page, bookId)).toEqual([]);
+});
+
+test("a stroke right after a note at the right edge of a cropped page is kept where it was drawn (LESE-432.4)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: true });
+	await page.getByTestId("draw-start").tap();
+	await pickTool(page, "text");
+	const box = await shownPage(page);
+	const surface = await page.locator("[data-marks-surface]").boundingBox();
+	if (!surface) throw new Error("no marks layer");
+	await page.touchscreen.tap(box.x + box.width * 0.96, box.y + box.height * 0.3);
+	await settled(page);
+	await expect(editor(page)).toBeFocused();
+	await page.keyboard.type("edge");
+	await pickTool(page, "pen");
+	const from = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.6 };
+	const to = { x: box.x + box.width * 0.7, y: from.y };
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: "touchStart" | "touchMove" | "touchEnd", at?: typeof from) =>
+		cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
+	await touch("touchStart", from);
+	for (let i = 1; i <= 5; i++)
+		await touch("touchMove", { x: from.x + ((to.x - from.x) * i) / 5, y: from.y });
+	await touch("touchEnd");
+	await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(2);
+	const pen = (await marksOf(page, bookId)).find((mark) => mark.kind === "pen");
+	const { pts } = JSON.parse(pen?.geom ?? "{}") as { pts: number[] };
+	const unit = (x: number) => ((x - surface.x) / surface.width) * 10_000;
+	expect(Math.abs(pts[0] - unit(from.x))).toBeLessThan(30);
+	expect(Math.abs((pts.at(-2) ?? 0) - unit(to.x))).toBeLessThan(30);
+	expect(await scrolled(page)).toEqual([]);
+});
+
+test("cropped margins that hide a drawing say so and can be shown again (LESE-432.4)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: false });
+	const hint = page.getByTestId("cropped-drawings-hint");
+	await page.getByTestId("draw-start").tap();
+	await pickTool(page, "text");
+	const box = await shownPage(page);
+	await page.touchscreen.tap(box.x + box.width * 0.02, box.y + box.height * 0.3);
+	await settled(page);
+	await page.keyboard.type("in the margin");
+	await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.8);
+	await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
+	await expect(hint).toHaveCount(0);
+	await page.evaluate(
+		(id) =>
+			window.__lesefluss_e2e_db?.execute(
+				`UPDATE books SET page_options = '{"direction":"ltr","coverAlone":true,"cropMargins":true}' WHERE id = '${id}'`,
+			),
+		bookId,
+	);
+	await page.reload();
+	await expect(hint).toBeVisible({ timeout: 20_000 });
+	const free = await hint.boundingBox();
+	await page.getByRole("button", { name: "More actions" }).tap();
+	await page
+		.getByText(/^(Search|Find)/)
+		.first()
+		.tap();
+	const search = page.getByRole("dialog", { name: "Search" });
+	await search.getByRole("searchbox").fill("harbour");
+	await search
+		.getByRole("button", { name: /harbour/ })
+		.first()
+		.tap();
+	await expect(page.getByRole("toolbar", { name: "Search hits" })).toBeVisible();
+	expect((await hint.boundingBox())?.y, "search hits leave the hint in place").toBe(free?.y);
+	await hint.getByRole("button", { name: "Show margins" }).tap();
+	await expect(page.locator("[data-crop-clip]")).toHaveCount(0);
+	await expect(hint).toHaveCount(0);
+	await expect(page.getByTestId("page-note")).toBeVisible();
+});

@@ -33,7 +33,7 @@ export function DrawHint() {
 	return (
 		<div
 			role="status"
-			className="absolute top-3 left-1/2 z-10 flex w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 items-center gap-3 rounded-2xl border border-border bg-background py-2 pr-2 pl-4 shadow-md"
+			className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-border bg-background py-2 pr-2 pl-4 shadow-md"
 			data-testid="draw-hint"
 		>
 			<div className="min-w-0 flex-1">

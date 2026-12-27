@@ -29,6 +29,7 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 	const current = useRef(drawing);
 	current.current = drawing;
 	const isOn = drawing !== null;
+	const isOpeningNote = useRef(false);
 	const arbiter = useMemo(() => {
 		if (!isOn) return null;
 		let gesture: ToolGesture | null = null;
@@ -63,6 +64,7 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 				const ended = gesture;
 				clear();
 				ended?.end();
+				isOpeningNote.current = !!current.current?.marks.note();
 			},
 			cancel() {
 				gesture?.cancel();
@@ -92,6 +94,17 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 			if (event.code === "Space") arbiter.setSpaceHeld(false);
 		};
 		const onBlur = () => arbiter.setSpaceHeld(false);
+		const onPress = () => {
+			isOpeningNote.current = false;
+		};
+		// A touch's own mouse events follow its end: the one that opened a note would take its focus, and so close it.
+		const keepFocus = (event: MouseEvent) => {
+			if (!isOpeningNote.current) return;
+			isOpeningNote.current = false;
+			if (!(event.target instanceof HTMLTextAreaElement)) event.preventDefault();
+		};
+		window.addEventListener("pointerdown", onPress, true);
+		window.addEventListener("mousedown", keepFocus, true);
 		window.addEventListener("keydown", onDown);
 		window.addEventListener("keyup", onUp);
 		window.addEventListener("blur", onBlur);
@@ -100,6 +113,8 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 		return () => {
 			for (const type of ["touchstart", "touchmove", "wheel"])
 				window.removeEventListener(type, holdStill, still);
+			window.removeEventListener("pointerdown", onPress, true);
+			window.removeEventListener("mousedown", keepFocus, true);
 			window.removeEventListener("keydown", onDown);
 			window.removeEventListener("keyup", onUp);
 			window.removeEventListener("blur", onBlur);

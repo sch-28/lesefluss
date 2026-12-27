@@ -25,10 +25,6 @@ import { sharesActiveBuddyRead } from "./buddy-read-eligibility";
 import { SocialError } from "./errors";
 import { activeHandleOwner } from "./handle";
 import { runHooks, socialHooks } from "./hooks";
-// These listen to the events emitted below; importing them here makes sure
-// they are registered before the first event fires.
-import "./collection-share-hooks";
-import "./inbox-hooks";
 import { nowReadingFor } from "./profile-view";
 import {
 	canInteract,

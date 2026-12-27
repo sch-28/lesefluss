@@ -11,7 +11,6 @@ import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
 import type { PositionController } from "../position/types";
 import { ChromeFrame } from "./chrome-frame";
-import { DrawHint } from "./draw-hint";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PageNav } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
@@ -21,6 +20,7 @@ import { usePageColumns } from "./page-columns";
 import { PageContents } from "./page-contents";
 import { DrawRail } from "./page-drawing-controls";
 import { useHasPageSheet } from "./page-highlights-tab";
+import { PageHints } from "./page-hints";
 import { usePageReaderBack } from "./page-reader-back";
 import { NO_TEXT, type PageSearchSource, usePageSearch } from "./page-search";
 import { PausableView, type ShownPause } from "./pausable-view";
@@ -154,11 +154,11 @@ export function PageChrome({
 						/>
 					}
 				>
+					<PageHints book={book} drawing={drawing} pages={pages} shown={spread ?? [page]} />
 					<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
 						{children}
 					</PausableView>
 					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} hasText={hasText} />}
-					{drawing.isOn && <DrawHint />}
 					{status}
 				</ChromeFrame>
 				{search.sheet}

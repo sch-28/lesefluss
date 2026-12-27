@@ -45,7 +45,6 @@ import {
 	loadSocialUsers,
 	type SocialUser,
 } from "./relationship";
-import "./buddy-read-hooks";
 
 const DAY_MS = 86_400_000;
 
