@@ -1392,7 +1392,7 @@ const Library: React.FC = () => {
 				onPickFolder={() => setBatchImportOpen(true)}
 				onPickClipboard={imports.importFromClipboard}
 				onPickUrl={() => setUrlModalOpen(true)}
-				onPickReadingList={readingList.importReadingList}
+				onPickReadingList={() => readingList.importReadingList()}
 				onPickStorage={() => navigate({ to: "/tabs/library/storage" })}
 			/>
 			{readingList.dialog}

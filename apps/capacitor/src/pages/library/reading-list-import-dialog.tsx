@@ -9,10 +9,12 @@ import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { Label } from "@lesefluss/ui/label";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
+import { cn } from "@lesefluss/ui/utils";
 import { FileUp } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { EntryDialog } from "../../components/entry-dialog";
 import { useSyncContext } from "../../contexts/sync-context";
+import { useDesktopOverlay } from "../../hooks/use-media-query";
 import { pickReadingListFile } from "../../services/book-import/sources/file-picker";
 import { fetchReadingOrderUrl, readReadingListFile } from "../../services/reading-list-import";
 import { formatCount } from "../../utils/format-number";
@@ -32,6 +34,18 @@ const SOURCES = [
 ] as const;
 
 const UNPARSED_SHOWN = 20;
+const ENTRIES_SHOWN = 5;
+
+/** A default name that no collection has yet: "Reading list 2" beside "Reading list". */
+export function unusedName(name: string, taken: readonly string[]): string {
+	const names = new Set(taken.map((n) => n.trim().toLowerCase()));
+	if (!names.has(name.toLowerCase())) return name;
+	for (let n = 2; ; n++) {
+		const suffix = ` ${n}`;
+		const candidate = `${name.slice(0, COLLECTION_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
+		if (!names.has(candidate.toLowerCase())) return candidate;
+	}
+}
 
 function errorMessage(err: unknown, fallback: string): string {
 	const code = err instanceof Error ? err.message : "";
@@ -53,18 +67,26 @@ function pastedPreview(text: string): { preview: Preview | null; error: string |
 /**
  * Where a reading list comes in: pasted lines, a reading-order page, or a .cbl.
  * Every source ends in the same preview, and only Create makes the collection.
+ * `initialName`, the name already typed for the collection, wins over the
+ * list's own; `takenNames` keep the default from repeating a collection's name.
+ * On desktop the body keeps one height and Create one place for every source.
  */
 export function ReadingListImportDialog({
 	open,
 	isCreating,
+	initialName = "",
+	takenNames = [],
 	onClose,
 	onCreate,
 }: {
 	open: boolean;
 	isCreating: boolean;
+	initialName?: string;
+	takenNames?: readonly string[];
 	onClose: () => void;
 	onCreate: (list: ReadingListDraft) => void;
 }) {
+	const isDesktop = useDesktopOverlay();
 	const { isLoggedIn } = useSyncContext();
 	const [source, setSource] = useState<Source>("paste");
 	const [text, setText] = useState("");
@@ -72,8 +94,10 @@ export function ReadingListImportDialog({
 	const [loaded, setLoaded] = useState<Preview | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
-	const [name, setName] = useState<string | null>(null);
+	const typedName = initialName.trim() || null;
+	const [name, setName] = useState<string | null>(typedName);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the dialog opens
 	useEffect(() => {
 		if (!open) return;
 		setSource("paste");
@@ -81,28 +105,32 @@ export function ReadingListImportDialog({
 		setUrl("");
 		setLoaded(null);
 		setLoadError(null);
-		setName(null);
+		setName(typedName);
 	}, [open]);
 
 	const deferredText = useDeferredValue(text);
 	const pasted = useMemo(() => pastedPreview(deferredText), [deferredText]);
 	const preview = source === "paste" ? pasted.preview : loaded;
 	const error = source === "paste" ? pasted.error : loadError;
-	const listName = (name ?? preview?.name ?? "").trim();
+	const defaultName = useMemo(
+		() => (preview ? unusedName(preview.name, takenNames) : ""),
+		[preview, takenNames],
+	);
+	const listName = (name ?? defaultName).trim();
 	const canCreate = !isCreating && !isLoading && !!preview?.entries.length && listName.length > 0;
 
 	const changeSource = (next: Source) => {
 		setSource(next);
 		setLoaded(null);
 		setLoadError(null);
-		setName(null);
+		setName(typedName);
 	};
 
 	const load = async (read: () => Promise<Preview>) => {
 		setIsLoading(true);
 		setLoadError(null);
 		setLoaded(null);
-		setName(null);
+		setName(typedName);
 		try {
 			setLoaded(await read());
 		} catch (err) {
@@ -139,100 +167,118 @@ export function ReadingListImportDialog({
 		>
 			<form
 				noValidate
-				className="flex flex-col gap-3"
+				className={cn("flex flex-col gap-3", isDesktop && "h-[min(28rem,calc(100dvh-16rem))]")}
 				onSubmit={(e) => {
 					e.preventDefault();
 					if (canCreate && preview) onCreate({ name: listName, entries: preview.entries });
 				}}
 			>
-				<SegmentedControl
-					aria-label="Reading list source"
-					value={source}
-					onValueChange={changeSource}
-					options={SOURCES}
-					disabled={isCreating || isLoading}
-				/>
-
-				{source === "paste" && (
-					<textarea
-						aria-label="Reading list"
-						rows={6}
-						value={text}
-						onChange={(e) => setText(e.target.value)}
-						disabled={isCreating}
-						placeholder={"Avengers Vol. 5 #1-3\nNew Avengers Vol. 3 #1 (2013)\nInfinity (Event)"}
-						className={`${textareaClass} max-h-[30dvh] resize-y`}
+				<div
+					className={cn(
+						"flex flex-col gap-3",
+						isDesktop && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1 [&>*]:shrink-0",
+					)}
+				>
+					<SegmentedControl
+						aria-label="Reading list source"
+						value={source}
+						onValueChange={changeSource}
+						options={SOURCES}
+						disabled={isCreating || isLoading}
 					/>
-				)}
 
-				{source === "url" &&
-					(isLoggedIn ? (
-						<div className="flex gap-2">
-							<InputHitArea className="min-w-0 flex-1">
-								<Input
-									type="url"
-									inputMode="url"
-									autoCapitalize="off"
-									autoCorrect="off"
-									spellCheck={false}
-									enterKeyHint="go"
-									aria-label="Reading order link"
-									placeholder="https://comicbookreadingorders.com/…"
-									value={url}
-									onChange={(e) => {
-										setUrl(e.target.value);
-										setLoadError(null);
-									}}
-									onKeyDown={(e) => {
-										if (e.key === "Enter") {
-											e.preventDefault();
-											loadUrl();
-										}
-									}}
-									disabled={isLoading || isCreating}
-								/>
-							</InputHitArea>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={loadUrl}
-								disabled={!url.trim() || isLoading || isCreating}
-							>
-								<BusyLabel isBusy={isLoading} label="Load" busyLabel="Loading…" hasSpinner />
-							</Button>
-						</div>
-					) : (
-						<p className="m-0 text-muted-foreground text-sm">
-							Sign in to load a reading order from a link. Without an account, copy the list from
-							the page and paste it.
-						</p>
-					))}
-
-				{source === "file" && (
-					<Button
-						type="button"
-						variant="outline"
-						onClick={pickFile}
-						disabled={isLoading || isCreating}
-						className="self-start"
-					>
-						<FileUp aria-hidden />
-						<BusyLabel
-							isBusy={isLoading}
-							label="Choose .cbl file"
-							busyLabel="Reading…"
-							hasSpinner
+					{source === "paste" && (
+						<textarea
+							aria-label="Reading list"
+							rows={preview ? 3 : 6}
+							value={text}
+							onChange={(e) => setText(e.target.value)}
+							disabled={isCreating}
+							placeholder={"Avengers Vol. 5 #1-3\nNew Avengers Vol. 3 #1 (2013)\nInfinity (Event)"}
+							className={`${textareaClass} max-h-[30dvh] resize-y`}
 						/>
-					</Button>
-				)}
+					)}
 
-				{error && (
-					<p role="alert" data-testid="reading-list-error" className="m-0 text-destructive text-sm">
-						{error}
-					</p>
-				)}
+					{source === "url" &&
+						(isLoggedIn ? (
+							<div className="flex gap-2">
+								<InputHitArea className="min-w-0 flex-1">
+									<Input
+										type="url"
+										inputMode="url"
+										autoCapitalize="off"
+										autoCorrect="off"
+										spellCheck={false}
+										enterKeyHint="go"
+										aria-label="Reading order link"
+										placeholder="https://comicbookreadingorders.com/…"
+										value={url}
+										onChange={(e) => {
+											setUrl(e.target.value);
+											setLoadError(null);
+										}}
+										onKeyDown={(e) => {
+											if (e.key === "Enter") {
+												e.preventDefault();
+												loadUrl();
+											}
+										}}
+										disabled={isLoading || isCreating}
+									/>
+								</InputHitArea>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={loadUrl}
+									disabled={!url.trim() || isLoading || isCreating}
+								>
+									<BusyLabel isBusy={isLoading} label="Load" busyLabel="Loading…" hasSpinner />
+								</Button>
+							</div>
+						) : (
+							<p className="m-0 text-muted-foreground text-sm">
+								Sign in to load a reading order from a link. Without an account, copy the list from
+								the page and paste it.
+							</p>
+						))}
 
-				{preview && <ReadingListPreview preview={preview} name={name} onName={setName} />}
+					{source === "file" && (
+						<Button
+							type="button"
+							variant="outline"
+							onClick={pickFile}
+							disabled={isLoading || isCreating}
+							className="self-start"
+						>
+							<FileUp aria-hidden />
+							<BusyLabel
+								isBusy={isLoading}
+								label="Choose .cbl file"
+								busyLabel="Reading…"
+								hasSpinner
+							/>
+						</Button>
+					)}
+
+					{error && (
+						<p
+							role="alert"
+							data-testid="reading-list-error"
+							className="m-0 text-destructive text-sm"
+						>
+							{error}
+						</p>
+					)}
+
+					{preview && (
+						<ReadingListPreview
+							preview={preview}
+							name={name ?? defaultName}
+							isDesktop={isDesktop}
+							onName={setName}
+						/>
+					)}
+				</div>
 
 				<Button type="submit" disabled={!canCreate} className="w-full md:ml-auto md:w-auto">
 					<BusyLabel
@@ -254,14 +300,20 @@ export function ReadingListImportDialog({
 function ReadingListPreview({
 	preview,
 	name,
+	isDesktop,
 	onName,
 }: {
 	preview: Preview;
-	name: string | null;
+	name: string;
+	isDesktop: boolean;
 	onName: (name: string) => void;
 }) {
 	const { entries, unparsed } = preview;
+	const [showsAll, setShowsAll] = useState(false);
+	const [showsSkipped, setShowsSkipped] = useState(false);
+	const shownEntries = showsAll ? entries : entries.slice(0, ENTRIES_SHOWN);
 	const shownUnparsed = unparsed.slice(0, UNPARSED_SHOWN);
+	const toggle = cn("px-0", !isDesktop && "min-h-11");
 	return (
 		<section aria-label="Preview" className="flex flex-col gap-2">
 			<Label htmlFor="reading-list-name">Name</Label>
@@ -271,7 +323,7 @@ function ReadingListPreview({
 					aria-label="Collection name"
 					placeholder="Collection name"
 					maxLength={COLLECTION_NAME_MAX}
-					value={name ?? preview.name}
+					value={name}
 					onChange={(e) => onName(e.target.value)}
 				/>
 			</InputHitArea>
@@ -281,8 +333,8 @@ function ReadingListPreview({
 					: `${entries.length === 1 ? "1 entry" : `${formatCount(entries.length)} entries`}, in this order`}
 			</p>
 			{entries.length > 0 && (
-				<ol className="m-0 max-h-40 list-decimal overflow-y-auto rounded-md border border-border py-1 pr-2 pl-9 text-sm">
-					{entries.map((entry, i) => (
+				<ol className="m-0 list-decimal rounded-md border border-border py-1 pr-2 pl-9 text-sm">
+					{shownEntries.map((entry, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: a list may name one issue twice
 						<li key={i} className="py-0.5">
 							{entry.title}
@@ -290,23 +342,49 @@ function ReadingListPreview({
 					))}
 				</ol>
 			)}
+			{entries.length > ENTRIES_SHOWN && (
+				<Button
+					type="button"
+					variant="link"
+					size="sm"
+					className={cn("self-start", toggle)}
+					aria-expanded={showsAll}
+					onClick={() => setShowsAll((shows) => !shows)}
+				>
+					{showsAll ? "Show fewer" : `Show all ${formatCount(entries.length)}`}
+				</Button>
+			)}
 			{unparsed.length > 0 && (
 				<div className="flex flex-col gap-1" data-testid="reading-list-unparsed">
-					<p className="m-0 text-muted-foreground text-sm">
-						{unparsed.length === 1
-							? "1 line isn't an issue and is skipped:"
-							: `${formatCount(unparsed.length)} lines aren't issues and are skipped:`}
-					</p>
-					<ul className="m-0 max-h-28 list-none overflow-y-auto p-0 text-muted-foreground text-xs">
-						{shownUnparsed.map((line) => (
-							<li key={line.lineNo} className="truncate">
-								Line {line.lineNo}: {line.text}
-							</li>
-						))}
-						{unparsed.length > UNPARSED_SHOWN && (
-							<li>and {formatCount(unparsed.length - UNPARSED_SHOWN)} more</li>
-						)}
-					</ul>
+					<div className="flex flex-wrap items-center gap-x-2">
+						<p className="m-0 text-muted-foreground text-sm">
+							{unparsed.length === 1
+								? "1 line isn't an issue and is skipped"
+								: `${formatCount(unparsed.length)} lines aren't issues and are skipped`}
+						</p>
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							className={toggle}
+							aria-expanded={showsSkipped}
+							onClick={() => setShowsSkipped((shows) => !shows)}
+						>
+							{showsSkipped ? "Hide" : "Show"}
+						</Button>
+					</div>
+					{showsSkipped && (
+						<ul className="m-0 list-none p-0 text-muted-foreground text-xs">
+							{shownUnparsed.map((line) => (
+								<li key={line.lineNo} className="truncate">
+									Line {line.lineNo}: {line.text}
+								</li>
+							))}
+							{unparsed.length > UNPARSED_SHOWN && (
+								<li>and {formatCount(unparsed.length - UNPARSED_SHOWN)} more</li>
+							)}
+						</ul>
+					)}
 				</div>
 			)}
 		</section>

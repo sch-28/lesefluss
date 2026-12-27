@@ -32,9 +32,17 @@ const importList = vi.fn(async (_list?: unknown) => ({
 	inLibrary: 1,
 }));
 vi.mock("../reading-list-import-dialog", () => ({
-	ReadingListImportDialog: (p: { open: boolean; onCreate: (list: unknown) => void }) =>
+	ReadingListImportDialog: (p: {
+		open: boolean;
+		initialName?: string;
+		onCreate: (list: unknown) => void;
+	}) =>
 		p.open ? (
-			<button type="button" onClick={() => p.onCreate({ name: "Marvel part 7", entries: [] })}>
+			<button
+				type="button"
+				data-initial-name={p.initialName}
+				onClick={() => p.onCreate({ name: "Marvel part 7", entries: [] })}
+			>
 				Create from reading list
 			</button>
 		) : null,
@@ -647,6 +655,7 @@ describe("CollectionBooksPage", () => {
 			),
 		);
 		expect(importList).not.toHaveBeenCalled();
+		expect(button("Create from reading list").dataset.initialName).toBe("Draft");
 		await click(button("Create from reading list"));
 		await flush();
 		expect(importList).toHaveBeenCalledWith({ name: "Marvel part 7", entries: [] });

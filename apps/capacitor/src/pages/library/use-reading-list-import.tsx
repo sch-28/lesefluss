@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "../../components/toast";
 import { queryHooks } from "../../services/db/hooks";
 import type { ReadingListImport } from "../../services/reading-list-import";
@@ -15,15 +15,19 @@ function readingListSummary({ name, total, inLibrary }: ReadingListImport): stri
 }
 
 /**
- * Open the reading-list dialog; its Create makes the collection and opens it.
+ * Open the reading-list dialog, with the collection name already typed if any;
+ * its Create makes the collection and opens it.
  * The toast offers the card display, the one moment a reading list is likely
  * to want it; shelf stays the default. `replace` opens it in place of the
  * current page, after `onImported`. The caller renders `dialog`.
  */
 export function useReadingListImport(
 	options: { replace?: boolean; onImported?: () => void } = {},
-): { importReadingList: () => void; dialog: ReactNode } {
+): { importReadingList: (name?: string) => void; dialog: ReactNode } {
 	const importList = queryHooks.useImportReadingList();
+	const { data: collections } = queryHooks.useCollections();
+	const takenNames = useMemo(() => (collections ?? []).map((c) => c.name), [collections]);
+	const [initialName, setInitialName] = useState("");
 	const setDisplay = queryHooks.useSetCollectionDisplay();
 	const navigate = useNavigate();
 	const [isOpen, setIsOpen] = useState(false);
@@ -64,9 +68,15 @@ export function useReadingListImport(
 		<ReadingListImportDialog
 			open={isOpen}
 			isCreating={importList.isPending}
+			initialName={initialName}
+			takenNames={takenNames}
 			onClose={() => setIsOpen(false)}
 			onCreate={(list) => void create(list)}
 		/>
 	);
-	return { importReadingList: () => setIsOpen(true), dialog };
+	const importReadingList = (name = "") => {
+		setInitialName(name);
+		setIsOpen(true);
+	};
+	return { importReadingList, dialog };
 }

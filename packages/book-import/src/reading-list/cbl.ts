@@ -8,12 +8,17 @@ import {
 import type { DomParserLike } from "../types";
 import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "../utils/untrusted-xml";
 
-/** One issue of a reading list; `number` is null when the list's number is not a plain one ("1.MU", "Annual"). */
+/**
+ * One issue of a reading list; `number` is null when the list's number is not a
+ * plain one ("1.MU", "Annual"). `year` is the year a pasted line gave in
+ * parentheses, often the cover year, which only helps pick between volumes.
+ */
 export type ReadingListEntry = {
 	title: string;
 	series: string;
 	number: number | null;
 	volume: string | null;
+	year: number | null;
 };
 
 export type ReadingList = {
@@ -57,7 +62,7 @@ function entryOf(book: Element): ReadingListEntry | null {
 	const volume = clean(book.getAttribute("Volume"), BOOK_SERIES_VOLUME_MAX);
 	const name = volume ? `${series} (${volume})` : series;
 	const title = (rawNumber ? `${name} #${rawNumber}` : name).slice(0, COLLECTION_ENTRY_TITLE_MAX);
-	return { title, series, number: parseNumber(rawNumber), volume: volume || null };
+	return { title, series, number: parseNumber(rawNumber), volume: volume || null, year: null };
 }
 
 /**

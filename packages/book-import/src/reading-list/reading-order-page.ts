@@ -1,6 +1,7 @@
 import { COLLECTION_NAME_MAX } from "@lesefluss/core";
 import type { DomParserLike } from "../types";
 import { READING_LIST_MAX_ENTRIES } from "./cbl";
+import { READING_ORDER_LINE_MAX } from "./comic-issues";
 
 /** A reading order page boiled down to the lines `parseReadingOrderText` reads. */
 export type ReadingOrderPage = { name: string; lines: string[] };
@@ -35,10 +36,10 @@ export function readingOrderPageLines(html: string, domParser: DomParserLike): R
 			const title = row.querySelector(".issue-title");
 			if (!title) continue;
 			const year = row.querySelector(".year")?.textContent?.trim() ?? "";
-			lines.push(`${ownText(title)} ${year}`.trim());
+			lines.push(`${ownText(title)} ${year}`.trim().slice(0, READING_ORDER_LINE_MAX));
 		} else if (row.classList.contains("evrow")) {
 			const event = row.querySelector(".ev-line a")?.textContent?.replace(/\s+/g, " ").trim();
-			if (event) lines.push(`${event} (Event)`);
+			if (event) lines.push(`${event.slice(0, READING_ORDER_LINE_MAX - 8)} (Event)`);
 		}
 		if (lines.length > READING_LIST_MAX_ENTRIES) break;
 	}

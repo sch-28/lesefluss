@@ -5,6 +5,7 @@ import {
 	parseIssueLine,
 	parseIssueNumbers,
 	splitSeriesName,
+	trimTrailingSeparators,
 } from "./comic-issues";
 
 /** A limited series a bundle holds whole, its name giving no issue numbers ("Thanos Rising (2013)"). */
@@ -40,12 +41,16 @@ type Part = {
 const YEAR_MARK = "\uE000";
 const EVENT_TAG = /\((?:Event|Arc)\)/i;
 const ORDER_PREFIX = /^(\d{1,4})\.\s+/;
+/** File names stop at 255 bytes; the cap keeps the segment split's backtracking small. */
+const NAME_MAX = 512;
 
+/** "(F)-001" is a split archive's part number; "#570-578" is a range and stays. */
 function stem(path: string): string {
 	return path
 		.slice(path.lastIndexOf("/") + 1)
+		.slice(0, NAME_MAX)
 		.replace(/\.[a-z0-9]{2,4}$/i, "")
-		.replace(/-\d{3}$/, "")
+		.replace(/\)\s*-\d{3}$/, ")")
 		.trim();
 }
 
@@ -73,12 +78,12 @@ function segmentsOf(name: string): { text: string; year: number | null; joiner: 
 	for (let i = 0; i < pieces.length; i += 2) {
 		const piece = pieces[i];
 		const years = [...piece.matchAll(/\uE000(\d{4})\uE000/g)].map((m) => Number(m[1]));
-		const text = piece
-			.replace(/\uE000\d{4}\uE000/g, " ")
-			.replace(/\s+/g, " ")
-			.trim()
-			.replace(/[\s,;:–—-]+$/, "")
-			.trim();
+		const text = trimTrailingSeparators(
+			piece
+				.replace(/\uE000\d{4}\uE000/g, " ")
+				.replace(/\s+/g, " ")
+				.trim(),
+		).trim();
 		if (!text && !years.length) continue;
 		segments.push({
 			text,

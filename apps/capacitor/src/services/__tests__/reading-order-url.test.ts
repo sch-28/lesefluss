@@ -26,7 +26,7 @@ describe("fetchReadingOrderUrl", () => {
 		});
 		expect(list.name).toBe("Hickman");
 		expect(list.entries.map((entry) => entry.title)).toEqual([
-			"Secret Warriors #1",
+			"Secret Warriors #1 (2009)",
 			"Infinity (Event)",
 		]);
 		expect(list.unparsed).toEqual([{ lineNo: 3, text: "a note" }]);

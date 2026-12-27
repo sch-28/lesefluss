@@ -22,7 +22,8 @@ export function normalizeSeriesKey(name: string | null | undefined): string | nu
  * when both name one in the same convention they must agree (as series keys
  * compare), otherwise series and number decide alone. A start year ("2012", as
  * ComicTagger writes Volume) and an ordinal ("5", as reading-order sites write
- * "Vol. 5") cannot be compared, so they do not refuse each other.
+ * "Vol. 5") cannot be compared, so they do not refuse each other; the caller
+ * must still choose between several volumes of the other convention.
  */
 export function volumesAgree(a: string | null | undefined, b: string | null | undefined): boolean {
 	const left = normalizeSeriesKey(a);
@@ -31,7 +32,8 @@ export function volumesAgree(a: string | null | undefined, b: string | null | un
 	return isStartYear(left) !== isStartYear(right);
 }
 
-const isStartYear = (volume: string) => /^(1[89]|20)\d\d$/.test(volume);
+/** A volume written as its start year ("2012"), not as an ordinal ("5"). */
+export const isStartYear = (volume: string) => /^(1[89]|20)\d\d$/.test(volume);
 
 export const SERIES_ID_PREFIX = "series-";
 

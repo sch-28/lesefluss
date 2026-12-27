@@ -546,7 +546,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 				{mode.kind === "create" && !isNewSeries && (
 					<button
 						type="button"
-						onClick={readingList.importReadingList}
+						onClick={() => readingList.importReadingList(name)}
 						// ui-rules-allow: card-surface -- the same dashed action as "Import new files" below
 						className="flex items-center gap-3 rounded-xl border border-border border-dashed bg-card p-3 text-left hover:bg-muted"
 					>

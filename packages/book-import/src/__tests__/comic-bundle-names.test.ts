@@ -125,6 +125,21 @@ describe("parseBundleName: the parent ticket's examples", () => {
 		expect(parseBundleName(fileName).unparsed).toEqual([]);
 	});
 
+	it("keeps the end of an issue range that has no year after it", () => {
+		expect(issuesOf("070. Fantastic Four #570-578.cbz")).toEqual(
+			run("fantastic four", "", range(570, 578), ""),
+		);
+		expect(issuesOf("071. Fantastic Four #579-588 (2010) (Digital) (F)-001.cbz")).toEqual(
+			run("fantastic four", "", range(579, 588), 2010),
+		);
+	});
+
+	it("reads an absurdly long name quickly", () => {
+		const started = performance.now();
+		parseBundleName(`001. Avengers${" ,:-".repeat(100_000)}#1 (2012).cbz`);
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
+
 	it("tells volumes apart and leaves the volume out when the name gives none", () => {
 		expect(issuesOf("1. Avengers Vol. 10 #1 (2023).cbz")).toEqual(run("avengers", "10", [1], 2023));
 		expect(issuesOf("1. Avengers #1 (2023).cbz")).toEqual(run("avengers", "", [1], 2023));

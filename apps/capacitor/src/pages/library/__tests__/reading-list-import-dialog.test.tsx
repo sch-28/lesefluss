@@ -15,6 +15,8 @@ vi.mock("../../../services/reading-list-import", () => ({
 	fetchReadingOrderUrl: (url: string) => fetchReadingOrderUrl(url),
 	readReadingListFile: (bytes: Uint8Array, name: string) => readReadingListFile(bytes, name),
 }));
+const overlay = vi.hoisted(() => ({ isDesktop: false }));
+vi.mock("../../../hooks/use-media-query", () => ({ useDesktopOverlay: () => overlay.isDesktop }));
 const pickReadingListFile = vi.fn();
 vi.mock("../../../services/book-import/sources/file-picker", () => ({
 	pickReadingListFile: () => pickReadingListFile(),
@@ -27,6 +29,7 @@ let view: Rendered;
 beforeEach(async () => {
 	vi.clearAllMocks();
 	session.isLoggedIn = true;
+	overlay.isDesktop = false;
 	view = await render(
 		<ReadingListImportDialog open isCreating={false} onClose={() => {}} onCreate={onCreate} />,
 	);
@@ -59,8 +62,10 @@ describe("ReadingListImportDialog", () => {
 		);
 		expect(view.text()).toContain("Avengers Vol. 5 #2");
 		const skipped = view.container.querySelector("[data-testid=reading-list-unparsed]");
-		expect(skipped?.textContent).toContain("2 lines aren't issues and are skipped");
-		expect(skipped?.textContent).toContain("Line 1: My Hickman order");
+		expect(skipped?.textContent).toContain("1 line isn't an issue and is skipped");
+		expect(skipped?.textContent).not.toContain("Line 5");
+		await click(view.getButton("Show"));
+		expect(skipped?.textContent).not.toContain("My Hickman order");
 		expect(skipped?.textContent).toContain("Line 5: see the notes");
 		expect(onCreate).not.toHaveBeenCalled();
 
@@ -74,6 +79,85 @@ describe("ReadingListImportDialog", () => {
 			"Avengers Vol. 5 #2",
 			"Infinity (Event)",
 		]);
+	});
+
+	it("names a pasted list after its title line, unlike any collection", async () => {
+		view.unmount();
+		view = await render(
+			<ReadingListImportDialog
+				open
+				isCreating={false}
+				takenNames={["Hickman's Marvel", "hickman's marvel 2"]}
+				onClose={() => {}}
+				onCreate={onCreate}
+			/>,
+		);
+		type("textarea", "Hickman's Marvel\nAvengers Vol. 5 #1");
+		await flush();
+		const name = () =>
+			(view.container.querySelector("input[aria-label='Collection name']") as HTMLInputElement)
+				.value;
+		expect(name()).toBe("Hickman's Marvel 3");
+
+		type("textarea", "Avengers Vol. 5 #1\nNew Avengers Vol. 3 #1");
+		await flush();
+		expect(name()).toBe("Avengers Vol. 5 reading order");
+	});
+
+	it("keeps the name typed on New collection over the list's own", async () => {
+		view.unmount();
+		view = await render(
+			<ReadingListImportDialog
+				open
+				isCreating={false}
+				initialName="Saga of the week"
+				onClose={() => {}}
+				onCreate={onCreate}
+			/>,
+		);
+		type("textarea", "Hickman's Marvel\nAvengers Vol. 5 #1");
+		await flush();
+		await click(source("Link"));
+		await click(source("Paste"));
+		type("textarea", "Hickman's Marvel\nAvengers Vol. 5 #1");
+		await flush();
+		await click(create());
+		expect(onCreate.mock.calls[0][0].name).toBe("Saga of the week");
+	});
+
+	it("scrolls on a phone as one page: no inner scroller, long lists fold", async () => {
+		const lines = Array.from({ length: 30 }, (_, i) => `Avengers Vol. 5 #${i + 1}`);
+		type("textarea", ["My order", ...lines].join("\n"));
+		await flush();
+		const scrollers = [...view.container.querySelectorAll(":not(textarea)")].filter((el) =>
+			/overflow-(y-)?(auto|scroll)|max-h-/.test(el.getAttribute("class") ?? ""),
+		);
+		expect(scrollers.map((el) => el.tagName)).toEqual([]);
+		expect(view.container.querySelectorAll("ol li")).toHaveLength(5);
+		expect(view.container.querySelector("textarea")?.getAttribute("rows")).toBe("3");
+		await click(view.getButton("Show all 30"));
+		expect(view.container.querySelectorAll("ol li")).toHaveLength(30);
+	});
+
+	it("keeps one body height on desktop so Create never moves", async () => {
+		view.unmount();
+		overlay.isDesktop = true;
+		view = await render(
+			<ReadingListImportDialog open isCreating={false} onClose={() => {}} onCreate={onCreate} />,
+		);
+		const form = view.container.querySelector("form") as HTMLFormElement;
+		const body = form.firstElementChild as HTMLElement;
+		const formClass = form.className;
+		expect(formClass).toMatch(/\bh-\[/);
+		expect(body.className).toMatch(/flex-1/);
+		expect(body.className).toMatch(/overflow-y-auto/);
+		expect(body.contains(create())).toBe(false);
+
+		type("textarea", "Avengers Vol. 5 #1\nAvengers Vol. 5 #2");
+		await flush();
+		expect(form.className).toBe(formClass);
+		await click(source("Link"));
+		expect(form.className).toBe(formClass);
 	});
 
 	it("loads a link through the server and shows the same preview", async () => {

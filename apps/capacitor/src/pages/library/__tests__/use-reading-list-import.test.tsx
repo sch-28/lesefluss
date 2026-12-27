@@ -13,13 +13,22 @@ vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useImportReadingList: () => ({ mutateAsync, reset: () => {}, isPending: false }),
 		useSetCollectionDisplay: () => ({ mutate: setDisplay }),
+		useCollections: () => ({ data: [{ name: "Reading list" }] }),
 	},
 }));
 
 vi.mock("../reading-list-import-dialog", () => ({
-	ReadingListImportDialog: (p: { open: boolean; onCreate: (list: unknown) => void }) =>
+	ReadingListImportDialog: (p: {
+		open: boolean;
+		takenNames: string[];
+		onCreate: (list: unknown) => void;
+	}) =>
 		p.open ? (
-			<button type="button" onClick={() => p.onCreate(LIST)}>
+			<button
+				type="button"
+				data-taken-names={p.takenNames.join("|")}
+				onClick={() => p.onCreate(LIST)}
+			>
 				Create collection
 			</button>
 		) : null,
@@ -34,7 +43,7 @@ function Harness() {
 	const { importReadingList, dialog } = useReadingListImport();
 	return (
 		<>
-			<button type="button" onClick={importReadingList}>
+			<button type="button" onClick={() => importReadingList()}>
 				Import
 			</button>
 			{dialog}
@@ -76,6 +85,12 @@ describe("useReadingListImport", () => {
 		expect(setDisplay).not.toHaveBeenCalled();
 		options?.action?.onClick();
 		expect(setDisplay).toHaveBeenCalledWith({ id: "c1", display: "card" });
+	});
+
+	it("tells the dialog which names collections already have", async () => {
+		view = await render(<Harness />);
+		await click(view.getButton("Import"));
+		expect(view.getButton("Create collection").dataset.takenNames).toBe("Reading list");
 	});
 
 	it("closes the dialog once the collection is made", async () => {

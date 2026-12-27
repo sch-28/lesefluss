@@ -41,17 +41,30 @@ export function comicSeriesKey(name: string): string | null {
 	return normalizeSeriesKey(collapsed);
 }
 
+/** Longest line a reading list may hold; past it a line is never run through a pattern. */
+export const READING_ORDER_LINE_MAX = 300;
+
 const VOLUME = /\s*\bVol(?:ume)?\b\.?\s*(\d{1,4})\b/i;
+
+const TRAILING_PUNCTUATION = new Set([" ", ",", ":", ";", "–", "—", "-"]);
+
+/** Drops trailing separators by scanning back once; an anchored `[…]+$` pattern backtracks quadratically. */
+export function trimTrailingSeparators(text: string): string {
+	let end = text.length;
+	while (end > 0 && TRAILING_PUNCTUATION.has(text.charAt(end - 1))) end--;
+	return text.slice(0, end);
+}
 
 /** Splits "Captain America Vol. 9 Annual" into its series ("Captain America Annual") and volume ("9"). */
 export function splitSeriesName(raw: string): { series: string; volume: string | null } | null {
 	const volume = VOLUME.exec(raw)?.[1] ?? null;
-	const series = raw
-		.replace(VOLUME, " ")
-		.replace(/\bAnnaul\b/gi, "Annual")
-		.replace(/\s+/g, " ")
-		.trim()
-		.replace(/[\s,:;–—-]+$/, "")
+	const series = trimTrailingSeparators(
+		raw
+			.replace(VOLUME, " ")
+			.replace(/\bAnnaul\b/gi, "Annual")
+			.replace(/\s+/g, " ")
+			.trim(),
+	)
 		.slice(0, BOOK_SERIES_NAME_MAX)
 		.trim();
 	if (!/\p{L}|\p{N}/u.test(series) || series.includes("#")) return null;
@@ -172,7 +185,9 @@ const ISSUE_LINE =
  * Null for prose and anything else that is not exactly one series with numbers.
  */
 export function parseIssueLine(line: string): IssueLine | null {
-	const match = ISSUE_LINE.exec(line.replace(/\s+/g, " ").trim());
+	const text = line.replace(/\s+/g, " ").trim();
+	if (text.length > READING_ORDER_LINE_MAX) return null;
+	const match = ISSUE_LINE.exec(text);
 	if (!match?.groups) return null;
 	const name = splitSeriesName(match.groups.name);
 	const numbers = parseIssueNumbers(match.groups.spec);
