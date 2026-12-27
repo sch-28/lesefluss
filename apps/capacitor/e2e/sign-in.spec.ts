@@ -7,7 +7,14 @@ import {
 } from "./helpers/auth-mock";
 import { resetStorage } from "./helpers/seed";
 
+const syncWarnings = new WeakMap<Page, string[]>();
+
 test.beforeEach(async ({ page }) => {
+	const warnings: string[] = [];
+	syncWarnings.set(page, warnings);
+	page.on("console", (msg) => {
+		if (msg.type() === "warning" && msg.text().includes("page marks")) warnings.push(msg.text());
+	});
 	await resetStorage(page);
 	await page.goto("/");
 	await page.waitForURL(/\/onboarding/, { timeout: 10_000 });
@@ -22,6 +29,7 @@ async function expectFirstSyncDone(page: Page) {
 		timeout: 10_000,
 	});
 	await expect(page.getByText(/Sync is paused/)).toHaveCount(0);
+	expect(syncWarnings.get(page)).toEqual([]);
 }
 
 test("signs in with email and password from Settings > Sync", async ({ page }) => {
