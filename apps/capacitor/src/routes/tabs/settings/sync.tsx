@@ -13,6 +13,7 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { CloudStorageSection } from "@/components/sync/cloud-storage";
 import { DangerZone } from "@/components/sync/danger-zone";
 import { DeleteAccountRow } from "@/components/sync/delete-account";
+import { HighlightsSyncToggle } from "@/components/sync/highlights-sync-toggle";
 import { SignInPanel } from "@/components/sync/sign-in-panel";
 import { toast } from "@/components/toast";
 import { useSyncContext } from "@/contexts/sync-context";
@@ -99,12 +100,7 @@ function SyncSettings() {
 								Toggle off to stop this device from syncing that data. Existing cloud data stays
 								put. To wipe data, use the Danger zone below.
 							</p>
-							<ToggleRow
-								title="Highlights"
-								subtitle="Highlights and notes inside books"
-								checked={settings?.syncHighlights ?? true}
-								onCheckedChange={(v) => saveSettings.mutate({ syncHighlights: v })}
-							/>
+							<HighlightsSyncToggle />
 							<ToggleRow
 								title="Glossary entries"
 								subtitle="Per-book and global glossary terms"

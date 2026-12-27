@@ -5,7 +5,7 @@ import DictionaryModal from "@/pages/reader/dictionary-modal";
 import { HighlightNoteDrawer } from "@/pages/reader/highlight-note-drawer";
 import { lookupText } from "@/pages/reader/lookup-text";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
-import type { Book } from "@/services/db/schema";
+import type { Book, Highlight } from "@/services/db/schema";
 import type { ShownSelection } from "../input/selection";
 import type { BookModel } from "../model/book-model";
 import type { SelectionDiscussion } from "./reader-discussion-sheets";
@@ -21,6 +21,7 @@ interface SelectionBarProps extends SelectionDiscussion {
 	onAddToGlossary(snippet: string): void;
 	/** What the looked-up word's dictionary needs to offer search in book. */
 	dictionary: { onSearch(word: string): void };
+	onShareCard?(highlight: Highlight): void;
 }
 
 /** The toolbar and the handles of the reader's own selection; a handle resizes a saved highlight on let-go. */
@@ -31,6 +32,7 @@ export function SelectionBar({
 	view,
 	hostRef,
 	dictionary,
+	onShareCard,
 	...on
 }: SelectionBarProps) {
 	const { onComment, onShare } = on;
@@ -94,6 +96,7 @@ export function SelectionBar({
 					onAddToGlossary={() => addToGlossary(textOf(model, words))}
 					onDelete={thenDone(saved.remove)}
 					onComment={onComment && thenDone(() => onComment(passage))}
+					onShareCard={onShareCard && savedRow && thenDone(() => onShareCard(savedRow))}
 					onShare={
 						onShare &&
 						savedRow &&

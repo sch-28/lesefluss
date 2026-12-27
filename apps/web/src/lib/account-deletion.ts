@@ -27,6 +27,7 @@ import { releaseUnreferencedOriginalsOf } from "./originals/service";
 import { purgeDiscussionOf } from "./social/buddy-read-discussion";
 import { endBuddyReadsOf } from "./social/buddy-reads";
 import { releaseHandlesForDeletedUser } from "./social/handle";
+import { purgeProfileHighlightsOf } from "./social/profile-highlights";
 
 export async function clearUserCloudData(userId: string): Promise<void> {
 	await db.transaction((tx) => purgeCloudData(tx, userId));
@@ -48,6 +49,7 @@ export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
 	// Without books the user no longer counts in any buddy read; a read nobody
 	// else is left in goes now rather than lingering until someone opens it.
 	await endBuddyReadsOf(tx, userId);
+	await purgeProfileHighlightsOf(tx, userId);
 	await tx.delete(syncHighlights).where(eq(syncHighlights.userId, userId));
 	await tx.delete(syncGlossaryEntries).where(eq(syncGlossaryEntries.userId, userId));
 	await tx.delete(syncReadingGoals).where(eq(syncReadingGoals.userId, userId));

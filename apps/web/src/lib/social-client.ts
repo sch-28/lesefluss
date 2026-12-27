@@ -6,6 +6,7 @@ import type {
 	InviteInfo,
 	InvitePreview,
 	OwnSocialProfile,
+	ProfileView,
 	RelationshipState,
 	RespondToRequestBody,
 	SocialRelationships,
@@ -55,6 +56,8 @@ export const socialClient = {
 		}),
 	setAvatarSource: (body: AvatarSourceBody) =>
 		postJson<OwnSocialProfile>(SOCIAL_API.avatarSource, body),
+	profileView: (userId: string) =>
+		request<ProfileView>(`${SOCIAL_API.profileView}?userId=${encodeURIComponent(userId)}`),
 };
 
 export function claimFailure(err: unknown): HandleClaimFailure {

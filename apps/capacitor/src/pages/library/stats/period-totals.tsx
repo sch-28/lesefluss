@@ -22,6 +22,7 @@ interface Props {
 	period: Period;
 	range: PeriodWindow;
 	onPeriodChange: (period: Period) => void;
+	aside?: React.ReactNode;
 }
 
 export function PeriodTabs({
@@ -45,7 +46,7 @@ export function PeriodTabs({
 	);
 }
 
-export function PeriodTotals({ now, period, range: win, onPeriodChange }: Props) {
+export function PeriodTotals({ now, period, range: win, onPeriodChange, aside }: Props) {
 	const showPrev = period !== "all";
 
 	const totals = queryHooks.useStatsPeriodTotals(win.start, now);
@@ -70,7 +71,7 @@ export function PeriodTotals({ now, period, range: win, onPeriodChange }: Props)
 	const showFinished = isPending || data.booksFinished > 0;
 
 	return (
-		<StatsSection title="Totals" data-testid="stats-totals">
+		<StatsSection title="Totals" aside={aside} data-testid="stats-totals">
 			<PeriodTabs period={period} onPeriodChange={onPeriodChange} className="mb-3" />
 
 			<AnimatePresence mode="wait">

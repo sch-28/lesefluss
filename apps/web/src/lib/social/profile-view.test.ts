@@ -22,6 +22,17 @@ describe("isSectionShown", () => {
 		expect(isSectionShown(undefined, "milestones", false)).toBe(true);
 		expect(isSectionShown({ showMilestones: true }, "milestones", false)).toBe(true);
 	});
+
+	it("treats selecting no stat as reading stats off, milestones included", () => {
+		const profile = { showStats: true, showMilestones: true, profileStats: [] };
+		expect(isSectionShown(profile, "stats", false)).toBe(false);
+		expect(isSectionShown(profile, "milestones", false)).toBe(false);
+		expect(isSectionShown(profile, "stats", true)).toBe(true);
+		expect(isSectionShown({ ...profile, profileStats: null }, "stats", false)).toBe(true);
+		expect(isSectionShown({ ...profile, profileStats: ["wordsRead"] }, "milestones", false)).toBe(
+			true,
+		);
+	});
 });
 
 describe("milestonesForFriends", () => {

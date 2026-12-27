@@ -70,7 +70,8 @@ async function open() {
 	return view;
 }
 
-const lastRender = () => state.render.mock.calls.at(-1) as [ShareCardData, object];
+const lastRender = () =>
+	state.render.mock.calls.at(-1) as [Extract<ShareCardData, { kind: "book" }>, object];
 
 describe("ShareCardSheet", () => {
 	it("draws a story card with the reader's handle and hands it to the share sheet", async () => {

@@ -14,6 +14,7 @@ import {
 	Share2,
 	StickyNote,
 	Trash2,
+	Users,
 } from "lucide-react";
 import React from "react";
 import { toast } from "../../components/toast";
@@ -50,6 +51,8 @@ interface SelectionToolbarProps {
 	onComment?: () => void;
 	/** Present only while the book is in a buddy read. */
 	onShare?: () => void;
+	/** The highlight as a quote card, as text or with friends. */
+	onShareCard?: () => void;
 }
 
 interface ActionProps {
@@ -97,6 +100,7 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 			onDelete,
 			onComment,
 			onShare,
+			onShareCard,
 		},
 		ref,
 	) => {
@@ -152,7 +156,8 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 				</div>
 				<div className="selection-toolbar-divider" />
 				{onNote && <Action icon={StickyNote} label="Note" onClick={onNote} />}
-				{onShare && <Action icon={Share2} label="Share" onClick={onShare} />}
+				{onShareCard && <Action icon={Share2} label="Share" onClick={onShareCard} />}
+				{onShare && <Action icon={Users} label="Buddy read" onClick={onShare} />}
 				<Action icon={Trash2} label="Delete" onClick={onDelete} destructive />
 			</div>
 		);

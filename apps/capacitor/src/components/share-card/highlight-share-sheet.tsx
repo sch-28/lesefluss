@@ -1,0 +1,391 @@
+import { highlightSnippet, isSyncEligible, type OwnHighlightShare } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
+import { Button } from "@lesefluss/ui/button";
+import { DrawerDescription, DrawerFooter, DrawerTitle } from "@lesefluss/ui/drawer";
+import { Switch } from "@lesefluss/ui/switch";
+import { ArrowLeft, Check, Loader2, Type, Users } from "lucide-react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSyncContext } from "@/contexts/sync-context-value";
+import { queryHooks } from "@/services/db/hooks";
+import type { Book, Highlight } from "@/services/db/schema";
+import { resolveHighlightText } from "@/services/highlight-text";
+import {
+	isOverSnippetCap,
+	quoteAttribution,
+	quoteCardData,
+	quoteText,
+} from "@/services/share-card/quote-card-data";
+import { shareText } from "@/services/share-card/share";
+import { useIsOnline } from "@/services/social/cache";
+import { useOwnSocialProfile } from "@/services/social/profile";
+import {
+	highlightShareErrorMessage,
+	useOwnHighlightShares,
+	useSharedHighlightIds,
+	useShareProfileHighlight,
+	useUnshareProfileHighlight,
+} from "@/services/social/profile-highlights";
+import { SharedHighlightQuote } from "../social/shared-highlight-quote";
+import { toast } from "../toast";
+import { ShareCardSheet } from "./share-card-sheet";
+
+/** The highlight's text: stored, or taken from the local book for rows that predate the column. */
+function useHighlightText(highlight: Highlight): { text: string | null; isLoading: boolean } {
+	const [state, setState] = useState({ text: highlight.text, isLoading: !highlight.text });
+	useEffect(() => {
+		if (highlight.text) return setState({ text: highlight.text, isLoading: false });
+		let isCurrent = true;
+		void resolveHighlightText(highlight).then((text) => {
+			if (isCurrent) setState({ text, isLoading: false });
+		});
+		return () => {
+			isCurrent = false;
+		};
+	}, [highlight]);
+	return state;
+}
+
+function SwitchRow({
+	label,
+	hint,
+	checked,
+	onChange,
+}: {
+	label: string;
+	hint?: string;
+	checked: boolean;
+	onChange: (checked: boolean) => void;
+}) {
+	const id = useId();
+	return (
+		<div className="flex items-center justify-between gap-3 text-sm">
+			<span id={id} className="min-w-0">
+				{label}
+				{hint && <span className="block text-muted-foreground text-xs">{hint}</span>}
+			</span>
+			<Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />
+		</div>
+	);
+}
+
+export type FriendsShareBlock = {
+	isLoggedIn: boolean;
+	hasHandle: boolean;
+	isSuspended: boolean;
+	isHighlightSyncOn: boolean;
+	isBookSynced: boolean;
+	isOnline: boolean;
+	isOverCap: boolean;
+	hasText: boolean;
+};
+
+/** Why the friends share can't run here, in the order the user can fix it; null when it can. */
+export function friendsShareBlockReason(s: FriendsShareBlock): string | null {
+	if (!s.isLoggedIn) return "Sign in to share highlights with your friends.";
+	if (!s.hasHandle) return "Pick a handle in Social first to share with friends.";
+	if (s.isSuspended) return "Sharing is suspended on your account for now.";
+	if (!s.isBookSynced) return "This book stays on this device, so its highlights can't be shared.";
+	if (!s.isHighlightSyncOn) return "Turn on highlight sync in Settings to share highlights.";
+	if (!s.hasText) return "This highlight has no text to share.";
+	if (s.isOverCap) return "Only highlights up to 300 characters can be shared with friends.";
+	if (!s.isOnline) return "You're offline. Sharing with friends needs a connection.";
+	return null;
+}
+
+function FriendsStep({
+	highlight,
+	text,
+	title,
+	author,
+	block,
+	isOnline,
+	existing,
+	onBack,
+	onDone,
+}: {
+	highlight: Highlight;
+	text: string;
+	title: string;
+	author: string | null;
+	block: string | null;
+	isOnline: boolean;
+	existing: OwnHighlightShare | undefined;
+	onBack: () => void;
+	onDone: () => void;
+}) {
+	const { syncNow } = useSyncContext();
+	const share = useShareProfileHighlight(syncNow);
+	const unshare = useUnshareProfileHighlight();
+	const [includeNote, setIncludeNote] = useState(existing?.includeNote ?? false);
+	const [isSpoiler, setIsSpoiler] = useState(existing?.isSpoiler ?? false);
+	const [error, setError] = useState<string | null>(null);
+	const isBusy = share.isPending || unshare.isPending;
+	const note = highlight.note?.trim() || null;
+	const isChanged =
+		!existing || existing.includeNote !== includeNote || existing.isSpoiler !== isSpoiler;
+
+	const submit = () => {
+		setError(null);
+		share.mutate(
+			{ highlight, text, includeNote: includeNote && !!note, isSpoiler, isShared: !!existing },
+			{
+				onSuccess: () => {
+					toast.success(existing ? "Changes saved" : "Shared with your friends");
+					onDone();
+				},
+				onError: (err) => setError(highlightShareErrorMessage(err)),
+			},
+		);
+	};
+	const remove = () => {
+		setError(null);
+		unshare.mutate(highlight.id, {
+			onSuccess: () => {
+				toast.success("No longer shared");
+				onDone();
+			},
+			onError: (err) => setError(highlightShareErrorMessage(err)),
+		});
+	};
+
+	return (
+		<>
+			<div className="flex items-center gap-2 px-3 pt-2 pb-3">
+				<Button variant="ghost" size="icon" aria-label="Back" onClick={onBack} disabled={isBusy}>
+					<ArrowLeft />
+				</Button>
+				<DrawerTitle className="flex-1">Share with friends</DrawerTitle>
+				{existing && (
+					<span className="flex items-center gap-1 text-muted-foreground text-xs">
+						<Check className="size-3.5" aria-hidden="true" />
+						Shared
+					</span>
+				)}
+				<DrawerDescription className="sr-only">
+					Share this highlight on your profile and in your friends' feeds.
+				</DrawerDescription>
+			</div>
+			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5">
+				<p className="m-0 flex items-start gap-2 text-muted-foreground text-sm">
+					<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					Shown on your profile and in your friends' feeds. Only friends can see it.
+				</p>
+				<SharedHighlightQuote
+					key={String(isSpoiler)}
+					snippet={highlightSnippet(text)}
+					note={includeNote ? note : null}
+					isSpoiler={isSpoiler}
+					title={title}
+					author={author}
+				/>
+				{note && (
+					<SwitchRow label="Include my note" checked={includeNote} onChange={setIncludeNote} />
+				)}
+				<SwitchRow
+					label="Mark as spoiler"
+					hint="Friends tap to reveal"
+					checked={isSpoiler}
+					onChange={setIsSpoiler}
+				/>
+				{block && (
+					<p className="m-0 text-muted-foreground text-sm" data-testid="friends-share-blocked">
+						{block}
+					</p>
+				)}
+				{error && (
+					<p className="m-0 text-destructive text-sm" role="alert">
+						{error}
+					</p>
+				)}
+			</div>
+			<DrawerFooter className="md:flex-row md:justify-end">
+				<Button disabled={!!block || isBusy || !isChanged} onClick={submit}>
+					<BusyLabel
+						isBusy={share.isPending}
+						label={existing ? "Save changes" : "Share with friends"}
+						busyLabel={existing ? "Saving…" : "Sharing…"}
+					/>
+				</Button>
+				{existing && (
+					<Button variant="outline" disabled={isBusy || !isOnline} onClick={remove}>
+						<BusyLabel isBusy={unshare.isPending} label="Unshare" busyLabel="Unsharing…" />
+					</Button>
+				)}
+			</DrawerFooter>
+		</>
+	);
+}
+
+function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
+	const { isLoggedIn } = useSyncContext();
+	const isOnline = useIsOnline();
+	const profile = useOwnSocialProfile(isLoggedIn);
+	const hasHandle = !!profile.data?.handle;
+	const shares = useOwnHighlightShares(isLoggedIn && hasHandle);
+	const { data: settings } = queryHooks.useSettings();
+	return {
+		isLoggedIn,
+		hasHandle,
+		isOnline,
+		isHighlightSyncOn: settings?.syncHighlights ?? true,
+		isBookSynced: !!book && !book.deleted && isSyncEligible(book),
+		isSuspended: shares.data?.sharingSuspended ?? false,
+		existing: shares.data?.shares.find((s) => s.highlightId === highlight.id),
+		isLoading: isLoggedIn && (profile.isPending || (hasHandle && shares.isPending && isOnline)),
+	};
+}
+
+/**
+ * "Share highlight": the quote card first, and a second step that shares the
+ * highlight with friends. Image and text never leave the device through the
+ * server and work offline without an account. Mount it while a highlight is chosen.
+ */
+export function HighlightShareSheet({
+	highlight,
+	onClose,
+}: {
+	highlight: Highlight;
+	onClose: () => void;
+}) {
+	const { data: book, isPending: isBookPending } = queryHooks.useBook(highlight.bookId);
+	const { data: series } = queryHooks.useSeries(book?.seriesId);
+	const { data: cover = null } = queryHooks.useBookCover(highlight.bookId);
+	const { text, isLoading } = useHighlightText(highlight);
+	const [includeNote, setIncludeNote] = useState(false);
+	const [step, setStep] = useState<"card" | "friends">("card");
+	const closeRef = useRef<(() => void) | null>(null);
+	const friends = useFriendsShare(highlight, book);
+	const note = highlight.note?.trim() || null;
+	const isOverCap = text !== null && isOverSnippetCap(text);
+	const attribution = useMemo(
+		() => (book ? quoteAttribution(book, book.seriesId ? series : null) : null),
+		[book, series],
+	);
+	const card = useMemo(
+		() =>
+			text && attribution && !isOverCap
+				? quoteCardData({ text, note, includeNote, attribution, cover })
+				: null,
+		[text, note, includeNote, attribution, cover, isOverCap],
+	);
+	const empty =
+		isLoading || isBookPending
+			? null
+			: !book
+				? "This highlight's book is no longer in your library."
+				: !text
+					? "This highlight has no text to show."
+					: isOverCap
+						? "This highlight is too long for an image. Share it as text instead."
+						: null;
+
+	const sendText = async () => {
+		if (!text || !attribution) return;
+		try {
+			const outcome = await shareText(quoteText({ text, note, includeNote, attribution }));
+			if (outcome === "copied") toast.success("Copied to the clipboard");
+			if (outcome !== "cancelled") closeRef.current?.();
+		} catch {
+			toast.error("Couldn't share the text");
+		}
+	};
+
+	const block = friendsShareBlockReason({
+		...friends,
+		hasText: !!text,
+		isOverCap,
+	});
+
+	let panel: ReactNode;
+	if (step === "friends" && text && attribution) {
+		panel = friends.isLoading ? (
+			<div className="flex min-h-48 flex-1 items-center justify-center">
+				<DrawerTitle className="sr-only">Share with friends</DrawerTitle>
+				<Loader2 className="size-6 animate-spin text-muted-foreground" />
+			</div>
+		) : (
+			<FriendsStep
+				highlight={highlight}
+				text={text}
+				title={attribution.title}
+				author={attribution.author}
+				block={block}
+				isOnline={friends.isOnline}
+				existing={friends.existing}
+				onBack={() => setStep("card")}
+				onDone={() => closeRef.current?.()}
+			/>
+		);
+	}
+
+	return (
+		<ShareCardSheet
+			card={card}
+			onClose={onClose}
+			filename="lesefluss-highlight"
+			title="Share highlight"
+			description="An image or the text of this highlight to share, or share it with your friends."
+			withHandle={false}
+			empty={empty}
+			shareLabel="Share as image"
+			closeRef={closeRef}
+			panel={panel}
+			secondary={
+				<>
+					<Button
+						variant="outline"
+						disabled={!text || !attribution}
+						onClick={() => void sendText()}
+					>
+						<Type />
+						Share as text
+					</Button>
+					<Button
+						variant="outline"
+						disabled={!text || !attribution}
+						onClick={() => setStep("friends")}
+					>
+						<Users />
+						{friends.existing ? "Edit friends share" : "Share with friends"}
+					</Button>
+				</>
+			}
+		>
+			{note && (
+				<SwitchRow label="Include my note" checked={includeNote} onChange={setIncludeNote} />
+			)}
+		</ShareCardSheet>
+	);
+}
+
+/** The lists also render without the sync provider (their tests); signed out is the safe reading then. */
+function useIsLoggedInIfSynced(): boolean {
+	try {
+		// biome-ignore lint/correctness/useHookAtTopLevel: called once on every render; the catch only covers a missing provider
+		return useSyncContext().isLoggedIn;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Opens the share sheet for a highlight from a list or toolbar; render `sheet`
+ * where it outlives the trigger. With `listsShared`, `sharedIds` marks the
+ * highlights already shared with friends.
+ */
+export function useHighlightShareSheet(listsShared = false) {
+	const [highlight, setHighlight] = useState<Highlight | null>(null);
+	const isLoggedIn = useIsLoggedInIfSynced();
+	const sharedIds = useSharedHighlightIds(listsShared && isLoggedIn);
+	return {
+		open: setHighlight,
+		sharedIds,
+		sheet: highlight && (
+			<HighlightShareSheet
+				key={highlight.id}
+				highlight={highlight}
+				onClose={() => setHighlight(null)}
+			/>
+		),
+	};
+}

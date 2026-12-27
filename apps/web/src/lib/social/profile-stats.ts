@@ -1,21 +1,28 @@
 import {
 	bookStatus,
 	computeSpeedModel,
+	DEFAULT_PROFILE_STATS,
+	DEFAULT_PROFILE_STATS_PERIOD,
 	deriveMilestones,
 	hasWords,
 	MIN_MODEL_ACTIVE_MS,
 	type Milestones,
+	PROFILE_STAT_KEYS,
+	type ProfileSelectedStats,
 	type ProfileSpeeds,
+	type ProfileStatKey,
+	type ProfileStatPeriod,
 	type ProfileStats,
 	REAL_SITTING_MS,
 	readingDayKeys,
+	SESSION_PROFILE_STATS,
 	SPEED_WINDOWS,
 	type SpeedModel,
 	type SpeedWindow,
 	sittingMinutes,
 	streakFromDays,
 } from "@lesefluss/core";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBooks, syncReadingSessions, syncSettings } from "~/db/schema";
 
@@ -88,56 +95,17 @@ export function profileSpeeds(model: SpeedModel): ProfileSpeeds {
 	return speeds;
 }
 
-/**
- * Aggregate reading stats for one user as their profile shows them. Hidden and
- * deleted books stay out, including the sessions of hidden books. Time and
- * speed are null without synced sessions: missing data is not zero.
- */
-export async function profileStatsFor(
-	exec: DbExecutor,
-	userId: string,
-	options: { timeZone?: string; now?: Date } = {},
-): Promise<ProfileStats> {
-	const now = options.now ?? new Date();
-	const yearStart = startOfYear(now, options.timeZone);
-	const visible = and(
+function visibleBooksOf(userId: string) {
+	return and(
 		eq(syncBooks.userId, userId),
 		eq(syncBooks.deleted, false),
 		eq(syncBooks.hideFromProfile, false),
 	);
-	const books = await exec
-		.select({
-			wordCount: syncBooks.wordCount,
-			wordPosition: syncBooks.wordPosition,
-			status: syncBooks.status,
-			finishedAt: syncBooks.finishedAt,
-			firstSittingAt: syncBooks.firstSittingAt,
-			positionUnit: syncBooks.positionUnit,
-		})
-		.from(syncBooks)
-		.where(visible);
+}
 
-	let booksFinishedThisYear = 0;
-	let wordsRead = 0;
-	for (const b of books) {
-		const wordCount = b.wordCount ?? 0;
-		// A page book's position counts pages, never words read.
-		if (hasWords(b)) {
-			wordsRead += Math.min(b.wordPosition, wordCount > 0 ? wordCount : b.wordPosition);
-		}
-		const isFinished =
-			bookStatus({
-				wordCount,
-				wordPosition: b.wordPosition,
-				positionUnit: b.positionUnit,
-				status: b.status,
-				finishedAt: b.finishedAt,
-				firstSittingAt: b.firstSittingAt,
-			}) === "finished";
-		if (isFinished && b.finishedAt && b.finishedAt >= yearStart) booksFinishedThisYear++;
-	}
-
-	const sessions = await exec
+/** The sessions of the owner's visible books, the only ones a profile counts. */
+function loadVisibleSessions(exec: DbExecutor, userId: string) {
+	return exec
 		.select({
 			mode: syncReadingSessions.mode,
 			wordsRead: syncReadingSessions.wordsRead,
@@ -154,14 +122,41 @@ export async function profileStatsFor(
 			),
 		)
 		.where(
-			and(eq(syncReadingSessions.userId, userId), eq(syncReadingSessions.deleted, false), visible),
+			and(
+				eq(syncReadingSessions.userId, userId),
+				eq(syncReadingSessions.deleted, false),
+				visibleBooksOf(userId),
+			),
 		);
+}
 
-	const realSittings = sessions.filter((s) => s.durationMs >= REAL_SITTING_MS);
-	const readDays = new Set(
-		realSittings.flatMap((s) => readingDaysOf(s.startedAt, options.timeZone)),
-	);
-	const openDays = readingDaysOf(now, options.timeZone);
+type VisibleSession = Awaited<ReturnType<typeof loadVisibleSessions>>[number];
+
+type PositionRow = {
+	wordCount: number | null;
+	wordPosition: number;
+	positionUnit: string | null;
+};
+
+/** Words read from book positions: the fallback for owners who never synced a session. */
+function positionWordsRead(books: PositionRow[]): number {
+	let wordsRead = 0;
+	for (const b of books) {
+		const wordCount = b.wordCount ?? 0;
+		// A page book's position counts pages, never words read.
+		if (hasWords(b)) {
+			wordsRead += Math.min(b.wordPosition, wordCount > 0 ? wordCount : b.wordPosition);
+		}
+	}
+	return wordsRead;
+}
+
+async function speedModelOf(
+	exec: DbExecutor,
+	userId: string,
+	sessions: VisibleSession[],
+	now: Date,
+): Promise<SpeedModel> {
 	// The owner's own window, so a friend sees the number the owner's chip shows.
 	const [owner] = await exec
 		.select({ speedWindow: syncSettings.speedWindow })
@@ -169,27 +164,162 @@ export async function profileStatsFor(
 		.where(eq(syncSettings.userId, userId))
 		.limit(1);
 	// Time on a page book reads no words, so it would only slow the speed down.
-	const model = computeSpeedModel(
+	return computeSpeedModel(
 		sessions.filter(hasWords).map((s) => ({ ...s, startedAt: s.startedAt.getTime() })),
 		{ window: ownerWindow(owner?.speedWindow), now: now.getTime() },
 	);
-	const streak =
-		sessions.length > 0
-			? streakFromDays(readDays, openDays[openDays.length - 1] ?? "", openDays[0])
-			: null;
+}
+
+function streakOf(sessions: VisibleSession[], timeZone: string | undefined, now: Date) {
+	const readDays = new Set(
+		sessions
+			.filter((s) => s.durationMs >= REAL_SITTING_MS)
+			.flatMap((s) => readingDaysOf(s.startedAt, timeZone)),
+	);
+	const openDays = readingDaysOf(now, timeZone);
+	return streakFromDays(readDays, openDays[openDays.length - 1] ?? "", openDays[0]);
+}
+
+const sittingMs = (sessions: VisibleSession[]) =>
+	sessions.reduce((sum, s) => sum + sittingMinutes(s.durationMs) * 60_000, 0);
+
+/**
+ * Aggregate reading stats for one user as their profile shows them. Hidden and
+ * deleted books stay out, including the sessions of hidden books. Time and
+ * speed are null without synced sessions: missing data is not zero.
+ */
+export async function profileStatsFor(
+	exec: DbExecutor,
+	userId: string,
+	options: { timeZone?: string; now?: Date } = {},
+): Promise<ProfileStats> {
+	const now = options.now ?? new Date();
+	const yearStart = startOfYear(now, options.timeZone);
+	const books = await exec
+		.select({
+			wordCount: syncBooks.wordCount,
+			wordPosition: syncBooks.wordPosition,
+			status: syncBooks.status,
+			finishedAt: syncBooks.finishedAt,
+			firstSittingAt: syncBooks.firstSittingAt,
+			positionUnit: syncBooks.positionUnit,
+		})
+		.from(syncBooks)
+		.where(visibleBooksOf(userId));
+
+	let booksFinishedThisYear = 0;
+	for (const b of books) {
+		const isFinished =
+			bookStatus({
+				wordCount: b.wordCount ?? 0,
+				wordPosition: b.wordPosition,
+				positionUnit: b.positionUnit,
+				status: b.status,
+				finishedAt: b.finishedAt,
+				firstSittingAt: b.firstSittingAt,
+			}) === "finished";
+		if (isFinished && b.finishedAt && b.finishedAt >= yearStart) booksFinishedThisYear++;
+	}
+
+	const sessions = await loadVisibleSessions(exec, userId);
+	const realSittings = sessions.filter((s) => s.durationMs >= REAL_SITTING_MS);
+	const model = await speedModelOf(exec, userId, sessions, now);
+	const streak = sessions.length > 0 ? streakOf(sessions, options.timeZone, now) : null;
 
 	return {
 		booksFinishedThisYear,
-		wordsRead,
-		readingTimeMs:
-			sessions.length > 0
-				? realSittings.reduce((sum, s) => sum + sittingMinutes(s.durationMs) * 60_000, 0)
-				: null,
+		wordsRead: positionWordsRead(books),
+		readingTimeMs: sessions.length > 0 ? sittingMs(realSittings) : null,
 		readingSpeedWpm: model.pace.source === "measured" ? model.pace.wpm : null,
 		speeds: profileSpeeds(model),
 		currentStreakDays: streak?.current ?? null,
 		longestStreakDays: streak?.longest ?? null,
 	};
+}
+
+export type ProfileStatSelection = { stats: ProfileStatKey[]; period: ProfileStatPeriod };
+
+/** The owner's stored selection in `PROFILE_STAT_KEYS` order: a null column is the default, an empty one shows nothing. */
+export function statSelectionOf(
+	row:
+		| {
+				profileStats?: readonly ProfileStatKey[] | null;
+				profileStatsPeriod?: ProfileStatPeriod | null;
+		  }
+		| undefined,
+): ProfileStatSelection {
+	const chosen = row?.profileStats ?? DEFAULT_PROFILE_STATS;
+	return {
+		stats: PROFILE_STAT_KEYS.filter((k) => chosen.includes(k)),
+		period: row?.profileStatsPeriod ?? DEFAULT_PROFILE_STATS_PERIOD,
+	};
+}
+
+/**
+ * The stats the owner selected for friends, counted for the selected period the
+ * way the app's Stats Overview counts it, so both show the same number. An
+ * unselected stat is never computed. Time, speed and streak, and words for a
+ * year, stay absent without synced sessions.
+ */
+export async function profileSelectedStatsFor(
+	exec: DbExecutor,
+	userId: string,
+	selection: ProfileStatSelection,
+	options: { timeZone?: string; now?: Date } = {},
+): Promise<ProfileSelectedStats> {
+	const now = options.now ?? new Date();
+	const since = selection.period === "year" ? startOfYear(now, options.timeZone) : null;
+	const isInPeriod = (at: Date) => (since === null || at >= since) && at < now;
+	const wants = (key: ProfileStatKey) => selection.stats.includes(key);
+	const result: ProfileSelectedStats = { period: selection.period };
+
+	const sessions =
+		wants("wordsRead") || SESSION_PROFILE_STATS.some(wants)
+			? await loadVisibleSessions(exec, userId)
+			: [];
+	const hasSessions = sessions.length > 0;
+	const periodSittings = sessions.filter(
+		(s) => s.durationMs >= REAL_SITTING_MS && isInPeriod(s.startedAt),
+	);
+
+	if (wants("booksFinished")) {
+		const finished = await exec
+			.select({ finishedAt: syncBooks.finishedAt })
+			.from(syncBooks)
+			// A serial chapter is a books row: forty finished chapters are not forty books.
+			.where(
+				and(visibleBooksOf(userId), isNull(syncBooks.seriesId), isNotNull(syncBooks.finishedAt)),
+			);
+		result.booksFinished = finished.filter((b) => b.finishedAt && isInPeriod(b.finishedAt)).length;
+	}
+	if (wants("wordsRead")) {
+		if (hasSessions) {
+			result.wordsRead = periodSittings.reduce((sum, s) => sum + s.wordsRead, 0);
+		} else if (selection.period === "all") {
+			result.wordsRead = positionWordsRead(
+				await exec
+					.select({
+						wordCount: syncBooks.wordCount,
+						wordPosition: syncBooks.wordPosition,
+						positionUnit: syncBooks.positionUnit,
+					})
+					.from(syncBooks)
+					.where(visibleBooksOf(userId)),
+			);
+		}
+	}
+	if (!hasSessions) return result;
+	if (wants("readingTime")) result.readingTimeMs = sittingMs(periodSittings);
+	if (wants("readingSpeed")) {
+		const model = await speedModelOf(exec, userId, sessions, now);
+		if (model.pace.source === "measured") result.readingSpeedWpm = model.pace.wpm;
+		const speeds = profileSpeeds(model);
+		if (Object.keys(speeds).length > 0) result.speeds = speeds;
+	}
+	if (wants("currentStreak")) {
+		result.currentStreakDays = streakOf(sessions, options.timeZone, now).current;
+	}
+	return result;
 }
 
 /**
@@ -201,11 +331,7 @@ export async function profileMilestonesFor(
 	userId: string,
 	options: { timeZone?: string } = {},
 ): Promise<Milestones> {
-	const visible = and(
-		eq(syncBooks.userId, userId),
-		eq(syncBooks.deleted, false),
-		eq(syncBooks.hideFromProfile, false),
-	);
+	const visible = visibleBooksOf(userId);
 	const [books, sessions] = await Promise.all([
 		exec
 			.select({

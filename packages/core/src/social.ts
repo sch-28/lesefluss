@@ -16,6 +16,27 @@ export const AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as co
 export const PROFILE_VISIBILITIES = ["private", "friends"] as const;
 export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
 
+/** The stats an owner may show friends on their profile. */
+export const PROFILE_STAT_KEYS = [
+	"booksFinished",
+	"wordsRead",
+	"readingTime",
+	"readingSpeed",
+	"currentStreak",
+] as const;
+export type ProfileStatKey = (typeof PROFILE_STAT_KEYS)[number];
+export const PROFILE_STAT_PERIODS = ["year", "all"] as const;
+export type ProfileStatPeriod = (typeof PROFILE_STAT_PERIODS)[number];
+/** Streak is never a default: a friend watching it learns on which days you did not read. */
+export const DEFAULT_PROFILE_STATS: readonly ProfileStatKey[] = ["booksFinished", "wordsRead"];
+export const DEFAULT_PROFILE_STATS_PERIOD: ProfileStatPeriod = "year";
+/** Time, speed and streak come from synced sessions only. */
+export const SESSION_PROFILE_STATS: readonly ProfileStatKey[] = [
+	"readingTime",
+	"readingSpeed",
+	"currentStreak",
+];
+
 // Validated on the raw input so Unicode that lowercases into ASCII (the Kelvin
 // sign, fullwidth letters) never turns into a valid handle.
 const HANDLE_RAW_CHARS = /^[A-Za-z0-9_]+$/;
@@ -79,6 +100,8 @@ export const UpdateSocialProfileBodySchema = z.object({
 	feedEnabled: z.boolean().optional(),
 	shareLiveReading: z.boolean().optional(),
 	timeZone: z.string().max(64).optional(),
+	profileStats: z.array(z.enum(PROFILE_STAT_KEYS)).max(PROFILE_STAT_KEYS.length).optional(),
+	profileStatsPeriod: z.enum(PROFILE_STAT_PERIODS).optional(),
 });
 export const AvatarSourceBodySchema = z.object({ source: z.enum(["account", "none"]) });
 
@@ -120,6 +143,9 @@ export type OwnSocialProfile = {
 	shareLiveReading: boolean;
 	/** The zone the server dates this user's reading in; only ever sent to the user. */
 	timeZone: string | null;
+	/** The stats friends see, in `PROFILE_STAT_KEYS` order; absent from older servers. */
+	profileStats?: ProfileStatKey[];
+	profileStatsPeriod?: ProfileStatPeriod;
 };
 
 export function initialsFor(name: string): string {
@@ -366,6 +392,9 @@ export const SOCIAL_API = {
 	buddyReadDiscussionSettings: "/api/social/buddy-read-discussion-settings",
 	feed: "/api/social/feed",
 	feedDelete: "/api/social/feed-delete",
+	highlightShare: "/api/social/highlight-share",
+	highlightUnshare: "/api/social/highlight-unshare",
+	highlightShares: "/api/social/highlight-shares",
 	live: "/api/social/live",
 	liveStream: "/api/social/live-stream",
 } as const;
@@ -501,6 +530,7 @@ export const PROFILE_SECTIONS = {
 	finished: "showFinished",
 	stats: "showStats",
 	milestones: "showMilestones",
+	highlights: "showHighlights",
 } as const satisfies Record<string, keyof OwnSocialProfile>;
 export type ProfileSection = keyof typeof PROFILE_SECTIONS;
 
@@ -509,13 +539,16 @@ export type ProfileCover =
 	| { kind: "url"; url: string }
 	| null;
 
-export const FEED_EVENT_TYPES = ["started", "finished"] as const;
+export const FEED_EVENT_TYPES = ["started", "finished", "highlight"] as const;
 export type FeedEventType = (typeof FEED_EVENT_TYPES)[number];
 /** The profile section an event type belongs to: hiding the section hides its events, past ones included. */
 export const FEED_EVENT_SECTION = {
 	started: "currentlyReading",
 	finished: "finished",
+	highlight: "highlights",
 } as const satisfies Record<FeedEventType, ProfileSection>;
+/** Clients that render highlight events ask for them; older builds would show them as a start. */
+export const FEED_INCLUDE_HIGHLIGHTS_PARAM = "include";
 export const FEED_RETENTION_DAYS = 90;
 /** A finish older than this when it reaches the server is history catching up, not news. */
 export const FEED_FINISH_RECENCY_HOURS = 72;
@@ -536,6 +569,8 @@ export type FeedItem = {
 		/** Half-stars 1 to 10, finished events only. */
 		rating: number | null;
 	};
+	/** Highlight events only. */
+	highlight?: SharedHighlightContent;
 };
 export type FeedPage = { items: FeedItem[]; nextCursor: string | null };
 export const FeedDeleteBodySchema = z.object({ eventId: z.string().uuid() });
@@ -594,8 +629,93 @@ export type ProfileView = {
 		stats?: ProfileStats;
 		/** Absent from older servers as well as when hidden. */
 		milestones?: Milestones;
+		/** Newest first; absent when hidden, and for other viewers also when empty. */
+		highlights?: ProfileHighlight[];
+		/** Only the stats the owner selected; absent when none are, or from older servers. */
+		selectedStats?: ProfileSelectedStats;
 	};
 };
+
+/** The owner's selected stats as a friend sees them; unselected ones are absent, and so are those without data. */
+export type ProfileSelectedStats = {
+	period: ProfileStatPeriod;
+	booksFinished?: number;
+	wordsRead?: number;
+	readingTimeMs?: number;
+	readingSpeedWpm?: number;
+	speeds?: ProfileSpeeds;
+	currentStreakDays?: number;
+};
+
+export const PROFILE_HIGHLIGHT_MAX_CHARS = 300;
+export const PROFILE_HIGHLIGHTS_PER_BOOK = 20;
+export const PROFILE_HIGHLIGHT_RATE_LIMIT = { max: 30, windowMs: 60 * 60_000 } as const;
+
+/** What the caps measure and cards show: markup stripped, whitespace collapsed. */
+export function highlightSnippet(text: string): string {
+	return text
+		.replace(/<[^>]*>/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+export const ProfileHighlightShareBodySchema = z.object({
+	highlightId: z.string().min(1).max(100),
+	includeNote: z.boolean(),
+	isSpoiler: z.boolean(),
+});
+export type ProfileHighlightShareBody = z.infer<typeof ProfileHighlightShareBodySchema>;
+export const ProfileHighlightIdBodySchema = z.object({ highlightId: z.string().min(1).max(100) });
+
+export type SharedHighlightContent = {
+	highlightId: string;
+	snippet: string;
+	/** Only when the owner chose to include it. */
+	note: string | null;
+	isSpoiler: boolean;
+};
+
+/** A highlight shared to the owner's profile as friends see it. Series chapters carry the series and chapter. */
+export type ProfileHighlight = SharedHighlightContent & {
+	/** `YYYY-MM-DD` in the owner's zone. */
+	sharedOn: string | null;
+	book: { title: string; author: string | null };
+};
+
+/** The owner's own share records, for the Shared state on their highlights. */
+export type OwnHighlightShare = {
+	highlightId: string;
+	bookId: string;
+	includeNote: boolean;
+	isSpoiler: boolean;
+	createdAt: number;
+};
+
+/** GET highlight-shares: the caller's shares and whether sharing is suspended for them. */
+export type OwnHighlightSharesResponse = {
+	shares: OwnHighlightShare[];
+	sharingSuspended: boolean;
+};
+
+/** User-facing copy for a refused highlight share; the generic social messages cover the rest. */
+export function profileHighlightErrorMessage(reason: string | undefined): string {
+	switch (reason) {
+		case "highlight_not_synced":
+			return "This highlight hasn't reached the server yet. Sync, then try again.";
+		case "highlight_no_text":
+			return "This highlight has no text yet. Sync, then try again.";
+		case "too_long":
+			return `Only highlights up to ${PROFILE_HIGHLIGHT_MAX_CHARS} characters can be shared.`;
+		case "book_limit":
+			return `You can share at most ${PROFILE_HIGHLIGHTS_PER_BOOK} highlights per book.`;
+		case "not_shareable":
+			return "Highlights of this book can't be shared.";
+		case "suspended":
+			return "Sharing is suspended for your account. Check your inbox for details.";
+		default:
+			return socialActionErrorMessage(reason);
+	}
+}
 
 export const NOTICE_REASONS = ["copyright", "harassment", "illegal", "spam", "other"] as const;
 export type NoticeReason = (typeof NOTICE_REASONS)[number];
@@ -616,6 +736,7 @@ export const NOTICE_TARGET_TYPES = [
 	"buddy_read_comment",
 	"buddy_read_highlight",
 	"shared_collection",
+	"profile_highlight",
 ] as const;
 export type NoticeTargetType = (typeof NOTICE_TARGET_TYPES)[number];
 
@@ -633,7 +754,8 @@ export const ReportBodySchema = z.object({
 	/**
 	 * Per target type: for `shared_book`, the id of the share the reporter received;
 	 * for `buddy_read_comment` the comment id, for `buddy_read_highlight` the shared-highlight id,
-	 * for `shared_collection` the id of the collection share the reporter received.
+	 * for `shared_collection` the id of the collection share the reporter received,
+	 * for `profile_highlight` the highlight id of the owner's shared highlight.
 	 */
 	subjectId: z.string().min(1).max(100).optional(),
 	reason: z.enum(NOTICE_REASONS),

@@ -7,6 +7,7 @@ import { isAllowedAccountPictureUrl } from "./avatar";
 import { SocialError } from "./errors";
 import { validTimeZone } from "./http";
 import { onShareLiveReadingOff } from "./live";
+import { statSelectionOf } from "./profile-stats";
 
 const AVATAR_PATH = "/api/social/avatar-image";
 
@@ -34,6 +35,8 @@ export async function getOwnProfile(userId: string): Promise<OwnSocialProfile | 
 			feedEnabled: socialProfile.feedEnabled,
 			shareLiveReading: socialProfile.shareLiveReading,
 			timeZone: socialProfile.timeZone,
+			profileStats: socialProfile.profileStats,
+			profileStatsPeriod: socialProfile.profileStatsPeriod,
 			avatarId: socialAvatar.id,
 		})
 		.from(user)
@@ -41,6 +44,7 @@ export async function getOwnProfile(userId: string): Promise<OwnSocialProfile | 
 		.leftJoin(socialAvatar, eq(socialAvatar.userId, user.id))
 		.where(eq(user.id, userId));
 	if (!row) return null;
+	const selection = statSelectionOf(row);
 	return {
 		userId,
 		handle: row.handle ?? null,
@@ -58,6 +62,8 @@ export async function getOwnProfile(userId: string): Promise<OwnSocialProfile | 
 		feedEnabled: row.feedEnabled ?? true,
 		shareLiveReading: row.shareLiveReading ?? true,
 		timeZone: row.timeZone ?? null,
+		profileStats: selection.stats,
+		profileStatsPeriod: selection.period,
 	};
 }
 
@@ -65,13 +71,16 @@ export async function updateOwnProfile(
 	userId: string,
 	patch: UpdateSocialProfileBody,
 ): Promise<void> {
-	const { name, bio, ...settings } = patch;
+	const { name, bio, profileStats, ...settings } = patch;
 	if (settings.timeZone !== undefined && !validTimeZone(settings.timeZone)) {
 		throw new SocialError("invalid");
 	}
 	const profileFields = {
 		...settings,
 		...(bio !== undefined ? { bio: bio === "" ? null : bio } : {}),
+		...(profileStats !== undefined
+			? { profileStats: statSelectionOf({ profileStats }).stats }
+			: {}),
 	};
 	await db.transaction(async (tx) => {
 		if (name !== undefined) {

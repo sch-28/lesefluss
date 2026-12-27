@@ -3,6 +3,7 @@
 // Profile view resolver against a real Postgres database. Skipped when
 // DATABASE_URL is unset.
 import { randomUUID } from "node:crypto";
+import { PROFILE_STAT_KEYS } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { db } from "~/db";
@@ -12,6 +13,7 @@ import {
 	socialFriendRequest,
 	socialFriendship,
 	socialHandle,
+	socialProfile,
 	syncBooks,
 	syncReadingSessions,
 	syncSeries,
@@ -303,7 +305,16 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 			cover: { kind: "catalog", catalogId: "gutenberg:1342" },
 		});
 
-		expect(view.sections.stats).toEqual({
+		// Friends get the owner's selection only, by default books and words this year.
+		expect(view.sections.stats).toBeUndefined();
+		expect(view.sections.selectedStats).toEqual({
+			period: "year",
+			booksFinished: 1,
+			// s1 only: hidden s2, deleted s4 and s3, under a minute, count nothing.
+			wordsRead: 3000,
+		});
+		const self = await resolveProfileView(owner, owner, { now });
+		expect(self.sections.stats).toEqual({
 			booksFinishedThisYear: 1,
 			// 400 + 990 + 1000 + 0 + 250 (article counts) + 100 + 30; hidden and deleted excluded
 			wordsRead: 2770,
@@ -361,13 +372,12 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 			updatedAt: now,
 		});
 		try {
-			const view = await resolveProfileView(friend, owner, { now });
-			expect(view.sections.stats).toMatchObject({
+			const self = await resolveProfileView(owner, owner, { now });
+			expect(self.sections.stats).toMatchObject({
 				readingTimeMs: 600_000,
 				currentStreakDays: 1,
 				longestStreakDays: 1,
 			});
-			const self = await resolveProfileView(owner, owner, { now });
 			expect(self.sections.milestones?.next.find((m) => m.kind === "streak")?.current).toBe(1);
 		} finally {
 			await db
@@ -424,6 +434,7 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 		await updateOwnProfile(owner, { showStats: false, showFinished: false, showMilestones: false });
 		const asFriend = await resolveProfileView(friend, owner, { now });
 		expect(asFriend.sections.stats).toBeUndefined();
+		expect(asFriend.sections.selectedStats).toBeUndefined();
 		expect(asFriend.sections.milestones).toBeUndefined();
 		expect(asFriend.sections.finished).toBeUndefined();
 		expect(asFriend.sections.currentlyReading).toBeDefined();
@@ -452,6 +463,74 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 		await updateOwnProfile(owner, { showStats: true });
 	});
 
+	test("friends get only the selected stats, for the selected period", async () => {
+		await updateOwnProfile(owner, {
+			profileStats: ["currentStreak", "readingTime", "readingTime"],
+			profileStatsPeriod: "all",
+		});
+		try {
+			expect(await getOwnProfile(owner)).toMatchObject({
+				profileStats: ["readingTime", "currentStreak"],
+				profileStatsPeriod: "all",
+			});
+			const view = await resolveProfileView(friend, owner, { now });
+			expect(view.sections.selectedStats).toEqual({
+				period: "all",
+				readingTimeMs: 600_000,
+				currentStreakDays: 1,
+			});
+			expect(view.sections.stats).toBeUndefined();
+
+			await updateOwnProfile(owner, {
+				profileStats: ["booksFinished", "wordsRead", "readingSpeed"],
+			});
+			const all = await resolveProfileView(friend, owner, { now });
+			expect(all.sections.selectedStats).toEqual({
+				period: "all",
+				// "Done" this year and "Old" last year; serial chapters are not books.
+				booksFinished: 2,
+				wordsRead: 3000,
+				readingSpeedWpm: 300,
+				speeds: { reading: 300 },
+			});
+		} finally {
+			await updateOwnProfile(owner, {
+				profileStats: ["booksFinished", "wordsRead"],
+				profileStatsPeriod: "year",
+			});
+		}
+	});
+
+	test("selecting no stat hides stats and milestones from friends, never from the owner", async () => {
+		await updateOwnProfile(owner, { profileStats: [] });
+		try {
+			expect((await getOwnProfile(owner))?.profileStats).toEqual([]);
+			const asFriend = await resolveProfileView(friend, owner, { now });
+			expect(asFriend.sections.selectedStats).toBeUndefined();
+			expect(asFriend.sections.milestones).toBeUndefined();
+			const preview = await resolveProfileView(owner, owner, { now, asFriend: true });
+			expect(preview.sections.selectedStats).toBeUndefined();
+			expect(preview.sections.milestones).toBeUndefined();
+			const self = await resolveProfileView(owner, owner, { now });
+			expect(self.sections.stats).toBeDefined();
+			expect(self.sections.milestones).toBeDefined();
+			expect(self.sections.selectedStats).toEqual({ period: "year" });
+		} finally {
+			await updateOwnProfile(owner, { profileStats: ["booksFinished", "wordsRead"] });
+		}
+	});
+
+	test("an owner who never chose gets the default selection", async () => {
+		await db
+			.update(socialProfile)
+			.set({ profileStats: null, profileStatsPeriod: null })
+			.where(eq(socialProfile.userId, owner));
+		expect(await getOwnProfile(owner)).toMatchObject({
+			profileStats: ["booksFinished", "wordsRead"],
+			profileStatsPeriod: "year",
+		});
+	});
+
 	test("strangers, blocks, banned or handle-less owners and unknown users are all not found", async () => {
 		await expectNotFound(resolveProfileView(stranger, owner, { now }));
 		await expectNotFound(resolveProfileView(friend, "nobody", { now }));
@@ -473,14 +552,33 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 	test("without synced sessions time and speed are absent, not zero", async () => {
 		await updateOwnProfile(owner, { visibility: "friends", showStats: true, showFinished: true });
 		await db.delete(syncReadingSessions).where(eq(syncReadingSessions.userId, owner));
-		const view = await resolveProfileView(friend, owner, { now });
-		expect(view.sections.stats).toMatchObject({
+		const self = await resolveProfileView(owner, owner, { now });
+		expect(self.sections.stats).toMatchObject({
 			readingTimeMs: null,
 			readingSpeedWpm: null,
 			speeds: {},
 			currentStreakDays: null,
 			longestStreakDays: null,
 		});
+		await updateOwnProfile(owner, { profileStats: [...PROFILE_STAT_KEYS] });
+		try {
+			const thisYear = await resolveProfileView(friend, owner, { now });
+			// Without sessions a year has no word count at all.
+			expect(thisYear.sections.selectedStats).toEqual({ period: "year", booksFinished: 1 });
+			await updateOwnProfile(owner, { profileStatsPeriod: "all" });
+			const allTime = await resolveProfileView(friend, owner, { now });
+			// All time falls back to book positions, like the full stats.
+			expect(allTime.sections.selectedStats).toEqual({
+				period: "all",
+				booksFinished: 2,
+				wordsRead: 2770,
+			});
+		} finally {
+			await updateOwnProfile(owner, {
+				profileStats: ["booksFinished", "wordsRead"],
+				profileStatsPeriod: "year",
+			});
+		}
 	});
 
 	test("the year boundary follows the owner's time zone", async () => {
@@ -493,19 +591,21 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 		await updateOwnProfile(owner, { visibility: "friends", showStats: true, showFinished: true });
 
 		const withoutZone = await resolveProfileView(friend, owner, { now });
-		expect(withoutZone.sections.stats?.booksFinishedThisYear).toBe(0);
+		expect(withoutZone.sections.selectedStats?.booksFinished).toBe(0);
 		const viewerFallback = await resolveProfileView(friend, owner, {
 			now,
 			fallbackTimeZone: "Pacific/Kiritimati",
 		});
-		expect(viewerFallback.sections.stats?.booksFinishedThisYear).toBe(1);
+		expect(viewerFallback.sections.selectedStats?.booksFinished).toBe(1);
 
 		await updateOwnProfile(owner, { timeZone: "Pacific/Kiritimati" });
 		const view = await resolveProfileView(friend, owner, {
 			now,
 			fallbackTimeZone: "Pacific/Pago_Pago",
 		});
-		expect(view.sections.stats?.booksFinishedThisYear).toBe(1);
+		expect(view.sections.selectedStats?.booksFinished).toBe(1);
+		const self = await resolveProfileView(owner, owner, { now });
+		expect(self.sections.stats?.booksFinishedThisYear).toBe(1);
 		expect(view.sections.finished?.find((b) => b.key === "aaaa0002")?.finishedOn).toBe(
 			"2026-01-01",
 		);
@@ -524,6 +624,22 @@ describe.skipIf(!hasDb)("profile view (integration)", () => {
 			await listFeed(friend),
 		]);
 		expect(seenByFriend).not.toContain("Kiritimati");
+	});
+
+	test("a book finished on New Year's Eve in UTC counts for the next year in Auckland", async () => {
+		const now = new Date("2027-01-05T00:00:00Z");
+		// 20:00 UTC on 31 December is 09:00 on 1 January in Auckland (UTC+13).
+		await db
+			.update(syncBooks)
+			.set({ finishedAt: new Date("2026-12-31T20:00:00Z") })
+			.where(eq(syncBooks.bookId, "aaaa0002"));
+		await updateOwnProfile(owner, { timeZone: "Pacific/Auckland" });
+		const auckland = await resolveProfileView(friend, owner, { now });
+		expect(auckland.sections.selectedStats?.booksFinished).toBe(1);
+		await updateOwnProfile(owner, { timeZone: "UTC" });
+		const utc = await resolveProfileView(friend, owner, { now });
+		expect(utc.sections.selectedStats?.booksFinished).toBe(0);
+		expect(JSON.stringify(auckland)).not.toContain("Auckland");
 	});
 
 	test("cover tokens are viewer-bound and friendship-checked at serve time", async () => {

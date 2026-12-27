@@ -36,6 +36,7 @@ import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
 import { keyWaitingShareEntries } from "~/lib/social/collection-shares";
+import { dropDeadProfileHighlights } from "~/lib/social/profile-highlights";
 import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
@@ -583,6 +584,8 @@ export const Route = createFileRoute("/api/sync")({
 					) {
 						await tombstoneBookmarksOfDeletedBooks(tx, userId);
 					}
+					// After the highlight tombstones and book deletes of this push.
+					await dropDeadProfileHighlights(tx, userId);
 					// Absent from clients that pre-date the wishlist: nothing to merge.
 					if (payload.wishlist) {
 						await upsertSyncWishlist(tx, userId, payload.wishlist);

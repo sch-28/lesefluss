@@ -5,6 +5,7 @@ import { Download, Loader2, Share2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CARD, CARD_BODY } from "@/components/card";
 import { SECTION_TITLE } from "@/components/section-header";
+import { useHighlightShareSheet } from "@/components/share-card/highlight-share-sheet";
 import { useToast } from "../../components/toast";
 import type { Highlight } from "../../services/db/schema";
 import { exportHighlights } from "../../services/export";
@@ -33,6 +34,7 @@ export function BookHighlights({
 	const [isExpanded, setIsExpanded] = useState(false);
 	const moved = useMemo(() => movedHighlightIds(highlights), [highlights]);
 	const { showToast } = useToast();
+	const shareSheet = useHighlightShareSheet(highlights.length > 0);
 	const exportMutation = useMutation({
 		mutationFn: () => exportHighlights({ format: "markdown", scope: { type: "book", id: bookId } }),
 		onSuccess: (completed) => {
@@ -91,8 +93,20 @@ export function BookHighlights({
 								{moved.has(highlight.id) && (
 									<span className="text-muted-foreground"> · {MOVED_LABEL}</span>
 								)}
+								{shareSheet.sharedIds.has(highlight.id) && (
+									<span className="text-muted-foreground"> · Shared with friends</span>
+								)}
 							</p>
 						</div>
+						<Button
+							size="icon"
+							variant="ghost"
+							className="-my-1 shrink-0"
+							aria-label="Share highlight"
+							onClick={() => shareSheet.open(highlight)}
+						>
+							<Share2 />
+						</Button>
 					</li>
 				))}
 			</ul>
@@ -105,6 +119,7 @@ export function BookHighlights({
 					Show {hidden} more
 				</button>
 			)}
+			{shareSheet.sheet}
 		</section>
 	);
 }

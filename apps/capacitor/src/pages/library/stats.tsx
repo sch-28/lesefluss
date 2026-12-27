@@ -18,6 +18,7 @@ import { PERIOD_LABELS, type Period, periodWindow } from "./stats/period";
 import { PeriodTotals } from "./stats/period-totals";
 import { RecordsCard } from "./stats/records-card";
 import { SessionsTab } from "./stats/sessions-tab";
+import { ShareStatsButton } from "./stats/share-stats-button";
 import { SpeedTab } from "./stats/speed-tab/speed-tab";
 import { isStatsTab, STATS_TAB_LABELS, STATS_TABS, type StatsSearch } from "./stats/stats-search";
 import { TodayGoalCard } from "./stats/today-goal-card";
@@ -90,7 +91,13 @@ const Stats: React.FC = () => {
 					<div>
 						<TodayGoalCard />
 
-						<PeriodTotals now={now} period={period} range={range} onPeriodChange={setPeriod} />
+						<PeriodTotals
+							now={now}
+							period={period}
+							range={range}
+							onPeriodChange={setPeriod}
+							aside={<ShareStatsButton now={now} />}
+						/>
 
 						{/* At all time this is the finished shelf re-sorted: on real data the
 							   top five by time read were the same five books. It only says

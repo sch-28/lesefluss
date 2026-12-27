@@ -1,3 +1,4 @@
+import { FEED_INCLUDE_HIGHLIGHTS_PARAM } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { cors } from "~/lib/cors-middleware";
 import { requireAuth } from "~/lib/session-middleware";
@@ -15,6 +16,9 @@ export const Route = createFileRoute("/api/social/feed")({
 					const page = await listFeed(userId, {
 						cursor: url.searchParams.get("cursor"),
 						timeZone: validTimeZone(url.searchParams.get("tz")),
+						includeHighlights: url.searchParams
+							.getAll(FEED_INCLUDE_HIGHLIGHTS_PARAM)
+							.includes("highlight"),
 					});
 					return Response.json(page, { headers: { "Cache-Control": "private, no-store" } });
 				},

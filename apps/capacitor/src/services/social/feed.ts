@@ -1,5 +1,5 @@
 import type { FeedPage } from "@lesefluss/core";
-import { SOCIAL_API } from "@lesefluss/core";
+import { FEED_INCLUDE_HIGHLIGHTS_PARAM, SOCIAL_API } from "@lesefluss/core";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
@@ -14,6 +14,7 @@ export const feedClient = {
 		if (cursor) params.set("cursor", cursor);
 		const tz = deviceTimeZone();
 		if (tz) params.set("tz", tz);
+		params.set(FEED_INCLUDE_HIGHLIGHTS_PARAM, "highlight");
 		const res = await authedFetch(`${SOCIAL_API.feed}?${params}`);
 		return res.json();
 	},

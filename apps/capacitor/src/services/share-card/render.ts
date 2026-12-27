@@ -45,6 +45,25 @@ export type ShareCardData =
 			trend: number[];
 			tiles: ShareCardTile[];
 			handle: string | null;
+	  }
+	| {
+			/** A highlight as a quote; never carries a handle or name. */
+			kind: "quote";
+			kicker: string;
+			quote: string;
+			note: string | null;
+			title: string;
+			author: string | null;
+			cover: string | null;
+	  }
+	| {
+			/** Reading stats for a period; no handle, name or covers. */
+			kind: "stats";
+			kicker: string;
+			hero: ShareCardTile | null;
+			tiles: ShareCardTile[];
+			/** Up to three finished titles, only when the user opted in. */
+			titles: string[];
 	  };
 
 export interface ShareCardOptions {
@@ -312,17 +331,32 @@ function drawBolt(ctx: Ctx, x: number, y: number, size: number) {
 	ctx.fill();
 }
 
-function drawLabel(ctx: Ctx, tile: ShareCardTile, x: number, y: number, size: number) {
-	setFont(ctx, `600 ${size}px ${SANS}`, "3px");
+function drawLabel(
+	ctx: Ctx,
+	tile: ShareCardTile,
+	x: number,
+	y: number,
+	max: number,
+	maxWidth: number,
+) {
+	const icon = tile.rsvp ? 1.15 : 0;
+	let text = tile.label.toUpperCase();
+	let size = max;
+	const widthAt = (s: number) => {
+		setFont(ctx, `600 ${s}px ${SANS}`, "3px");
+		return ctx.measureText(text).width + s * icon;
+	};
+	while (size > 20 && widthAt(size) > maxWidth) size -= 2;
+	while (text.length > 1 && widthAt(size) > maxWidth) text = `${text.slice(0, -2).trimEnd()}…`;
 	ctx.fillStyle = tile.hot ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.7)";
 	ctx.textAlign = "left";
 	ctx.textBaseline = "alphabetic";
 	let at = x;
 	if (tile.rsvp) {
 		drawBolt(ctx, at, y - size * 0.95, size * 1.05);
-		at += size * 1.15;
+		at += size * icon;
 	}
-	ctx.fillText(tile.label.toUpperCase(), at, y);
+	ctx.fillText(text, at, y);
 }
 
 function drawTile(
@@ -344,7 +378,7 @@ function drawTile(
 	const inner = w - 72;
 	const labelSize = h > TILE_H ? 34 : 30;
 	if (tile.wide) {
-		drawLabel(ctx, tile, x + 36, y + h / 2 + labelSize * 0.35, labelSize);
+		drawLabel(ctx, tile, x + 36, y + h / 2 + labelSize * 0.35, labelSize, inner / 2);
 		const size = fitSize(ctx, tile.value, "700", valueMax, inner / 2);
 		ctx.fillStyle = "#fff";
 		ctx.textAlign = "right";
@@ -368,7 +402,7 @@ function drawTile(
 		ctx.fillStyle = DELTA;
 		ctx.fillText(tile.delta, x + 36 + valueWidth + 12, baseline - size * 0.3);
 	}
-	drawLabel(ctx, tile, x + 36, y + h - 36, labelSize);
+	drawLabel(ctx, tile, x + 36, y + h - 36, labelSize, inner);
 }
 
 /** Lays tiles out in rows of `cols`, a wide tile on a row of its own. */
@@ -440,11 +474,12 @@ function drawFooter(
 	ctx.textAlign = "left";
 	ctx.textBaseline = "alphabetic";
 	ctx.fillText("lesefluss", PAD + mark + 18, baseline);
-	if (opts.showHandle && data.handle) {
+	const handle = "handle" in data ? data.handle : null;
+	if (opts.showHandle && handle) {
 		setFont(ctx, `500 40px ${SANS}`);
 		ctx.fillStyle = "rgba(255,255,255,0.7)";
 		ctx.textAlign = "right";
-		ctx.fillText(`@${data.handle}`, width - PAD, baseline);
+		ctx.fillText(`@${handle}`, width - PAD, baseline);
 		ctx.textAlign = "left";
 	}
 }
@@ -675,6 +710,209 @@ function drawSpeed(
 	drawGrid(ctx, rows, cols, gridTop, width, TILE_H, isStory ? 72 : 52);
 }
 
+const RTL_TEXT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+
+/** Wraps `text` at the largest size from `max` down whose lines fit `maxHeight`; the smallest size truncates. */
+function fitParagraph(
+	ctx: Ctx,
+	text: string,
+	font: (size: number) => string,
+	maxWidth: number,
+	maxHeight: number,
+	max: number,
+	min: number,
+): { size: number; lineH: number; lines: string[] } {
+	for (let size = max; size > min; size -= 4) {
+		setFont(ctx, font(size));
+		const lines = wrapLines(ctx, text, maxWidth, 99);
+		if (lines.length * size * 1.3 <= maxHeight) return { size, lineH: size * 1.3, lines };
+	}
+	setFont(ctx, font(min));
+	const lineH = min * 1.3;
+	const lines = wrapLines(ctx, text, maxWidth, Math.max(1, Math.floor(maxHeight / lineH)));
+	return { size: min, lineH, lines };
+}
+
+function drawGlassBox(ctx: Ctx, x: number, y: number, w: number, h: number) {
+	roundRectPath(ctx, x, y, w, h, 40);
+	ctx.fillStyle = "rgba(255,255,255,0.12)";
+	ctx.fill();
+	ctx.lineWidth = 4;
+	ctx.strokeStyle = "rgba(255,255,255,0.16)";
+	ctx.stroke();
+}
+
+/** A glass box with a small caps label over a few lines of body text, sized by `lines`. */
+function drawTextBox(
+	ctx: Ctx,
+	label: string,
+	lines: string[],
+	size: number,
+	x: number,
+	y: number,
+	w: number,
+	rtl: boolean,
+) {
+	const h = textBoxHeight(lines.length, size);
+	drawGlassBox(ctx, x, y, w, h);
+	setFont(ctx, `600 30px ${SANS}`, "3px");
+	ctx.fillStyle = "rgba(255,255,255,0.7)";
+	ctx.textBaseline = "top";
+	ctx.textAlign = "left";
+	ctx.fillText(label.toUpperCase(), x + 36, y + 32);
+	setFont(ctx, `500 ${size}px ${SANS}`);
+	ctx.fillStyle = "#fff";
+	ctx.direction = rtl ? "rtl" : "ltr";
+	ctx.textAlign = rtl ? "right" : "left";
+	lines.forEach((line, i) => {
+		ctx.fillText(line, rtl ? x + w - 36 : x + 36, y + 84 + i * size * 1.3);
+	});
+	ctx.direction = "ltr";
+	ctx.textAlign = "left";
+}
+
+function textBoxHeight(lineCount: number, size: number): number {
+	return 84 + lineCount * size * 1.3 + 28;
+}
+
+function drawQuote(
+	ctx: Ctx,
+	data: Extract<ShareCardData, { kind: "quote" }>,
+	img: CanvasImageSource | null,
+	format: ShareCardFormat,
+	width: number,
+	height: number,
+) {
+	const isStory = format === "story";
+	const inner = width - PAD * 2;
+	const rtl = RTL_TEXT.test(data.quote);
+	if (isStory) drawKicker(ctx, data.kicker, width / 2, 80, "center");
+	else drawKicker(ctx, data.kicker, PAD, PAD, "left");
+
+	let top = isStory ? 80 + 38 + 56 : PAD + 38 + 40;
+	if (isStory) {
+		const coverW = 200;
+		const coverH = 300;
+		drawBookCover(ctx, img, data.title, (width - coverW) / 2, top, coverW, coverH);
+		top += coverH + 72;
+	}
+
+	// Attribution and the optional note are laid out from the footer up; the quote takes what is left.
+	let bottom = height - (isStory ? 150 : 130);
+	setFont(ctx, `700 ${isStory ? 60 : 48}px ${SERIF}`);
+	const titleSize = isStory ? 60 : 48;
+	const authorSize = isStory ? 42 : 36;
+	const titleLines = wrapLines(ctx, data.title, inner, isStory ? 2 : 1);
+	const attributionH = titleLines.length * titleSize * 1.15 + (data.author ? authorSize * 1.5 : 0);
+	const attributionTop = bottom - attributionH;
+	ctx.textBaseline = "top";
+	ctx.textAlign = "left";
+	ctx.fillStyle = "#fff";
+	titleLines.forEach((line, i) => {
+		ctx.fillText(line, PAD, attributionTop + i * titleSize * 1.15);
+	});
+	if (data.author) {
+		setFont(ctx, `italic ${authorSize}px ${SERIF}`);
+		ctx.fillStyle = "rgba(255,255,255,0.75)";
+		ctx.fillText(
+			wrapLines(ctx, data.author, inner, 1)[0] ?? "",
+			PAD,
+			attributionTop + titleLines.length * titleSize * 1.15 + authorSize * 0.3,
+		);
+	}
+	bottom = attributionTop - 48;
+
+	if (data.note) {
+		const noteSize = isStory ? 38 : 32;
+		setFont(ctx, `500 ${noteSize}px ${SANS}`);
+		const noteLines = wrapLines(ctx, data.note, inner - 72, isStory ? 4 : 2);
+		const boxH = textBoxHeight(noteLines.length, noteSize);
+		drawTextBox(
+			ctx,
+			"My note",
+			noteLines,
+			noteSize,
+			PAD,
+			bottom - boxH,
+			inner,
+			RTL_TEXT.test(data.note),
+		);
+		bottom -= boxH + 48;
+	}
+
+	const markSize = isStory ? 200 : 150;
+	setFont(ctx, `700 ${markSize}px ${SERIF}`);
+	ctx.fillStyle = "#ff7a52";
+	ctx.textBaseline = "top";
+	ctx.textAlign = rtl ? "right" : "left";
+	ctx.fillText(rtl ? "\u201D" : "\u201C", rtl ? width - PAD : PAD, top - markSize * 0.15);
+	top += markSize * 0.55;
+
+	const quoteFont = (size: number) => `500 ${size}px ${SERIF}`;
+	const fit = fitParagraph(ctx, data.quote, quoteFont, inner, bottom - top, isStory ? 76 : 60, 32);
+	const blockH = fit.lines.length * fit.lineH;
+	const y = top + Math.max(0, (bottom - top - blockH) / 2);
+	setFont(ctx, quoteFont(fit.size));
+	ctx.fillStyle = "#fff";
+	ctx.textBaseline = "top";
+	ctx.direction = rtl ? "rtl" : "ltr";
+	ctx.textAlign = rtl ? "right" : "left";
+	fit.lines.forEach((line, i) => {
+		ctx.fillText(line, rtl ? width - PAD : PAD, y + i * fit.lineH);
+	});
+	ctx.direction = "ltr";
+	ctx.textAlign = "left";
+}
+
+function drawStats(
+	ctx: Ctx,
+	data: Extract<ShareCardData, { kind: "stats" }>,
+	format: ShareCardFormat,
+	width: number,
+	height: number,
+) {
+	const isStory = format === "story";
+	const inner = width - PAD * 2;
+	const cols = isStory ? 2 : Math.max(1, Math.min(4, data.tiles.length));
+	const rows = tileRows(data.tiles, cols);
+	const gridTop = height - (isStory ? 140 : 132) - gridHeight(rows, TILE_H);
+	if (isStory) drawKicker(ctx, data.kicker, width / 2, 80, "center");
+	else drawKicker(ctx, data.kicker, PAD, PAD, "left");
+
+	let bottom = gridTop - 48;
+	if (data.titles.length > 0) {
+		const size = isStory ? 40 : 34;
+		setFont(ctx, `500 ${size}px ${SANS}`);
+		const lines = isStory
+			? data.titles.slice(0, 3).map((t) => wrapLines(ctx, t, inner - 72, 1)[0] ?? "")
+			: wrapLines(ctx, data.titles.slice(0, 3).join(" · "), inner - 72, 1);
+		const boxH = textBoxHeight(lines.length, size);
+		drawTextBox(ctx, "Last finished", lines, size, PAD, bottom - boxH, inner, false);
+		bottom -= boxH + 48;
+	}
+
+	const hero = data.hero;
+	if (hero) {
+		const top = isStory ? 80 + 38 + 80 : PAD + 38 + 40;
+		const captionSize = isStory ? 44 : 36;
+		const room = bottom - top - captionSize - 32;
+		const size = Math.min(fitSize(ctx, hero.value, "800", isStory ? 400 : 260, inner), room / 0.85);
+		const blockH = size * 0.85 + 32 + captionSize;
+		const y = isStory ? top + Math.max(0, (bottom - top - blockH) / 2) : bottom - blockH;
+		const x = isStory ? width / 2 : PAD;
+		ctx.textAlign = isStory ? "center" : "left";
+		ctx.textBaseline = "alphabetic";
+		setFont(ctx, `800 ${size}px ${SANS}`, "-8px");
+		ctx.fillStyle = "#fff";
+		ctx.fillText(hero.value, x, y + size * 0.85);
+		setFont(ctx, `700 ${captionSize}px ${SANS}`, "5px");
+		ctx.fillStyle = "rgba(255,255,255,0.7)";
+		ctx.fillText(hero.label.toUpperCase(), x, y + size * 0.85 + 32 + captionSize);
+		ctx.textAlign = "left";
+	}
+	drawGrid(ctx, rows, cols, gridTop, width, TILE_H, isStory ? 72 : 52);
+}
+
 /** Draws the whole card on `ctx`, which must be the format's size. Pure drawing, no loading. */
 export function drawShareCard(
 	ctx: Ctx,
@@ -687,6 +925,13 @@ export function drawShareCard(
 		drawBackdrop(ctx, images.cover, data.title, width, height);
 		if (opts.format === "story") drawBookStory(ctx, data, images.cover, width, height);
 		else drawBookSquare(ctx, data, images.cover, width, height);
+	} else if (data.kind === "quote") {
+		drawBackdrop(ctx, images.cover, data.title, width, height);
+		drawQuote(ctx, data, images.cover, opts.format, width, height);
+	} else if (data.kind === "stats") {
+		// Generated tiles only: the stats card never shows a cover.
+		drawCoverWall(ctx, [], data.kicker, width, height);
+		drawStats(ctx, data, opts.format, width, height);
 	} else {
 		drawCoverWall(ctx, images.covers, data.kicker, width, height);
 		drawSpeed(ctx, data, opts.format, width, height);
@@ -713,16 +958,20 @@ async function loadFonts(): Promise<void> {
 	const fonts = typeof document !== "undefined" ? document.fonts : undefined;
 	if (!fonts) return;
 	await Promise.all(
-		[`700 84px ${SERIF}`, `italic 48px ${SERIF}`, `800 192px ${SANS}`, `700 72px ${SANS}`].map(
-			(f) => fonts.load(f).catch(() => []),
-		),
+		[
+			`700 84px ${SERIF}`,
+			`500 64px ${SERIF}`,
+			`italic 48px ${SERIF}`,
+			`800 192px ${SANS}`,
+			`700 72px ${SANS}`,
+		].map((f) => fonts.load(f).catch(() => [])),
 	);
 }
 
 /** Renders the card to a PNG. */
 export async function renderShareCard(data: ShareCardData, opts: ShareCardOptions): Promise<Blob> {
 	const [cover, covers] = await Promise.all([
-		loadImage(data.kind === "book" ? data.cover : null),
+		loadImage(data.kind === "book" || data.kind === "quote" ? data.cover : null),
 		Promise.all((data.kind === "speed" ? data.covers : []).slice(0, 12).map(loadImage)),
 		loadFonts(),
 	]);

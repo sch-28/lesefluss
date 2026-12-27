@@ -295,6 +295,7 @@ export const queryHooks = {
 	useStatsBook: statsHooks.useBookStats,
 	useStatsCurrentlyReading: statsHooks.useCurrentlyReading,
 	useStatsFinishedBooks: statsHooks.useFinishedBooks,
+	useStatsFinishedTitles: statsHooks.useFinishedTitles,
 	useStatsRecords: statsHooks.useReadingRecords,
 	useStatsDailyReading: statsHooks.useDailyReading,
 

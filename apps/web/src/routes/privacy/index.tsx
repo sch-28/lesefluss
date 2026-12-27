@@ -180,9 +180,9 @@ function PrivacyPage() {
 						<span className="shrink-0 text-muted-foreground/50">-</span>
 						<span>
 							<strong className="text-foreground">Time zone</strong>: the app stores your device's
-							time zone (for example Europe/Berlin) so that the dates on your profile and your "this
-							year" reading stats follow your own calendar. It is used only for that and is never
-							shown to other users.
+							time zone (for example Europe/Berlin) so that the dates on your profile, your "this
+							year" reading stats and your streak follow your own calendar. It is used only for
+							those period and streak boundaries and is never shown to other users.
 						</span>
 					</li>
 				</ul>
@@ -272,11 +272,26 @@ function PrivacyPage() {
 					identity card and since when you are friends. With <em>friends</em>, they also see your
 					bio, how many friends you have, and each section you leave switched on: the books you are
 					currently reading (title, author, progress), the books you finished (title, author, finish
-					date, your star rating) and your reading stats (books finished this year, words read,
-					reading time and reading speed as totals). Never shown: your review text, notes, tags,
-					exact reading position, individual reading sessions, articles you imported from the web,
-					or your email. Any book can be hidden from your profile in its edit sheet; a hidden book
-					leaves every section and the stats. Nobody outside your friends can open your profile.
+					date, your star rating) and the reading stats you select (any of books finished, words
+					read, reading time, reading speed and current streak, for this year or all time, as
+					totals; books finished and words read this year by default). Selecting none hides your
+					reading stats and milestones. Never shown: your review text, notes, tags, exact reading
+					position, individual reading sessions, articles you imported from the web, or your email.
+					Any book can be hidden from your profile in its edit sheet; a hidden book leaves every
+					section and the stats. Nobody outside your friends can open your profile.
+				</p>
+				<h3 className="mt-6 mb-2 font-medium text-foreground">Highlights shared on your profile</h3>
+				<p>
+					You can share a synced highlight on your profile, one at a time. We store which highlight
+					you shared, its book, whether to include your note, whether it is marked as a spoiler and
+					when you shared it; the text itself is read from your synced highlight each time, so edits
+					show and a deleted highlight disappears. Friends see the highlighted text (up to 300
+					characters), the book's title and author, the day you shared it, and your note only if you
+					chose to include it. They see it only while your profile is visible to friends and the
+					highlights section is on, and the book is not hidden from your profile; with your activity
+					feed on, friends also see an entry that you shared it. Unsharing, deleting the highlight
+					or its book, clearing your cloud data or deleting your account removes the share. A share
+					card you make from a highlight is drawn on your device and is not uploaded.
 				</p>
 			</section>
 

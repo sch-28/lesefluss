@@ -1,4 +1,4 @@
-import { useSyncContext } from "../../contexts/sync-context";
+import { useSyncContext } from "../../contexts/sync-context-value";
 import { useOwnSocialProfile } from "../../services/social/profile";
 import { SYNC_ENABLED } from "../../services/sync";
 
