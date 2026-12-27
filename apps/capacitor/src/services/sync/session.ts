@@ -6,6 +6,7 @@ import {
 	createPkcePair,
 	finalizeVerifiedAuthHandoffLogin,
 } from "@lesefluss/core";
+import { hashKey } from "@tanstack/react-query";
 import { syncKeys } from "../db/hooks/query-keys";
 import { clearPendingLink } from "../deep-links/pending-link";
 import { queryClient } from "../query-client";
@@ -19,10 +20,10 @@ import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
 import { clearServerContentIds } from "./server-content-cache";
-import { clearServerOlder } from "./server-older";
+import { clearServerOlder, getServerOlder } from "./server-older";
 import { clearServerPictures } from "./server-pictures";
 import { clearSyncHealth, getLastSynced } from "./sync-health";
-import { clearWithheldBooks } from "./withheld-books";
+import { clearWithheldBooks, getWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
 export const IS_WEB_BUILD = import.meta.env.VITE_WEB_BUILD === "true";
@@ -139,7 +140,18 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearSyncHealth();
 	clearSocialQueries();
 	// Usage and not-backed-up books describe the previous account until a pull lands.
-	queryClient.removeQueries({ queryKey: syncKeys.all });
+	await queryClient.cancelQueries({ queryKey: syncKeys.all });
+	// The library waits for its two notices: emptied, not removed, or it goes back to its spinner.
+	const notices = [
+		{ queryKey: syncKeys.withheldBooks, empty: await getWithheldBooks() },
+		{ queryKey: syncKeys.serverOlder, empty: await getServerOlder() },
+	];
+	const noticeHashes = new Set(notices.map(({ queryKey }) => hashKey(queryKey)));
+	queryClient.removeQueries({
+		queryKey: syncKeys.all,
+		predicate: (query) => !noticeHashes.has(query.queryHash),
+	});
+	for (const { queryKey, empty } of notices) queryClient.setQueryData(queryKey, empty);
 	await clearPendingLink();
 	sittingCarries.clear();
 	clearLocalRevisionsReady();

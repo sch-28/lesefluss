@@ -42,3 +42,27 @@ test("a highlight's create, colour, note and delete each persist across a reload
 	await reopen(page, title);
 	await reader.expectNoHighlight(page, wordPosition);
 });
+
+test("two highlights deleted one after the other both stay deleted when the page reloads at once", async ({
+	page,
+}) => {
+	const title = await seedStrayAnchorBook(page);
+	await openBookFromLibrary(page, title);
+	await reader.selectWords(page, "opening", "paragraph");
+	const first = await reader.applyHighlight(page, "yellow");
+	await reader.dismissSelection(page);
+	await reader.selectWords(page, "second", "paragraph");
+	const second = await reader.applyHighlight(page, "blue");
+	expect(second).not.toBe(first);
+	await reopen(page, title);
+	await reader.expectHighlight(page, second, "blue");
+
+	for (const word of [first, second]) {
+		await reader.openHighlightEditor(page, word);
+		await reader.deleteHighlightFromEditor(page);
+		await reader.expectNoHighlight(page, word);
+	}
+	await reopen(page, title);
+	await reader.expectNoHighlight(page, first);
+	await reader.expectNoHighlight(page, second);
+});

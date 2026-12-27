@@ -43,7 +43,7 @@ async function shareWithDee(page: Page, button: RegExp) {
 	await page.getByRole("button", { name: "Share collection" }).click();
 	const sheet = page.getByTestId("share-collection-sheet");
 	await expect(sheet.getByTestId("share-collection-what")).toContainText(
-		"No files, no pictures, and no storage links unless you include them below.",
+		"No files and no pictures are sent, and no links to your cloud storage unless you include them below.",
 	);
 	await sheet.getByRole("radio", { name: /Dee/ }).check();
 	return { sheet, send: sheet.getByRole("button", { name: button }) };

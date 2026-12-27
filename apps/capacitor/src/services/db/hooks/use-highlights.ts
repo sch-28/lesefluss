@@ -75,23 +75,29 @@ function useUpdateHighlight() {
 function useDeleteHighlight() {
 	const qc = useQueryClient();
 	return ({ id, bookId, hasNote }: { id: string; bookId: string; hasNote: boolean }) => {
-		let deleted: Highlight | undefined;
+		// Read now: a closing page may get no further than the commit's first statement.
+		const stored = queries
+			.getHighlightsByBook(bookId)
+			.then((rows) => rows.find((h) => h.id === id))
+			.catch(() => undefined);
 		// At once: a highlight's delete leaves no tombstone, so a pull before the push brings it back.
 		const refresh = () => {
 			scheduleSyncPush(0);
 			return qc.invalidateQueries({ queryKey: bookKeys.highlights(bookId) });
 		};
 		removeWithUndo({
+			kind: "highlight",
 			ids: [id],
 			message: hasNote ? "Highlight and note deleted" : "Highlight deleted",
 			commit: async () => {
-				const row = (await queries.getHighlightsByBook(bookId)).find((h) => h.id === id);
 				await queries.deleteHighlight(id);
-				deleted = row;
 				await refresh();
 			},
 			restore: async () => {
-				if (!deleted) return;
+				const deleted = await stored;
+				if (!deleted) throw new Error("the deleted highlight was not read");
+				const kept = await queries.getHighlightsByBook(bookId);
+				if (kept.some((h) => h.id === id)) return;
 				await queries.addHighlight({ ...deleted, id: randomHexId(), updatedAt: serverNow() });
 				await refresh();
 			},

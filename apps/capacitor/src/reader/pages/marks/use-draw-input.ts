@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { hasOpenOverlay } from "@/commands/guard";
 import { isShownAt } from "../crop-box";
 import { type DrawArbiter, type DrawPress, drawArbiter } from "./draw-arbiter";
 import { beginGesture, type DrawSurface, type ToolGesture } from "./mark-tools";
@@ -51,6 +52,8 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 		};
 		return drawArbiter({
 			begin(at) {
+				// A press that closes an overlay draws nothing: another sheet still sliding out lets it reach the page.
+				if (hasOpenOverlay()) return false;
 				const host = root.current;
 				const drawing = current.current;
 				const under = host ? surfaceAt(host, at) : null;

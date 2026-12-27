@@ -16,6 +16,7 @@ import type { Ownership } from "./driver/web/ownership";
 import { runMigrations } from "./migrations";
 import { backfillAddedAt } from "./queries/books";
 import { reconcilePendingPositions } from "./reconcile-positions";
+import { finishDeletes } from "./unfinished-deletes";
 
 let _driver: DbDriver | null = null;
 /** Set only after migrations ran; the Drizzle instance refuses queries until then. */
@@ -97,6 +98,7 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 		// Idempotent, and only touches rows that are wrong, so it is cheap on every
 		// start after the first.
 		await backfillAddedAt();
+		await finishDeletes();
 		// Without them a pulled own row may be taken for another device's, which the
 		// reader survives; a start that fails here would leave no app at all.
 		await loadOwnRevisions().catch((err) =>

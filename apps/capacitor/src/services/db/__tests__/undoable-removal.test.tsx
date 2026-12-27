@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../../test/render";
+import type { BackupArchive } from "../../backup/archive-client";
 import type { Highlight } from "../schema";
 import { createTestDb } from "./test-db";
 
@@ -14,7 +15,10 @@ vi.mock("../index", () => ({
 	writeTransaction: vi.fn(),
 }));
 const schedulePush = vi.hoisted(() => vi.fn());
-vi.mock("../../sync", () => ({ scheduleSyncPush: schedulePush }));
+vi.mock("../../sync", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	scheduleSyncPush: schedulePush,
+}));
 type Toast = { message: string; undo: () => void };
 const toasts = vi.hoisted(() => [] as Toast[]);
 vi.mock("../../../components/toast", () => ({
@@ -33,6 +37,10 @@ const { bookmarkToSync, buildBookmarkMerge } = await import("../../sync/bookmark
 const { buildCollectionEntryMerge, collectionEntryToSync } = await import(
 	"../../sync/collection-sync"
 );
+const { finishDeletes, noteDeletes } = await import("../unfinished-deletes");
+const { writeBackup } = await import("../../backup/write-backup");
+const { exportHighlights } = await import("../../export");
+const { queries } = await import("../queries");
 const marks = await import("../queries/bookmarks");
 const highlights = await import("../queries/highlights");
 const collections = await import("../queries/collections");
@@ -91,6 +99,7 @@ beforeEach(async () => {
 			)
 			.run(id, id);
 	toasts.length = 0;
+	localStorage.clear();
 	schedulePush.mockClear();
 	vi.useFakeTimers();
 	client = new QueryClient();
@@ -149,6 +158,32 @@ describe("a highlight deleted in the reader (LESE-432.8 ac-1, ac-4)", () => {
 		raw.exec("DROP TRIGGER no_delete");
 		expect(await highlights.getAllHighlights()).toEqual([highlight]);
 		expect(shown.highlights).toEqual([highlight]);
+	});
+
+	it("is not in a backup or an export made while its Undo is still offered", async () => {
+		const files = new Map<string, unknown>();
+		const archive = {
+			bytesWritten: 0,
+			add: async (name: string, file: { value: unknown }) => {
+				files.set(name, file.value);
+			},
+		} as unknown as BackupArchive;
+		await remove();
+		const backup = writeBackup(archive, { appVersion: "1.0.0", now: new Date(0) });
+		await settle();
+		await backup;
+		expect(files.get("data/highlights.json")).toEqual([]);
+
+		await undo();
+		expect(await highlights.getAllHighlights()).toHaveLength(1);
+		await run(() =>
+			shown.deleteHighlight({ id: shown.highlights[0].id, bookId: BOOK, hasNote: true }),
+		);
+		await act(() =>
+			expect(exportHighlights({ format: "csv", scope: { type: "all" } })).rejects.toThrow(
+				"No highlights to export",
+			),
+		);
 	});
 
 	it("is deleted when the app is hidden, and a later Undo brings it back under a new id", async () => {
@@ -219,6 +254,95 @@ describe("a bookmark deleted in the reader (LESE-432.8 ac-2, ac-4)", () => {
 			shown.marks.map((b) => b.word),
 			"no second one at the same word",
 		).toEqual([10, 42, 500]);
+	});
+});
+
+describe("a page that closes while Undo is offered has time for one statement", () => {
+	it.each([
+		"getHighlightsByBook",
+		"getBookmarksByBook",
+	] as const)("writes the delete without waiting for %s", async (read) => {
+		await highlights.addHighlight(highlight);
+		const mark = await marks.addBookmark({ bookId: BOOK, word: wordPos(42), label: null }, 5);
+		const reads = vi.spyOn(queries, read).mockReturnValue(new Promise<never>(() => {}));
+		if (read === "getHighlightsByBook")
+			await run(() => shown.deleteHighlight({ id: "h1", bookId: BOOK, hasNote: true }));
+		else await run(() => shown.deleteMark({ id: mark.id, bookId: BOOK }));
+		void commitRemovals();
+		await settle();
+		expect(await highlights.getAllHighlights()).toHaveLength(
+			read === "getHighlightsByBook" ? 0 : 1,
+		);
+		expect(await marks.getBookmarksByBook(BOOK)).toHaveLength(
+			read === "getBookmarksByBook" ? 0 : 1,
+		);
+		reads.mockRestore();
+	});
+
+	it("finishes at the next start every delete it did not get to, and keeps the rest", async () => {
+		for (const id of ["h1", "h2", "h3"]) await highlights.addHighlight({ ...highlight, id });
+		const [a, b, kept] = await Promise.all(
+			[42, 50, 60].map((word) => marks.addBookmark({ bookId: BOOK, word: wordPos(word) }, 5)),
+		);
+		const closing = (["deleteHighlight", "deleteBookmark"] as const).map((name) =>
+			vi.spyOn(queries, name).mockReturnValue(new Promise<never>(() => {})),
+		);
+		for (const id of ["h1", "h2"])
+			await run(() => shown.deleteHighlight({ id, bookId: BOOK, hasNote: true }));
+		for (const { id } of [a, b]) await run(() => shown.deleteMark({ id, bookId: BOOK }));
+		void commitRemovals();
+		for (const spy of closing) spy.mockRestore();
+		expect(await highlights.getAllHighlights()).toHaveLength(3);
+
+		await finishDeletes();
+		expect((await highlights.getAllHighlights()).map((h) => h.id)).toEqual(["h3"]);
+		expect((await marks.getBookmarksByBook(BOOK)).map((m) => m.id)).toEqual([kept.id]);
+		expect(localStorage).toHaveLength(0);
+	});
+
+	it("leaves nothing to finish after an Undo or a delete that went through", async () => {
+		await highlights.addHighlight(highlight);
+		await run(() => shown.deleteHighlight({ id: "h1", bookId: BOOK, hasNote: true }));
+		await undo();
+		await finishDeletes();
+		expect(await highlights.getAllHighlights()).toHaveLength(1);
+		await run(() => shown.deleteHighlight({ id: "h1", bookId: BOOK, hasNote: true }));
+		await endWindow();
+		expect(localStorage).toHaveLength(0);
+	});
+
+	it("forgets a delete that fails at the start, so a row the reader keeps is not taken later", async () => {
+		await highlights.addHighlight(highlight);
+		noteDeletes([{ kind: "highlight", id: "h1" }]);
+		raw.exec(
+			"CREATE TRIGGER busy BEFORE DELETE ON highlights BEGIN SELECT RAISE(ABORT, 'busy'); END",
+		);
+		await finishDeletes();
+		raw.exec("DROP TRIGGER busy");
+		await finishDeletes();
+		expect(await highlights.getAllHighlights()).toHaveLength(1);
+	});
+
+	it("adds no second highlight when Undo follows a delete that failed", async () => {
+		await highlights.addHighlight(highlight);
+		const failing = vi.spyOn(queries, "deleteHighlight").mockRejectedValue(new Error("busy"));
+		await run(() => shown.deleteHighlight({ id: "h1", bookId: BOOK, hasNote: true }));
+		const removed = toasts.at(-1);
+		await run(() => void commitRemovals());
+		failing.mockRestore();
+		await run(() => removed?.undo());
+		expect(await highlights.getAllHighlights()).toEqual([highlight]);
+		expect(toasts.at(-1)?.message).toBe("Couldn't delete it");
+	});
+
+	it("says so when Undo has nothing to bring back", async () => {
+		await highlights.addHighlight(highlight);
+		const reads = vi.spyOn(queries, "getHighlightsByBook").mockRejectedValue(new Error("busy"));
+		await run(() => shown.deleteHighlight({ id: "h1", bookId: BOOK, hasNote: true }));
+		reads.mockRestore();
+		await run(() => void commitRemovals());
+		await undo();
+		expect(toasts.at(-1)?.message).toBe("Couldn't bring it back");
 	});
 });
 

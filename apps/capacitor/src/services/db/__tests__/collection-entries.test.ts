@@ -327,6 +327,20 @@ describe("deleting a book that holds an entry's place (LESE-432.9)", () => {
 		expect(await entries.getCollectionEntries(shelf.id)).toEqual([]);
 	});
 
+	it("goes with the copy a book was merged into instead of coming back", async () => {
+		const { shelf, entry } = await listWithDune();
+		insertBook("bbbbbbbb", { added_at: 20 });
+		await collections.addBooksToCollection(shelf.id, ["bbbbbbbb"], 20);
+		await books.deleteBook("aaaaaaaa", "bbbbbbbb");
+		expect(await entries.getCollectionEntries(shelf.id)).toEqual([]);
+		expect(entryRow(entry.id)).toEqual({ deleted: 1, linkedBookId: "bbbbbbbb" });
+
+		await books.deleteBook("bbbbbbbb");
+		expect(await entries.getCollectionEntries(shelf.id)).toMatchObject([
+			{ id: entry.id, title: "Dune" },
+		]);
+	});
+
 	it("follows the place the reader moved the book to, and forgets a book taken out", async () => {
 		const { shelf } = await listWithDune();
 		raw.exec("UPDATE collection_books SET series_index = 7, position = 2");

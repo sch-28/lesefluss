@@ -228,6 +228,25 @@ describe("book image blobs", () => {
 		expect(download).not.toHaveBeenCalled();
 	});
 
+	it("loads a missed blob once a repair has stored it, without asking the server again (LESE-432.10)", async () => {
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:repaired");
+		const id = await commit("torn");
+		raw.exec("DELETE FROM book_blobs");
+		const loader = createBookImageLoader(id);
+		expect(await loader.load(SHA)).toBeNull();
+		download.mockClear();
+		await addBookBlob({
+			bookId: id,
+			sha256: SHA,
+			mime: "image/png",
+			width: 40,
+			height: 20,
+			isLineArt: false,
+		});
+		expect(await loader.load(SHA)).toBe("blob:repaired");
+		expect(download).not.toHaveBeenCalled();
+	});
+
 	it("keeps no miss of an archive image, so a row a repair writes later loads (LESE-302.1)", async () => {
 		const getBookImageData = vi.spyOn(imageQueries, "getBookImageData");
 		const loader = createBookImageLoader("repaired-later");

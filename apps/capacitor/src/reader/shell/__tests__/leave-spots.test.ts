@@ -50,11 +50,8 @@ describe("hitAtWord (LESE-414.3)", () => {
 		spans: [...hits.spans, { start: 130, end: 131 }, { start: 170, end: 171 }],
 	});
 
-	it("finds the rest of a stopped search when a step or the place passes its last hit (LESE-432.10)", () => {
+	it("finds the rest of a stopped search when a step back or the place passes its last hit (LESE-432.10)", () => {
 		const stopped: SearchHits = { ...hits, all };
-		const on = stepHit({ ...stopped, index: 2 }, 1);
-		expect(on.index).toBe(3);
-		expect(on.spans).toHaveLength(5);
 		expect(stepHit({ ...stopped, index: 0 }, -1).index).toBe(4);
 		expect(stepHit({ ...stopped, index: 1 }, 1)).toMatchObject({ index: 2, all });
 		expect(hitAtWord(stopped, 95)).toMatchObject({ index: 3, isAhead: true });

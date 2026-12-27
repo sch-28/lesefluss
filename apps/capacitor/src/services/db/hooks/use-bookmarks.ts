@@ -43,16 +43,22 @@ function useAddBookmark() {
 }
 
 function deleteBookmarks(qc: QueryClient, bookId: string, ids: readonly string[]) {
-	let deleted: Bookmark[] = [];
+	// Read now: a closing page may get no further than the commit's first statement.
+	const stored = queries
+		.getBookmarksByBook(bookId)
+		.then((rows) => rows.filter((b) => ids.includes(b.id)))
+		.catch(() => []);
 	removeWithUndo({
+		kind: "bookmark",
 		ids,
 		message: ids.length === 1 ? "Bookmark deleted" : `${ids.length} bookmarks deleted`,
 		commit: async () => {
-			deleted = (await queries.getBookmarksByBook(bookId)).filter((b) => ids.includes(b.id));
-			for (const id of ids) await queries.deleteBookmark(id);
+			await Promise.all(ids.map((id) => queries.deleteBookmark(id)));
 			await refreshBookmarks(qc, bookId);
 		},
 		restore: async () => {
+			const deleted = await stored;
+			if (deleted.length === 0) throw new Error("the deleted bookmarks were not read");
 			const kept = new Set((await queries.getBookmarksByBook(bookId)).map((b) => b.word));
 			for (const { word, label } of deleted)
 				if (!kept.has(word)) await queries.addBookmark({ bookId, word, label });

@@ -8,6 +8,7 @@ import {
 	WordIndex,
 	wordPos,
 } from "@lesefluss/core";
+import { QueryObserver } from "@tanstack/react-query";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
@@ -384,5 +385,36 @@ describe("a 3.0 app against a server still on 2.2", () => {
 		await expect(fullSync()).rejects.toBeInstanceOf(ServerOlderError);
 		await clearAccountScopedState();
 		expect(await getServerOlder()).toEqual({ isOlder: false, isDismissed: false });
+	});
+
+	it("never puts the library's notices back to loading when a request finds nobody signed in", async () => {
+		const { queryClient } = await import("../../query-client");
+		const { syncKeys } = await import("../../db/hooks/query-keys");
+		const { getWithheldBooks } = await import("../withheld-books");
+		signedIn.current = true;
+		await expect(fullSync()).rejects.toBeInstanceOf(ServerOlderError);
+		const notices = [
+			new QueryObserver(queryClient, { queryKey: syncKeys.serverOlder, queryFn: getServerOlder }),
+			new QueryObserver(queryClient, {
+				queryKey: syncKeys.withheldBooks,
+				queryFn: getWithheldBooks,
+			}),
+		];
+		const stop = notices.map((notice) => notice.subscribe(() => {}));
+		await vi.waitFor(() =>
+			expect(notices[0].getCurrentResult().data).toMatchObject({ isOlder: true }),
+		);
+		await vi.waitFor(() => expect(notices[1].getCurrentResult().isPending).toBe(false));
+		queryClient.setQueryData(syncKeys.cloudStorage, "the account's");
+
+		await clearAccountScopedState();
+		expect(queryClient.getQueryData(syncKeys.serverOlder)).toEqual({
+			isOlder: false,
+			isDismissed: false,
+		});
+		expect(queryClient.getQueryData(syncKeys.withheldBooks)).toMatchObject({ count: 0, ids: [] });
+		expect(queryClient.getQueryData(syncKeys.cloudStorage)).toBeUndefined();
+		expect(notices.map((notice) => notice.getCurrentResult().isPending)).toEqual([false, false]);
+		for (const end of stop) end();
 	});
 });

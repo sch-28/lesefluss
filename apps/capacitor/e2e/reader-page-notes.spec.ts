@@ -1,6 +1,7 @@
 import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
 import { expect, type Page, test } from "@playwright/test";
 import { openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { emulateTextZoom } from "./helpers/text-zoom";
 import { PHONE } from "./position/fixtures";
 
 /** Text notes and strokes by touch on a PDF's page, whole and with its margins cropped (LESE-432). */
@@ -129,6 +130,31 @@ test("a tap outside an empty note closes it and keeps nothing (LESE-432.2)", asy
 	expect(await marksOf(page, bookId)).toEqual([]);
 });
 
+test("a tap that closes the colour popover right after a tool was picked draws nothing (LESE-432.5)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: false });
+	await page.getByTestId("draw-start").tap();
+	const box = await shownPage(page);
+	const style = await page.getByTestId("draw-style").boundingBox();
+	if (!style) throw new Error("no colour button");
+	for (const wait of [100, 200, 300, 400]) {
+		await page.getByTestId("draw-tool").tap();
+		await page.getByTestId("draw-tool-pen").tap();
+		// The sheet still slides out: no wait for it to go.
+		await page.waitForTimeout(wait);
+		await page.touchscreen.tap(style.x + style.width / 2, style.y + style.height / 2);
+		await expect(page.getByTestId("draw-color-pink")).toBeVisible();
+		await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.3);
+		await expect(page.getByTestId("draw-color-pink")).toHaveCount(0);
+		await expect(page.getByTestId("draw-tool-sheet")).toHaveCount(0);
+	}
+	await settled(page);
+	expect(await marksOf(page, bookId)).toEqual([]);
+	await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.3);
+	await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
+});
+
 test("a stroke right after a note at the right edge of a cropped page is kept where it was drawn (LESE-432.4)", async ({
 	page,
 }) => {
@@ -203,3 +229,34 @@ test("cropped margins that hide a drawing say so and can be shown again (LESE-43
 	await expect(hint).toHaveCount(0);
 	await expect(page.getByTestId("page-note")).toBeVisible();
 });
+
+for (const { width, factor } of [
+	{ width: 390, factor: 2 },
+	{ width: 360, factor: 2 },
+	{ width: 360, factor: 1.5 },
+])
+	test(`every drawing tool stays on a ${width} px screen at ${factor * 100} % text (LESE-432.5)`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: PHONE.height });
+		await emulateTextZoom(page, factor);
+		await openPages(page, { cropMargins: false });
+		await page.getByTestId("draw-start").tap();
+		// "Rectangle" is the widest tool name the dock shows.
+		await pickTool(page, "rect");
+		const buttons = page.getByTestId("draw-dock").getByRole("button");
+		await expect(buttons).toHaveCount(5);
+		const boxes = await buttons.evaluateAll((all) =>
+			all.map((button) => {
+				const { left, right, width, height } = button.getBoundingClientRect();
+				return { left, right, width, height };
+			}),
+		);
+		let from = 0;
+		for (const box of boxes) {
+			expect(box.left).toBeGreaterThanOrEqual(from);
+			expect(box.right).toBeLessThanOrEqual(width);
+			expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+			from = box.right;
+		}
+	});

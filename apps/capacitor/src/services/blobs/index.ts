@@ -178,9 +178,7 @@ export function createBookImageLoader(
 ): { load: (key: string) => Promise<string | null>; release: () => void } {
 	const urls = new Map<string, Promise<string | null>>();
 	let released = false;
-	const load = (key: string) => {
-		const cached = urls.get(key);
-		if (cached) return cached;
+	const fetchImage = (key: string) => {
 		const url = (async () => {
 			const found = store ? await readBlob(bookId, key, store).catch(() => null) : null;
 			if (!found) return queries.getBookImageData(bookId, key);
@@ -189,7 +187,7 @@ export function createBookImageLoader(
 		})();
 		urls.set(key, url);
 		// A missing archive image may land later (an import still writing, a repair), so its miss is
-		// not kept; a missing blob is, or every render would ask the server again.
+		// not kept; a missing blob is until its row lands, or every render would ask the server again.
 		if (!SHA256.test(key))
 			void url.then(
 				(found) => {
@@ -198,6 +196,17 @@ export function createBookImageLoader(
 				() => {},
 			);
 		return url;
+	};
+	const load = (key: string) => {
+		const cached = urls.get(key);
+		if (!cached) return fetchImage(key);
+		if (!SHA256.test(key)) return cached;
+		return cached.then(async (url) => {
+			const isRepaired = url === null && !!(await queries.getBookBlob(bookId, key));
+			if (!isRepaired) return url;
+			const current = urls.get(key);
+			return current && current !== cached ? current : fetchImage(key);
+		});
 	};
 	const release = () => {
 		released = true;

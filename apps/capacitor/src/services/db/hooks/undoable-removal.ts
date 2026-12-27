@@ -2,10 +2,12 @@ import { useSyncExternalStore } from "react";
 import { toast } from "../../../components/toast";
 import { log } from "../../../utils/log";
 import { errorMessage } from "../../telemetry";
+import { type DeletedRow, forgetDeletes, noteDeletes } from "../unfinished-deletes";
 
 export const REMOVAL_UNDO_MS = 6000;
 
 type Removal = {
+	kind: DeletedRow["kind"];
 	ids: readonly string[];
 	/** What the toast says, such as "Bookmark deleted". */
 	message: string;
@@ -53,18 +55,24 @@ export function withoutHidden<T extends { id: string }>(
  * Hides the rows at once and deletes them when the Undo toast ends. Until then
  * nothing is written, so an undone delete leaves nothing for a sync to carry.
  */
-export function removeWithUndo({ ids, message, commit, restore }: Removal): void {
+export function removeWithUndo({ kind, ids, message, commit, restore }: Removal): void {
+	const rows = ids.map((id) => ({ kind, id }));
 	let committed: Promise<void> | null = null;
 	const removal: OpenRemoval = {
 		commitNow: () => {
 			clearTimeout(timer);
 			open.delete(removal);
-			committed ??= commit()
+			if (committed) return committed;
+			noteDeletes(rows);
+			committed = commit()
 				.catch((err: unknown) => {
 					log.warn("undo", "a delayed delete failed:", errorMessage(err));
 					toast.error("Couldn't delete it");
 				})
-				.finally(() => setHidden(ids, false));
+				.finally(() => {
+					forgetDeletes(rows);
+					setHidden(ids, false);
+				});
 			return committed;
 		},
 	};
