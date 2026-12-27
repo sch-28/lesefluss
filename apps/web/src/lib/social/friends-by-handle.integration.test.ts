@@ -8,7 +8,7 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { socialFriendRequest, socialHandle } from "~/db/schema";
+import { socialFriendRequest, socialHandle, socialProfile } from "~/db/schema";
 import { Route as ByIdRoute } from "~/routes/api/social/friend-request";
 import { Route as ByHandleRoute } from "~/routes/api/social/friend-request-by-handle";
 import { sharesActiveBuddyRead } from "./buddy-read-eligibility";
@@ -113,10 +113,8 @@ describe.skipIf(!hasDb)("friend request by handle (integration)", () => {
 
 	test("an exact handle sends a request that shows as pending, without a shared buddy read", async () => {
 		const result = await sendFriendRequestByHandle(ids.ann, handle("ben"));
-		expect(result).toMatchObject({
-			outcome: "sent",
-			person: { userId: ids.ben, handle: handle("ben") },
-		});
+		// Only the handle comes back: a send must not turn a handle into an account id, name or avatar.
+		expect(result).toEqual({ outcome: "sent", handle: handle("ben") });
 		const ann = await listRelationships(ids.ann);
 		expect(ann.outgoing.map((r) => r.userId)).toEqual([ids.ben]);
 		const ben = await listRelationships(ids.ben);
@@ -128,8 +126,36 @@ describe.skipIf(!hasDb)("friend request by handle (integration)", () => {
 
 	test("a leading @ and other letter case reach the same user", async () => {
 		const result = await sendFriendRequestByHandle(ids.cat, `  @${handle("BEN").toUpperCase()} `);
-		expect(result).toMatchObject({ outcome: "sent", person: { userId: ids.ben } });
+		expect(result).toEqual({ outcome: "sent", handle: handle("ben") });
 		expect(await requestsBetween(ids.cat, ids.ben)).toHaveLength(1);
+	});
+
+	test("a released handle no longer reaches its last owner", async () => {
+		await db
+			.insert(socialHandle)
+			.values({ handle: handle("gone"), userId: ids.cat, releasedAt: new Date() });
+		expect(await rejectionCode(sendFriendRequestByHandle(ids.ann, handle("gone")))).toBe(
+			"not_found",
+		);
+		expect(await requestsBetween(ids.ann, ids.cat)).toHaveLength(0);
+	});
+
+	test("only an active handle claim counts, not a profile's stale copy of one", async () => {
+		await db
+			.update(socialProfile)
+			.set({ handle: handle("stale") })
+			.where(eq(socialProfile.userId, ids.cat));
+		try {
+			expect(await rejectionCode(sendFriendRequestByHandle(ids.ann, handle("stale")))).toBe(
+				"not_found",
+			);
+			expect(await requestsBetween(ids.ann, ids.cat)).toHaveLength(0);
+		} finally {
+			await db
+				.update(socialProfile)
+				.set({ handle: handle("cat") })
+				.where(eq(socialProfile.userId, ids.cat));
+		}
 	});
 
 	test("unknown, malformed, blocked and banned handles all answer the same not_found", async () => {
@@ -164,7 +190,7 @@ describe.skipIf(!hasDb)("friend request by handle (integration)", () => {
 
 		// Eve asking back accepts Dan's request.
 		const back = await sendFriendRequestByHandle(ids.eve, handle("dan"));
-		expect(back).toMatchObject({ outcome: "now_friends", person: { userId: ids.dan } });
+		expect(back).toEqual({ outcome: "now_friends", handle: handle("dan") });
 		expect((await sendFriendRequestByHandle(ids.dan, handle("eve"))).outcome).toBe(
 			"already_friends",
 		);

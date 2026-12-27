@@ -13,6 +13,7 @@ import {
 	syncHighlights,
 } from "~/db/schema";
 import { isVisibleToViewer } from "~/lib/social/discussion-gate";
+import { activeHandleOwner } from "~/lib/social/handle";
 import {
 	profileHighlightState,
 	profileHighlightsFor,
@@ -67,14 +68,19 @@ export type NoticeTarget = {
 
 const EXCERPT_CHARS = 2000;
 
+function highlightShareStateLabel(
+	state: { deleted: boolean | null; takenDownAt: Date | null } | null | undefined,
+): string {
+	if (!state) return "unshared";
+	if (state.takenDownAt) return "removed";
+	return state.deleted !== false ? "deleted by author" : "live";
+}
+
 async function profileByHandle(exec: DbExecutor, raw: string) {
 	const handle = raw.replace(/^@/, "");
 	if (!validateHandle(handle).ok) return null;
-	const [row] = await exec
-		.select({ userId: socialProfile.userId, handle: socialProfile.handle })
-		.from(socialProfile)
-		.where(eq(socialProfile.handle, normalizeHandle(handle)));
-	return row ?? null;
+	const userId = await activeHandleOwner(exec, normalizeHandle(handle));
+	return userId ? { userId } : null;
 }
 
 async function profileSnapshot(exec: DbExecutor, userId: string): Promise<ResolvedTarget | null> {
@@ -457,7 +463,7 @@ const profileHighlightTarget: NoticeTarget = {
 			fields: [
 				{
 					label: "State",
-					value: !state ? "unshared" : state.deleted !== false ? "deleted by author" : "live",
+					value: highlightShareStateLabel(state),
 				},
 				{ label: "Current text", value: state?.text ?? null },
 				{ label: "Current note", value: state?.includeNote ? (state.note ?? null) : null },

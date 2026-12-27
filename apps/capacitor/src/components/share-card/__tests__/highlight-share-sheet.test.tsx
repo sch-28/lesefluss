@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
 	shareMutate: vi.fn(),
 	unshareMutate: vi.fn(),
 	suspended: false,
+	serverSharing: true as boolean | null | undefined,
+	sharesFailed: false,
 	shares: [] as { highlightId: string; includeNote: boolean; isSpoiler: boolean }[],
 	navigate: vi.fn(),
 }));
@@ -44,10 +46,15 @@ vi.mock("../../../services/social/profile", () => ({
 }));
 vi.mock("../../../services/social/profile-highlights", () => ({
 	highlightShareErrorMessage: () => "You can share at most 20 highlights per book.",
-	useOwnHighlightShares: () => ({
-		data: { shares: state.shares, sharingSuspended: state.suspended },
-		isPending: false,
-	}),
+	useServerSharesHighlights: () => state.serverSharing,
+	useOwnHighlightShares: () =>
+		state.sharesFailed
+			? { data: undefined, isPending: false, isError: true }
+			: {
+					data: { shares: state.shares, sharingSuspended: state.suspended },
+					isPending: false,
+					isError: false,
+				},
 	useShareProfileHighlight: () => ({ mutate: state.shareMutate, isPending: false }),
 	useUnshareProfileHighlight: () => ({ mutate: state.unshareMutate, isPending: false }),
 }));
@@ -114,6 +121,8 @@ beforeEach(() => {
 	state.syncHighlights = true;
 	state.shares = [];
 	state.suspended = false;
+	state.serverSharing = true;
+	state.sharesFailed = false;
 	state.unshareMutate.mockReset();
 	state.navigate.mockReset();
 	state.book = {
@@ -300,6 +309,23 @@ describe("HighlightShareSheet", () => {
 		expect(v.text()).toContain("Sharing is suspended");
 		expect(switches(v)[0].hasAttribute("disabled")).toBe(true);
 	});
+
+	it("does not read a failed share lookup as not shared", async () => {
+		state.sharesFailed = true;
+		const v = await open();
+		await click(v.getButton("Share with friends"));
+		expect(v.getButton("Share with friends").disabled).toBe(true);
+		expect(v.text()).toContain("Couldn't check whether this highlight is shared");
+	});
+
+	it("says a server without highlight sharing can't share, and offers no handle step", async () => {
+		state.serverSharing = false;
+		state.handle = null;
+		const v = await open();
+		await click(v.getButton("Share with friends"));
+		expect(v.text()).toContain("isn't available on this server");
+		expect(v.queryButton("Pick a handle")).toBeNull();
+	});
 });
 
 describe("friendsShareBlockReason", () => {
@@ -313,6 +339,8 @@ describe("friendsShareBlockReason", () => {
 		isOnline: true,
 		isOverCap: false,
 		hasText: true,
+		isServerSharing: true,
+		isShareStateUnknown: false,
 	};
 
 	it("lets a synced highlight through and names each blocker", () => {

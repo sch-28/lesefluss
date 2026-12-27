@@ -13,6 +13,7 @@ import {
 	serverMovesPlaces,
 	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
+	serverSharesHighlights,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesPageBooks,
@@ -40,6 +41,8 @@ describe("parseSyncCapabilities", () => {
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("tokenizer:v2");
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-revisions");
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-format:v1");
+		// Without it the server sends no customCover or glossary image.
+		expect(CLIENT_SYNC_CAPABILITIES).toContain("pictures:v1");
 		expect(parseSyncCapabilities(formatSyncCapabilities())).toEqual(
 			new Set(CLIENT_SYNC_CAPABILITIES),
 		);
@@ -210,6 +213,13 @@ describe("page books", () => {
 		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain(
 			"connector-sharing",
 		);
+	});
+
+	it("only the server lists highlight sharing (LESE-421.1)", () => {
+		expect(serverSharesHighlights(undefined)).toBe(false);
+		expect(serverSharesHighlights(CLIENT_SYNC_CAPABILITIES)).toBe(false);
+		expect(serverSharesHighlights(SERVER_SYNC_CAPABILITIES)).toBe(true);
+		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain("highlight-shares");
 	});
 
 	it("only the server lists place moves", () => {

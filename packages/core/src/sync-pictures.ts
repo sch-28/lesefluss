@@ -9,6 +9,12 @@ import { sha256Hex } from "./content-hash";
 export const SYNC_HAVE_PICTURES_HEADER = "X-Sync-Have-Pictures";
 
 /**
+ * Reads picked pictures: a book's `customCover` and a glossary entry's `image`.
+ * A client without it (3.0 and older) gets neither, as it would only drop them.
+ */
+export const PICTURES_CAPABILITY = "pictures:v1";
+
+/**
  * A server that leaves a picture out of the pull when the client named the
  * same one in `SYNC_HAVE_PICTURES_HEADER`. Only a server lists it: without it
  * an absent picture means the server holds none.

@@ -152,19 +152,17 @@ export function ShareHighlightSheet({
 	buddyReadId,
 	highlight,
 	text,
-	syncNow,
 	onClose,
 	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	highlight: Highlight | null;
 	text: string;
-	syncNow: () => Promise<void>;
 	onClose: () => void;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
-	const share = useShareHighlight(buddyReadId, syncNow);
+	const share = useShareHighlight(buddyReadId);
 	const snippet = highlight?.text || text;
 	return (
 		<Drawer

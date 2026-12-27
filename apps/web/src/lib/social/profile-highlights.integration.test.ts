@@ -20,6 +20,7 @@ import { purgeCloudData, purgeUserSyncData } from "~/lib/account-deletion";
 import { sendMail } from "~/lib/mailer";
 import { decideNotice } from "~/lib/moderation/decide";
 import { createNotice, createWebNotice } from "~/lib/moderation/notices";
+import { NOTICE_TARGETS } from "~/lib/moderation/targets";
 import { Route as SyncRoute } from "~/routes/api/sync";
 import { listFeed } from "./feed";
 import { blockUser, createFriendship } from "./friends";
@@ -349,6 +350,21 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		expect((await listFeed(ben, { now, includeHighlights: true })).items).toEqual([]);
 	});
 
+	test("the feed drops a highlight event whose share is taken down, even if the event row stays", async () => {
+		await addBook(ann, "book1");
+		await addHighlight(ann, "h1", "book1");
+		await share(ann, "h1");
+		expect((await listFeed(ben, { now, includeHighlights: true })).items).toHaveLength(1);
+		await db
+			.update(socialProfileHighlight)
+			.set({ takenDownAt: now })
+			.where(
+				and(eq(socialProfileHighlight.userId, ann), eq(socialProfileHighlight.highlightId, "h1")),
+			);
+		expect(await highlightEvents()).toHaveLength(1);
+		expect((await listFeed(ben, { now, includeHighlights: true })).items).toEqual([]);
+	});
+
 	test("no feed event while the feed or the section is off", async () => {
 		await addBook(ann, "book1");
 		await addHighlight(ann, "h1", "book1");
@@ -488,7 +504,7 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		await share(ann, "h1");
 		await unshareProfileHighlight(ann, "h1");
 		await db.transaction((tx) => takeDownProfileHighlight(tx, ann, "h1"));
-		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+		expect(await codeOf(share(ann, "h1"))).toBe("highlight_removed");
 		expect(await listOwnHighlightShares(ann)).toEqual([]);
 	});
 
@@ -500,7 +516,7 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		await db.transaction((tx) => purgeCloudData(tx, ann));
 		await addBook(ann, "book1");
 		await addHighlight(ann, "h1", "book1");
-		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+		expect(await codeOf(share(ann, "h1"))).toBe("highlight_removed");
 	});
 
 	test("account deletion removes takedown markers too", async () => {
@@ -536,10 +552,15 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		expect(await listOwnHighlightShares(ann)).toEqual([]);
 		expect(await sectionOf(ben)).toBeUndefined();
 		expect(await highlightEvents()).toEqual([]);
+		const context = await NOTICE_TARGETS.profile_highlight.context(db, {
+			targetRef: `${ann}:h1`,
+			targetUserId: ann,
+		});
+		expect(context?.fields).toContainEqual({ label: "State", value: "removed" });
 		// The takedown is remembered: neither a new share nor unshare-then-share brings it back.
-		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+		expect(await codeOf(share(ann, "h1"))).toBe("highlight_removed");
 		await unshareProfileHighlight(ann, "h1");
-		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+		expect(await codeOf(share(ann, "h1"))).toBe("highlight_removed");
 		const [kept] = await db
 			.select({ deleted: syncHighlights.deleted })
 			.from(syncHighlights)
@@ -653,7 +674,7 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 			expect(statement).toContain("shared on your profile");
 			expect(await sectionOf(ben)).toBeUndefined();
 			expect(await listOwnHighlightShares(ann)).toEqual([]);
-			expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+			expect(await codeOf(share(ann, "h1"))).toBe("highlight_removed");
 			const [kept] = await db
 				.select({ deleted: syncHighlights.deleted })
 				.from(syncHighlights)

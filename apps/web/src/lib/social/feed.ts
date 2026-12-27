@@ -230,6 +230,7 @@ export async function listFeed(
 				eq(socialFeedEvent.type, "highlight"),
 				eq(socialProfileHighlight.userId, socialFeedEvent.actorId),
 				eq(socialProfileHighlight.highlightId, sql`${socialFeedEvent.payload}->>'highlightId'`),
+				isNull(socialProfileHighlight.takenDownAt),
 			),
 		)
 		.leftJoin(

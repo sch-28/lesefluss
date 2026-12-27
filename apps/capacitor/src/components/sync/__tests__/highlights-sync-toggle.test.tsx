@@ -4,6 +4,7 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
 	isLoggedIn: true,
+	serverSharing: true as boolean | null,
 	save: vi.fn(),
 	list: vi.fn(),
 	unshareAll: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock("@/services/db/hooks", () => ({
 vi.mock("@/services/social/profile-highlights", () => ({
 	profileHighlightsClient: { list: state.list },
 	unshareAll: state.unshareAll,
+}));
+vi.mock("@/services/sync/server-shares", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/services/sync/server-shares")>()),
+	getServerSharesHighlights: async () => state.serverSharing,
 }));
 vi.mock("@/components/confirm-dialog", () => ({
 	ConfirmDialog: (p: {
@@ -55,6 +60,7 @@ const shares = [{ highlightId: "h1" }, { highlightId: "h2" }];
 let view: Rendered | undefined;
 beforeEach(() => {
 	state.isLoggedIn = true;
+	state.serverSharing = true;
 	state.save.mockReset();
 	state.list.mockReset().mockResolvedValue({ shares, sharingSuspended: false });
 	state.unshareAll.mockReset().mockResolvedValue(undefined);
@@ -118,6 +124,21 @@ describe("HighlightsSyncToggle", () => {
 		state.isLoggedIn = false;
 		await turnOff();
 		expect(state.list).not.toHaveBeenCalled();
+		expect(state.save).toHaveBeenCalledWith({ syncHighlights: false });
+	});
+
+	it("still asks before the first pull has said whether the server shares", async () => {
+		state.serverSharing = null;
+		await turnOff();
+		expect(state.list).toHaveBeenCalled();
+		expect(state.save).not.toHaveBeenCalled();
+	});
+
+	it("turns off without asking a server that shares no highlights (LESE-421.1)", async () => {
+		state.serverSharing = false;
+		await turnOff();
+		expect(state.list).not.toHaveBeenCalled();
+		expect(state.toastError).not.toHaveBeenCalled();
 		expect(state.save).toHaveBeenCalledWith({ syncHighlights: false });
 	});
 });

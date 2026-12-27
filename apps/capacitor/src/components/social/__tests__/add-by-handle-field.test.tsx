@@ -18,8 +18,6 @@ vi.mock("../../../services/push/offer", () => ({
 
 const { AddByHandleField } = await import("../add-by-handle-field");
 
-const bea = { userId: "u-bea", handle: "bea", name: "Bea", avatarUrl: null };
-
 function answer(result: AddFriendByHandleResult) {
 	authedFetch.mockResolvedValueOnce(Response.json(result));
 }
@@ -54,10 +52,10 @@ async function send(typed: string) {
 
 describe("AddByHandleField", () => {
 	test("sends the typed handle without its @ and says who got the request", async () => {
-		answer({ outcome: "sent", person: bea });
+		answer({ outcome: "sent", handle: "bea" });
 		await send("  @Bea ");
 		expect(sentHandle()).toBe("Bea");
-		expect(view.text()).toContain("Friend request sent to Bea (@bea).");
+		expect(view.text()).toContain("Friend request sent to @bea.");
 		expect(field().value).toBe("");
 	});
 
@@ -96,9 +94,9 @@ describe("AddByHandleField", () => {
 	});
 
 	test("asking back someone who had asked says you are now friends", async () => {
-		answer({ outcome: "now_friends", person: bea });
+		answer({ outcome: "now_friends", handle: "bea" });
 		await send("bea");
-		expect(toastSuccess).toHaveBeenCalledWith("Bea (@bea) had asked you too. You're now friends.");
+		expect(toastSuccess).toHaveBeenCalledWith("@bea had asked you too. You're now friends.");
 		expect(offerPushAfterFriendship).toHaveBeenCalled();
 	});
 
@@ -107,13 +105,13 @@ describe("AddByHandleField", () => {
 		await send("my_own");
 		expect(view.text()).toContain("That's your own handle.");
 
-		answer({ outcome: "already_friends", person: bea });
+		answer({ outcome: "already_friends", handle: "bea" });
 		await send("bea");
-		expect(view.text()).toContain("You're already friends with Bea (@bea).");
+		expect(view.text()).toContain("You're already friends with @bea.");
 
-		answer({ outcome: "already_pending", person: bea });
+		answer({ outcome: "already_pending", handle: "bea" });
 		await send("bea");
-		expect(view.text()).toContain("You already sent Bea (@bea) a request.");
+		expect(view.text()).toContain("You already sent @bea a request.");
 	});
 
 	test("past the rate limit it shows the usual rate-limit text", async () => {

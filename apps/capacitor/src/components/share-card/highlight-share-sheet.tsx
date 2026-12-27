@@ -32,10 +32,12 @@ import { useOwnSocialProfile } from "@/services/social/profile";
 import {
 	highlightShareErrorMessage,
 	useOwnHighlightShares,
+	useServerSharesHighlights,
 	useSharedHighlightIds,
 	useShareProfileHighlight,
 	useUnshareProfileHighlight,
 } from "@/services/social/profile-highlights";
+import { asksServerHighlightShares } from "@/services/sync/server-shares";
 import { SharedHighlightQuote } from "../social/shared-highlight-quote";
 import { toast } from "../toast";
 import { ShareCardSheet } from "./share-card-sheet";
@@ -97,6 +99,10 @@ export type FriendsShareBlock = {
 	isOnline: boolean;
 	isOverCap: boolean;
 	hasText: boolean;
+	/** False only once a pull found a server without highlight sharing; true before any pull. */
+	isServerSharing: boolean;
+	/** The lookup of the account's shares failed, so whether this one is shared is not known. */
+	isShareStateUnknown: boolean;
 };
 
 /** What about the highlight itself rules the friends share out, whatever the account can do. */
@@ -116,10 +122,14 @@ export function friendsShareBlockReason(s: FriendsShareBlock): string | null {
 	if (highlightBlock) return highlightBlock;
 	if (!s.isLoggedIn) return "Sign in to share highlights with your friends.";
 	if (s.isProfileFailed) return "Couldn't load your profile. Check your connection and try again.";
+	if (!s.isServerSharing)
+		return "Sharing highlights with friends isn't available on this server yet.";
 	if (!s.hasHandle) return "Pick a handle in Social first to share with friends.";
 	if (s.isSuspended) return "Sharing is suspended on your account for now.";
 	if (!s.isHighlightSyncOn) return "Turn on highlight sync in Settings to share highlights.";
 	if (!s.isOnline) return "You're offline. Sharing with friends needs a connection.";
+	if (s.isShareStateUnknown)
+		return "Couldn't check whether this highlight is shared. Try again later.";
 	return null;
 }
 
@@ -130,6 +140,7 @@ export function friendsShareFix(
 	if (highlightBlockReason(s)) return null;
 	if (!s.isLoggedIn) return "sign_in";
 	if (s.isProfileFailed) return "retry_profile";
+	if (!s.isServerSharing) return null;
 	if (!s.hasHandle) return "pick_handle";
 	return null;
 }
@@ -167,9 +178,8 @@ function FriendsStep({
 	onBack: () => void;
 	onDone: () => void;
 }) {
-	const { syncNow } = useSyncContext();
 	const navigate = useNavigate();
-	const share = useShareProfileHighlight(syncNow);
+	const share = useShareProfileHighlight();
 	const unshare = useUnshareProfileHighlight();
 	const [includeNote, setIncludeNote] = useState(existing?.includeNote ?? false);
 	const [isSpoiler, setIsSpoiler] = useState(existing?.isSpoiler ?? false);
@@ -303,7 +313,9 @@ function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
 	const profile = useOwnSocialProfile(isLoggedIn);
 	const hasHandle = !!profile.data?.handle;
 	const isProfileFailed = isLoggedIn && profile.isError && !profile.data;
+	const serverSharing = useServerSharesHighlights();
 	const shares = useOwnHighlightShares(isLoggedIn && hasHandle);
+	const isShareLookupOn = isLoggedIn && hasHandle && asksServerHighlightShares(serverSharing);
 	const { data: settings } = queryHooks.useSettings();
 	return {
 		isLoggedIn,
@@ -312,11 +324,17 @@ function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
 		isRetryingProfile: profile.isFetching,
 		hasHandle,
 		isOnline,
+		isServerSharing: serverSharing !== false,
+		isShareStateUnknown: isShareLookupOn && shares.isError && !shares.data,
 		isHighlightSyncOn: settings?.syncHighlights ?? true,
 		isBookSynced: !!book && !book.deleted && isSyncEligible(book),
 		isSuspended: shares.data?.sharingSuspended ?? false,
 		existing: shares.data?.shares.find((s) => s.highlightId === highlight.id),
-		isLoading: isLoggedIn && (profile.isPending || (hasHandle && shares.isPending && isOnline)),
+		isLoading:
+			isLoggedIn &&
+			(profile.isPending ||
+				(hasHandle &&
+					(serverSharing === undefined || (isShareLookupOn && shares.isPending && isOnline)))),
 	};
 }
 

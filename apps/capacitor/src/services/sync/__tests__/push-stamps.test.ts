@@ -254,7 +254,7 @@ describe("push from a correct clock, or to an older server", () => {
 		await pushSync(new Set(["b1"]));
 		const [, init] = vi.mocked(authedFetch).mock.calls[0];
 		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe(
-			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,page-marks:v1,collection-entries:v1,connectors:v1,folder-watch:v1,page-comments:v1,storage-copies,original-formats:v2",
+			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,page-marks:v1,collection-entries:v1,connectors:v1,folder-watch:v1,page-comments:v1,storage-copies,original-formats:v2,pictures:v1",
 		);
 	});
 

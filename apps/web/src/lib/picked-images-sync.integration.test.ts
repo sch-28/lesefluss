@@ -32,7 +32,12 @@ type Handler = (ctx: { request: Request; context: { user: { id: string } } }) =>
 const syncHandlers = (SyncRoute.options.server as unknown as { handlers: Record<string, Handler> })
 	.handlers;
 
-const APP = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions,book-format:v1" };
+const APP = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions,book-format:v1,pictures:v1" };
+/** What the released 3.0.5 app sends on every pull: no pictures capability, no picture header. */
+const APP_3_0_5 = {
+	"X-Sync-Capabilities":
+		"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,collection-entries:v1,connectors:v1,folder-watch:v1,page-comments:v1,storage-copies",
+};
 const ID = "ab332160";
 const PNG_A = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
 const PNG_B = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAC";
@@ -56,7 +61,11 @@ describe.skipIf(!hasDb)("picked images through sync (integration)", () => {
 		await db.delete(user).where(eq(user.id, userId));
 	});
 
-	async function push(books: unknown[], glossaryEntries: unknown[] = []) {
+	async function push(
+		books: unknown[],
+		glossaryEntries: unknown[] = [],
+		client: Record<string, string> = APP,
+	) {
 		const payload = {
 			books,
 			settings: null,
@@ -68,15 +77,18 @@ describe.skipIf(!hasDb)("picked images through sync (integration)", () => {
 		return syncHandlers.POST({
 			request: new Request("https://lesefluss.test/api/sync", {
 				method: "POST",
-				headers: { "Content-Type": "application/json", ...APP },
+				headers: { "Content-Type": "application/json", ...client },
 				body: JSON.stringify(payload),
 			}),
 			context: { user: { id: userId } },
 		});
 	}
 
-	async function pull(pictures?: Map<string, string>): Promise<SyncResponse> {
-		const headers: Record<string, string> = { ...APP };
+	async function pull(
+		pictures?: Map<string, string>,
+		client: Record<string, string> = APP,
+	): Promise<SyncResponse> {
+		const headers: Record<string, string> = { ...client };
 		if (pictures) headers[SYNC_HAVE_PICTURES_HEADER] = formatHavePictures(pictures);
 		const res = await syncHandlers.GET({
 			request: new Request("https://lesefluss.test/api/sync", { headers }),
@@ -231,6 +243,55 @@ describe.skipIf(!hasDb)("picked images through sync (integration)", () => {
 			await push([book({ updatedAt: 3_000 })]);
 			const [row] = await db.select().from(syncBooks).where(eq(syncBooks.userId, userId));
 			expect(row?.customCover).toBe(PNG_A);
+		});
+	});
+
+	describe("a 3.0.5 client replayed against this pull (LESE-421.1)", () => {
+		test("gets no picture fields, and everything else it reads", async () => {
+			await push(
+				[book({ customCover: PNG_A, customCoverUpdatedAt: 2_000 })],
+				[entry({ image: PNG_A })],
+			);
+			const answer = await pull(undefined, APP_3_0_5);
+			for (const key of [
+				"books",
+				"settings",
+				"highlights",
+				"glossaryEntries",
+				"series",
+				"readingSessions",
+			]) {
+				expect(answer).toHaveProperty(key);
+			}
+			// 3.0.5 refuses to sync with a server that does not keep revisions apart.
+			expect(answer.serverCapabilities).toContain("book-revisions");
+			expect(answer.books[0]).toMatchObject({ bookId: ID, title: "Book", wordCount: 3 });
+			expect(answer.books[0]).not.toHaveProperty("customCover");
+			expect(answer.books[0]).not.toHaveProperty("customCoverUpdatedAt");
+			expect(answer.glossaryEntries[0]).toMatchObject({ entryId: "gloss-1", label: "Ash" });
+			expect(answer.glossaryEntries[0]).not.toHaveProperty("image");
+		});
+
+		test("a picture header without the capability still sends none", async () => {
+			await push([book({ customCover: PNG_A, customCoverUpdatedAt: 2_000 })]);
+			const answer = await pull(new Map([[bookPictureKey(ID), "1000"]]), APP_3_0_5);
+			expect(answer.books[0]).not.toHaveProperty("customCover");
+			expect(answer.books[0]).not.toHaveProperty("customCoverUpdatedAt");
+		});
+
+		test("its push keeps the pictures a newer device picked", async () => {
+			await push(
+				[book({ customCover: PNG_A, customCoverUpdatedAt: 2_000 })],
+				[entry({ image: PNG_A })],
+			);
+			await push(
+				[book({ updatedAt: 5_000 })],
+				[entry({ notes: "edited on 3.0.5", updatedAt: 2_000 })],
+				APP_3_0_5,
+			);
+			const answer = await pull();
+			expect(answer.books[0]).toMatchObject({ customCover: PNG_A, customCoverUpdatedAt: 2_000 });
+			expect(answer.glossaryEntries[0]).toMatchObject({ notes: "edited on 3.0.5", image: PNG_A });
 		});
 	});
 

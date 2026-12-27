@@ -159,7 +159,7 @@ export async function shareProfileHighlight(
 					eq(socialProfileHighlight.highlightId, input.highlightId),
 				),
 			);
-		if (existing?.takenDownAt) throw new SocialError("not_shareable");
+		if (existing?.takenDownAt) throw new SocialError("highlight_removed");
 		if (existing) {
 			const [row] = await tx
 				.update(socialProfileHighlight)
@@ -432,6 +432,7 @@ export async function profileHighlightState(
 			note: syncHighlights.note,
 			deleted: syncHighlights.deleted,
 			includeNote: socialProfileHighlight.includeNote,
+			takenDownAt: socialProfileHighlight.takenDownAt,
 		})
 		.from(socialProfileHighlight)
 		.leftJoin(

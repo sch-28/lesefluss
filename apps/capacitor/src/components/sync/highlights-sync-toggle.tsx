@@ -8,6 +8,10 @@ import { useSyncContext } from "@/contexts/sync-context";
 import { queryHooks } from "@/services/db/hooks";
 import { socialKeys } from "@/services/db/hooks/query-keys";
 import { profileHighlightsClient, unshareAll } from "@/services/social/profile-highlights";
+import {
+	asksServerHighlightShares,
+	getServerSharesHighlights,
+} from "@/services/sync/server-shares";
 
 /**
  * The Highlights row of "What syncs". Stopping highlight sync leaves the server's
@@ -29,7 +33,10 @@ export function HighlightsSyncToggle() {
 	};
 
 	const turnOff = async () => {
-		if (!isLoggedIn) return saveSettings.mutate({ syncHighlights: false });
+		// A server without highlight sharing holds none, and would refuse the lookup.
+		if (!isLoggedIn || !asksServerHighlightShares(await getServerSharesHighlights())) {
+			return saveSettings.mutate({ syncHighlights: false });
+		}
 		setIsBusy(true);
 		try {
 			const own = await client.fetchQuery({
