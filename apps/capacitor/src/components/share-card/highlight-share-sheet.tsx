@@ -4,7 +4,17 @@ import { Button } from "@lesefluss/ui/button";
 import { DrawerDescription, DrawerFooter, DrawerTitle } from "@lesefluss/ui/drawer";
 import { Switch } from "@lesefluss/ui/switch";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, AtSign, BookOpenText, Check, Loader2, LogIn, Type, Users } from "lucide-react";
+import {
+	ArrowLeft,
+	AtSign,
+	BookOpenText,
+	Check,
+	Loader2,
+	LogIn,
+	RotateCw,
+	Type,
+	Users,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { queryHooks } from "@/services/db/hooks";
@@ -80,6 +90,8 @@ function SwitchRow({
 
 export type FriendsShareBlock = {
 	isLoggedIn: boolean;
+	/** The own profile could not be loaded, so whether a handle exists is unknown. */
+	isProfileFailed: boolean;
 	hasHandle: boolean;
 	isSuspended: boolean;
 	isHighlightSyncOn: boolean;
@@ -109,6 +121,7 @@ export function friendsShareBlockReason(s: FriendsShareBlock): string | null {
 	const highlightBlock = highlightBlockReason(s);
 	if (highlightBlock) return highlightBlock;
 	if (!s.isLoggedIn) return "Sign in to share highlights with your friends.";
+	if (s.isProfileFailed) return "Couldn't load your profile. Check your connection and try again.";
 	if (!s.isServerSharing)
 		return "Sharing highlights with friends isn't available on this server yet.";
 	if (!s.hasHandle) return "Pick a handle in Social first to share with friends.";
@@ -121,9 +134,12 @@ export function friendsShareBlockReason(s: FriendsShareBlock): string | null {
 }
 
 /** The account step that unblocks the friends share, when an account step is what blocks it. */
-export function friendsShareFix(s: FriendsShareBlock): "sign_in" | "pick_handle" | null {
+export function friendsShareFix(
+	s: FriendsShareBlock,
+): "sign_in" | "retry_profile" | "pick_handle" | null {
 	if (highlightBlockReason(s)) return null;
 	if (!s.isLoggedIn) return "sign_in";
+	if (s.isProfileFailed) return "retry_profile";
 	if (!s.isServerSharing) return null;
 	if (!s.hasHandle) return "pick_handle";
 	return null;
@@ -132,6 +148,7 @@ export function friendsShareFix(s: FriendsShareBlock): "sign_in" | "pick_handle"
 const FIXES = {
 	sign_in: { label: "Sign in", icon: LogIn, to: "/tabs/settings/sync" },
 	pick_handle: { label: "Pick a handle", icon: AtSign, to: "/tabs/social" },
+	retry_profile: { label: "Try again", icon: RotateCw, to: null },
 } as const;
 
 function FriendsStep({
@@ -143,6 +160,8 @@ function FriendsStep({
 	fix,
 	isOnline,
 	existing,
+	onRetryProfile,
+	isRetryingProfile,
 	onBack,
 	onDone,
 }: {
@@ -154,6 +173,8 @@ function FriendsStep({
 	fix: keyof typeof FIXES | null;
 	isOnline: boolean;
 	existing: OwnHighlightShare | undefined;
+	onRetryProfile: () => void;
+	isRetryingProfile: boolean;
 	onBack: () => void;
 	onDone: () => void;
 }) {
@@ -195,6 +216,7 @@ function FriendsStep({
 	const fixAction = fix ? FIXES[fix] : null;
 	const runFix = () => {
 		if (!fixAction) return;
+		if (!fixAction.to) return onRetryProfile();
 		onDone();
 		void navigate({ to: fixAction.to });
 	};
@@ -262,9 +284,9 @@ function FriendsStep({
 			</div>
 			<DrawerFooter className="md:flex-row md:justify-end">
 				{fixAction ? (
-					<Button onClick={runFix}>
+					<Button onClick={runFix} disabled={isRetryingProfile}>
 						<fixAction.icon />
-						{fixAction.label}
+						<BusyLabel isBusy={isRetryingProfile} label={fixAction.label} busyLabel="Loading…" />
 					</Button>
 				) : (
 					<Button disabled={!!block || isBusy || !isChanged} onClick={submit}>
@@ -290,12 +312,16 @@ function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
 	const isOnline = useIsOnline();
 	const profile = useOwnSocialProfile(isLoggedIn);
 	const hasHandle = !!profile.data?.handle;
+	const isProfileFailed = isLoggedIn && profile.isError && !profile.data;
 	const serverSharing = useServerSharesHighlights();
 	const shares = useOwnHighlightShares(isLoggedIn && hasHandle);
 	const isShareLookupOn = isLoggedIn && hasHandle && asksServerHighlightShares(serverSharing);
 	const { data: settings } = queryHooks.useSettings();
 	return {
 		isLoggedIn,
+		isProfileFailed,
+		retryProfile: () => void profile.refetch(),
+		isRetryingProfile: profile.isFetching,
 		hasHandle,
 		isOnline,
 		isServerSharing: serverSharing !== false,
@@ -357,7 +383,9 @@ export function HighlightShareSheet({
 				: !text
 					? "This highlight has no text to show."
 					: isOverCap
-						? "This highlight is too long for an image. Share it as text instead."
+						? friends.existing
+							? "This highlight is too long for an image. Share it as text instead."
+							: "This highlight is too long for an image or a friends share (300 characters at most). Share it as text instead."
 						: null;
 
 	const sendText = async () => {
@@ -391,6 +419,8 @@ export function HighlightShareSheet({
 				fix={friendsShareFix(blockState)}
 				isOnline={friends.isOnline}
 				existing={friends.existing}
+				onRetryProfile={friends.retryProfile}
+				isRetryingProfile={friends.isRetryingProfile}
 				onBack={() => setStep("card")}
 				onDone={() => closeRef.current?.()}
 			/>

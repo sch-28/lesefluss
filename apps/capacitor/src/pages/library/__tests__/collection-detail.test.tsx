@@ -167,7 +167,13 @@ const tiles = () =>
 	].map((t) => t.getAttribute("aria-label"));
 const buttonNamed = (name: string) =>
 	[...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-		(b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === name,
+		(b) =>
+			(
+				b.getAttribute("aria-label") ??
+				b.querySelector("span")?.textContent ??
+				b.textContent ??
+				""
+			).trim() === name,
 	) as HTMLButtonElement;
 
 describe("a collection entry (LESE-367)", () => {
@@ -325,7 +331,7 @@ describe("CollectionDetail", () => {
 			...document.body.querySelectorAll(
 				"[data-testid=detail-actions] button, [data-testid=detail-actions-below] button",
 			),
-		].map((b) => b.textContent?.trim());
+		].map((b) => b.querySelector("span")?.textContent);
 		expect(actions.slice(-3)).toEqual(["Show in library", "Add books", "Download all"]);
 		view.unmount();
 		state.books = state.books.map((b) => ({ ...b, filePath: "kept" }));

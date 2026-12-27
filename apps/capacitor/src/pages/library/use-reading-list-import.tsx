@@ -10,6 +10,7 @@ import { ERROR_TOASTS } from "./import-errors";
 import { type ReadingListDraft, ReadingListImportDialog } from "./reading-list-import-dialog";
 
 function readingListSummary({ name, total, inLibrary }: ReadingListImport): string {
+	if (total === 0) return `${name}: created`;
 	const issues = total === 1 ? "issue" : "issues";
 	return `${name}: ${formatCount(inLibrary)} of ${formatCount(total)} ${issues} in your library`;
 }

@@ -81,7 +81,8 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 		memberships.isPending ||
 		(collectionId !== null && (members.isPending || isStale(members) || isStale(collections)))
 	) {
-		return <CollectionBooksLoading mode={mode} />;
+		const cachedName = collections.data?.find((c) => c.id === collectionId)?.name;
+		return <CollectionBooksLoading mode={mode} name={cachedName} />;
 	}
 	formShown.current = true;
 	const collection = collections.data?.find((c) => c.id === collectionId) ?? null;
@@ -108,8 +109,12 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 	);
 };
 
-/** The form's frame with its actions held off, so the page never flashes a bare line. */
-const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode }> = ({ mode }) => {
+/** The form's frame with its actions held off, so the page never flashes a bare line.
+ *  Without the name yet the title stays blank: a generic one would swap to the name. */
+const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode; name?: string }> = ({
+	mode,
+	name,
+}) => {
 	const router = useRouter();
 	return (
 		<BookEditLayout
@@ -118,9 +123,11 @@ const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode }> = ({ mode }
 					? mode.series
 						? "New series"
 						: "New collection"
-					: mode.kind === "add"
-						? "Add books"
-						: "Edit collection"
+					: name === undefined
+						? ""
+						: mode.kind === "add"
+							? `Add to ${name}`
+							: `Edit “${name}”`
 			}
 			cancelLabel="Cancel"
 			saveLabel={

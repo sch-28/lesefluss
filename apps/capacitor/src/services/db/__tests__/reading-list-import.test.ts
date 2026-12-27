@@ -352,12 +352,13 @@ describe("createReadingListCollection from pasted lines", () => {
 			),
 			"x.cbl",
 		);
+		// The event holds its place but is no issue, so the toast never says "2 of 4 issues" (LESE-421.2).
 		expect({ total: pasted.total, inLibrary: pasted.inLibrary }).toEqual({
-			total: 4,
+			total: 3,
 			inLibrary: 2,
 		});
 		expect({ total: fromCbl.total, inLibrary: fromCbl.inLibrary }).toEqual({
-			total: 4,
+			total: 3,
 			inLibrary: 2,
 		});
 		const linked = (collectionId: string) =>

@@ -1,5 +1,7 @@
 package app.lesefluss;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
 import android.os.Build;
 
 import com.getcapacitor.JSObject;
@@ -23,6 +25,16 @@ public class DeviceInfoPlugin extends Plugin {
         result.put("brand", Build.BRAND);
         result.put("model", Build.MODEL);
         result.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(result);
+    }
+
+    /** A phone hotspot is Wi-Fi to the app but metered to Android; only Android knows. */
+    @PluginMethod
+    public void isMetered(PluginCall call) {
+        ConnectivityManager manager =
+            (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        JSObject result = new JSObject();
+        result.put("metered", manager == null || manager.isActiveNetworkMetered());
         call.resolve(result);
     }
 }

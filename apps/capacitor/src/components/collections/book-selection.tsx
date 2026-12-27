@@ -215,7 +215,8 @@ export const BookSelection: React.FC<Props> = ({
 				ref={listRef}
 				data-testid="book-selection"
 				className={cn(boxed && "max-h-[min(28rem,50vh)] overflow-y-auto overscroll-contain")}
-				style={boxed ? { maskImage: edgeMask(fades) } : undefined}
+				// Scroll padding as deep as the fade, so a Tab-focused row scrolls clear of it.
+				style={boxed ? { maskImage: edgeMask(fades), scrollPaddingBlock: FADE } : undefined}
 			>
 				{visible.length === 0 ? (
 					<p className="m-0 py-8 text-center text-muted-foreground text-sm">

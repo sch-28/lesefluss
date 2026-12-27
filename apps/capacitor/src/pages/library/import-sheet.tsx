@@ -1,4 +1,10 @@
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import {
 	ClipboardList,
 	FileText,
@@ -128,6 +134,7 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 			<DrawerContent>
 				<DrawerHeader>
 					<DrawerTitle>Add a book</DrawerTitle>
+					<DrawerDescription className="sr-only">Pick where the book comes from.</DrawerDescription>
 				</DrawerHeader>
 				<div className="flex min-h-0 flex-col overflow-y-auto px-2 pb-[calc(var(--safe-bottom)+0.5rem)]">
 					{sources.map((s) => {

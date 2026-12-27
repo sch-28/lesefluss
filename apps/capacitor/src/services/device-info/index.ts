@@ -3,7 +3,10 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 /** `sdkInt` is absent on native shells built before it was added. */
 type DeviceInfo = { manufacturer: string; brand: string; model: string; sdkInt?: number };
 
-type DeviceInfoPlugin = { getInfo(): Promise<DeviceInfo> };
+type DeviceInfoPlugin = {
+	getInfo(): Promise<DeviceInfo>;
+	isMetered(): Promise<{ metered: boolean }>;
+};
 
 const DeviceInfoNative = registerPlugin<DeviceInfoPlugin>("DeviceInfo");
 
@@ -18,6 +21,19 @@ export function getDeviceInfo(): Promise<DeviceInfo | null> {
 				: Promise.resolve(null);
 	}
 	return cached;
+}
+
+/**
+ * Whether Android counts the current connection as metered: a phone hotspot is Wi-Fi to
+ * @capacitor/network but metered here. False off Android and on shells built before it.
+ */
+export async function isNetworkMetered(): Promise<boolean> {
+	if (Capacitor.getPlatform() !== "android") return false;
+	try {
+		return (await DeviceInfoNative.isMetered()).metered;
+	} catch {
+		return false;
+	}
 }
 
 /** Android 13 (API 33) on shows its own clipboard chip on every copy; a toast of ours would sit over it. */

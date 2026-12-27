@@ -1,4 +1,5 @@
 import type React from "react";
+import { urlBreakParts } from "@/pages/reader/linked-word";
 import { openLink } from "@/utils/open-link";
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"]+/gi;
@@ -15,6 +16,14 @@ function trimUrl(raw: string): string {
 		url += char;
 	}
 	return url;
+}
+
+/** A long address wraps after its separators, not mid-word. */
+function breakableUrl(url: string): React.ReactNode[] {
+	return urlBreakParts(url).flatMap((piece, i) =>
+		// biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed address
+		i === 0 ? [piece] : [<wbr key={i} />, piece],
+	);
 }
 
 /** Plain text with every http(s) address in it a link that opens outside the app. */
@@ -37,7 +46,7 @@ export function LinkedText({ text }: { text: string }) {
 				}}
 				className="text-primary underline underline-offset-4"
 			>
-				{url}
+				{breakableUrl(url)}
 			</a>,
 		);
 		last = match.index + url.length;
