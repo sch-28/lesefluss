@@ -13,7 +13,7 @@ vi.mock("@/components/sheet-or-dialog", () => ({
 			</section>
 		) : null,
 }));
-vi.mock("../../watched-folder-note", () => ({
+vi.mock("../../library-refresh-label", () => ({
 	useLibraryRefreshLabel: () => "on open",
 	watchCheckWhen: () => "when the library opens",
 }));
@@ -94,6 +94,20 @@ describe("the import sheet (LESE-371)", () => {
 		expect(view.text()).not.toContain("Watch for new files");
 		expect(view.getButton("Import 1 book").disabled).toBe(false);
 		expect(view.container.querySelector("input")).toBeNull();
+	});
+
+	it("opened from a collection, asks only how to get the files and names where they go (LESE-426)", async () => {
+		const onConfirm = vi.fn();
+		view = await render(
+			<ImportSheet request={folder} intoName="hickman" onCancel={() => {}} onConfirm={onConfirm} />,
+		);
+		expect(labels()).toEqual(["Stream", "Download · 1 GB", "Cancel", "Import 2 books"]);
+		expect(view.text()).toContain("They join hickman.");
+		expect(view.text()).not.toContain("Watch for new files");
+		await click(view.getButton("Import 2 books"));
+		expect(onConfirm).toHaveBeenCalledWith(
+			expect.objectContaining({ mode: "stream", watch: false }),
+		);
 	});
 
 	it("can't import a collection without a name", async () => {

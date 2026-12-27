@@ -31,6 +31,8 @@ type Props = {
 	covers?: ReadonlyMap<string, string>;
 	/** Listed before the rest, e.g. a collection's members while editing it. */
 	firstIds?: ReadonlySet<string>;
+	/** Scrolls the list in a box of its own, so what follows it on the page stays in reach. */
+	boxed?: boolean;
 };
 
 const ALL = "all";
@@ -56,12 +58,15 @@ export const BookSelection: React.FC<Props> = ({
 	showOrder = false,
 	covers,
 	firstIds = NONE,
+	boxed = false,
 }) => {
 	const [search, setSearch] = useState("");
 	const [chip, setChip] = useState(ALL);
 	const anchorRef = useRef<string | null>(null);
 	const listRef = useRef<HTMLDivElement>(null);
-	const { scrollRef, startMargin } = useScroller(listRef);
+	const page = useScroller(listRef);
+	const scrollRef = boxed ? listRef : page.scrollRef;
+	const startMargin = boxed ? 0 : page.startMargin;
 	const gridCols = useGridColumns();
 	const cols = layout === "grid" ? gridCols : 1;
 
@@ -204,7 +209,11 @@ export const BookSelection: React.FC<Props> = ({
 					</FilterChip>
 				))}
 			</div>
-			<div ref={listRef} data-testid="book-selection">
+			<div
+				ref={listRef}
+				data-testid="book-selection"
+				className={cn(boxed && "max-h-[min(28rem,50vh)] overflow-y-auto overscroll-contain")}
+			>
 				{visible.length === 0 ? (
 					<p className="m-0 py-8 text-center text-muted-foreground text-sm">
 						{chip === PICKED ? "Nothing picked yet." : "No books match."}

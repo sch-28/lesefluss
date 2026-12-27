@@ -90,6 +90,7 @@ vi.mock("../../../components/social/collection-read-card", () => ({
 }));
 
 const { default: CollectionDetail } = await import("../collection-detail");
+const { collectionImportRequest } = await import("../collection-import-request");
 
 const collection = (overrides: Record<string, unknown> = {}) => ({
 	id: "c1",
@@ -252,6 +253,25 @@ describe("CollectionDetail", () => {
 		expect(view.text()).toContain("40%");
 	});
 
+	it("shows its description at full width below the hero, not in the column beside the cover (LESE-426)", async () => {
+		state.collection = collection({ description: "See https://example.org/order for the list." });
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const hero = view.container.querySelector("h1")?.closest("section");
+		const description = view.container.querySelector("[data-testid=detail-description]");
+		expect(description?.textContent).toContain("for the list.");
+		expect(hero?.contains(description)).toBe(false);
+		expect(description?.querySelector("a")?.getAttribute("href")).toBe("https://example.org/order");
+	});
+
+	it("lines up the Entries title with Reorder and the view toggle on one centre line (LESE-426)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const header = view.container.querySelector("[data-testid=collection-entries] > header");
+		expect(header?.className).toContain("items-center");
+		expect(header?.className).not.toContain("items-end");
+	});
+
 	it("puts entry #1 on top of the cover fan, the last cover drawn (LESE-310)", async () => {
 		view = await render(<CollectionDetail id="c1" />);
 		await flush();
@@ -275,6 +295,43 @@ describe("CollectionDetail", () => {
 		await flush();
 		await act(async () => buttonNamed("Show in library").click());
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library", search: { collection: "c1" } });
+	});
+
+	it("an import raised from Add books opens in the library, filtered to this collection (LESE-426)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		navigate.mockClear();
+		await act(async () => collectionImportRequest.raise());
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library",
+			search: { collection: "c1" },
+			replace: true,
+		});
+	});
+
+	it("a watched storage folder shows no watch box, and Download all sits with the other actions (LESE-426)", async () => {
+		reach.here = true;
+		state.collection = collection({
+			sourceConnectorId: "s3",
+			sourcePath: "comics/",
+			watched: true,
+		});
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(document.body.textContent).not.toContain("Stop watching");
+		expect(document.body.textContent).not.toContain("when the app opens");
+		expect(document.body.querySelector("[data-testid=collection-offline]")).toBeNull();
+		const actions = [
+			...document.body.querySelectorAll(
+				"[data-testid=detail-actions] button, [data-testid=detail-actions-below] button",
+			),
+		].map((b) => b.textContent?.trim());
+		expect(actions.slice(-3)).toEqual(["Show in library", "Add books", "Download all"]);
+		view.unmount();
+		state.books = state.books.map((b) => ({ ...b, filePath: "kept" }));
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(buttonNamed("Download all")).toBeUndefined();
 	});
 
 	it("reorder numbers books and entries together 1..N", async () => {

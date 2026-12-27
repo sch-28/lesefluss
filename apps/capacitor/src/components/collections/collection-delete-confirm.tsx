@@ -1,9 +1,13 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type React from "react";
 import { useEffect, useId, useState } from "react";
 import { bookCount, bulkSummary } from "../../pages/library/bulk-summary";
 import { queryHooks } from "../../services/db/hooks";
+import { hideWhileDeleting } from "../../services/db/hooks/books-being-deleted";
+import { bookKeys } from "../../services/db/hooks/query-keys";
 import { queries } from "../../services/db/queries";
 import type { CollectionWithCount } from "../../services/db/queries/collections";
+import type { Book } from "../../services/db/schema";
 import { ConfirmDialog } from "../confirm-dialog";
 import { toast } from "../toast";
 
@@ -35,6 +39,7 @@ export const CollectionDeleteConfirm: React.FC<Props> = ({ collection, onClose, 
 	const [withBooks, setWithBooks] = useState(false);
 	const remove = queryHooks.useDeleteCollection();
 	const bulk = queryHooks.useBulkBookActions();
+	const qc = useQueryClient();
 	const id = collection?.id;
 
 	useEffect(() => {
@@ -50,13 +55,28 @@ export const CollectionDeleteConfirm: React.FC<Props> = ({ collection, onClose, 
 		onClose();
 		// Read before the delete: it tombstones the memberships this list comes from.
 		const bookIds = deleteBooks ? new Set(await queries.getCollectionBookIds(collection.id)) : null;
+		// The delete below runs book by book and refreshes the library only at its end; without
+		// this the books would show loose in the library (which reloads on arrival) until then.
+		const show = bookIds && bookIds.size > 0 ? hideWhileDeleting(bookIds) : null;
+		if (bookIds && show) {
+			await qc.cancelQueries({ queryKey: bookKeys.all, exact: true });
+			qc.setQueryData<{ books: Book[] }>(bookKeys.all, (data) =>
+				data ? { ...data, books: data.books.filter((b) => !bookIds.has(b.id)) } : data,
+			);
+		}
 		remove.mutate(collection.id);
 		onDeleted?.(collection.id);
-		if (!bookIds || bookIds.size === 0) return;
-		const books = (await queries.getBooks()).filter((book) => bookIds.has(book.id));
-		const summary = bulkSummary(await bulk.run({ kind: "delete" }, books));
-		if (summary.hasFailures) toast.error(summary.headline);
-		else toast.success(summary.headline);
+		if (!bookIds || !show) return;
+		try {
+			const books = (await queries.getBooks()).filter((book) => bookIds.has(book.id));
+			const summary = bulkSummary(await bulk.run({ kind: "delete" }, books));
+			if (summary.hasFailures) toast.error(summary.headline);
+			else toast.success(summary.headline);
+		} finally {
+			show();
+			// Brings back any book that failed to delete.
+			void qc.invalidateQueries({ queryKey: bookKeys.all });
+		}
 	};
 
 	return (

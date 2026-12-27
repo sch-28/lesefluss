@@ -16,6 +16,7 @@ import { scheduleSyncPush } from "../../sync";
 import { queries } from "../queries";
 import { setPageOptions } from "../queries/page-books";
 import type { Book, Series } from "../schema";
+import { withoutBeingDeleted } from "./books-being-deleted";
 import {
 	bookImportMutationKey,
 	bookKeys,
@@ -41,7 +42,7 @@ function useBooks({ enabled = true }: { enabled?: boolean } = {}) {
 		enabled,
 		queryFn: async () => {
 			const [books, covers] = await Promise.all([queries.getBooks(), queries.getBookCovers()]);
-			return { books, covers };
+			return { books: withoutBeingDeleted(books), covers };
 		},
 	});
 }

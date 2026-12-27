@@ -8,14 +8,13 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import type React from "react";
-import { act, useSyncExternalStore } from "react";
+import { act, useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { click, flush, type Rendered, render } from "../../../test/render";
 
 const createWithBooks = vi.fn(async (_vars: unknown) => ({ id: "c-new" }));
 const editCollection = vi.fn(async (_vars: unknown) => {});
-const raiseImport = vi.fn();
 const editMutate = vi.fn();
 const toastSuccess = vi.fn();
 const deleteCollection = vi.fn();
@@ -47,9 +46,16 @@ vi.mock("../reading-list-import-dialog", () => ({
 			</button>
 		) : null,
 }));
-vi.mock("../watched-folder-note", () => ({
+vi.mock("../library-refresh-label", () => ({
 	useLibraryRefreshLabel: () => "Check folders",
 	watchCheckWhen: (label: string) => `when you tap ${label}`,
+}));
+vi.mock("../collection-download-all", () => ({
+	CollectionStreamAllRow: (p: { collection: { id: string }; books: { id: string }[] }) => (
+		<p data-testid="stream-all-row">
+			Stream all row for {p.collection.id}: {p.books.map((b) => b.id).join(",")}
+		</p>
+	),
 }));
 vi.mock("../../../components/toast", () => ({
 	toast: { success: (...args: unknown[]) => toastSuccess(...args), error: vi.fn(), info: vi.fn() },
@@ -59,7 +65,6 @@ vi.mock("virtua", () => ({
 	Virtualizer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../../../components/book-cover", () => ({ default: () => null }));
-vi.mock("../../../commands/global", () => ({ importRequest: { raise: () => raiseImport() } }));
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useBooks: () => ({
@@ -169,17 +174,32 @@ const renamedC1 = (fields: Record<string, unknown>) =>
 	COLLECTIONS.data.map((c) => (c.id === "c1" ? { ...c, ...fields } : c));
 
 const { default: CollectionBooksPage } = await import("../collection-books-page");
+const { collectionImportRequest, usePassImportToLibrary } = await import(
+	"../collection-import-request"
+);
+
+/** The library's import sheet, as far as these tests see it. */
+function LibraryStub() {
+	const [isImportOpen, setImportOpen] = useState(false);
+	collectionImportRequest.useHandler(() => setImportOpen(true));
+	return <p>Library{isImportOpen && " · import sheet open"}</p>;
+}
+
+function CollectionPageStub({ id }: { id: string }) {
+	usePassImportToLibrary(id);
+	return <p>Collection page</p>;
+}
 
 let rendered: Rendered;
 let router: ReturnType<typeof makeRouter>;
 
-function makeRouter(at: string) {
+function makeRouter(at: string, through?: string) {
 	const root = createRootRoute({ component: () => <Outlet /> });
 	const library = createRoute({
 		getParentRoute: () => root,
 		path: "/tabs/library",
 		validateSearch: (s: Record<string, unknown>) => ({ collection: s.collection as string }),
-		component: () => <p>Library</p>,
+		component: LibraryStub,
 	});
 	const create = createRoute({
 		getParentRoute: () => root,
@@ -197,7 +217,10 @@ function makeRouter(at: string) {
 	const detail = createRoute({
 		getParentRoute: () => root,
 		path: "/tabs/library/collections/$id",
-		component: () => <p>Collection page</p>,
+		component: function Detail() {
+			const { id } = detail.useParams() as { id: string };
+			return <CollectionPageStub id={id} />;
+		},
 	});
 	const edit = createRoute({
 		getParentRoute: () => root,
@@ -205,15 +228,25 @@ function makeRouter(at: string) {
 		component: () => <CollectionBooksPage mode={{ kind: "edit", id: edit.useParams().id }} />,
 	});
 	window.history.replaceState(null, "", "/tabs/library?collection=c1");
-	window.history.pushState(null, "", at);
+	// With `through`, a real stack the page can go back along, as when opened from that page.
+	if (through) {
+		const entry = (index: number) => ({
+			__TSR_index: index,
+			key: `k${index}`,
+			__TSR_key: `k${index}`,
+		});
+		window.history.replaceState(entry(0), "", "/tabs/library?collection=c1");
+		window.history.pushState(entry(1), "", through);
+		window.history.pushState(entry(2), "", at);
+	} else window.history.pushState(null, "", at);
 	return createRouter({
 		routeTree: root.addChildren([library, create, add, detail, edit]),
 		history: createBrowserHistory(),
 	});
 }
 
-async function open(at: string) {
-	router = makeRouter(at);
+async function open(at: string, through?: string) {
+	router = makeRouter(at, through);
 	rendered = await render(<RouterProvider router={router} />);
 	await flush();
 }
@@ -245,7 +278,6 @@ beforeEach(() => {
 	editCollection.mockClear();
 	editMutate.mockClear();
 	toastSuccess.mockClear();
-	raiseImport.mockClear();
 });
 afterEach(() => rendered.unmount());
 
@@ -564,6 +596,32 @@ describe("CollectionBooksPage", () => {
 		expect(watchFolder).not.toHaveBeenCalled();
 	});
 
+	it("offers Stream all in the edit form of a storage collection only, for its own books (LESE-426)", async () => {
+		await open("/tabs/library/collections/w1/edit");
+		expect(document.querySelector('[data-testid="stream-all-row"]')?.textContent).toBe(
+			"Stream all row for w1: ",
+		);
+		rendered.unmount();
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.querySelector('[data-testid="stream-all-row"]')).toBeNull();
+	});
+
+	it("scrolls the book list in its own box while editing, so Delete stays in reach, and not while adding (LESE-426)", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		const list = document.querySelector<HTMLElement>('[data-testid="book-selection"]');
+		expect(list?.className).toContain("overflow-y-auto");
+		expect(list?.className).toMatch(/max-h-/);
+		const del = button("Delete collection");
+		expect(
+			list && list.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		rendered.unmount();
+		await open("/tabs/library/collections/c1/add");
+		expect(
+			document.querySelector<HTMLElement>('[data-testid="book-selection"]')?.className,
+		).not.toContain("overflow-y-auto");
+	});
+
 	it("shows a collection as one card with a description, then toasts with Show and no Undo", async () => {
 		await open("/tabs/library/collections/c1/edit");
 		await click(button("As one card"));
@@ -678,7 +736,17 @@ describe("CollectionBooksPage", () => {
 	it("leaves for the library's import sheet from Import new files", async () => {
 		await open("/tabs/library/collections/c2/add");
 		await click(button("Import new filesThey land in Empty"));
+		await flush();
 		expect(location().pathname).toBe("/tabs/library");
-		expect(raiseImport).toHaveBeenCalledTimes(1);
+		expect(body()).toContain("import sheet open");
+	});
+
+	it("opens the import from a collection's own page, showing that collection (LESE-426)", async () => {
+		await open("/tabs/library/collections/c2/add", "/tabs/library/collections/c2");
+		await click(button("Import new filesThey land in Empty"));
+		await flush();
+		expect(location().pathname).toBe("/tabs/library");
+		expect(location().search).toEqual({ collection: "c2" });
+		expect(body()).toContain("import sheet open");
 	});
 });

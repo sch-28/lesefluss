@@ -42,6 +42,7 @@ vi.mock("../../confirm-dialog", () => ({
 		) : null,
 }));
 
+const { withoutBeingDeleted } = await import("../../../services/db/hooks/books-being-deleted");
 const { CollectionDeleteConfirm, collectionDeleteText } = await import(
 	"../collection-delete-confirm"
 );
@@ -82,6 +83,59 @@ describe("deleting a collection (LESE-370)", () => {
 			removeCollection.mock.invocationCallOrder[0],
 		);
 		expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [{ id: "b1" }, { id: "b2" }]);
+	});
+
+	it("drops its books from the library list before the collection goes, so they never show loose (LESE-426)", async () => {
+		let finishRun: (v: unknown) => void = () => {};
+		runBulk.mockImplementationOnce(() => new Promise((resolve) => (finishRun = resolve)) as never);
+		view = await render(<CollectionDeleteConfirm collection={fantasy} onClose={() => {}} />);
+		const books = [{ id: "b1" }, { id: "b2" }, { id: "b3" }] as Book[];
+		view.queryClient.setQueryData(["books"], { books, covers: {} });
+		let shownWhenRemoved: string[] = [];
+		removeCollection.mockImplementationOnce(() => {
+			const data = view?.queryClient.getQueryData<{ books: Book[] }>(["books"]);
+			shownWhenRemoved = data?.books.map((b) => b.id) ?? [];
+		});
+		await click(
+			view.container.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement,
+		);
+		await click(view.getButton("Delete"));
+		await flush();
+		expect(shownWhenRemoved).toEqual(["b3"]);
+		expect(
+			view.queryClient.getQueryData<{ books: Book[] }>(["books"])?.books.map((b) => b.id),
+		).toEqual(["b3"]);
+		finishRun({ done: [], failed: [] });
+		await flush();
+	});
+
+	it("keeps its books out of a library reload while they are still being deleted, then lets the list refresh (LESE-426)", async () => {
+		let finishRun: (v: unknown) => void = () => {};
+		runBulk.mockImplementationOnce(() => new Promise((resolve) => (finishRun = resolve)) as never);
+		view = await render(<CollectionDeleteConfirm collection={fantasy} onClose={() => {}} />);
+		const all = [{ id: "b1" }, { id: "b2" }, { id: "b3" }];
+		await click(
+			view.container.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement,
+		);
+		await click(view.getButton("Delete"));
+		await flush();
+		// The library reloads its list when it opens, mid-delete.
+		expect(withoutBeingDeleted(all).map((b) => b.id)).toEqual(["b3"]);
+		const invalidate = vi.spyOn(view.queryClient, "invalidateQueries");
+		finishRun({ done: [], failed: [] });
+		await flush();
+		expect(withoutBeingDeleted(all).map((b) => b.id)).toEqual(["b1", "b2", "b3"]);
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ["books"] });
+	});
+
+	it("leaves the library list alone when its books stay (LESE-426)", async () => {
+		view = await render(<CollectionDeleteConfirm collection={fantasy} onClose={() => {}} />);
+		const books = [{ id: "b1" }, { id: "b2" }] as Book[];
+		view.queryClient.setQueryData(["books"], { books, covers: {} });
+		await click(view.getButton("Delete"));
+		await flush();
+		expect(view.queryClient.getQueryData<{ books: Book[] }>(["books"])?.books).toBe(books);
+		expect(withoutBeingDeleted(books)).toBe(books);
 	});
 
 	it("offers no box for an empty collection, and warns a series won't come back", async () => {

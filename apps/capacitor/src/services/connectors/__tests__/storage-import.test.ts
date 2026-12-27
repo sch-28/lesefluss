@@ -372,6 +372,22 @@ describe("importing a folder", () => {
 		expect(pipeline.createCollectionWithBooks).not.toHaveBeenCalled();
 	});
 
+	it("adds every file, a known one too, to the end of the collection it was opened from (LESE-426)", async () => {
+		stubBucket({ "1.cbz": 100 });
+		pipeline.getBookIdsBySource.mockResolvedValue(new Map([["0.cbz", "had-0"]]));
+		const result = await importRemoteFiles({
+			mode: "stream",
+			source: s3Source("c1", config),
+			files: [file("0.cbz"), file("1.cbz")],
+			intoCollectionId: "hickman",
+			describeError: importErrorMessage,
+		});
+		expect(result).toMatchObject({ collectionId: "hickman", bookIds: ["had-0", "book-1"] });
+		expect(pipeline.appendBooksToCollection).toHaveBeenCalledWith("hickman", ["had-0", "book-1"]);
+		expect(pipeline.createCollectionWithBooks).not.toHaveBeenCalled();
+		expect(pipeline.getCollections).not.toHaveBeenCalled();
+	});
+
 	it("names an entry it cannot import by its own reason", async () => {
 		stubBucket({});
 		const result = await importRemoteFiles({

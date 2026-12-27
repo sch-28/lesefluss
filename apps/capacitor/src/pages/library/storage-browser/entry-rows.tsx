@@ -70,6 +70,7 @@ export function FileRow({
 	file,
 	checked,
 	inLibrary,
+	inLibraryLabel = "In your library",
 	disabled,
 	onToggle,
 	preview,
@@ -77,6 +78,7 @@ export function FileRow({
 	file: StorageFile;
 	checked: boolean;
 	inLibrary: boolean;
+	inLibraryLabel?: string;
 	disabled: boolean;
 	/** `extend`: a shift-click, which picks the range from the last row clicked. */
 	onToggle: (extend: boolean) => void;
@@ -87,7 +89,7 @@ export function FileRow({
 	const shiftClick = useRef(false);
 	const format = extensionOf(file.name).toUpperCase();
 	const detail = inLibrary
-		? "In your library"
+		? inLibraryLabel
 		: file.size !== null
 			? formatBytes(file.size)
 			: "Size unknown";

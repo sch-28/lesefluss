@@ -41,5 +41,14 @@ export function createRequest() {
 				ref.current();
 			}, [isPending]);
 		},
+		/** Passes the request on unanswered, e.g. by going to the screen that answers it. */
+		useForward(onRequest: () => void) {
+			const ref = useRef(onRequest);
+			ref.current = onRequest;
+			const isPending = pending.useValue();
+			useEffect(() => {
+				if (isPending) ref.current();
+			}, [isPending]);
+		},
 	};
 }

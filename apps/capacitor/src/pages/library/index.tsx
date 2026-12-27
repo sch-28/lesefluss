@@ -100,6 +100,7 @@ import { cardHint, scopeCards } from "./card-scope";
 import CollectionCard from "./collection-card";
 import { collectionCoverSrc } from "./collection-cover";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { collectionImportRequest } from "./collection-import-request";
 import CollectionShelfRow from "./collection-shelf-row";
 import { libraryCommands } from "./commands";
 import { filterToTree, matchesTree, serializeTree } from "./condition-tree";
@@ -110,6 +111,7 @@ import { displayOrder, groupLibrary, type SeriesMemberships, seriesBadge } from 
 import { headerControls, type LibraryViewMode, selectControl } from "./header-controls";
 import ImportSheet from "./import-sheet";
 import { isWithheldOnlyLibrary, libraryNotice } from "./library-notice";
+import { useLibraryRefreshLabel } from "./library-refresh-label";
 import LibraryTable from "./library-table";
 import OrderedCollectionView, { type OrderedCardOptions } from "./ordered-collection-view";
 import { PageBookMergeDialog } from "./page-book-merge-dialog";
@@ -147,7 +149,6 @@ import { useReadingListImport } from "./use-reading-list-import";
 import { type ShelfEntry, useSmartShelves } from "./use-smart-shelves";
 import { ViewSheet } from "./view-sheet";
 import VirtualBookGrid from "./virtual-book-grid";
-import { useLibraryRefreshLabel } from "./watched-folder-note";
 
 const LOCAL_NOTICE_KEY = "lesefluss:local-notice-dismissed";
 const VIEW_MODE_KEY = "lesefluss:library-view-mode";
@@ -447,6 +448,7 @@ const Library: React.FC = () => {
 	};
 
 	importRequest.useHandler(() => setImportSheetOpen(true));
+	collectionImportRequest.useHandler(() => setImportSheetOpen(true));
 	const importKey = useCommandKey("global.import");
 	useRegisterCommands(
 		libraryCommands({
@@ -1393,7 +1395,12 @@ const Library: React.FC = () => {
 				onPickClipboard={imports.importFromClipboard}
 				onPickUrl={() => setUrlModalOpen(true)}
 				onPickReadingList={() => readingList.importReadingList()}
-				onPickStorage={() => navigate({ to: "/tabs/library/storage" })}
+				onPickStorage={() =>
+					navigate({
+						to: "/tabs/library/storage",
+						search: collectionId ? { into: collectionId } : {},
+					})
+				}
 			/>
 			{readingList.dialog}
 

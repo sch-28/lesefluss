@@ -52,7 +52,8 @@ import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import CardMoreButton from "./card-more-button";
 import { collectionCoverSrc } from "./collection-cover";
-import { CollectionOfflineCard } from "./collection-offline-card";
+import { useCollectionDownloadAll } from "./collection-download-all";
+import { usePassImportToLibrary } from "./collection-import-request";
 import { isKeepBusy, keepOffline, keepOfflineRuns } from "./keep-offline-row";
 import {
 	type CollectionSlot,
@@ -74,7 +75,6 @@ import {
 import { useCollectionSharing } from "./use-collection-sharing";
 import { useLibraryItems } from "./use-library-items";
 import { useSharedListPlaces } from "./use-shared-list-places";
-import { WatchedFolderNote } from "./watched-folder-note";
 
 type EntriesView = "covers" | "list";
 const ENTRIES_VIEW_KEY = "collection-page-view";
@@ -139,6 +139,8 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const movable = useMemo(() => movableSlots(slots), [slots]);
 	const shown = isReordering ? movable : slots;
 	const sharing = useCollectionSharing(collection, slots);
+	const downloadAll = useCollectionDownloadAll(collection, memberBooks);
+	usePassImportToLibrary(id);
 	// Reading the list together matches both readers' books by their files' fingerprints.
 	const unfingerprintedKey =
 		sharing.together.length > 0
@@ -241,6 +243,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		...(primaryAction.label === "Add books"
 			? []
 			: [{ label: "Add books", icon: Plus, onClick: openAddBooks }]),
+		...downloadAll.actions,
 		...sharing.togetherActions,
 	];
 
@@ -443,11 +446,11 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 					onClick: () => navigate({ to: "/tabs/library/collections/$id/edit", params: { id } }),
 				},
 			]}
-			description={{ text: collection.description }}
+			descriptionBelow={collection.description}
 		>
 			{sharing.updateBanner}
-			<WatchedFolderNote collection={collection} />
-			<CollectionOfflineCard collection={collection} books={memberBooks} />
+			{downloadAll.status}
+			{downloadAll.dialog}
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}
@@ -458,6 +461,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			<section className="mt-6" data-testid="collection-entries">
 				<SectionHeader
 					title="Entries"
+					className="items-center"
 					aside={
 						<div className="flex items-center gap-2">
 							{isOrdered && movable.length > 1 && (
