@@ -263,6 +263,8 @@ export const statsKeys = {
 	/** Cover shelves on the stats page. */
 	currentlyReading: ["stats", "currently-reading"] as const,
 	finishedBooks: ["stats", "finished-books"] as const,
+	finishedTitles: (start: number, end: number) =>
+		["stats", "finished-titles", start, startOfLocalDay(end)] as const,
 
 	/** All-time personal bests. */
 	records: ["stats", "records"] as const,
@@ -357,6 +359,10 @@ export const socialKeys = {
 	/** Another user's profile as the viewer may see it; the preview flag is part of the key. */
 	profileView: (userId: string, asFriend: boolean) =>
 		["social", "profile-view", userId, asFriend] as const,
+	/** Prefix of every profile view, for changes that show on profiles. */
+	profileViews: ["social", "profile-view"] as const,
+	/** The user's own highlights shared with friends. */
+	highlightShares: ["social", "highlight-shares"] as const,
 
 	/** The user's buddy reads, active and finished. */
 	buddyReads: ["social", "buddy-reads"] as const,

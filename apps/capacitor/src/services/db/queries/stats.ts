@@ -326,6 +326,38 @@ export interface FinishedBooks {
 	total: number;
 }
 
+/**
+ * Titles of the works finished in [start, end), newest first. Serial chapters
+ * roll up to their series title, so forty finished chapters are one entry.
+ */
+export async function getFinishedTitles(start: number, end: number, limit = 3): Promise<string[]> {
+	const rows = await db
+		.select({
+			// Both columns are named "title": aliased, or the driver maps one over the other.
+			title: sql<string>`${books.title}`.as("book_title"),
+			seriesTitle: sql<string | null>`${series.title}`.as("series_title"),
+		})
+		.from(books)
+		.leftJoin(series, eq(books.seriesId, series.id))
+		.where(
+			and(
+				eq(books.deleted, false),
+				isNotNull(books.finishedAt),
+				gte(books.finishedAt, start),
+				lt(books.finishedAt, end),
+			),
+		)
+		.orderBy(desc(books.finishedAt))
+		.limit(200);
+	const titles: string[] = [];
+	for (const row of rows) {
+		const title = row.seriesTitle ?? row.title;
+		if (!titles.includes(title)) titles.push(title);
+		if (titles.length === limit) break;
+	}
+	return titles;
+}
+
 /** Books that crossed the finished threshold, most recently finished first. */
 export async function getFinishedBooks(): Promise<FinishedBooks> {
 	const rows = await db

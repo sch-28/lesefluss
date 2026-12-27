@@ -167,7 +167,10 @@ A user's server-side setting for everything beyond the [identity card](#identity
 (default: bio and profile sections visible only to the owner) or `friends` (accepted friends see the
 bio and the sections whose per-section toggle is on: currently reading, finished books, reading
 stats, shared highlights, [milestones](#milestone)). There is no public level. A section is shown only if both the visibility
-and its toggle allow it; milestones also need the reading stats toggle.
+and its toggle allow it; milestones also need the reading stats toggle. Reading stats show friends only the
+*selected stats* (any of books finished, words read, reading time, reading speed, current streak; books and words by
+default) for *this year* or *all time*, counted on the server in the owner's stored time zone; selecting none is
+the reading stats toggle off.
 
 ### Friend
 
@@ -252,6 +255,12 @@ An image of a sitting, a finished book or the Speed tab's year (cover, title, te
 owner's @handle unless toggled off), in Story or Square format, handed to the device's share sheet
 or downloaded on the web. Not a [Share](#share): nothing is offered to a friend.
 
+### Card period
+
+The window a stats share card counts: *this month*, *this year* or *all time*, from local midnight on the
+first day in the device's own time zone. Card periods are the device's, independent of the profile's
+selected-stats period and its stored time zone.
+
 ### Milestone
 
 A tier a reader has reached in words read, hours read, books finished, day streak or best RSVP
@@ -299,12 +308,19 @@ It ends when either leaves it, the share ends, the two are no longer friends, or
 
 ### Shared highlight
 
-A reader's own highlight made visible to others. In a buddy read it is a reference to the
-author's highlight (`buddy_read_shared_highlight`), shared one by one or all at once with the
-per-read "share all my highlights" setting, and always shown with its note. Edits and deletes of
-the highlight through sync show up there; unsharing removes it and its reactions. A takedown
-removes the share, never the highlight, and bars sharing it again. Profile sections (TASK-61)
-use the same term.
+A reader's own synced highlight made visible to others, always as a reference, never a copy:
+edits and deletes of the highlight through sync show up wherever it is shared, and a takedown
+removes the share, never the highlight. Two places use it:
+
+- **In a buddy read** (`buddy_read_shared_highlight`): shared one by one or all at once with the
+  per-read "share all my highlights" setting, uncapped, always shown with its note, seen only by
+  the read's group. Unsharing removes it and its reactions; a takedown bars sharing it again.
+- **On the profile** (`social_profile_highlight`): shared one at a time, at most 20 per book and
+  300 characters of text, the note only when the reader includes it, optionally marked as a
+  spoiler. Friends see it in the profile's highlights section and, with the feed on, as a
+  `highlight` [feed event](#feed-event) (only for clients that ask with `?include=highlight`).
+  Hidden while its book is hidden from the profile; gone when the highlight or its book is
+  deleted, on Clear cloud data and on account deletion. Not for articles imported from the web.
 
 ### Activity feed
 

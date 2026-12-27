@@ -624,6 +624,13 @@
       "when": 1788825600000,
       "tag": "0103_glossary_image",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1788912000000,
+      "tag": "0104_profile_highlights_and_stats",
+      "breakpoints": true
     }
   ]
 }

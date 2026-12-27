@@ -26,6 +26,7 @@ import {
 	socialNotice,
 	socialNotification,
 	socialProfile,
+	socialProfileHighlight,
 	socialPushOutbox,
 	socialPushPreferences,
 	socialPushSent,
@@ -323,6 +324,7 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 		});
 
 		await db.insert(socialFeedEvent).values({ actorId: userId, bookId: "book1", type: "started" });
+		await db.insert(socialProfileHighlight).values({ userId, highlightId: "ph1", bookId: "book1" });
 
 		// Push: the device token, preferences, a queued push and the send log, as recipient and as actor.
 		await db.insert(socialPushToken).values({
@@ -379,6 +381,12 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 
 		expect(
 			await db.select().from(socialFeedEvent).where(eq(socialFeedEvent.actorId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(socialProfileHighlight)
+				.where(eq(socialProfileHighlight.userId, userId)),
 		).toHaveLength(0);
 
 		// Sharing: every record naming the user is gone; the other user's copy stays.
@@ -714,7 +722,25 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			createdAt: now,
 			updatedAt: now,
 		});
+		await db
+			.insert(socialProfileHighlight)
+			.values({ userId: id, highlightId: "ph1", bookId: "b1" });
+		await db.insert(socialFeedEvent).values({
+			actorId: id,
+			bookId: "b1",
+			type: "highlight",
+			payload: { highlightId: "ph1" },
+		});
 		await db.transaction((tx) => purgeCloudData(tx, id));
+		expect(
+			await db.select().from(socialProfileHighlight).where(eq(socialProfileHighlight.userId, id)),
+		).toEqual([]);
+		expect(
+			await db
+				.select()
+				.from(socialFeedEvent)
+				.where(and(eq(socialFeedEvent.actorId, id), eq(socialFeedEvent.type, "highlight"))),
+		).toEqual([]);
 		expect(await db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, id))).toEqual([]);
 		expect(await db.select().from(syncPageMarks).where(eq(syncPageMarks.userId, id))).toEqual([]);
 		expect(await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, id))).toEqual(

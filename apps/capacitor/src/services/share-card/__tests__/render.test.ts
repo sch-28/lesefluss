@@ -1,22 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { drawShareCard, isLocalImage, type ShareCardData } from "../render";
 
-type Call = { name: string; args: unknown[] };
+type Call = { name: string; args: unknown[]; font?: unknown };
+
+function fontSize(font: unknown): number {
+	return Number(/(\d+)px/.exec(String(font ?? ""))?.[1] ?? 33);
+}
 
 /** A 2D context that records what is drawn; `filter` is left out to stand for a WebView without it. */
-function recordingCtx({ hasFilter }: { hasFilter: boolean }) {
+function recordingCtx({ hasFilter, isSized = false }: { hasFilter: boolean; isSized?: boolean }) {
 	const calls: Call[] = [];
 	const filters: string[] = [];
 	const gradient = { addColorStop: () => {} };
 	const target: Record<string, unknown> = {
-		measureText: (text: string) => ({ width: text.length * 20 }),
+		// Sized by the current font when asked, so fitting code sees text shrink with it.
+		measureText: (text: string) => ({
+			width: isSized ? text.length * fontSize(target.font) * 0.6 : text.length * 20,
+		}),
 		createLinearGradient: () => gradient,
 	};
 	if (hasFilter) target.filter = "none";
 	const ctx = new Proxy(target, {
 		get(obj, key: string) {
 			if (key in obj) return obj[key];
-			return (...args: unknown[]) => calls.push({ name: key, args });
+			return (...args: unknown[]) => calls.push({ name: key, args, font: obj.font });
 		},
 		set(obj, key: string, value) {
 			if (key === "filter") filters.push(value);
@@ -24,8 +31,12 @@ function recordingCtx({ hasFilter }: { hasFilter: boolean }) {
 			return true;
 		},
 	});
+	const drawn = () =>
+		calls
+			.filter((c) => c.name === "fillText")
+			.map((c) => ({ text: String(c.args[0]), font: String(c.font) }));
 	const texts = () => calls.filter((c) => c.name === "fillText").map((c) => String(c.args[0]));
-	return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, filters, texts };
+	return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, filters, texts, drawn };
 }
 
 const cover = { naturalWidth: 400, naturalHeight: 600 } as unknown as CanvasImageSource;
@@ -139,11 +150,98 @@ describe("drawShareCard", () => {
 	});
 });
 
+describe("stats card labels", () => {
+	it("fit long labels into four narrow tiles on the square card", () => {
+		const r = recordingCtx({ hasFilter: true, isSized: true });
+		const labels = ["Books finished", "Words read", "Reading time", "Reading speed · wpm"];
+		drawShareCard(
+			r.ctx,
+			{
+				kind: "stats",
+				kicker: "2026",
+				hero: null,
+				tiles: labels.map((label) => ({ label, value: "12" })),
+				titles: [],
+			},
+			{ format: "square", showHandle: false },
+			{ cover: null, covers: [] },
+		);
+		const tileInner = (1080 - 2 * 72) / 4 - 72;
+		const drawnLabels = r
+			.drawn()
+			.filter((d) => labels.some((l) => l.toUpperCase().startsWith(d.text.replace("…", ""))));
+		expect(drawnLabels).toHaveLength(4);
+		for (const d of drawnLabels) {
+			expect(d.text.length * fontSize(d.font) * 0.6).toBeLessThanOrEqual(tileInner);
+		}
+	});
+});
+
 describe("isLocalImage", () => {
 	it("only lets data and blob images onto the canvas", () => {
 		expect(isLocalImage("data:image/jpeg;base64,AA")).toBe(true);
 		expect(isLocalImage("blob:https://app/1")).toBe(true);
 		expect(isLocalImage("https://covers.example/1.jpg")).toBe(false);
 		expect(isLocalImage(null)).toBe(false);
+	});
+
+	it("draws a quote card with attribution, the note only when given, and never a handle", () => {
+		const quote: ShareCardData = {
+			kind: "quote",
+			kicker: "Highlight",
+			quote: "The measure of a man is what he does with power.",
+			note: "Reminds me of Plato",
+			title: "Morning Star",
+			author: "Pierce Brown",
+			cover: null,
+		};
+		for (const format of ["story", "square"] as const) {
+			const r = recordingCtx({ hasFilter: true });
+			drawShareCard(r.ctx, quote, { format, showHandle: true }, { cover: null, covers: [] });
+			const text = r.texts().join(" ");
+			expect(text).toContain("Morning Star");
+			expect(text).toContain("Pierce Brown");
+			expect(text).toContain("measure");
+			expect(text).toContain("MY NOTE");
+			expect(text).not.toContain("@");
+		}
+		const bare = recordingCtx({ hasFilter: true });
+		drawShareCard(
+			bare.ctx,
+			{ ...quote, note: null },
+			{ format: "story", showHandle: true },
+			{ cover: null, covers: [] },
+		);
+		expect(bare.texts().join(" ")).not.toContain("MY NOTE");
+	});
+
+	it("draws a stats card from generated tiles only, with titles only when given", () => {
+		const stats: ShareCardData = {
+			kind: "stats",
+			kicker: "2026 in reading",
+			hero: { label: "Books finished", value: "42" },
+			tiles: [
+				{ label: "Words", value: "1.2M" },
+				{ label: "Reading time", value: "5h 20m" },
+			],
+			titles: [],
+		};
+		const r = recordingCtx({ hasFilter: true });
+		drawShareCard(r.ctx, stats, { format: "story", showHandle: true }, { cover, covers: [cover] });
+		expect(r.texts()).toEqual(
+			expect.arrayContaining(["2026 IN READING", "42", "BOOKS FINISHED", "1.2M", "5h 20m"]),
+		);
+		expect(r.texts().join(" ")).not.toContain("LAST FINISHED");
+		expect(r.calls.filter((c) => c.name === "drawImage")).toHaveLength(0);
+
+		const titled = recordingCtx({ hasFilter: true });
+		drawShareCard(
+			titled.ctx,
+			{ ...stats, titles: ["Dune", "Emma"] },
+			{ format: "square", showHandle: true },
+			{ cover: null, covers: [] },
+		);
+		expect(titled.texts().join(" ")).toContain("LAST FINISHED");
+		expect(titled.texts().join(" ")).toContain("Dune");
 	});
 });

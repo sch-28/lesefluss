@@ -820,13 +820,13 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		});
 	};
 
-	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Share", async () => {
+	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Buddy read", async () => {
 		buddy.running.mockReturnValue(null);
 		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
 		view = await openReady();
 		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Highlight");
-		expect(button(toolbar(view), "Share")).toBeUndefined();
+		expect(button(toolbar(view), "Buddy read")).toBeUndefined();
 		db.getHighlightsByBook.mockResolvedValue([]);
 		await click(view.getButton("Delete"));
 		await selectFirstWords();
@@ -873,7 +873,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		view = await openReady();
 		db.writeReaderPosition.mockClear();
 		await selectFirstWords();
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await click(button(toolbar(view), "Buddy read") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		expect(toolbar(view), "the selection ended").toBeNull();
 		expect(dialog()?.textContent).toContain("Share to the buddy read");
@@ -886,7 +886,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		expect(db.deleteHighlight).not.toHaveBeenCalled();
 
 		await selectFirstWords();
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await click(button(toolbar(view), "Buddy read") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);
@@ -909,7 +909,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 			expect.objectContaining({ bookId, startWord: 0, endWord: 1, text: "p0w0 p0w1" }),
 			expect.anything(),
 		);
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await click(button(toolbar(view), "Buddy read") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);

@@ -35,6 +35,31 @@ email. Articles (`source = 'url'`) are excluded from the lists but count in the 
 chapters roll up to one entry per series. Deleted rows are excluded everywhere. Time and speed are
 `null` without synced sessions; speed is `measuredReadingSpeed` from core, never the RSVP dial.
 
+## Stat selection
+
+The owner picks which stats friends see and for which period: `social_profile.profile_stats`
+(`PROFILE_STAT_KEYS`: `booksFinished`, `wordsRead`, `readingTime`, `readingSpeed`,
+`currentStreak`; null means `DEFAULT_PROFILE_STATS`, books and words; an empty array means none)
+and `profile_stats_period` (`year` or `all`, null means `year`). Both are on `OwnSocialProfile`
+and set through `POST /api/social/profile`; unknown keys or periods are a 400.
+
+Friends get `sections.selectedStats` (`ProfileSelectedStats`) and never `sections.stats`: an
+unselected stat is not computed, not merely hidden. An empty selection hides the stats section and
+milestones like `show_stats` off. The owner's own view keeps the full `sections.stats` and also gets
+`selectedStats`. Builds older than the selection read only `sections.stats`, so they show a friend
+as not sharing stats.
+
+Selected stats count like the app's Stats Overview (`getPeriodTotals`): books finished are
+non-serial books with `finished_at` in the period; words read and reading time sum the real
+sittings started in the period. Words fall back to book positions for all time when the owner never
+synced a session, and are absent for a year then. Time, speed and streak are absent without synced
+sessions. Reading speed is the speed model's measured pace in the owner's speed window, whatever
+the period; current streak is the streak as of today.
+
+"This year" starts at local midnight on 1 January in the owner's stored `time_zone` (the viewer's
+zone stands in while the owner has none, UTC without either); streak days use the same zone. The
+zone never appears in a response about another user.
+
 ## Hide from profile
 
 `sync_books.hide_from_profile` (Postgres) and `books.hide_from_profile` (SQLite), set in the book

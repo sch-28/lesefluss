@@ -8,6 +8,8 @@ import {
 	NOTICE_REASONS,
 	NOTICE_TARGET_TYPES,
 	type PageOptions,
+	PROFILE_STAT_KEYS,
+	PROFILE_STAT_PERIODS,
 	PROFILE_VISIBILITIES,
 	PUSH_PLATFORMS,
 	READING_GOAL_MODES,
@@ -686,15 +688,26 @@ export const socialProfile = pgTable(
 		shareLiveReading: boolean("share_live_reading").notNull().default(true),
 		/** The owner's IANA zone, for their own dates and "this year" stats; never shown to others. */
 		timeZone: text("time_zone"),
+		/** The stats friends see; null means the default selection, an empty array none. */
+		profileStats: text("profile_stats", { enum: PROFILE_STAT_KEYS }).array(),
+		/** Null means the default period. */
+		profileStatsPeriod: text("profile_stats_period", { enum: PROFILE_STAT_PERIODS }),
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},
-	(t) => [check("social_profile_visibility_check", sql`${t.visibility} IN ('private', 'friends')`)],
+	(t) => [
+		check("social_profile_visibility_check", sql`${t.visibility} IN ('private', 'friends')`),
+		check(
+			"social_profile_stats_period_check",
+			sql`${t.profileStatsPeriod} IS NULL OR ${t.profileStatsPeriod} IN ('year', 'all')`,
+		),
+	],
 );
 
 /**
- * One row per started or finished book, referencing the actor's own
- * `sync_books` row: title, cover and rating are joined at read time, so a
- * deleted, hidden or taken-down book drops out of every feed on its own.
+ * One row per started or finished book, or per shared highlight, referencing
+ * the actor's own `sync_books` row: title, cover and rating are joined at read
+ * time, so a deleted, hidden or taken-down book drops out of every feed on its
+ * own. A highlight event's `payload` is `{ highlightId }`, no text copy.
  */
 export const socialFeedEvent = pgTable(
 	"social_feed_event",
@@ -709,12 +722,44 @@ export const socialFeedEvent = pgTable(
 		payload: jsonb("payload"),
 	},
 	(t) => [
-		uniqueIndex("social_feed_event_book_type_idx").on(t.actorId, t.bookId, t.type),
+		uniqueIndex("social_feed_event_book_type_idx")
+			.on(t.actorId, t.bookId, t.type)
+			.where(sql`${t.type} <> 'highlight'`),
+		uniqueIndex("social_feed_event_highlight_idx")
+			.on(t.actorId, sql`(${t.payload}->>'highlightId')`)
+			.where(sql`${t.type} = 'highlight'`),
 		index("social_feed_event_actor_created_idx").on(t.actorId, t.createdAt, t.id),
 		index("social_feed_event_created_idx").on(t.createdAt),
-		check("social_feed_event_type_check", sql`${t.type} IN ('started', 'finished')`),
+		check("social_feed_event_type_check", sql`${t.type} IN ('started', 'finished', 'highlight')`),
 	],
 );
+
+/**
+ * A highlight the owner shared to their profile: a reference to their own
+ * `sync_highlights` row, read through at display time so note edits show live
+ * and a tombstoned highlight or book drops out. No FK to `user`: rows are
+ * purged with the user's sync data and on "clear cloud data".
+ */
+export const socialProfileHighlight = pgTable(
+	"social_profile_highlight",
+	{
+		userId: text("user_id").notNull(),
+		highlightId: text("highlight_id").notNull(),
+		/** The highlight's book, kept for the per-book cap. */
+		bookId: text("book_id").notNull(),
+		includeNote: boolean("include_note").notNull().default(false),
+		isSpoiler: boolean("is_spoiler").notNull().default(false),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+		/** Set by a takedown: the row stays as a marker so the owner cannot share it again. */
+		takenDownAt: timestamp("taken_down_at"),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.highlightId] }),
+		index("social_profile_highlight_book_idx").on(t.userId, t.bookId),
+	],
+);
+export type SocialProfileHighlight = typeof socialProfileHighlight.$inferSelect;
 
 /**
  * Every handle ever claimed, keyed by its normalised form: the primary key is

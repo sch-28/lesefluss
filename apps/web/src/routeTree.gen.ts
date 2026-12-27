@@ -90,6 +90,9 @@ import { Route as ApiSocialFriendRequestCancelRouteImport } from './routes/api/s
 import { Route as ApiSocialFriendRequestRespondRouteImport } from './routes/api/social/friend-request-respond'
 import { Route as ApiSocialHandleRouteImport } from './routes/api/social/handle'
 import { Route as ApiSocialHandleCheckRouteImport } from './routes/api/social/handle-check'
+import { Route as ApiSocialHighlightShareRouteImport } from './routes/api/social/highlight-share'
+import { Route as ApiSocialHighlightSharesRouteImport } from './routes/api/social/highlight-shares'
+import { Route as ApiSocialHighlightUnshareRouteImport } from './routes/api/social/highlight-unshare'
 import { Route as ApiSocialInboxRouteImport } from './routes/api/social/inbox'
 import { Route as ApiSocialInboxReadRouteImport } from './routes/api/social/inbox-read'
 import { Route as ApiSocialInboxReadAllRouteImport } from './routes/api/social/inbox-read-all'
@@ -561,6 +564,23 @@ const ApiSocialHandleCheckRoute = ApiSocialHandleCheckRouteImport.update({
   path: '/api/social/handle-check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSocialHighlightShareRoute = ApiSocialHighlightShareRouteImport.update({
+  id: '/api/social/highlight-share',
+  path: '/api/social/highlight-share',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialHighlightSharesRoute =
+  ApiSocialHighlightSharesRouteImport.update({
+    id: '/api/social/highlight-shares',
+    path: '/api/social/highlight-shares',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialHighlightUnshareRoute =
+  ApiSocialHighlightUnshareRouteImport.update({
+    id: '/api/social/highlight-unshare',
+    path: '/api/social/highlight-unshare',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSocialInboxRoute = ApiSocialInboxRouteImport.update({
   id: '/api/social/inbox',
   path: '/api/social/inbox',
@@ -830,6 +850,9 @@ export interface FileRoutesByFullPath {
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -949,6 +972,9 @@ export interface FileRoutesByTo {
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -1070,6 +1096,9 @@ export interface FileRoutesById {
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -1191,6 +1220,9 @@ export interface FileRouteTypes {
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1310,6 +1342,9 @@ export interface FileRouteTypes {
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1430,6 +1465,9 @@ export interface FileRouteTypes {
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1550,6 +1588,9 @@ export interface RootRouteChildren {
   ApiSocialFriendRequestRespondRoute: typeof ApiSocialFriendRequestRespondRoute
   ApiSocialHandleRoute: typeof ApiSocialHandleRoute
   ApiSocialHandleCheckRoute: typeof ApiSocialHandleCheckRoute
+  ApiSocialHighlightShareRoute: typeof ApiSocialHighlightShareRoute
+  ApiSocialHighlightSharesRoute: typeof ApiSocialHighlightSharesRoute
+  ApiSocialHighlightUnshareRoute: typeof ApiSocialHighlightUnshareRoute
   ApiSocialInboxRoute: typeof ApiSocialInboxRoute
   ApiSocialInboxReadRoute: typeof ApiSocialInboxReadRoute
   ApiSocialInboxReadAllRoute: typeof ApiSocialInboxReadAllRoute
@@ -2143,6 +2184,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialHandleCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/social/highlight-share': {
+      id: '/api/social/highlight-share'
+      path: '/api/social/highlight-share'
+      fullPath: '/api/social/highlight-share'
+      preLoaderRoute: typeof ApiSocialHighlightShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/highlight-shares': {
+      id: '/api/social/highlight-shares'
+      path: '/api/social/highlight-shares'
+      fullPath: '/api/social/highlight-shares'
+      preLoaderRoute: typeof ApiSocialHighlightSharesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/highlight-unshare': {
+      id: '/api/social/highlight-unshare'
+      path: '/api/social/highlight-unshare'
+      fullPath: '/api/social/highlight-unshare'
+      preLoaderRoute: typeof ApiSocialHighlightUnshareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/social/inbox': {
       id: '/api/social/inbox'
       path: '/api/social/inbox'
@@ -2541,6 +2603,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSocialFriendRequestRespondRoute: ApiSocialFriendRequestRespondRoute,
   ApiSocialHandleRoute: ApiSocialHandleRoute,
   ApiSocialHandleCheckRoute: ApiSocialHandleCheckRoute,
+  ApiSocialHighlightShareRoute: ApiSocialHighlightShareRoute,
+  ApiSocialHighlightSharesRoute: ApiSocialHighlightSharesRoute,
+  ApiSocialHighlightUnshareRoute: ApiSocialHighlightUnshareRoute,
   ApiSocialInboxRoute: ApiSocialInboxRoute,
   ApiSocialInboxReadRoute: ApiSocialInboxReadRoute,
   ApiSocialInboxReadAllRoute: ApiSocialInboxReadAllRoute,

@@ -1,5 +1,7 @@
 import {
 	isMeasurableSitting,
+	PROFILE_STAT_KEYS,
+	type ProfileStatKey,
 	type ReachedMilestone,
 	rsvpTimeSavedMs,
 	type SpeedModel,
@@ -189,4 +191,61 @@ export function speedCardData(input: {
 		tiles,
 		handle: null,
 	};
+}
+
+export type StatsCardInput = {
+	stats: readonly ProfileStatKey[];
+	totals: { minutes: number; words: number; booksFinished: number };
+	/** The measured reading speed, null until measured. */
+	readingWpm: number | null;
+	currentStreakDays: number;
+	titles: readonly string[];
+	kicker: string;
+};
+
+/** Whether the period has any reading to put on a card. */
+export function hasPeriodActivity(totals: StatsCardInput["totals"]): boolean {
+	return totals.minutes > 0 || totals.words > 0 || totals.booksFinished > 0;
+}
+
+/**
+ * The stats card for one period: the first chosen stat with a value is the hero,
+ * the rest are tiles. A stat with nothing to show is left out rather than drawn
+ * as zero; null when none is left.
+ */
+export function statsCardData(input: StatsCardInput): ShareCardData | null {
+	const { totals } = input;
+	const values: Record<ProfileStatKey, ShareCardTile | null> = {
+		booksFinished:
+			totals.booksFinished > 0
+				? {
+						label: totals.booksFinished === 1 ? "Book finished" : "Books finished",
+						value: String(totals.booksFinished),
+					}
+				: null,
+		wordsRead:
+			totals.words > 0 ? { label: "Words read", value: formatCompactCount(totals.words) } : null,
+		readingTime:
+			totals.minutes > 0
+				? { label: "Reading time", value: formatDuration(totals.minutes * 60_000) }
+				: null,
+		readingSpeed:
+			input.readingWpm !== null
+				? { label: "Reading speed · wpm", value: String(input.readingWpm) }
+				: null,
+		currentStreak:
+			input.currentStreakDays > 0
+				? {
+						label: "Day streak",
+						value: String(input.currentStreakDays),
+					}
+				: null,
+	};
+	const shown = PROFILE_STAT_KEYS.filter((k) => input.stats.includes(k)).flatMap((k) => {
+		const tile = values[k];
+		return tile ? [tile] : [];
+	});
+	if (!hasPeriodActivity(totals) || shown.length === 0) return null;
+	const [hero, ...tiles] = shown;
+	return { kind: "stats", kicker: input.kicker, hero, tiles, titles: [...input.titles] };
 }

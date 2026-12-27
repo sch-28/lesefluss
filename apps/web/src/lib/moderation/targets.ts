@@ -13,6 +13,7 @@ import {
 	syncHighlights,
 } from "~/db/schema";
 import { isVisibleToViewer } from "~/lib/social/discussion-gate";
+import { profileHighlightState, visibleProfileHighlight } from "~/lib/social/profile-highlights";
 import { isUuid } from "~/lib/uuid";
 
 export type NoticeSnapshot = Record<string, string | null>;
@@ -364,6 +365,52 @@ const buddyReadHighlightTarget: NoticeTarget = {
 	actions: ["reject", "remove_highlight_share", "suspend_sharing", "ban"],
 };
 
+/** `${ownerId}:${highlightId}`: highlight ids are only unique per user. */
+export function parseProfileHighlightRef(
+	ref: string,
+): { userId: string; highlightId: string } | null {
+	const parsed = parseBookRef(ref);
+	return parsed ? { userId: parsed.userId, highlightId: parsed.bookId } : null;
+}
+
+/** Only a friend who can see the share right now can report it. */
+const profileHighlightTarget: NoticeTarget = {
+	resolveById: async (exec, targetUserId, highlightId, reporterId) => {
+		if (!highlightId) return null;
+		const shown = await visibleProfileHighlight(exec, targetUserId, highlightId, reporterId);
+		if (!shown) return null;
+		return {
+			targetUserId,
+			targetRef: `${targetUserId}:${highlightId}`,
+			snapshot: {
+				authorHandle: await handleOf(exec, targetUserId),
+				title: shown.book.title,
+				author: shown.book.author,
+				text: shown.snippet,
+				note: shown.note,
+			},
+		};
+	},
+	// Only friends ever see a profile's shared highlights.
+	resolveByLocation: async () => null,
+	context: async (exec, notice) => {
+		const ref = parseProfileHighlightRef(notice.targetRef);
+		const state = ref ? await profileHighlightState(exec, ref.userId, ref.highlightId) : null;
+		return {
+			title: "Highlight shared on a profile",
+			fields: [
+				{
+					label: "State",
+					value: !state ? "unshared" : state.deleted !== false ? "deleted by author" : "live",
+				},
+				{ label: "Current text", value: state?.text ?? null },
+				{ label: "Current note", value: state?.includeNote ? (state.note ?? null) : null },
+			],
+		};
+	},
+	actions: ["reject", "remove_highlight_share", "suspend_sharing", "ban"],
+};
+
 async function collectionShareRow(exec: DbExecutor, shareId: string) {
 	if (!isUuid(shareId)) return null;
 	const [row] = await exec
@@ -429,4 +476,5 @@ export const NOTICE_TARGETS: Record<NoticeTargetType, NoticeTarget> = {
 	buddy_read_comment: buddyReadCommentTarget,
 	buddy_read_highlight: buddyReadHighlightTarget,
 	shared_collection: sharedCollectionTarget,
+	profile_highlight: profileHighlightTarget,
 };

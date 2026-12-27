@@ -17,9 +17,10 @@ import {
 } from "@lesefluss/ui/drawer";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { Compass, Plus, X } from "lucide-react";
+import { Compass, Plus, Share2, X } from "lucide-react";
 import type React from "react";
 import { memo, useCallback, useMemo, useState } from "react";
+import { useHighlightShareSheet } from "../../components/share-card/highlight-share-sheet";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import type { Chapter, GlossaryEntry, Highlight } from "../../services/db/schema";
 import { MOVED_LABEL, movedHighlightIds } from "../../services/moved-highlights";
@@ -114,6 +115,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const hasHighlights = highlights.length > 0;
 	const hasDrawings = (drawings?.drawnPageCount ?? 0) > 0;
 	const movedIds = useMemo(() => movedHighlightIds(highlights), [highlights]);
+	const shareSheet = useHighlightShareSheet(isOpen && highlights.length > 0);
 
 	// Chapters wins over Contents when both apply (web-novel imports have both;
 	// the series chapter list is the more useful primary view for serial readers).
@@ -216,210 +218,232 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const title = tabs.length > 1 ? "Contents and annotations" : "Bookmarks";
 
 	return (
-		<Drawer
-			open={isOpen}
-			onOpenChange={(open) => {
-				if (!open) onClose();
-			}}
-			{...(isSidePanel
-				? { direction: "right" as const }
-				: { snapPoints: SNAP_POINTS, activeSnapPoint: snap, setActiveSnapPoint: setSnap })}
-		>
-			<DrawerContent
-				aria-describedby={undefined}
-				onCloseAutoFocus={onCloseAutoFocus}
-				className="h-full md:data-[vaul-drawer-direction=right]:max-w-md"
+		<>
+			<Drawer
+				open={isOpen}
+				onOpenChange={(open) => {
+					if (!open) onClose();
+				}}
+				{...(isSidePanel
+					? { direction: "right" as const }
+					: { snapPoints: SNAP_POINTS, activeSnapPoint: snap, setActiveSnapPoint: setSnap })}
 			>
-				<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
-					<DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>
-					{browse && (
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								browse.onToggle();
-								onClose();
-							}}
-							aria-pressed={browse.isBrowsing}
-							data-testid="browse-toggle"
-							className={cn("shrink-0", browse.isBrowsing && "text-primary")}
-						>
-							<Compass />
-							Browse
+				<DrawerContent
+					aria-describedby={undefined}
+					onCloseAutoFocus={onCloseAutoFocus}
+					className="h-full md:data-[vaul-drawer-direction=right]:max-w-md"
+				>
+					<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
+						<DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>
+						{browse && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									browse.onToggle();
+									onClose();
+								}}
+								aria-pressed={browse.isBrowsing}
+								data-testid="browse-toggle"
+								className={cn("shrink-0", browse.isBrowsing && "text-primary")}
+							>
+								<Compass />
+								Browse
+							</Button>
+						)}
+						<Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" title="Close">
+							<X />
 						</Button>
+					</DrawerHeader>
+					{tabs.length > 1 && (
+						<div className="px-4 pb-3">
+							<SegmentedControl
+								aria-label="Annotations"
+								value={tab}
+								onValueChange={setTab}
+								options={tabs}
+								// Tight items fit four tabs at 390px; a fifth tab or a
+								// large font scale scrolls sideways rather than breaking a label mid-word.
+								className="w-full overflow-x-auto [scrollbar-width:none]"
+								itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
+							/>
+						</div>
 					)}
-					<Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" title="Close">
-						<X />
-					</Button>
-				</DrawerHeader>
-				{tabs.length > 1 && (
-					<div className="px-4 pb-3">
-						<SegmentedControl
-							aria-label="Annotations"
-							value={tab}
-							onValueChange={setTab}
-							options={tabs}
-							// Tight items fit four tabs at 390px; a fifth tab or a
-							// large font scale scrolls sideways rather than breaking a label mid-word.
-							className="w-full overflow-x-auto [scrollbar-width:none]"
-							itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
-						/>
-					</div>
-				)}
-				{goToPercent && tab === "contents" && (
-					<div className="px-4 pb-3">
-						<PercentGoTo
-							wordCount={goToPercent.wordCount}
-							onGoTo={(word) => {
-								goToPercent.onGoTo(word);
-								onClose();
-							}}
-						/>
-					</div>
-				)}
-
-				{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
-				<div key={tab} className="relative flex-1 overflow-y-auto">
-					{tab === "contents" && !hasContents && (
-						<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-							This book has no table of contents.
-						</p>
-					)}
-					{tab === "contents" && hasContents && (
-						<ContentsList
-							chapters={chapters}
-							currentIndex={currentChapterIndex}
-							pageNumberOf={chapterPageNumberOf}
-							onJump={(startWord) => {
-								onJumpChapter(startWord);
-								onClose();
-							}}
-							obscuredHeight={isSidePanel ? 0 : window.innerHeight * (1 - SNAP_POINTS[0])}
-							onNeedsFullHeight={expandSheet}
-						/>
+					{goToPercent && tab === "contents" && (
+						<div className="px-4 pb-3">
+							<PercentGoTo
+								wordCount={goToPercent.wordCount}
+								onGoTo={(word) => {
+									goToPercent.onGoTo(word);
+									onClose();
+								}}
+							/>
+						</div>
 					)}
 
-					{tab === "chapters" && seriesId && (
-						<SeriesChapterList seriesId={seriesId} currentBookId={currentBookId} />
-					)}
-
-					{tab === "bookmarks" && (
-						<BookmarkList
-							rows={bookmarks}
-							currentId={currentBookmarkId}
-							onJump={(word) => {
-								onJumpBookmark(word);
-								onClose();
-							}}
-							onRename={onRenameBookmark}
-							onDelete={onDeleteBookmark}
-						/>
-					)}
-
-					{tab === "drawings" && hasDrawings && drawings?.list(onClose)}
-
-					{tab === "highlights" &&
-						(highlights.length === 0 ? (
+					{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
+					<div key={tab} className="relative flex-1 overflow-y-auto">
+						{tab === "contents" && !hasContents && (
 							<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-								No highlights yet.
+								This book has no table of contents.
 							</p>
-						) : (
-							<ul className="flex flex-col">
-								{highlights.map((h) => {
-									const snippet = snippetFromText(h.text);
-									return (
-										<li key={h.id}>
-											<button
-												type="button"
-												onClick={() => {
-													onJumpHighlight(h);
-													onClose();
-												}}
-												className="flex w-full items-start gap-3 border-border border-b px-5 py-3 text-left transition-colors hover:bg-muted"
-											>
-												<span
-													aria-hidden
-													className="mt-1.5 size-3 shrink-0 rounded-full"
-													style={{
-														background:
-															HIGHLIGHT_COLOR_STYLE[
-																h.color as keyof typeof HIGHLIGHT_COLOR_STYLE
-															] ?? HIGHLIGHT_COLOR_STYLE.yellow,
-													}}
-												/>
-												<div className="min-w-0 flex-1">
-													<p className="m-0 text-foreground text-sm leading-snug">“{snippet}”</p>
-													{h.note && (
-														<p className="m-0 mt-1 text-muted-foreground text-xs italic">
-															{h.note}
-														</p>
-													)}
-													{movedIds.has(h.id) && (
-														<p className="m-0 mt-1 text-2xs text-muted-foreground">{MOVED_LABEL}</p>
-													)}
-												</div>
-											</button>
-										</li>
-									);
-								})}
-							</ul>
-						))}
+						)}
+						{tab === "contents" && hasContents && (
+							<ContentsList
+								chapters={chapters}
+								currentIndex={currentChapterIndex}
+								pageNumberOf={chapterPageNumberOf}
+								onJump={(startWord) => {
+									onJumpChapter(startWord);
+									onClose();
+								}}
+								obscuredHeight={isSidePanel ? 0 : window.innerHeight * (1 - SNAP_POINTS[0])}
+								onNeedsFullHeight={expandSheet}
+							/>
+						)}
 
-					{tab === "glossary" && (
-						<>
-							{isGlossaryEmpty ? (
-								// In the flow, not the corner button: at the half snap the sheet's bottom is off screen.
-								<div className="flex flex-col items-center gap-3 px-5 py-8">
-									<p className="m-0 text-center text-muted-foreground text-sm">No entries yet.</p>
-									<Button variant="outline" size="sm" onClick={onAddEntry} data-toast-clear>
-										<Plus />
-										Add glossary entry
-									</Button>
-								</div>
+						{tab === "chapters" && seriesId && (
+							<SeriesChapterList seriesId={seriesId} currentBookId={currentBookId} />
+						)}
+
+						{tab === "bookmarks" && (
+							<BookmarkList
+								rows={bookmarks}
+								currentId={currentBookmarkId}
+								onJump={(word) => {
+									onJumpBookmark(word);
+									onClose();
+								}}
+								onRename={onRenameBookmark}
+								onDelete={onDeleteBookmark}
+							/>
+						)}
+
+						{tab === "drawings" && hasDrawings && drawings?.list(onClose)}
+
+						{tab === "highlights" &&
+							(highlights.length === 0 ? (
+								<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
+									No highlights yet.
+								</p>
 							) : (
-								<div className="flex flex-col">
-									{bookEntries.length > 0 && (
-										<>
-											{/* ui-rules-allow: uppercase-tracked -- the reader stays as it is (LESE-215) */}
-											<div className="sticky top-0 z-10 border-border border-b bg-popover px-5 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-												This book
-											</div>
-											{bookEntries.map((e) => (
-												<GlossaryRow key={e.id} entry={e} onOpen={onOpenEntry} />
-											))}
-										</>
-									)}
-									{globalEntries.length > 0 && (
-										<>
-											{/* ui-rules-allow: uppercase-tracked -- the reader stays as it is (LESE-215) */}
-											<div className="sticky top-0 z-10 border-border border-b bg-popover px-5 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
-												Global
-											</div>
-											{globalEntries.map((e) => (
-												<GlossaryRow key={e.id} entry={e} onOpen={onOpenEntry} />
-											))}
-										</>
-									)}
-								</div>
-							)}
-							{!isGlossaryEmpty && (
-								<button
-									type="button"
-									onClick={onAddEntry}
-									aria-label="Add glossary entry"
-									data-toast-clear
-									className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
-									// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
-									style={{ marginBottom: "var(--safe-bottom)" }}
-								>
-									<Plus className="size-5" />
-								</button>
-							)}
-						</>
-					)}
-				</div>
-			</DrawerContent>
-		</Drawer>
+								<ul className="flex flex-col">
+									{highlights.map((h) => {
+										const snippet = snippetFromText(h.text);
+										return (
+											<li key={h.id} className="flex items-start border-border border-b">
+												<button
+													type="button"
+													onClick={() => {
+														onJumpHighlight(h);
+														onClose();
+													}}
+													className="flex min-w-0 flex-1 items-start gap-3 px-5 py-3 text-left transition-colors hover:bg-muted"
+												>
+													<span
+														aria-hidden
+														className="mt-1.5 size-3 shrink-0 rounded-full"
+														style={{
+															background:
+																HIGHLIGHT_COLOR_STYLE[
+																	h.color as keyof typeof HIGHLIGHT_COLOR_STYLE
+																] ?? HIGHLIGHT_COLOR_STYLE.yellow,
+														}}
+													/>
+													<div className="min-w-0 flex-1">
+														<p className="m-0 text-foreground text-sm leading-snug">“{snippet}”</p>
+														{h.note && (
+															<p className="m-0 mt-1 text-muted-foreground text-xs italic">
+																{h.note}
+															</p>
+														)}
+														{movedIds.has(h.id) && (
+															<p className="m-0 mt-1 text-2xs text-muted-foreground">
+																{MOVED_LABEL}
+															</p>
+														)}
+														{shareSheet.sharedIds.has(h.id) && (
+															<p className="m-0 mt-1 text-2xs text-muted-foreground">
+																Shared with friends
+															</p>
+														)}
+													</div>
+												</button>
+												<Button
+													variant="ghost"
+													size="icon"
+													className="mt-1.5 mr-2 shrink-0"
+													aria-label="Share highlight"
+													onClick={() => {
+														onClose();
+														shareSheet.open(h);
+													}}
+												>
+													<Share2 />
+												</Button>
+											</li>
+										);
+									})}
+								</ul>
+							))}
+
+						{tab === "glossary" && (
+							<>
+								{isGlossaryEmpty ? (
+									// In the flow, not the corner button: at the half snap the sheet's bottom is off screen.
+									<div className="flex flex-col items-center gap-3 px-5 py-8">
+										<p className="m-0 text-center text-muted-foreground text-sm">No entries yet.</p>
+										<Button variant="outline" size="sm" onClick={onAddEntry} data-toast-clear>
+											<Plus />
+											Add glossary entry
+										</Button>
+									</div>
+								) : (
+									<div className="flex flex-col">
+										{bookEntries.length > 0 && (
+											<>
+												{/* ui-rules-allow: uppercase-tracked -- the reader stays as it is (LESE-215) */}
+												<div className="sticky top-0 z-10 border-border border-b bg-popover px-5 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+													This book
+												</div>
+												{bookEntries.map((e) => (
+													<GlossaryRow key={e.id} entry={e} onOpen={onOpenEntry} />
+												))}
+											</>
+										)}
+										{globalEntries.length > 0 && (
+											<>
+												{/* ui-rules-allow: uppercase-tracked -- the reader stays as it is (LESE-215) */}
+												<div className="sticky top-0 z-10 border-border border-b bg-popover px-5 py-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+													Global
+												</div>
+												{globalEntries.map((e) => (
+													<GlossaryRow key={e.id} entry={e} onOpen={onOpenEntry} />
+												))}
+											</>
+										)}
+									</div>
+								)}
+								{!isGlossaryEmpty && (
+									<button
+										type="button"
+										onClick={onAddEntry}
+										aria-label="Add glossary entry"
+										data-toast-clear
+										className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
+										// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
+										style={{ marginBottom: "var(--safe-bottom)" }}
+									>
+										<Plus className="size-5" />
+									</button>
+								)}
+							</>
+						)}
+					</div>
+				</DrawerContent>
+			</Drawer>
+			{shareSheet.sheet}
+		</>
 	);
 };
 

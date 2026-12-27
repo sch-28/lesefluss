@@ -10,6 +10,7 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { toast } from "@/components/toast";
 import { socialKeys } from "@/services/db/hooks/query-keys";
 import { SAVE_FAILED_MESSAGE, useUpdateSocialProfile } from "@/services/social/profile";
+import { SocialProfileStats } from "./social-profile-stats";
 
 /** Who sees what on the profile; each switch saves on its own, as settings do. */
 export function SocialVisibility({ profile }: { profile: OwnSocialProfile }) {
@@ -80,6 +81,7 @@ export function SocialVisibility({ profile }: { profile: OwnSocialProfile }) {
 					disabled={isPrivate}
 					onCheckedChange={(v) => save({ showStats: v })}
 				/>
+				{profile.showStats && <SocialProfileStats profile={profile} disabled={isPrivate} />}
 				<ToggleRow
 					title="Milestones"
 					subtitle="Words, hours, books, streaks and RSVP speed reached"
@@ -87,12 +89,19 @@ export function SocialVisibility({ profile }: { profile: OwnSocialProfile }) {
 					disabled={isPrivate || !profile.showStats}
 					onCheckedChange={(v) => save({ showMilestones: v })}
 				/>
+				<ToggleRow
+					title="Shared highlights"
+					subtitle="Highlights you choose to share from your books"
+					checked={profile.showHighlights}
+					disabled={isPrivate}
+					onCheckedChange={(v) => save({ showHighlights: v })}
+				/>
 			</SettingsSection>
 
 			<SettingsSection title="Activity feed">
 				<ToggleRow
 					title="Share my reading activity in friends' feeds"
-					subtitle="When you start or finish a book. Only while your profile and that section are visible to friends."
+					subtitle="When you start or finish a book or share a highlight. Only while your profile and that section are visible to friends."
 					checked={profile.feedEnabled}
 					onCheckedChange={(v) => (v ? save({ feedEnabled: true }) : setIsConfirmingFeedOff(true))}
 				/>

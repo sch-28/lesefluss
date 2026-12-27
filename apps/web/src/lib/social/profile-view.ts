@@ -14,9 +14,17 @@ import {
 import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { type DbExecutor, db } from "~/db";
 import { socialFriendship, socialProfile, syncBooks, syncSeries } from "~/db/schema";
+import { isSharingSuspended } from "~/lib/moderation/restrictions";
 import { type CoverRef, signCoverToken } from "./cover-token";
 import { SocialError } from "./errors";
-import { dayOf, profileMilestonesFor, profileStatsFor } from "./profile-stats";
+import { profileHighlightsFor } from "./profile-highlights";
+import {
+	dayOf,
+	profileMilestonesFor,
+	profileSelectedStatsFor,
+	profileStatsFor,
+	statSelectionOf,
+} from "./profile-stats";
 import {
 	friendshipExists,
 	identityOf,
@@ -325,14 +333,21 @@ export type ProfileViewOptions = {
 /**
  * Whether a section reaches this viewer: the owner always sees all, others what the owner's toggle allows.
  * Milestones are reading stats too, so turning stats off hides them whatever their own toggle says.
+ * Selecting no stat at all is stats off.
  */
 export function isSectionShown(
-	profile: Partial<Record<(typeof PROFILE_SECTIONS)[ProfileSection], boolean>> | undefined,
+	profile:
+		| (Partial<Record<(typeof PROFILE_SECTIONS)[ProfileSection], boolean>> & {
+				profileStats?: readonly string[] | null;
+		  })
+		| undefined,
 	section: ProfileSection,
 	isShowingAll: boolean,
 ): boolean {
 	if (isShowingAll) return true;
-	const isOn = (s: ProfileSection) => profile?.[PROFILE_SECTIONS[s]] ?? true;
+	const isOn = (s: ProfileSection) =>
+		(profile?.[PROFILE_SECTIONS[s]] ?? true) &&
+		(s !== "stats" || profile?.profileStats?.length !== 0);
 	return isOn(section) && (section !== "milestones" || isOn("stats"));
 }
 
@@ -397,13 +412,29 @@ export async function resolveProfileView(
 		if (isAllowed("finished")) view.sections.finished = shelves.finished;
 	}
 	if (isAllowed("stats")) {
-		view.sections.stats = await profileStatsFor(exec, targetId, { timeZone: ownerZone, now });
+		const zoned = { timeZone: ownerZone, now };
+		// Friends get only what the owner selected; the full stats would hand older builds all of it.
+		if (isShowingAll) view.sections.stats = await profileStatsFor(exec, targetId, zoned);
+		view.sections.selectedStats = await profileSelectedStatsFor(
+			exec,
+			targetId,
+			statSelectionOf(profile),
+			zoned,
+		);
 	}
 	if (isAllowed("milestones")) {
 		const milestones = await profileMilestonesFor(exec, targetId, { timeZone: ownerZone });
 		view.sections.milestones = isShowingAll
 			? milestones
 			: milestonesForFriends(milestones, ownerZone);
+	}
+	// A suspension also stops what was shared before: notes stay live and could still change.
+	if (
+		isAllowed("highlights") &&
+		(isShowingAll || !(await isSharingSuspended(targetId, now, exec)))
+	) {
+		const highlights = await profileHighlightsFor(exec, targetId, ownerZone);
+		if (isShowingAll || highlights.length > 0) view.sections.highlights = highlights;
 	}
 	return view;
 }

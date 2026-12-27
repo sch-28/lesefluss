@@ -134,6 +134,14 @@ function useFinishedBooks() {
 	});
 }
 
+function useFinishedTitles(start: number, end: number, enabled = true) {
+	return useQuery({
+		queryKey: statsKeys.finishedTitles(start, end),
+		queryFn: () => queries.getFinishedTitles(start, end),
+		enabled,
+	});
+}
+
 function useReadingRecords() {
 	return useQuery({
 		queryKey: statsKeys.records,
@@ -153,6 +161,7 @@ export const statsHooks = {
 	useReadingRecords,
 	useCurrentlyReading,
 	useFinishedBooks,
+	useFinishedTitles,
 	usePeriodTotals,
 	useClosedPeriodTotals,
 	useStreak,

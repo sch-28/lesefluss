@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useHighlightShareSheet } from "@/components/share-card/highlight-share-sheet";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
@@ -124,6 +125,7 @@ export function RenderedBook({
 		getRate: sitting.getLiveRate,
 	});
 	tapRef.current = (tap) => discussion.tap(tap) || taps.tap(tap);
+	const shareSheet = useHighlightShareSheet();
 	return (
 		<ReaderChrome
 			book={props.book}
@@ -177,6 +179,7 @@ export function RenderedBook({
 			{zoom}
 			{anchors.popup}
 			{discussion.ui}
+			{shareSheet.sheet}
 			{pause.overlay}
 			{selected && view && session && (
 				<SelectionBar
@@ -188,6 +191,7 @@ export function RenderedBook({
 					hostRef={hostRef}
 					onAddToGlossary={taps.glossary.editor.findOrCreate}
 					dictionary={{ onSearch: (word) => searchRef.current(word) }}
+					onShareCard={shareSheet.open}
 					{...discussion.selection}
 				/>
 			)}

@@ -55,6 +55,10 @@ vi.mock("@/services/social/profile", () => ({
 	useUpdateSocialProfile: () => ({ mutate: (patch: unknown) => state.patches.push(patch) }),
 }));
 
+vi.mock("../social-profile-stats", () => ({
+	SocialProfileStats: () => <div data-testid="profile-stats-selection" />,
+}));
+
 const { SocialVisibility } = await import("../social-visibility");
 
 const profile = (overrides: Partial<OwnSocialProfile> = {}) =>
@@ -65,6 +69,7 @@ const profile = (overrides: Partial<OwnSocialProfile> = {}) =>
 		showFinished: true,
 		showStats: true,
 		showMilestones: true,
+		showHighlights: false,
 		feedEnabled: true,
 		shareLiveReading: true,
 		...overrides,
@@ -85,6 +90,7 @@ describe("Who sees what", () => {
 		await click("Finished books");
 		await click("Reading stats");
 		await click("Milestones");
+		await click("Shared highlights");
 		await click("Share live reading activity");
 		await click("radio-private");
 		expect(state.patches).toEqual([
@@ -92,6 +98,7 @@ describe("Who sees what", () => {
 			{ showFinished: false },
 			{ showStats: false },
 			{ showMilestones: false },
+			{ showHighlights: true },
 			{ shareLiveReading: false },
 			{ visibility: "private" },
 		]);
@@ -114,5 +121,13 @@ describe("Who sees what", () => {
 	it("keeps Milestones off while stats are hidden", async () => {
 		view = await render(<SocialVisibility profile={profile({ showStats: false })} />);
 		expect(view.getButton("Milestones").disabled).toBe(true);
+	});
+
+	it("shows the stat selection only while reading stats are shown", async () => {
+		view = await render(<SocialVisibility profile={profile()} />);
+		expect(view.container.querySelector("[data-testid=profile-stats-selection]")).not.toBeNull();
+		view.unmount();
+		view = await render(<SocialVisibility profile={profile({ showStats: false })} />);
+		expect(view.container.querySelector("[data-testid=profile-stats-selection]")).toBeNull();
 	});
 });

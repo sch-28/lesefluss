@@ -80,6 +80,7 @@ import type {
 	Settings,
 } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
+import { fillMissingHighlightTexts } from "../highlight-text";
 import { shiftPendingStamps } from "../pending-position";
 import { flushOpenPositions } from "../position-flush";
 import { reportLoweredRevision } from "../position-revisions";
@@ -1452,6 +1453,9 @@ async function pushOnce(
 		const mergedLists = await getMergedLists();
 		// Loads the remembered place-moves flag, so a push before this run's first pull sends place revisions.
 		await getServerMovesPlaces().catch(() => false);
+		await fillMissingHighlightTexts(await queries.getAllHighlights()).catch((err) =>
+			log.warn("sync", "highlight text fill failed:", err),
+		);
 
 		const [
 			books,

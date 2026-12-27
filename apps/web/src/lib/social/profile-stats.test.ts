@@ -1,6 +1,17 @@
-import { computeSpeedModel, type SpeedRow } from "@lesefluss/core";
+import {
+	computeSpeedModel,
+	DEFAULT_PROFILE_STATS,
+	type SpeedRow,
+	UpdateSocialProfileBodySchema,
+} from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { ownerWindow, profileSpeeds, readingDaysOf } from "./profile-stats";
+import {
+	ownerWindow,
+	profileSpeeds,
+	readingDaysOf,
+	startOfYear,
+	statSelectionOf,
+} from "./profile-stats";
 
 const NOW = Date.UTC(2026, 10, 6);
 const MIN = 60_000;
@@ -80,5 +91,52 @@ describe("readingDaysOf", () => {
 			"2026-05-10",
 			"2026-05-11",
 		]);
+	});
+});
+
+describe("statSelectionOf", () => {
+	it("gives an owner who never chose the default, books and words for this year", () => {
+		expect(statSelectionOf(undefined)).toEqual({ stats: DEFAULT_PROFILE_STATS, period: "year" });
+		expect(statSelectionOf({ profileStats: null, profileStatsPeriod: null })).toEqual({
+			stats: ["booksFinished", "wordsRead"],
+			period: "year",
+		});
+	});
+
+	it("keeps an empty choice empty, and orders and dedupes any other", () => {
+		expect(statSelectionOf({ profileStats: [], profileStatsPeriod: "all" })).toEqual({
+			stats: [],
+			period: "all",
+		});
+		expect(
+			statSelectionOf({ profileStats: ["currentStreak", "booksFinished", "booksFinished"] }).stats,
+		).toEqual(["booksFinished", "currentStreak"]);
+	});
+});
+
+describe("profile stat selection body", () => {
+	it("takes known stats and periods, an empty list too", () => {
+		expect(
+			UpdateSocialProfileBodySchema.safeParse({ profileStats: [], profileStatsPeriod: "all" })
+				.success,
+		).toBe(true);
+	});
+
+	it("rejects an unknown stat or period", () => {
+		expect(UpdateSocialProfileBodySchema.safeParse({ profileStats: ["email"] }).success).toBe(
+			false,
+		);
+		expect(UpdateSocialProfileBodySchema.safeParse({ profileStatsPeriod: "month" }).success).toBe(
+			false,
+		);
+	});
+});
+
+describe("startOfYear", () => {
+	it("starts the year at local midnight in the owner's zone", () => {
+		const now = new Date("2027-01-05T00:00:00Z");
+		// Auckland is UTC+13 in summer: 1 January starts at 11:00 UTC on 31 December.
+		expect(startOfYear(now, "Pacific/Auckland").toISOString()).toBe("2026-12-31T11:00:00.000Z");
+		expect(startOfYear(now, undefined).toISOString()).toBe("2027-01-01T00:00:00.000Z");
 	});
 });

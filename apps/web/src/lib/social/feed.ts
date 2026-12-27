@@ -8,12 +8,22 @@ import {
 	type FeedPage,
 	PROFILE_SECTIONS,
 } from "@lesefluss/core";
-import { and, desc, eq, inArray, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { db, type Tx } from "~/db";
-import { socialFeedEvent, socialFriendship, socialProfile, syncBooks } from "~/db/schema";
+import {
+	socialFeedEvent,
+	socialFriendship,
+	socialProfile,
+	socialProfileHighlight,
+	syncBooks,
+	syncHighlights,
+	syncSeries,
+} from "~/db/schema";
+import { sharingSuspendedAmong } from "~/lib/moderation/restrictions";
 import { isUuid } from "~/lib/uuid";
 import { SocialError } from "./errors";
 import { type FeedBookState, feedTransitions } from "./feed-transitions";
+import { attributionColumns, attributionOf, sharedContentOf } from "./profile-highlights";
 import { dayOf } from "./profile-stats";
 import { coverFor } from "./profile-view";
 import { identityOf, isSociallyVisible, loadSocialUsers } from "./relationship";
@@ -145,7 +155,13 @@ async function friendIdsOf(userId: string): Promise<string[]> {
  */
 export async function listFeed(
 	viewerId: string,
-	options: { cursor?: string | null; timeZone?: string; now?: Date } = {},
+	options: {
+		cursor?: string | null;
+		timeZone?: string;
+		now?: Date;
+		/** Only clients that render highlight events ask for them. */
+		includeHighlights?: boolean;
+	} = {},
 ): Promise<FeedPage> {
 	const now = options.now ?? new Date();
 	const cursor = decodeCursor(options.cursor ?? null);
@@ -171,6 +187,9 @@ export async function listFeed(
 		return u && (id === viewerId || isSociallyVisible(u, now));
 	});
 	if (actors.length === 0) return { items: [], nextCursor: null };
+	const suspended = options.includeHighlights
+		? await sharingSuspendedAmong(db, actors, now)
+		: new Set<string>();
 
 	const rows = await db
 		.select({
@@ -179,12 +198,16 @@ export async function listFeed(
 			createdAt: socialFeedEvent.createdAt,
 			actorId: socialFeedEvent.actorId,
 			bookId: socialFeedEvent.bookId,
-			title: syncBooks.title,
-			author: syncBooks.author,
+			...attributionColumns,
 			catalogId: syncBooks.catalogId,
 			rating: syncBooks.rating,
 			hasCover: sql<boolean>`${syncBooks.coverImage} IS NOT NULL`,
 			hasCustomCover: sql<boolean>`${syncBooks.customCover} IS NOT NULL`,
+			highlightId: socialProfileHighlight.highlightId,
+			includeNote: socialProfileHighlight.includeNote,
+			isSpoiler: socialProfileHighlight.isSpoiler,
+			text: syncHighlights.text,
+			note: syncHighlights.note,
 		})
 		.from(socialFeedEvent)
 		.innerJoin(
@@ -197,11 +220,36 @@ export async function listFeed(
 				or(isNull(syncBooks.source), ne(syncBooks.source, "url")),
 			),
 		)
+		.leftJoin(
+			syncSeries,
+			and(eq(syncSeries.userId, syncBooks.userId), eq(syncSeries.seriesId, syncBooks.seriesId)),
+		)
+		.leftJoin(
+			socialProfileHighlight,
+			and(
+				eq(socialFeedEvent.type, "highlight"),
+				eq(socialProfileHighlight.userId, socialFeedEvent.actorId),
+				eq(socialProfileHighlight.highlightId, sql`${socialFeedEvent.payload}->>'highlightId'`),
+			),
+		)
+		.leftJoin(
+			syncHighlights,
+			and(
+				eq(syncHighlights.userId, socialProfileHighlight.userId),
+				eq(syncHighlights.highlightId, socialProfileHighlight.highlightId),
+				eq(syncHighlights.bookId, socialFeedEvent.bookId),
+				eq(syncHighlights.deleted, false),
+			),
+		)
 		.leftJoin(socialProfile, eq(socialProfile.userId, socialFeedEvent.actorId))
 		.where(
 			and(
 				inArray(socialFeedEvent.actorId, actors),
 				sql`${socialFeedEvent.createdAt} >= ${cutoff.toISOString()}`,
+				// A highlight event lives only as long as its share and highlight do.
+				options.includeHighlights
+					? or(ne(socialFeedEvent.type, "highlight"), isNotNull(syncHighlights.highlightId))
+					: ne(socialFeedEvent.type, "highlight"),
 				or(
 					eq(socialFeedEvent.actorId, viewerId),
 					and(
@@ -222,6 +270,20 @@ export async function listFeed(
 	const items: FeedItem[] = page.flatMap((row) => {
 		const actor = users.get(row.actorId);
 		if (!actor) return [];
+		const highlight =
+			row.type === "highlight" &&
+			row.highlightId &&
+			row.includeNote !== null &&
+			row.isSpoiler !== null
+				? sharedContentOf({
+						...row,
+						highlightId: row.highlightId,
+						includeNote: row.includeNote,
+						isSpoiler: row.isSpoiler,
+					})
+				: null;
+		if (row.type === "highlight" && (!highlight || suspended.has(row.actorId))) return [];
+		const attribution = row.type === "highlight" ? attributionOf(row) : row;
 		return [
 			{
 				id: row.id,
@@ -230,8 +292,8 @@ export async function listFeed(
 				actor: identityOf(actor),
 				day: dayOf(row.createdAt, options.timeZone) ?? "",
 				book: {
-					title: row.title,
-					author: row.author,
+					title: attribution.title,
+					author: attribution.author,
 					catalogId: row.catalogId,
 					cover: coverFor(viewerId, row, {
 						kind: "book",
@@ -240,6 +302,7 @@ export async function listFeed(
 					}),
 					rating: row.type === "finished" ? row.rating : null,
 				},
+				...(highlight ? { highlight } : {}),
 			},
 		];
 	});

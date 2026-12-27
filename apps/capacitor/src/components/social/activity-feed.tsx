@@ -3,7 +3,7 @@ import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Link } from "@tanstack/react-router";
-import { MoreHorizontal, Newspaper, Trash2 } from "lucide-react";
+import { Flag, MoreHorizontal, Newspaper, Trash2 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { ActionSheet } from "@/components/action-sheet";
@@ -18,6 +18,8 @@ import {
 	previousLocalDayStart,
 	startOfLocalDay,
 } from "@/utils/date-utils";
+import { ReportSheet, type ReportTarget } from "./report-sheet";
+import { SharedHighlightQuote } from "./shared-highlight-quote";
 import { ListCard, profileCoverSrc, SocialSection } from "./social-ui";
 
 /** "Today", "Yesterday" or a date. Never a time: the feed must not tell when someone reads. */
@@ -44,7 +46,11 @@ function FeedRow({
 	onMenu: () => void;
 }) {
 	const who = item.isOwn ? "You" : item.actor.name;
-	const verb = item.type === "finished" ? "finished" : "started";
+	const action =
+		item.type === "highlight"
+			? "shared a highlight"
+			: `${item.type === "finished" ? "finished" : "started"} a book`;
+	const canMenu = item.isOwn || item.type === "highlight";
 	const avatar = (
 		<span className="block rounded-full bg-background ring-4 ring-background">
 			<SocialAvatar name={item.actor.name} avatarUrl={item.actor.avatarUrl} size="sm" />
@@ -86,37 +92,48 @@ function FeedRow({
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center gap-2">
 					<p className="m-0 min-w-0 flex-1 text-foreground text-sm">
-						<span className="font-semibold">{who}</span> {verb} a book
+						<span className="font-semibold">{who}</span> {action}
 						<span className="text-muted-foreground"> · {dayLabel(item.day)}</span>
 					</p>
-					{item.isOwn && (
+					{canMenu && (
 						<Button
 							variant="ghost"
 							size="icon"
 							className="-my-2"
 							aria-label="More"
-							disabled={isOffline}
+							disabled={isOffline && item.isOwn}
 							onClick={onMenu}
 						>
 							<MoreHorizontal className="size-4" />
 						</Button>
 					)}
 				</div>
-				<div className="mt-1.5 rounded-xl bg-muted/60 px-3 py-2">
-					{item.book.catalogId ? (
-						<Link
-							to="/tabs/explore/book/$catalogId"
-							params={{ catalogId: item.book.catalogId }}
-							className="no-underline"
-						>
-							{book}
-						</Link>
-					) : (
-						<button type="button" className="w-full" onClick={onBook}>
-							{book}
-						</button>
-					)}
-				</div>
+				{item.highlight ? (
+					<SharedHighlightQuote
+						className="mt-1.5"
+						snippet={item.highlight.snippet}
+						note={item.highlight.note}
+						isSpoiler={item.highlight.isSpoiler}
+						title={item.book.title}
+						author={item.book.author}
+					/>
+				) : (
+					<div className="mt-1.5 rounded-xl bg-muted/60 px-3 py-2">
+						{item.book.catalogId ? (
+							<Link
+								to="/tabs/explore/book/$catalogId"
+								params={{ catalogId: item.book.catalogId }}
+								className="no-underline"
+							>
+								{book}
+							</Link>
+						) : (
+							<button type="button" className="w-full" onClick={onBook}>
+								{book}
+							</button>
+						)}
+					</div>
+				)}
 			</div>
 		</li>
 	);
@@ -129,6 +146,7 @@ export function ActivityFeed({ isHiddenWhenEmpty = false }: { isHiddenWhenEmpty?
 	const remove = useDeleteFeedEvent();
 	const [menuFor, setMenuFor] = useState<FeedItem | null>(null);
 	const [details, setDetails] = useState<FeedItem | null>(null);
+	const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 	const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
 	if (isHiddenWhenEmpty && items.length === 0) return null;
 
@@ -206,19 +224,38 @@ export function ActivityFeed({ isHiddenWhenEmpty = false }: { isHiddenWhenEmpty?
 			<ActionSheet
 				open={menuFor !== null}
 				onOpenChange={(open) => !open && setMenuFor(null)}
-				items={[
-					{
-						label: "Remove from feed",
-						icon: Trash2,
-						destructive: true,
-						onSelect: () =>
-							menuFor &&
-							remove.mutate(menuFor.id, {
-								onError: () => toast.error("Couldn't remove it. Try again."),
-							}),
-					},
-				]}
+				items={
+					menuFor && !menuFor.isOwn
+						? [
+								{
+									label: "Report",
+									icon: Flag,
+									destructive: true,
+									onSelect: () =>
+										menuFor.highlight &&
+										setReportTarget({
+											type: "profile_highlight",
+											userId: menuFor.actor.userId,
+											name: menuFor.actor.name,
+											subjectId: menuFor.highlight.highlightId,
+										}),
+								},
+							]
+						: [
+								{
+									label: "Remove from feed",
+									icon: Trash2,
+									destructive: true,
+									onSelect: () =>
+										menuFor &&
+										remove.mutate(menuFor.id, {
+											onError: () => toast.error("Couldn't remove it. Try again."),
+										}),
+								},
+							]
+				}
 			/>
+			<ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} />
 			<Drawer open={details !== null} onOpenChange={(open) => !open && setDetails(null)}>
 				<DrawerContent>
 					<DrawerHeader>
