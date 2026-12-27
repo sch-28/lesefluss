@@ -215,37 +215,64 @@ export function hasPeriodActivity(totals: StatsCardInput["totals"]): boolean {
  */
 export function statsCardData(input: StatsCardInput): ShareCardData | null {
 	const { totals } = input;
-	const values: Record<ProfileStatKey, ShareCardTile | null> = {
+	// The hero's caption has the card's width; a tile's label gets a quarter of it, so tiles take the short name.
+	const values: Record<ProfileStatKey, { hero: ShareCardTile; tile: ShareCardTile } | null> = {
 		booksFinished:
 			totals.booksFinished > 0
 				? {
-						label: totals.booksFinished === 1 ? "Book finished" : "Books finished",
-						value: String(totals.booksFinished),
+						hero: {
+							label: totals.booksFinished === 1 ? "Book finished" : "Books finished",
+							value: String(totals.booksFinished),
+						},
+						tile: {
+							label: totals.booksFinished === 1 ? "Book" : "Books",
+							value: String(totals.booksFinished),
+						},
 					}
 				: null,
 		wordsRead:
-			totals.words > 0 ? { label: "Words read", value: formatCompactCount(totals.words) } : null,
+			totals.words > 0
+				? {
+						hero: { label: "Words read", value: formatCompactCount(totals.words) },
+						tile: { label: "Words", value: formatCompactCount(totals.words) },
+					}
+				: null,
 		readingTime:
 			totals.minutes > 0
-				? { label: "Reading time", value: formatDuration(totals.minutes * 60_000) }
+				? {
+						hero: { label: "Reading time", value: formatDuration(totals.minutes * 60_000) },
+						tile: { label: "Time", value: formatDuration(totals.minutes * 60_000) },
+					}
 				: null,
 		readingSpeed:
 			input.readingWpm !== null
-				? { label: "Reading speed · wpm", value: String(input.readingWpm) }
+				? {
+						hero: { label: "Reading speed · wpm", value: String(input.readingWpm) },
+						tile: { label: "Speed", value: `${input.readingWpm} wpm` },
+					}
 				: null,
 		currentStreak:
 			input.currentStreakDays > 0
 				? {
-						label: "Day streak",
-						value: String(input.currentStreakDays),
+						hero: { label: "Day streak", value: String(input.currentStreakDays) },
+						tile: {
+							label: "Streak",
+							value: `${input.currentStreakDays} ${input.currentStreakDays === 1 ? "day" : "days"}`,
+						},
 					}
 				: null,
 	};
 	const shown = PROFILE_STAT_KEYS.filter((k) => input.stats.includes(k)).flatMap((k) => {
-		const tile = values[k];
-		return tile ? [tile] : [];
+		const value = values[k];
+		return value ? [value] : [];
 	});
 	if (!hasPeriodActivity(totals) || shown.length === 0) return null;
-	const [hero, ...tiles] = shown;
-	return { kind: "stats", kicker: input.kicker, hero, tiles, titles: [...input.titles] };
+	const [hero, ...rest] = shown;
+	return {
+		kind: "stats",
+		kicker: input.kicker,
+		hero: hero.hero,
+		tiles: rest.map((v) => v.tile),
+		titles: [...input.titles],
+	};
 }

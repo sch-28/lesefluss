@@ -7,6 +7,7 @@ import {
 	hasWords,
 	MIN_MODEL_ACTIVE_MS,
 	type Milestones,
+	measuredReadingSpeed,
 	PROFILE_STAT_KEYS,
 	type ProfileSelectedStats,
 	type ProfileSpeeds,
@@ -230,7 +231,7 @@ export async function profileStatsFor(
 		booksFinishedThisYear,
 		wordsRead: positionWordsRead(books),
 		readingTimeMs: sessions.length > 0 ? sittingMs(realSittings) : null,
-		readingSpeedWpm: model.pace.source === "measured" ? model.pace.wpm : null,
+		readingSpeedWpm: measuredReadingSpeed(model),
 		speeds: profileSpeeds(model),
 		currentStreakDays: streak?.current ?? null,
 		longestStreakDays: streak?.longest ?? null,
@@ -312,7 +313,8 @@ export async function profileSelectedStatsFor(
 	if (wants("readingTime")) result.readingTimeMs = sittingMs(periodSittings);
 	if (wants("readingSpeed")) {
 		const model = await speedModelOf(exec, userId, sessions, now);
-		if (model.pace.source === "measured") result.readingSpeedWpm = model.pace.wpm;
+		const wpm = measuredReadingSpeed(model);
+		if (wpm !== null) result.readingSpeedWpm = wpm;
 		const speeds = profileSpeeds(model);
 		if (Object.keys(speeds).length > 0) result.speeds = speeds;
 	}

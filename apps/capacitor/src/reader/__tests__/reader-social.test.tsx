@@ -810,6 +810,14 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 			(b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label,
 		);
 	const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+	/** A saved highlight's buddy-read share sits in its share sheet (LESE-118.3). */
+	const shareInBuddyRead = async (r: Rendered) => {
+		await click(button(toolbar(r), "Share") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		await click(button(document, "Share in buddy read") as HTMLElement);
+		await act(() => new Promise((done) => setTimeout(done, 600)));
+		for (let i = 0; i < 5; i++) await flush();
+	};
 	const typeInto = async (field: HTMLTextAreaElement, value: string) => {
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
@@ -873,7 +881,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		view = await openReady();
 		db.writeReaderPosition.mockClear();
 		await selectFirstWords();
-		await click(button(toolbar(view), "Buddy read") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		expect(toolbar(view), "the selection ended").toBeNull();
 		expect(dialog()?.textContent).toContain("Share to the buddy read");
@@ -886,7 +894,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		expect(db.deleteHighlight).not.toHaveBeenCalled();
 
 		await selectFirstWords();
-		await click(button(toolbar(view), "Buddy read") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);
@@ -909,7 +917,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 			expect.objectContaining({ bookId, startWord: 0, endWord: 1, text: "p0w0 p0w1" }),
 			expect.anything(),
 		);
-		await click(button(toolbar(view), "Buddy read") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);

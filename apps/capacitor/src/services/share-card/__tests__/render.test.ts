@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { statsCardData } from "../card-data";
 import { drawShareCard, isLocalImage, type ShareCardData } from "../render";
 
 type Call = { name: string; args: unknown[]; font?: unknown };
@@ -8,14 +9,23 @@ function fontSize(font: unknown): number {
 }
 
 /** A 2D context that records what is drawn; `filter` is left out to stand for a WebView without it. */
-function recordingCtx({ hasFilter, isSized = false }: { hasFilter: boolean; isSized?: boolean }) {
+function recordingCtx({
+	hasFilter,
+	isSized = false,
+	em = 0.6,
+}: {
+	hasFilter: boolean;
+	isSized?: boolean;
+	/** Width of one character in ems when `isSized`. */
+	em?: number;
+}) {
 	const calls: Call[] = [];
 	const filters: string[] = [];
 	const gradient = { addColorStop: () => {} };
 	const target: Record<string, unknown> = {
 		// Sized by the current font when asked, so fitting code sees text shrink with it.
 		measureText: (text: string) => ({
-			width: isSized ? text.length * fontSize(target.font) * 0.6 : text.length * 20,
+			width: isSized ? text.length * fontSize(target.font) * em : text.length * 20,
 		}),
 		createLinearGradient: () => gradient,
 	};
@@ -151,28 +161,83 @@ describe("drawShareCard", () => {
 });
 
 describe("stats card labels", () => {
-	it("fit long labels into four narrow tiles on the square card", () => {
+	const keys = [
+		"booksFinished",
+		"wordsRead",
+		"readingTime",
+		"readingSpeed",
+		"currentStreak",
+	] as const;
+
+	it("draws every label whole in Story and Square with one to five stats", () => {
+		for (let n = 1; n <= keys.length; n++) {
+			const card = statsCardData({
+				stats: keys.slice(0, n),
+				totals: { minutes: 955, words: 273_000, booksFinished: 12 },
+				readingWpm: 318,
+				currentStreakDays: 12,
+				titles: [],
+				kicker: "Reading · 2026",
+			});
+			if (card?.kind !== "stats") throw new Error("expected a stats card");
+			for (const format of ["story", "square"] as const) {
+				// Wide caps with letter spacing: a pessimistic stand-in for the real font.
+				const r = recordingCtx({ hasFilter: true, isSized: true, em: 0.8 });
+				drawShareCard(r.ctx, card, { format, showHandle: false }, { cover: null, covers: [] });
+				const texts = r.texts();
+				for (const tile of card.tiles) expect(texts).toContain(tile.label.toUpperCase());
+				expect(texts.filter((t) => t.endsWith("…"))).toEqual([]);
+			}
+		}
+	});
+});
+
+describe("quote wrapping", () => {
+	const quoteOf = (quote: string): ShareCardData => ({
+		kind: "quote",
+		kicker: "Highlight",
+		quote,
+		note: null,
+		title: "Book",
+		author: null,
+		cover: null,
+	});
+	const drawnQuoteLines = (quote: string, format: "story" | "square") => {
 		const r = recordingCtx({ hasFilter: true, isSized: true });
-		const labels = ["Books finished", "Words read", "Reading time", "Reading speed · wpm"];
 		drawShareCard(
 			r.ctx,
-			{
-				kind: "stats",
-				kicker: "2026",
-				hero: null,
-				tiles: labels.map((label) => ({ label, value: "12" })),
-				titles: [],
-			},
-			{ format: "square", showHandle: false },
+			quoteOf(quote),
+			{ format, showHandle: false },
 			{ cover: null, covers: [] },
 		);
-		const tileInner = (1080 - 2 * 72) / 4 - 72;
-		const drawnLabels = r
-			.drawn()
-			.filter((d) => labels.some((l) => l.toUpperCase().startsWith(d.text.replace("…", ""))));
-		expect(drawnLabels).toHaveLength(4);
-		for (const d of drawnLabels) {
-			expect(d.text.length * fontSize(d.font) * 0.6).toBeLessThanOrEqual(tileInner);
+		return r.drawn().filter((d) => d.font.includes("Georgia") && d.font.startsWith("500"));
+	};
+
+	it("wraps text without spaces across lines instead of cutting one line", () => {
+		const cases = [
+			"吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。",
+			"ผมชอบอ่านหนังสือมากเพราะหนังสือช่วยให้ผมได้เรียนรู้สิ่งใหม่ๆทุกวันและทำให้ผมมีความสุข",
+			`See https://example.com/${"a-very-long-path-segment/".repeat(8)}end`,
+		];
+		for (const quote of cases) {
+			for (const format of ["story", "square"] as const) {
+				const lines = drawnQuoteLines(quote, format);
+				expect(lines.length).toBeGreaterThan(1);
+				expect(
+					lines
+						.map((l) => l.text)
+						.join("")
+						.replace(/\s/g, ""),
+				).toBe(quote.replace(/\s/g, ""));
+			}
+		}
+	});
+
+	it("shrinks a quote with a long word rather than break the word", () => {
+		const word = "Geschwindigkeitsbegrenzungsüberschreitung";
+		for (const format of ["story", "square"] as const) {
+			const lines = drawnQuoteLines(`Ein ${word} kam heute.`, format).map((l) => l.text);
+			expect(lines.some((l) => l.split(" ").includes(word))).toBe(true);
 		}
 	});
 });

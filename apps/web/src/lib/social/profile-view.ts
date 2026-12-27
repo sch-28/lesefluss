@@ -1,10 +1,12 @@
 import {
+	type MilestoneKind,
 	type Milestones,
 	PROFILE_SECTIONS,
 	type ProfileBook,
 	type ProfileCover,
 	type ProfileFinishedBook,
 	type ProfileSection,
+	type ProfileStatKey,
 	type ProfileView,
 	readingProgress,
 	SOCIAL_API,
@@ -426,7 +428,7 @@ export async function resolveProfileView(
 		const milestones = await profileMilestonesFor(exec, targetId, { timeZone: ownerZone });
 		view.sections.milestones = isShowingAll
 			? milestones
-			: milestonesForFriends(milestones, ownerZone);
+			: milestonesForFriends(milestones, ownerZone, statSelectionOf(profile).stats);
 	}
 	// A suspension also stops what was shared before: notes stay live and could still change.
 	if (
@@ -439,19 +441,31 @@ export async function resolveProfileView(
 	return view;
 }
 
+const MILESTONE_STAT: Record<MilestoneKind, ProfileStatKey> = {
+	words: "wordsRead",
+	hours: "readingTime",
+	books: "booksFinished",
+	streak: "currentStreak",
+	rsvpWpm: "readingSpeed",
+};
+
 /**
- * What friends see of the owner's milestones: the reached tiers by day. `next` carries the
- * owner's exact totals and a reach time the hour they read, which the stats toggle may hide.
+ * What friends see of the owner's milestones: the reached tiers by day, only for the stats
+ * the owner selected. `next` carries the owner's exact totals and a reach time the hour
+ * they read, which the stats toggle may hide.
  */
 export function milestonesForFriends(
 	milestones: Milestones,
 	timeZone: string | undefined,
+	selectedStats: readonly ProfileStatKey[],
 ): Milestones {
 	return {
-		reached: milestones.reached.map((m) => {
-			const day = dayOf(new Date(m.reachedAt), timeZone);
-			return { ...m, reachedAt: day ? Date.parse(`${day}T12:00:00Z`) : m.reachedAt };
-		}),
+		reached: milestones.reached
+			.filter((m) => selectedStats.includes(MILESTONE_STAT[m.kind]))
+			.map((m) => {
+				const day = dayOf(new Date(m.reachedAt), timeZone);
+				return { ...m, reachedAt: day ? Date.parse(`${day}T12:00:00Z`) : m.reachedAt };
+			}),
 		next: [],
 	};
 }

@@ -10,7 +10,7 @@ import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
 import { Loader2, Share2 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	renderShareCard,
 	type ShareCardData,
@@ -19,6 +19,8 @@ import {
 import { shareCardImage } from "../../services/share-card/share";
 import { toast } from "../toast";
 import { useShareHandle } from "./use-share-handle";
+
+const VAUL_EXIT_MS = 500;
 
 const FORMATS: { id: ShareCardFormat; label: string }[] = [
 	{ id: "story", label: "Story" },
@@ -67,6 +69,8 @@ export type ShareCardSheetProps = {
 	shareLabel?: string;
 	/** A second action under the primary one. */
 	secondary?: ReactNode;
+	/** False hides the format switch and the share action, e.g. while only text can be shared. */
+	isImageOffered?: boolean;
 	/** Replaces the whole body while set: a further step of the same sheet. */
 	panel?: ReactNode;
 	/** Lets a caller close the sheet with its closing animation. */
@@ -86,6 +90,7 @@ export function ShareCardSheet({
 	children,
 	shareLabel = "Share",
 	secondary,
+	isImageOffered = true,
 	panel,
 	closeRef,
 }: ShareCardSheetProps) {
@@ -102,15 +107,37 @@ export function ShareCardSheet({
 			: cardData;
 	}, [cardData, handle, empty]);
 	const card = useCardImage(data, format, showHandle && handle !== null);
-	const close = () => setIsOpen(false);
+	const hasClosedRef = useRef(false);
+	const finishClose = () => {
+		if (hasClosedRef.current) return;
+		hasClosedRef.current = true;
+		onClose();
+	};
+	// vaul calls onAnimationEnd only for closes it starts itself (drag, overlay, Esc), not when its
+	// controlled `open` turns false, so a close from here waits out its 0.5 s exit on its own.
+	const close = () => {
+		setIsOpen(false);
+		setTimeout(finishClose, VAUL_EXIT_MS);
+	};
 	if (closeRef) closeRef.current = close;
 	// A further step keeps the card step's height, so the sheet does not jump between steps.
-	const bodyRef = useRef<HTMLDivElement>(null);
+	// Followed while the card step shows, not read once at open: the drawer's portal mounts the
+	// body after the first commit, and the step's async rows settle later still (LESE-118.3).
 	const [cardHeight, setCardHeight] = useState<number | undefined>(undefined);
 	const hasPanel = panel != null;
-	useLayoutEffect(() => {
-		if (!hasPanel && bodyRef.current) setCardHeight(bodyRef.current.offsetHeight);
-	}, [hasPanel]);
+	const hasPanelRef = useRef(hasPanel);
+	hasPanelRef.current = hasPanel;
+	const bodyRef = useCallback((body: HTMLDivElement | null) => {
+		if (!body) return;
+		const measure = () => {
+			if (!hasPanelRef.current) setCardHeight(body.offsetHeight);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(body);
+		return () => observer.disconnect();
+	}, []);
 
 	const share = async () => {
 		if (!card) return;
@@ -131,12 +158,13 @@ export function ShareCardSheet({
 			open={isOpen}
 			onOpenChange={setIsOpen}
 			onAnimationEnd={(open) => {
-				if (!open) onClose();
+				if (!open) finishClose();
 			}}
 		>
 			<DrawerContent data-testid="share-card-sheet">
 				<div
 					ref={bodyRef}
+					data-testid="share-card-body"
 					className="flex min-h-0 flex-1 flex-col"
 					style={hasPanel ? { minHeight: cardHeight } : undefined}
 				>
@@ -146,13 +174,15 @@ export function ShareCardSheet({
 								<div className="flex items-center justify-between gap-3 px-5 pt-2 pb-3">
 									<DrawerTitle>{title}</DrawerTitle>
 									<DrawerDescription className="sr-only">{description}</DrawerDescription>
-									<SegmentedControl
-										aria-label="Format"
-										value={format}
-										onValueChange={setFormat}
-										options={FORMATS.map((f) => ({ value: f.id, label: f.label }))}
-										className="w-auto"
-									/>
+									{isImageOffered && (
+										<SegmentedControl
+											aria-label="Format"
+											value={format}
+											onValueChange={setFormat}
+											options={FORMATS.map((f) => ({ value: f.id, label: f.label }))}
+											className="w-auto"
+										/>
+									)}
 								</div>
 								{header && <div className="px-5 pb-3">{header}</div>}
 								<div className="flex shrink-0 justify-center px-5">
@@ -195,10 +225,12 @@ export function ShareCardSheet({
 								{children && <div className="mx-5 mt-3 flex flex-col gap-3">{children}</div>}
 							</div>
 							<DrawerFooter className="md:items-end">
-								<Button disabled={!card || isSharing || !!empty} onClick={() => void share()}>
-									{isSharing ? <Loader2 className="animate-spin" /> : <Share2 />}
-									{shareLabel}
-								</Button>
+								{isImageOffered && (
+									<Button disabled={!card || isSharing || !!empty} onClick={() => void share()}>
+										{isSharing ? <Loader2 className="animate-spin" /> : <Share2 />}
+										{shareLabel}
+									</Button>
+								)}
 								{secondary}
 							</DrawerFooter>
 						</>

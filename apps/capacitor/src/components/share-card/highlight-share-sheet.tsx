@@ -3,7 +3,8 @@ import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import { DrawerDescription, DrawerFooter, DrawerTitle } from "@lesefluss/ui/drawer";
 import { Switch } from "@lesefluss/ui/switch";
-import { ArrowLeft, Check, Loader2, Type, Users } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, AtSign, BookOpenText, Check, Loader2, LogIn, Type, Users } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { queryHooks } from "@/services/db/hooks";
@@ -50,11 +51,13 @@ function SwitchRow({
 	hint,
 	checked,
 	onChange,
+	disabled,
 }: {
 	label: string;
 	hint?: string;
 	checked: boolean;
 	onChange: (checked: boolean) => void;
+	disabled?: boolean;
 }) {
 	const id = useId();
 	return (
@@ -63,7 +66,12 @@ function SwitchRow({
 				{label}
 				{hint && <span className="block text-muted-foreground text-xs">{hint}</span>}
 			</span>
-			<Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />
+			<Switch
+				aria-labelledby={id}
+				checked={checked}
+				onCheckedChange={onChange}
+				disabled={disabled}
+			/>
 		</div>
 	);
 }
@@ -79,18 +87,41 @@ export type FriendsShareBlock = {
 	hasText: boolean;
 };
 
-/** Why the friends share can't run here, in the order the user can fix it; null when it can. */
+/** What about the highlight itself rules the friends share out, whatever the account can do. */
+function highlightBlockReason(s: FriendsShareBlock): string | null {
+	if (!s.hasText) return "This highlight has no text to share.";
+	if (s.isOverCap) return "Only highlights up to 300 characters can be shared with friends.";
+	if (!s.isBookSynced) return "This book stays on this device, so its highlights can't be shared.";
+	return null;
+}
+
+/**
+ * Why the friends share can't run here; null when it can. The highlight's own blocks come first,
+ * so no account step is asked for a share that could not run after it (LESE-118.3).
+ */
 export function friendsShareBlockReason(s: FriendsShareBlock): string | null {
+	const highlightBlock = highlightBlockReason(s);
+	if (highlightBlock) return highlightBlock;
 	if (!s.isLoggedIn) return "Sign in to share highlights with your friends.";
 	if (!s.hasHandle) return "Pick a handle in Social first to share with friends.";
 	if (s.isSuspended) return "Sharing is suspended on your account for now.";
-	if (!s.isBookSynced) return "This book stays on this device, so its highlights can't be shared.";
 	if (!s.isHighlightSyncOn) return "Turn on highlight sync in Settings to share highlights.";
-	if (!s.hasText) return "This highlight has no text to share.";
-	if (s.isOverCap) return "Only highlights up to 300 characters can be shared with friends.";
 	if (!s.isOnline) return "You're offline. Sharing with friends needs a connection.";
 	return null;
 }
+
+/** The account step that unblocks the friends share, when an account step is what blocks it. */
+export function friendsShareFix(s: FriendsShareBlock): "sign_in" | "pick_handle" | null {
+	if (highlightBlockReason(s)) return null;
+	if (!s.isLoggedIn) return "sign_in";
+	if (!s.hasHandle) return "pick_handle";
+	return null;
+}
+
+const FIXES = {
+	sign_in: { label: "Sign in", icon: LogIn, to: "/tabs/settings/sync" },
+	pick_handle: { label: "Pick a handle", icon: AtSign, to: "/tabs/social" },
+} as const;
 
 function FriendsStep({
 	highlight,
@@ -98,6 +129,7 @@ function FriendsStep({
 	title,
 	author,
 	block,
+	fix,
 	isOnline,
 	existing,
 	onBack,
@@ -108,12 +140,14 @@ function FriendsStep({
 	title: string;
 	author: string | null;
 	block: string | null;
+	fix: keyof typeof FIXES | null;
 	isOnline: boolean;
 	existing: OwnHighlightShare | undefined;
 	onBack: () => void;
 	onDone: () => void;
 }) {
 	const { syncNow } = useSyncContext();
+	const navigate = useNavigate();
 	const share = useShareProfileHighlight(syncNow);
 	const unshare = useUnshareProfileHighlight();
 	const [includeNote, setIncludeNote] = useState(existing?.includeNote ?? false);
@@ -148,6 +182,13 @@ function FriendsStep({
 		});
 	};
 
+	const fixAction = fix ? FIXES[fix] : null;
+	const runFix = () => {
+		if (!fixAction) return;
+		onDone();
+		void navigate({ to: fixAction.to });
+	};
+
 	return (
 		<>
 			<div className="flex items-center gap-2 px-3 pt-2 pb-3">
@@ -166,10 +207,20 @@ function FriendsStep({
 				</DrawerDescription>
 			</div>
 			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5">
-				<p className="m-0 flex items-start gap-2 text-muted-foreground text-sm">
-					<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-					Shown on your profile and in your friends' feeds. Only friends can see it.
-				</p>
+				{block ? (
+					<p
+						className="m-0 flex items-start gap-2 rounded-lg bg-muted px-3 py-3 font-medium text-sm"
+						data-testid="friends-share-blocked"
+					>
+						<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+						{block}
+					</p>
+				) : (
+					<p className="m-0 flex items-start gap-2 text-muted-foreground text-sm">
+						<Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+						Shown on your profile and in your friends' feeds. Only friends can see it.
+					</p>
+				)}
 				<SharedHighlightQuote
 					key={String(isSpoiler)}
 					snippet={highlightSnippet(text)}
@@ -179,19 +230,20 @@ function FriendsStep({
 					author={author}
 				/>
 				{note && (
-					<SwitchRow label="Include my note" checked={includeNote} onChange={setIncludeNote} />
+					<SwitchRow
+						label="Include my note"
+						checked={includeNote}
+						onChange={setIncludeNote}
+						disabled={!!block}
+					/>
 				)}
 				<SwitchRow
 					label="Mark as spoiler"
 					hint="Friends tap to reveal"
 					checked={isSpoiler}
 					onChange={setIsSpoiler}
+					disabled={!!block}
 				/>
-				{block && (
-					<p className="m-0 text-muted-foreground text-sm" data-testid="friends-share-blocked">
-						{block}
-					</p>
-				)}
 				{error && (
 					<p className="m-0 text-destructive text-sm" role="alert">
 						{error}
@@ -199,13 +251,20 @@ function FriendsStep({
 				)}
 			</div>
 			<DrawerFooter className="md:flex-row md:justify-end">
-				<Button disabled={!!block || isBusy || !isChanged} onClick={submit}>
-					<BusyLabel
-						isBusy={share.isPending}
-						label={existing ? "Save changes" : "Share with friends"}
-						busyLabel={existing ? "Saving…" : "Sharing…"}
-					/>
-				</Button>
+				{fixAction ? (
+					<Button onClick={runFix}>
+						<fixAction.icon />
+						{fixAction.label}
+					</Button>
+				) : (
+					<Button disabled={!!block || isBusy || !isChanged} onClick={submit}>
+						<BusyLabel
+							isBusy={share.isPending}
+							label={existing ? "Save changes" : "Share with friends"}
+							busyLabel={existing ? "Saving…" : "Sharing…"}
+						/>
+					</Button>
+				)}
 				{existing && (
 					<Button variant="outline" disabled={isBusy || !isOnline} onClick={remove}>
 						<BusyLabel isBusy={unshare.isPending} label="Unshare" busyLabel="Unsharing…" />
@@ -243,9 +302,12 @@ function useFriendsShare(highlight: Highlight, book: Book | null | undefined) {
 export function HighlightShareSheet({
 	highlight,
 	onClose,
+	onBuddyRead,
 }: {
 	highlight: Highlight;
 	onClose: () => void;
+	/** Present while the book is in a buddy read: shares the highlight there once this sheet has closed. */
+	onBuddyRead?: () => void;
 }) {
 	const { data: book, isPending: isBookPending } = queryHooks.useBook(highlight.bookId);
 	const { data: series } = queryHooks.useSeries(book?.seriesId);
@@ -254,6 +316,7 @@ export function HighlightShareSheet({
 	const [includeNote, setIncludeNote] = useState(false);
 	const [step, setStep] = useState<"card" | "friends">("card");
 	const closeRef = useRef<(() => void) | null>(null);
+	const afterCloseRef = useRef<(() => void) | null>(null);
 	const friends = useFriendsShare(highlight, book);
 	const note = highlight.note?.trim() || null;
 	const isOverCap = text !== null && isOverSnippetCap(text);
@@ -290,11 +353,8 @@ export function HighlightShareSheet({
 		}
 	};
 
-	const block = friendsShareBlockReason({
-		...friends,
-		hasText: !!text,
-		isOverCap,
-	});
+	const blockState = { ...friends, hasText: !!text, isOverCap };
+	const block = friendsShareBlockReason(blockState);
 
 	let panel: ReactNode;
 	if (step === "friends" && text && attribution) {
@@ -310,6 +370,7 @@ export function HighlightShareSheet({
 				title={attribution.title}
 				author={attribution.author}
 				block={block}
+				fix={friendsShareFix(blockState)}
 				isOnline={friends.isOnline}
 				existing={friends.existing}
 				onBack={() => setStep("card")}
@@ -321,19 +382,23 @@ export function HighlightShareSheet({
 	return (
 		<ShareCardSheet
 			card={card}
-			onClose={onClose}
+			onClose={() => {
+				onClose();
+				afterCloseRef.current?.();
+			}}
 			filename="lesefluss-highlight"
 			title="Share highlight"
 			description="An image or the text of this highlight to share, or share it with your friends."
 			withHandle={false}
 			empty={empty}
 			shareLabel="Share as image"
+			isImageOffered={!isOverCap}
 			closeRef={closeRef}
 			panel={panel}
 			secondary={
 				<>
 					<Button
-						variant="outline"
+						variant={isOverCap ? "default" : "outline"}
 						disabled={!text || !attribution}
 						onClick={() => void sendText()}
 					>
@@ -342,12 +407,24 @@ export function HighlightShareSheet({
 					</Button>
 					<Button
 						variant="outline"
-						disabled={!text || !attribution}
+						disabled={!text || !attribution || (isOverCap && !friends.existing)}
 						onClick={() => setStep("friends")}
 					>
 						<Users />
 						{friends.existing ? "Edit friends share" : "Share with friends"}
 					</Button>
+					{onBuddyRead && (
+						<Button
+							variant="outline"
+							onClick={() => {
+								afterCloseRef.current = onBuddyRead;
+								closeRef.current?.();
+							}}
+						>
+							<BookOpenText />
+							Share in buddy read
+						</Button>
+					)}
 				</>
 			}
 		>
@@ -374,17 +451,20 @@ function useIsLoggedInIfSynced(): boolean {
  * highlights already shared with friends.
  */
 export function useHighlightShareSheet(listsShared = false) {
-	const [highlight, setHighlight] = useState<Highlight | null>(null);
+	const [chosen, setChosen] = useState<{ highlight: Highlight; onBuddyRead?: () => void } | null>(
+		null,
+	);
 	const isLoggedIn = useIsLoggedInIfSynced();
 	const sharedIds = useSharedHighlightIds(listsShared && isLoggedIn);
 	return {
-		open: setHighlight,
+		open: (highlight: Highlight, onBuddyRead?: () => void) => setChosen({ highlight, onBuddyRead }),
 		sharedIds,
-		sheet: highlight && (
+		sheet: chosen && (
 			<HighlightShareSheet
-				key={highlight.id}
-				highlight={highlight}
-				onClose={() => setHighlight(null)}
+				key={chosen.highlight.id}
+				highlight={chosen.highlight}
+				onBuddyRead={chosen.onBuddyRead}
+				onClose={() => setChosen(null)}
 			/>
 		),
 	};

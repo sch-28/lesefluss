@@ -95,7 +95,7 @@ describe("statsCardData", () => {
 		const card = statsCardData({ ...base, stats: ["readingTime", "booksFinished"] });
 		if (card?.kind !== "stats") throw new Error("expected a stats card");
 		expect(card.hero?.label).toBe("Books finished");
-		expect(card.tiles.map((t) => t.label)).toEqual(["Reading time"]);
+		expect(card.tiles).toEqual([{ label: "Time", value: "2h 5m" }]);
 		expect(card.titles).toEqual([]);
 	});
 

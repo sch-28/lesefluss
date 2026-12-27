@@ -137,23 +137,49 @@ function setFont(ctx: Ctx, font: string, letterSpacing = "0px"): void {
 	if ("letterSpacing" in ctx) ctx.letterSpacing = letterSpacing;
 }
 
+function segmentsOf(text: string, granularity: "word" | "grapheme"): string[] {
+	if (typeof Intl === "undefined" || !("Segmenter" in Intl)) return Array.from(text);
+	return Array.from(new Intl.Segmenter(undefined, { granularity }).segment(text), (s) => s.segment);
+}
+
+/**
+ * The pieces a line may break between: words, and for a word wider than the line
+ * (CJK and Thai have no spaces, nor does a URL) its words by the locale's rules,
+ * down to single characters. `space` marks a piece that follows a space.
+ */
+function breakPieces(ctx: Ctx, text: string, maxWidth: number): { text: string; space: boolean }[] {
+	return text
+		.split(/\s+/)
+		.filter(Boolean)
+		.flatMap((token) => {
+			if (ctx.measureText(token).width <= maxWidth) return [{ text: token, space: true }];
+			const parts = segmentsOf(token, "word").flatMap((seg) =>
+				ctx.measureText(seg).width <= maxWidth ? [seg] : segmentsOf(seg, "grapheme"),
+			);
+			return parts.map((part, i) => ({ text: part, space: i === 0 }));
+		});
+}
+
 function wrapLines(ctx: Ctx, text: string, maxWidth: number, maxLines: number): string[] {
-	const words = text.split(/\s+/).filter(Boolean);
+	const pieces = breakPieces(ctx, text, maxWidth);
 	const lines: string[] = [];
 	let line = "";
-	for (const word of words) {
-		const next = line ? `${line} ${word}` : word;
-		if (ctx.measureText(next).width <= maxWidth || !line) {
+	let i = 0;
+	for (; i < pieces.length; i++) {
+		const piece = pieces[i];
+		const next = line ? `${line}${piece.space ? " " : ""}${piece.text}` : piece.text;
+		if (!line || ctx.measureText(next).width <= maxWidth) {
 			line = next;
 			continue;
 		}
 		lines.push(line);
-		line = word;
+		line = "";
 		if (lines.length === maxLines) break;
+		line = piece.text;
 	}
-	if (lines.length < maxLines && line) lines.push(line);
-	const consumed = lines.join(" ").split(/\s+/).length;
-	if (consumed < words.length || ctx.measureText(lines[lines.length - 1] ?? "").width > maxWidth) {
+	if (line) lines.push(line);
+	const isCut = i < pieces.length;
+	if (isCut || ctx.measureText(lines[lines.length - 1] ?? "").width > maxWidth) {
 		let last = lines[lines.length - 1] ?? "";
 		while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth)
 			last = last.slice(0, -1);
@@ -722,8 +748,15 @@ function fitParagraph(
 	max: number,
 	min: number,
 ): { size: number; lineH: number; lines: string[] } {
+	const words = text.split(/\s+/).filter(Boolean);
+	const keepsWordsWhole = () => words.every((w) => ctx.measureText(w).width <= maxWidth);
+	setFont(ctx, font(min));
+	// A long word (a German compound) shrinks the text rather than break mid-word, as long as
+	// some size keeps it whole; text without spaces (CJK, Thai) breaks at any size.
+	const isWholePossible = keepsWordsWhole();
 	for (let size = max; size > min; size -= 4) {
 		setFont(ctx, font(size));
+		if (isWholePossible && !keepsWordsWhole()) continue;
 		const lines = wrapLines(ctx, text, maxWidth, 99);
 		if (lines.length * size * 1.3 <= maxHeight) return { size, lineH: size * 1.3, lines };
 	}
@@ -873,7 +906,8 @@ function drawStats(
 ) {
 	const isStory = format === "story";
 	const inner = width - PAD * 2;
-	const cols = isStory ? 2 : Math.max(1, Math.min(4, data.tiles.length));
+	// Four tiles in one Square row leave a label too little width: they go 2 × 2.
+	const cols = isStory || data.tiles.length === 4 ? 2 : Math.max(1, Math.min(3, data.tiles.length));
 	const rows = tileRows(data.tiles, cols);
 	const gridTop = height - (isStory ? 140 : 132) - gridHeight(rows, TILE_H);
 	if (isStory) drawKicker(ctx, data.kicker, width / 2, 80, "center");

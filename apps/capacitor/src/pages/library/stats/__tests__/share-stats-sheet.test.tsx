@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
 	ranges: [] as [number, number][],
 	titlesEnabled: [] as boolean[],
 	last: null as { card: ShareCardData | null; empty: string | null; withHandle?: boolean } | null,
+	pace: { wpm: 260, source: "measured" },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -35,7 +36,7 @@ vi.mock("../../../../services/db/hooks", () => ({
 		},
 		useStatsSpeedModel: () => ({
 			isPending: false,
-			data: { reading: { wpm: 260, source: "sessions" } },
+			data: { reading: { wpm: 240, source: "measured" }, pace: state.pace },
 		}),
 		useStatsStreak: () => ({ isPending: false, data: { current: 2 } }),
 		useStatsFinishedTitles: (_s: number, _e: number, enabled: boolean) => {
@@ -97,6 +98,7 @@ beforeEach(() => {
 	state.ranges = [];
 	state.titlesEnabled = [];
 	state.last = null;
+	state.pace = { wpm: 260, source: "measured" };
 });
 afterEach(() => view?.unmount());
 
@@ -139,9 +141,16 @@ describe("ShareStatsSheet", () => {
 	it("toggles a stat chip in and out of the card", async () => {
 		view = await render(<ShareStatsSheet now={NOW} onClose={() => {}} />);
 		await act(async () => view?.getButton("Reading speed").click());
-		expect(stats().tiles.map((t) => t.label)).toContain("Reading speed · wpm");
+		expect(stats().tiles).toContainEqual({ label: "Speed", value: "260 wpm" });
 		await act(async () => view?.getButton("Books finished").click());
 		expect(stats().hero?.label).toBe("Words read");
+	});
+
+	it("shows the measured pace as the speed, never a speed test's result", async () => {
+		state.pace = { wpm: 310, source: "test" };
+		view = await render(<ShareStatsSheet now={NOW} onClose={() => {}} />);
+		await act(async () => view?.getButton("Reading speed").click());
+		expect(stats().tiles.map((t) => t.label)).not.toContain("Speed");
 	});
 
 	it("links to the profile stat selection, which the card does not change", async () => {

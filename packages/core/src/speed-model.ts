@@ -262,6 +262,14 @@ export function bookPace(model: SpeedModel | undefined, bookId: string | null | 
 	return model?.pace ?? { wpm: AVERAGE_READER_WPM, source: "default" };
 }
 
+/**
+ * The one "reading speed" a profile and a stats card show: the pace over every
+ * measured sitting, RSVP included; null while only a speed test or the default stands in.
+ */
+export function measuredReadingSpeed(model: SpeedModel): number | null {
+	return model.pace.source === "measured" ? model.pace.wpm : null;
+}
+
 /** Whether a pace is this reader's own rather than a stand-in. */
 export function isMeasuredPace(pace: Pace): boolean {
 	return pace.source === "measured" || pace.source === "book";

@@ -175,3 +175,39 @@ describe("Copy in the selection bar (LESE-286)", () => {
 		r.unmount();
 	});
 });
+
+describe("sharing a saved highlight in a buddy read (LESE-118.3)", () => {
+	it("offers Buddy read inside the share sheet, not as its own toolbar action", async () => {
+		db.highlights = [row(1, 2)];
+		const { asMarks } = stubView(() => [new DOMRect(10, 100, 60, 20)]);
+		const onShareCard = vi.fn();
+		const onShare = vi.fn();
+		const r = await render(
+			<SelectionBar
+				book={book}
+				model={model}
+				selection={{ id: 1, words: { start: 1, end: 2 }, moving: false }}
+				view={asMarks}
+				hostRef={host()}
+				onAddToGlossary={() => {}}
+				dictionary={{ onSearch: () => {} }}
+				onShareCard={onShareCard}
+				onShare={onShare}
+			/>,
+		);
+		const labels = [...document.querySelectorAll("button")].map((b) =>
+			(b.getAttribute("aria-label") ?? b.textContent ?? "").trim(),
+		);
+		expect(labels).toContain("Share");
+		expect(labels).not.toContain("Buddy read");
+		const share = [...document.querySelectorAll("button")].find(
+			(b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === "Share",
+		);
+		act(() => share?.click());
+		const [highlight, onBuddyRead] = onShareCard.mock.calls[0];
+		expect(highlight.id).toBe("h1");
+		onBuddyRead();
+		expect(onShare).toHaveBeenCalledWith({ highlight, text: "beta gamma" });
+		r.unmount();
+	});
+});

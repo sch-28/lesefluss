@@ -1,4 +1,4 @@
-import { PROFILE_STAT_KEYS, type ProfileStatKey } from "@lesefluss/core";
+import { measuredReadingSpeed, PROFILE_STAT_KEYS, type ProfileStatKey } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
@@ -69,7 +69,7 @@ export function ShareStatsSheet({ now, onClose }: { now: number; onClose: () => 
 		streak.isPending ||
 		(prefs.showTitles && titles.isPending);
 	const model = speed.data;
-	const readingWpm = model && model.reading.source !== "default" ? model.reading.wpm : null;
+	const readingWpm = model ? measuredReadingSpeed(model) : null;
 
 	const card = useMemo(() => {
 		if (isLoading || !totals.data) return null;

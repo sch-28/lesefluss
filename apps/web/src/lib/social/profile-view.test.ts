@@ -44,15 +44,38 @@ describe("milestonesForFriends", () => {
 	};
 
 	it("leaves out the owner's exact totals", () => {
-		expect(milestonesForFriends(owned, "UTC").next).toEqual([]);
+		expect(milestonesForFriends(owned, "UTC", ["wordsRead"]).next).toEqual([]);
 	});
 
 	it("dates a reached tier by the owner's day, not the hour they read", () => {
-		const [berlin] = milestonesForFriends(owned, "Europe/Berlin").reached;
+		const [berlin] = milestonesForFriends(owned, "Europe/Berlin", ["wordsRead"]).reached;
 		expect(berlin).toMatchObject({ kind: "words", threshold: 1_000_000 });
 		expect(berlin.reachedAt).toBe(Date.UTC(2026, 10, 3, 12));
-		const [la] = milestonesForFriends(owned, "America/Los_Angeles").reached;
+		const [la] = milestonesForFriends(owned, "America/Los_Angeles", ["wordsRead"]).reached;
 		expect(la.reachedAt).toBe(Date.UTC(2026, 10, 2, 12));
+	});
+
+	it("shows only tiers of the stats the owner selected", () => {
+		const reachedAt = Date.UTC(2026, 10, 3, 12);
+		const all = {
+			reached: [
+				{ kind: "words" as const, threshold: 1_000_000, reachedAt },
+				{ kind: "hours" as const, threshold: 10, reachedAt },
+				{ kind: "books" as const, threshold: 5, reachedAt },
+				{ kind: "streak" as const, threshold: 30, reachedAt },
+				{ kind: "rsvpWpm" as const, threshold: 400, reachedAt },
+			],
+			next: [],
+		};
+		const kinds = (stats: Parameters<typeof milestonesForFriends>[2]) =>
+			milestonesForFriends(all, "UTC", stats).reached.map((m) => m.kind);
+		expect(kinds(["booksFinished", "wordsRead"])).toEqual(["words", "books"]);
+		expect(kinds(["readingTime", "readingSpeed", "currentStreak"])).toEqual([
+			"hours",
+			"streak",
+			"rsvpWpm",
+		]);
+		expect(kinds([])).toEqual([]);
 	});
 });
 

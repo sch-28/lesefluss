@@ -16,7 +16,7 @@ import {
 	syncHighlights,
 	syncSeries,
 } from "~/db/schema";
-import { purgeCloudData } from "~/lib/account-deletion";
+import { purgeCloudData, purgeUserSyncData } from "~/lib/account-deletion";
 import { sendMail } from "~/lib/mailer";
 import { decideNotice } from "~/lib/moderation/decide";
 import { createNotice, createWebNotice } from "~/lib/moderation/notices";
@@ -28,6 +28,7 @@ import { updateOwnProfile } from "./profile";
 import {
 	listOwnHighlightShares,
 	shareProfileHighlight,
+	takeDownProfileHighlight,
 	unshareProfileHighlight,
 	visibleProfileHighlight,
 } from "./profile-highlights";
@@ -479,6 +480,34 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		await db.transaction((tx) => purgeCloudData(tx, ann));
 		expect(await shareRows()).toEqual([]);
 		expect(await highlightEvents()).toEqual([]);
+	});
+
+	test("a takedown blocks a re-share even when the owner unshared before the decision", async () => {
+		await addBook(ann, "book1");
+		await addHighlight(ann, "h1", "book1");
+		await share(ann, "h1");
+		await unshareProfileHighlight(ann, "h1");
+		await db.transaction((tx) => takeDownProfileHighlight(tx, ann, "h1"));
+		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+		expect(await listOwnHighlightShares(ann)).toEqual([]);
+	});
+
+	test("Clear cloud data keeps takedown markers, so a re-pushed highlight stays unshareable", async () => {
+		await addBook(ann, "book1");
+		await addHighlight(ann, "h1", "book1");
+		await share(ann, "h1");
+		await db.transaction((tx) => takeDownProfileHighlight(tx, ann, "h1"));
+		await db.transaction((tx) => purgeCloudData(tx, ann));
+		await addBook(ann, "book1");
+		await addHighlight(ann, "h1", "book1");
+		expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+	});
+
+	test("account deletion removes takedown markers too", async () => {
+		await db.transaction((tx) => takeDownProfileHighlight(tx, eve, "gone"));
+		expect(await shareRows(eve)).toEqual([{ highlightId: "gone" }]);
+		await db.transaction((tx) => purgeUserSyncData(tx, eve));
+		expect(await shareRows(eve)).toEqual([]);
 	});
 
 	test("a friend can report a shared highlight; the takedown removes the share, not the highlight", async () => {

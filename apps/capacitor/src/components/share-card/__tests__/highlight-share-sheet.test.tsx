@@ -18,7 +18,10 @@ const state = vi.hoisted(() => ({
 	unshareMutate: vi.fn(),
 	suspended: false,
 	shares: [] as { highlightId: string; includeNote: boolean; isSpoiler: boolean }[],
+	navigate: vi.fn(),
 }));
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.navigate }));
 
 vi.mock("../use-share-handle", () => ({ useShareHandle: () => null }));
 vi.mock("../../../services/share-card/render", () => ({ renderShareCard: state.render }));
@@ -74,7 +77,9 @@ vi.mock("@lesefluss/ui/drawer", () => {
 	};
 });
 
-const { HighlightShareSheet, friendsShareBlockReason } = await import("../highlight-share-sheet");
+const { HighlightShareSheet, friendsShareBlockReason, friendsShareFix } = await import(
+	"../highlight-share-sheet"
+);
 
 const highlight = (over: Partial<Highlight> = {}): Highlight =>
 	({
@@ -103,6 +108,7 @@ beforeEach(() => {
 	state.shares = [];
 	state.suspended = false;
 	state.unshareMutate.mockReset();
+	state.navigate.mockReset();
 	state.book = {
 		id: "b1",
 		title: "Morning Star",
@@ -153,14 +159,36 @@ describe("HighlightShareSheet", () => {
 		expect(lastCard().note).toBe("Darrow!");
 	});
 
-	it("offers only text for a highlight too long for an image", async () => {
+	it("offers only text, as the primary action, for a highlight too long for an image", async () => {
 		const v = await open(highlight({ text: "word ".repeat(80) }));
 		expect(v.container.querySelector("[data-testid=share-card-empty]")?.textContent).toContain(
 			"too long for an image",
 		);
-		expect(v.getButton("Share as image").disabled).toBe(true);
+		expect(v.queryButton("Share as image")).toBeNull();
+		expect(v.queryButton("Square")).toBeNull();
+		expect(v.getButton("Share as text").dataset.variant).toBe("default");
 		await click(v.getButton("Share as text"));
 		expect(state.shareText).toHaveBeenCalledWith(expect.stringContaining("— Morning Star"));
+	});
+
+	it("offers no friends share for a highlight too long for one (LESE-118.3)", async () => {
+		const v = await open(highlight({ text: "word ".repeat(80) }));
+		expect(v.getButton("Share with friends").disabled).toBe(true);
+	});
+
+	it("shares in the buddy read once the sheet has closed, when the book is in one (LESE-118.3)", async () => {
+		const onBuddyRead = vi.fn(() => expect(onClose).toHaveBeenCalled());
+		view = await render(
+			<HighlightShareSheet highlight={highlight()} onClose={onClose} onBuddyRead={onBuddyRead} />,
+		);
+		await flush();
+		await click(view.getButton("Share in buddy read"));
+		expect(onBuddyRead).toHaveBeenCalledOnce();
+	});
+
+	it("offers no buddy read share outside a buddy read", async () => {
+		const v = await open();
+		expect(v.queryButton("Share in buddy read")).toBeNull();
 	});
 
 	it("keeps the friends step open with the error when the share is refused", async () => {
@@ -182,12 +210,28 @@ describe("HighlightShareSheet", () => {
 		expect(v.text()).toContain("Only friends can see it.");
 	});
 
-	it("disables the friends share with the reason when signed out", async () => {
+	it("leads a signed-out reader to sign in, with the options off", async () => {
 		state.isLoggedIn = false;
+		const v = await open(highlight({ note: "Darrow!" }));
+		await click(v.getButton("Share with friends"));
+		const reason = v.container.querySelector("[data-testid=friends-share-blocked]");
+		expect(reason?.textContent).toContain("Sign in to share highlights");
+		expect(reason?.compareDocumentPosition(switches(v)[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(switches(v).map((s) => s.hasAttribute("disabled"))).toEqual([true, true]);
+		expect(v.queryButton("Share with friends")).toBeNull();
+		await click(v.getButton("Sign in"));
+		expect(state.navigate).toHaveBeenCalledWith({ to: "/tabs/settings/sync" });
+		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("leads a reader without a handle to pick one", async () => {
+		state.handle = null;
 		const v = await open();
 		await click(v.getButton("Share with friends"));
-		expect(v.getButton("Share with friends").disabled).toBe(true);
-		expect(v.text()).toContain("Sign in to share highlights");
+		expect(v.text()).toContain("Pick a handle in Social first");
+		expect(switches(v)[0].hasAttribute("disabled")).toBe(true);
+		await click(v.getButton("Pick a handle"));
+		expect(state.navigate).toHaveBeenCalledWith({ to: "/tabs/social" });
 	});
 
 	it("shows an existing share as Shared with Save changes and Unshare", async () => {
@@ -232,6 +276,7 @@ describe("HighlightShareSheet", () => {
 		await click(v.getButton("Share with friends"));
 		expect(v.getButton("Share with friends").disabled).toBe(true);
 		expect(v.text()).toContain("Sharing is suspended");
+		expect(switches(v)[0].hasAttribute("disabled")).toBe(true);
 	});
 });
 
@@ -260,5 +305,18 @@ describe("friendsShareBlockReason", () => {
 		expect(friendsShareBlockReason({ ...ok, isSuspended: true })).toContain("suspended");
 		expect(friendsShareBlockReason({ ...ok, hasText: false })).toContain("no text");
 		expect(friendsShareBlockReason({ ...ok, isOverCap: true })).toContain("300 characters");
+	});
+
+	// Signing in would not help a highlight that can't be shared anyway (LESE-118.3).
+	it("names the highlight's own block before any account step, and offers no fix then", () => {
+		const signedOut = { ...ok, isLoggedIn: false, hasHandle: false };
+		expect(friendsShareBlockReason({ ...signedOut, isOverCap: true })).toContain("300 characters");
+		expect(friendsShareBlockReason({ ...signedOut, hasText: false })).toContain("no text");
+		expect(friendsShareBlockReason({ ...signedOut, isBookSynced: false })).toContain(
+			"stays on this device",
+		);
+		expect(friendsShareFix({ ...signedOut, isOverCap: true })).toBeNull();
+		expect(friendsShareFix(signedOut)).toBe("sign_in");
+		expect(friendsShareFix({ ...ok, hasHandle: false })).toBe("pick_handle");
 	});
 });

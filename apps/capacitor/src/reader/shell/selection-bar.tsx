@@ -21,7 +21,8 @@ interface SelectionBarProps extends SelectionDiscussion {
 	onAddToGlossary(snippet: string): void;
 	/** What the looked-up word's dictionary needs to offer search in book. */
 	dictionary: { onSearch(word: string): void };
-	onShareCard?(highlight: Highlight): void;
+	/** With `onBuddyRead` while the book is in a buddy read: the sheet offers that share too. */
+	onShareCard?(highlight: Highlight, onBuddyRead?: () => void): void;
 }
 
 /** The toolbar and the handles of the reader's own selection; a handle resizes a saved highlight on let-go. */
@@ -96,11 +97,20 @@ export function SelectionBar({
 					onAddToGlossary={() => addToGlossary(textOf(model, words))}
 					onDelete={thenDone(saved.remove)}
 					onComment={onComment && thenDone(() => onComment(passage))}
-					onShareCard={onShareCard && savedRow && thenDone(() => onShareCard(savedRow))}
-					onShare={
-						onShare &&
+					onShareCard={
+						onShareCard &&
 						savedRow &&
-						thenDone(() => onShare({ highlight: savedRow, text: passage.snippet }))
+						thenDone(() =>
+							onShareCard(
+								savedRow,
+								onShare && (() => onShare({ highlight: savedRow, text: passage.snippet })),
+							),
+						)
+					}
+					onShare={
+						!onShareCard && onShare && savedRow
+							? thenDone(() => onShare({ highlight: savedRow, text: passage.snippet }))
+							: undefined
 					}
 				/>
 				{marks.handles}

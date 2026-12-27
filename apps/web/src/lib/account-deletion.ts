@@ -72,6 +72,7 @@ export async function purgeUserSyncData(tx: Tx, userId: string): Promise<void> {
 	await releaseHandlesForDeletedUser(tx, userId);
 	await purgeDiscussionOf(tx, userId, new Date());
 	await purgeCloudData(tx, userId);
+	await purgeProfileHighlightsOf(tx, userId, { withMarkers: true });
 	await tx.delete(syncSeries).where(eq(syncSeries.userId, userId));
 	await tx.delete(syncReadingSessions).where(eq(syncReadingSessions.userId, userId));
 	// Notices and takedown records stay for their retention period; only the

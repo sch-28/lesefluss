@@ -276,9 +276,26 @@ export async function dropDeadProfileHighlights(tx: Tx, userId: string): Promise
 	}
 }
 
-/** Every share of the user, for "Clear cloud data" and account deletion. */
-export async function purgeProfileHighlightsOf(tx: Tx, userId: string): Promise<void> {
-	await tx.delete(socialProfileHighlight).where(eq(socialProfileHighlight.userId, userId));
+/**
+ * Every share of the user, for "Clear cloud data" and account deletion. Takedown
+ * markers outlive a clear, or a re-pushed highlight could be shared again; only
+ * account deletion (`withMarkers`) removes them.
+ */
+export async function purgeProfileHighlightsOf(
+	tx: Tx,
+	userId: string,
+	{ withMarkers = false }: { withMarkers?: boolean } = {},
+): Promise<void> {
+	await tx
+		.delete(socialProfileHighlight)
+		.where(
+			withMarkers
+				? eq(socialProfileHighlight.userId, userId)
+				: and(
+						eq(socialProfileHighlight.userId, userId),
+						isNull(socialProfileHighlight.takenDownAt),
+					),
+		);
 	await tx
 		.delete(socialFeedEvent)
 		.where(and(eq(socialFeedEvent.actorId, userId), eq(socialFeedEvent.type, "highlight")));
@@ -294,15 +311,25 @@ export async function takeDownProfileHighlight(
 	highlightId: string,
 	now = new Date(),
 ): Promise<void> {
+	// The owner may have unshared before the decision: the marker is written anyway.
+	const [highlight] = await tx
+		.select({ bookId: syncHighlights.bookId })
+		.from(syncHighlights)
+		.where(and(eq(syncHighlights.userId, userId), eq(syncHighlights.highlightId, highlightId)));
 	await tx
-		.update(socialProfileHighlight)
-		.set({ takenDownAt: now })
-		.where(
-			and(
-				eq(socialProfileHighlight.userId, userId),
-				eq(socialProfileHighlight.highlightId, highlightId),
-			),
-		);
+		.insert(socialProfileHighlight)
+		.values({
+			userId,
+			highlightId,
+			bookId: highlight?.bookId ?? "",
+			createdAt: now,
+			updatedAt: now,
+			takenDownAt: now,
+		})
+		.onConflictDoUpdate({
+			target: [socialProfileHighlight.userId, socialProfileHighlight.highlightId],
+			set: { takenDownAt: now },
+		});
 	await deleteHighlightEvents(tx, userId, [highlightId]);
 }
 
