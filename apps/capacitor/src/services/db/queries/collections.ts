@@ -956,6 +956,33 @@ export async function setCollectionFolder(
 		.where(eq(collections.id, id));
 }
 
+/** A live collection without a description: only such a one takes one from its folder's file. */
+export async function collectionLacksDescription(id: string): Promise<boolean> {
+	const [row] = await db
+		.select({ description: collections.description })
+		.from(collections)
+		.where(and(eq(collections.id, id), eq(collections.deleted, false)));
+	return !!row && !row.description?.trim();
+}
+
+/** Written only while the collection has none, so a description the reader typed meanwhile stays. */
+export async function fillEmptyCollectionDescription(
+	id: string,
+	description: string,
+	now = serverNow(),
+): Promise<void> {
+	await db
+		.update(collections)
+		.set({ description: description.slice(0, COLLECTION_DESCRIPTION_MAX), updatedAt: now })
+		.where(
+			and(
+				eq(collections.id, id),
+				eq(collections.deleted, false),
+				sql`coalesce(trim(${collections.description}, char(32, 9, 10, 13)), '') = ''`,
+			),
+		);
+}
+
 export async function setCollectionWatched(
 	id: string,
 	watched: boolean,

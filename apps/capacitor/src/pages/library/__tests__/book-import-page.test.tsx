@@ -181,6 +181,21 @@ describe("BookImportPage", () => {
 		expect(path()).toBe("/tabs/library");
 	});
 
+	it("starts the description from the file's own blurb, so Add keeps it (LESE-427)", async () => {
+		const entry = staged("Thor");
+		Object.assign(entry.payload, { description: "Collects Ultimate Comics Thor #1-4" });
+		await act(async () => stage(entry));
+		await settle();
+
+		await click(button("Add to library"));
+		await settle();
+		expect(commitStagedImport).toHaveBeenCalledWith(
+			entry,
+			expect.objectContaining({ description: "Collects Ultimate Comics Thor #1-4" }),
+			undefined,
+		);
+	});
+
 	it("stores a cover picked on the confirm as the new book's own cover (L-17)", async () => {
 		setBookCustomCover.mockClear();
 		const entry = staged("Red Rising");

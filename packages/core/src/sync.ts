@@ -83,6 +83,8 @@ const storagePath = () =>
 		.refine((path) => !path.includes("://"), "A path, not an address");
 /** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
 export const BOOK_SERIES_VOLUME_MAX = 20;
+/** Longest book description; an importer caps a file's own blurb at the same length. */
+export const BOOK_DESCRIPTION_MAX = 20_000;
 
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
@@ -201,7 +203,7 @@ export const SyncBookFieldsSchema = z.object({
 	revisionMap: BookRevisionMapSchema.optional(),
 	// Reader-editable metadata. All optional for the same reason as `finishedAt`:
 	// an older client omits them entirely, and absent must not read as "cleared".
-	description: z.string().max(20_000).nullable().optional(),
+	description: z.string().max(BOOK_DESCRIPTION_MAX).nullable().optional(),
 	language: z.string().max(35).nullable().optional(), // BCP 47 tag
 	// Explicit shelf. Null means "derive from progress" (see bookStatus()).
 	status: z.enum(BOOK_STATUSES).nullable().optional(),

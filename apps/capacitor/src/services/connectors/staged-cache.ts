@@ -16,7 +16,8 @@ let coverChars = 0;
 const keyOf = (source: Pick<StorageSource, "connectorId">, file: StorageFile) =>
 	`${source.connectorId}\n${sourceIdentityOf(file.sourcePath)}\n${file.size ?? "?"}`;
 
-const charsOf = (payload: BookPayload) => payload.coverImage?.length ?? 0;
+const charsOf = (payload: BookPayload) =>
+	(payload.coverImage?.length ?? 0) + (payload.description?.length ?? 0);
 
 export function cachedStage(
 	source: Pick<StorageSource, "connectorId">,

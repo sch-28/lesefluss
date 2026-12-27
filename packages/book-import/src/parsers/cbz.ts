@@ -50,7 +50,7 @@ const domParserOf = (factory: BookProbeOptions["domParser"]): DomParserLike | un
 
 type ComicMeta = Pick<
 	BookPayload,
-	"title" | "author" | "seriesName" | "seriesIndex" | "seriesVolume"
+	"title" | "author" | "seriesName" | "seriesIndex" | "seriesVolume" | "description"
 >;
 
 function comicMeta(info: ComicInfo | null, fileName: string): ComicMeta {
@@ -63,6 +63,7 @@ function comicMeta(info: ComicInfo | null, fileName: string): ComicMeta {
 		seriesName: series,
 		seriesIndex: series ? (info?.number ?? null) : null,
 		seriesVolume: series ? (info?.volume ?? null) : null,
+		description: info?.summary ?? null,
 	};
 }
 

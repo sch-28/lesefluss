@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
 	outcomes: {} as Record<string, "copy" | string>,
 	imported: [] as Array<{ paths: string[]; collectionName?: string; folderPath?: string | null }>,
 	modes: [] as string[],
+	seriesJson: {} as Record<string, string>,
 }));
 
 vi.mock("../connections", () => ({
@@ -50,6 +51,13 @@ const source = {
 	}),
 	folderAt: (path: string) => path,
 	folderPath: (location: string) => location || null,
+	fileAt: (sourcePath: string, name: string) => ({ ...fileOf(sourcePath), name }),
+	readBytes: vi.fn(async (href: string) => {
+		const text = state.seriesJson[href];
+		if (text === undefined) throw new Error("SOURCE_NOT_FOUND");
+		const bytes = new TextEncoder().encode(text);
+		return { status: 200, contentRange: null, bytes, overflow: false, body: "" };
+	}),
 } as unknown as StorageSource;
 
 vi.mock("../storage-import", async (importOriginal) => ({
@@ -100,6 +108,7 @@ const {
 const { intoOrderedCollection } = await import("../storage-import");
 const {
 	createCollectionWithBooks,
+	editCollection,
 	getCollectionBookIds,
 	getCollectionMembers,
 	getCollections,
@@ -110,6 +119,7 @@ const {
 } = await import("../../db/queries/collections");
 const { deleteBook, hardDeleteBook } = await import("../../db/queries/books");
 const { stopImports } = await import("../running-imports");
+const { scheduleSyncPush } = await import("../../sync");
 
 function insertBook(id: string, path: string, deleted = 0) {
 	raw
@@ -135,6 +145,7 @@ beforeEach(() => {
 	state.outcomes = {};
 	state.imported = [];
 	state.modes = [];
+	state.seriesJson = {};
 	vi.mocked(source.list).mockClear();
 });
 
@@ -510,5 +521,50 @@ describe("Check folders, asked for by the reader (LESE-367)", () => {
 			kind: "success",
 			message: "Added 3 new books from watched folders",
 		});
+	});
+});
+
+describe("a series.json added to a watched folder (LESE-427)", () => {
+	const SERIES = `${FOLDER.path}series.json`;
+	const seriesJson = (text: string) =>
+		JSON.stringify({ version: "1.0.2", metadata: { type: "comicSeries", description_text: text } });
+	const descriptionOf = (id: string) =>
+		(
+			raw.prepare("SELECT description FROM collections WHERE id = ?").get(id) as {
+				description: string | null;
+			}
+		).description;
+
+	it("fills the empty description on the next check, with no new books", async () => {
+		state.files = ["comics/part-7/1.cbz"];
+		const id = await watch();
+		expect(descriptionOf(id)).toBeNull();
+		state.seriesJson[SERIES] = seriesJson("Part seven.");
+		state.imported = [];
+		vi.mocked(scheduleSyncPush).mockClear();
+		await checkWatchedFolders(id);
+		expect(state.imported).toEqual([]);
+		expect(descriptionOf(id)).toBe("Part seven.");
+		expect(scheduleSyncPush).toHaveBeenCalled();
+	});
+
+	it("keeps a description the reader set", async () => {
+		state.files = ["comics/part-7/1.cbz"];
+		const id = await watch();
+		await editCollection(id, { description: "Mine." });
+		state.seriesJson[SERIES] = seriesJson("Part seven.");
+		await checkWatchedFolders(id);
+		expect(descriptionOf(id)).toBe("Mine.");
+	});
+
+	it("checks the folder as before when the file is malformed", async () => {
+		state.files = ["comics/part-7/1.cbz"];
+		const id = await watch();
+		state.seriesJson[SERIES] = "{ not json";
+		state.files = ["comics/part-7/1.cbz", "comics/part-7/2.cbz"];
+		await checkWatchedFolders(id);
+		expect(state.imported.at(-1)?.paths).toEqual(["comics/part-7/2.cbz"]);
+		expect(descriptionOf(id)).toBeNull();
+		expect(watchStatusOf(id)).toEqual({ kind: "checked", added: 1, failed: 0 });
 	});
 });

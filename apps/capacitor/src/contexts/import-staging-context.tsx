@@ -289,7 +289,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 				? clampToFieldLimits({
 						title: current.payload.title,
 						author: current.payload.author ?? null,
-						description: null,
+						description: current.payload.description ?? null,
 						// Same precedence the commit step applies without a confirm step,
 						// so the seed is what would be stored either way. The form's
 						// value wins outright there, so a null seed would discard the

@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
 	existing: null as { id: string; ordered: boolean; sourcePath: string } | null,
 	members: [] as { bookId: string; seriesIndex: number | null; position: number }[],
 	byPath: new Map<string, string>(),
+	seriesJson: null as Uint8Array | null,
+	description: null as string | null,
 }));
 
 const source = vi.hoisted(() => ({
@@ -31,6 +33,16 @@ const source = vi.hoisted(() => ({
 	root: "",
 	sortsByName: true,
 	async readBytes(href: string, { range }: ReadBytesOptions): Promise<BytesAnswer> {
+		if (href === "series.json") {
+			if (!state.seriesJson) throw new Error("SOURCE_NOT_FOUND");
+			return {
+				status: 200,
+				contentRange: null,
+				bytes: state.seriesJson,
+				overflow: false,
+				body: "",
+			};
+		}
 		const bytes = state.files[href];
 		if (!range || state.whole)
 			return {
@@ -70,6 +82,7 @@ const source = vi.hoisted(() => ({
 		href: name,
 	}),
 	folderPath: (location: string) => location,
+	folderAt: (path: string) => path,
 }));
 
 vi.mock("../storage-import", async (original) => ({
@@ -117,6 +130,10 @@ vi.mock("../../db/queries/collections", async (original) => ({
 	setCollectionDisplay: async () => {},
 	getCollections: async () => [],
 	normalizeCollectionName: (name: string) => name.trim(),
+	collectionLacksDescription: async () => !state.description,
+	fillEmptyCollectionDescription: async (_id: string, description: string) => {
+		state.description ??= description;
+	},
 }));
 const fingerprint = vi.hoisted(() => vi.fn(async (_id: string, _sha: string) => {}));
 vi.mock("../../db/queries/page-books", async (original) => ({
@@ -157,7 +174,7 @@ const PAGES = 24;
 const PAGE_BYTES = MB;
 
 /** A comic of `PAGES` stored pages of a megabyte each, its ComicInfo first. */
-async function comic(title: string): Promise<Uint8Array> {
+async function comic(title: string, moreInfo = ""): Promise<Uint8Array> {
 	const page = (n: number) => {
 		const data = new Uint8Array(PAGE_BYTES);
 		data.set(pngHeader(800, 1200));
@@ -167,7 +184,7 @@ async function comic(title: string): Promise<Uint8Array> {
 	return new Uint8Array(
 		await buildCbz({
 			entries: [
-				{ name: "ComicInfo.xml", data: comicInfoXml(`<Title>${title}</Title>`) },
+				{ name: "ComicInfo.xml", data: comicInfoXml(`<Title>${title}</Title>${moreInfo}`) },
 				...Array.from({ length: PAGES }, (_, i) => page(i + 1)),
 			],
 		}),
@@ -193,6 +210,8 @@ beforeEach(async () => {
 	state.existing = null;
 	state.members = [];
 	state.byPath = new Map();
+	state.seriesJson = null;
+	state.description = null;
 	vi.mocked(collections.addBooksToCollection).mockClear();
 	vi.mocked(collections.setMembershipOrder).mockClear();
 	vi.mocked(collections.appendBooksToCollection).mockClear();
@@ -231,6 +250,66 @@ describe("a folder imported by streaming (LESE-362)", () => {
 			sourceConnectorId: "c1",
 			sourcePath: "comics/1.cbz",
 		});
+	});
+
+	it("fills the collection's description from the folder's series.json, and only an empty one (LESE-427)", async () => {
+		state.files["1.cbz"] = await comic("One");
+		state.seriesJson = new TextEncoder().encode(
+			JSON.stringify({ metadata: { name: "Saga", description_text: "<p>A space opera.</p>" } }),
+		);
+		const importSaga = () =>
+			importRemoteFiles({
+				source: source as unknown as StorageSource,
+				files: [fileOf("1.cbz")],
+				collectionName: "Saga",
+				folderPath: "comics/",
+				mode: "stream",
+				describeError: String,
+			});
+		expect(await importSaga()).toMatchObject({ imported: 1, collectionId: "col-1" });
+		expect(state.description).toBe("A space opera.");
+		expect(state.committed.map((c) => c.extras.sourcePath)).toEqual(["comics/1.cbz"]);
+
+		state.description = "Mine.";
+		state.byPath = new Map();
+		await importSaga();
+		expect(state.description).toBe("Mine.");
+	});
+
+	it("imports a folder without a series.json as before (LESE-427)", async () => {
+		state.files["1.cbz"] = await comic("One");
+		const result = await importRemoteFiles({
+			source: source as unknown as StorageSource,
+			files: [fileOf("1.cbz")],
+			collectionName: "Saga",
+			folderPath: "comics/",
+			mode: "stream",
+			describeError: String,
+		});
+		expect(result).toMatchObject({ imported: 1, failures: [], collectionId: "col-1" });
+		expect(state.description).toBeNull();
+	});
+
+	it("fills a comic's description from its ComicInfo Summary with the same ranges (LESE-427)", async () => {
+		state.files["1.cbz"] = await comic(
+			"One",
+			"<Summary>Collects &lt;i&gt;Thor&lt;/i&gt; #1-4</Summary>",
+		);
+		await importRemoteFiles({
+			source: source as unknown as StorageSource,
+			files: [fileOf("1.cbz")],
+			mode: "stream",
+			describeError: String,
+		});
+		expect(state.downloaded).toEqual([]);
+		expect(state.served["1.cbz"]).toBeLessThan(3 * PAGE_BYTES);
+		const [staged] = state.committed;
+		const row = buildImportedBookRow(staged.payload, staged.extras, undefined, {
+			id: "b1",
+			addedAt: 1,
+			size: 0,
+		});
+		expect(row.description).toBe("Collects Thor #1-4");
 	});
 
 	it("puts a new file of the folder at its place by name in the folder's collection", async () => {

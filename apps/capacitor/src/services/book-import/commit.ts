@@ -82,7 +82,11 @@ export function buildImportedBookRow(
 		id,
 		title: overrides?.title ?? payload.title,
 		author: overrides ? overrides.author : (payload.author ?? null),
-		description: overrides?.description ?? null,
+		description:
+			(overrides ? overrides.description : (payload.description ?? null))?.slice(
+				0,
+				FIELD_LIMITS.description,
+			) ?? null,
 		// Same shape as `author` above: when the Add book page was shown, its value
 		// wins outright, including a deliberate clearing to null. Only an import
 		// that skipped the sheet falls back to the service, then the file itself.

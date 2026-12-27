@@ -108,6 +108,27 @@ describe("buildImportedBookRow", () => {
 		expect(row.rating).toBeNull();
 	});
 
+	it("fills the description from the file only when no confirm step was shown (LESE-427)", () => {
+		const withBlurb: BookPayload = { ...payload, description: "Collects Thor #1-4" };
+		expect(buildImportedBookRow(withBlurb, {}, undefined, stamps).description).toBe(
+			"Collects Thor #1-4",
+		);
+		expect(
+			buildImportedBookRow(withBlurb, {}, makeOverrides({ description: "Mine" }), stamps)
+				.description,
+		).toBe("Mine");
+		expect(
+			buildImportedBookRow(withBlurb, {}, makeOverrides({ description: null }), stamps).description,
+			"a description cleared on the confirm step stays cleared",
+		).toBeNull();
+		expect(buildImportedBookRow(payload, {}, undefined, stamps).description).toBeNull();
+	});
+
+	it("caps a file's description at what sync accepts", () => {
+		const long: BookPayload = { ...payload, description: "x".repeat(30_000) };
+		expect(buildImportedBookRow(long, {}, undefined, stamps).description).toHaveLength(20_000);
+	});
+
 	it("passes source attribution through untouched", () => {
 		const row = buildImportedBookRow(
 			payload,

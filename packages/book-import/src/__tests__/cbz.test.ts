@@ -172,6 +172,18 @@ describe("cbz import", () => {
 		});
 	});
 
+	it("takes the description from ComicInfo's Summary, and none without ComicInfo (LESE-427)", async () => {
+		const info = comicInfoXml("<Title>Thor</Title><Summary>Collects Thor #1-4</Summary>");
+		const [withInfo, without] = await Promise.all(
+			[
+				buildCbz({ entries: [page("1.png"), { name: "ComicInfo.xml", data: info }] }),
+				buildCbz({ entries: [page("1.png")] }),
+			].map(async (bytes) => parseBytes(await bytes)),
+		);
+		expect(withInfo.description).toBe("Collects Thor #1-4");
+		expect(without).toMatchObject({ title: "Comic", description: null, pageCount: 1 });
+	});
+
 	it("keeps a series and number the sync limits refuse out of the book's series", async () => {
 		const info = comicInfoXml(`<Series>${"S".repeat(300)}</Series><Number>200000</Number>`);
 		const payload = await parseBytes(
@@ -413,6 +425,25 @@ describe("ComicInfo.xml", () => {
 	it("ignores malformed XML and a foreign root", () => {
 		expect(parseComicInfo(new TextEncoder().encode("<ComicInfo><Title>"), parser)).toBeNull();
 		expect(parseComicInfo(new TextEncoder().encode("<Other/>"), parser)).toBeNull();
+	});
+
+	it("reads Summary as plain text: tags and entities out, paragraphs kept (LESE-427)", () => {
+		const info = parseComicInfo(
+			comicInfoXml(
+				"<Summary>  &lt;p&gt;Collects &lt;i&gt;Ultimate Comics Thor&lt;/i&gt; #1-4.&lt;/p&gt;&lt;p&gt;Gods &amp;amp; men&amp;#39;s   war&lt;br/&gt;a &lt; b&lt;/p&gt;  </Summary>",
+			),
+			parser,
+		);
+		expect(info?.summary).toBe("Collects Ultimate Comics Thor #1-4.\nGods & men's war\na < b");
+	});
+
+	it("caps a long Summary at the description limit, and has none without one", () => {
+		const long = parseComicInfo(comicInfoXml(`<Summary>${"y".repeat(25_000)}</Summary>`), parser);
+		expect(long?.summary).toHaveLength(20_000);
+		expect(
+			parseComicInfo(comicInfoXml("<Summary> &lt;p&gt;&lt;/p&gt; </Summary>"), parser)?.summary,
+		).toBeNull();
+		expect(parseComicInfo(comicInfoXml("<Title>T</Title>"), parser)?.summary).toBeNull();
 	});
 
 	it("reads the cover page and caps fields", () => {

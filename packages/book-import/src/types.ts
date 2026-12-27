@@ -165,6 +165,8 @@ export type BookPayload = {
 	seriesIndex?: number | null;
 	/** Volume within `seriesName` (a comic's ComicInfo `Volume`). Null when absent. */
 	seriesVolume?: string | null;
+	/** The file's own blurb as plain text (a comic's ComicInfo `Summary`). Null when absent. */
+	description?: string | null;
 	/** External hyperlinks (byte ranges into `content`). Null when none found. */
 	linkRanges?: ImportLink[] | null;
 	/** Body images, one per distinct source file. Null when none found. */

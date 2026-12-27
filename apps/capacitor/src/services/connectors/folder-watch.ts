@@ -15,6 +15,7 @@ import { queryClient } from "../query-client";
 import { scheduleSyncPush } from "../sync";
 import { listConnections } from "./connections";
 import { trackImport, wasStopped } from "./running-imports";
+import { fillDescriptionFromFolder } from "./series-json";
 import {
 	type CollectionShape,
 	type ImportMode,
@@ -131,6 +132,11 @@ async function checkOne(
 		if (signal.aborted) {
 			setStatus(collection.id, null);
 			return;
+		}
+		// A series.json put into the folder after its import still fills an empty description.
+		if (await fillDescriptionFromFolder(source, path, collection.id, signal)) {
+			refreshLibrary();
+			scheduleSyncPush();
 		}
 		const seen = await seenIdentitiesOf(connectorId);
 		// A file without a path that syncs could not be told apart next time, so it is left to a manual import.

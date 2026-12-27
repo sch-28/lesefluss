@@ -36,6 +36,7 @@ import { openStreamedFile } from "./remote-file";
 import { trackImport, wasStopped } from "./running-imports";
 import { s3Source } from "./s3-source";
 import { loadConnectorConfig } from "./secrets";
+import { fillDescriptionFromFolder } from "./series-json";
 import { cachedStage, rememberStage } from "./staged-cache";
 import {
 	MAX_PAGES,
@@ -363,6 +364,7 @@ async function importEach({
 			...collectionShape,
 			byName: source.sortsByName,
 		});
+		if (folderPath) await fillDescriptionFromFolder(source, folderPath, collectionId, signal);
 	}
 	if (bookIds.length > 0) {
 		// Lazy: the queue sends through sync, which the import path must not load.
