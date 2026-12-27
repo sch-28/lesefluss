@@ -49,6 +49,7 @@ import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authent
 import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiImportArticleRouteImport } from './routes/api/import/article'
+import { Route as ApiImportReadingOrderRouteImport } from './routes/api/import/reading-order'
 import { Route as ApiPairActionRouteImport } from './routes/api/pair/$action'
 import { Route as ApiPushPreferencesRouteImport } from './routes/api/push/preferences'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
@@ -332,6 +333,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiImportArticleRoute = ApiImportArticleRouteImport.update({
   id: '/api/import/article',
   path: '/api/import/article',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiImportReadingOrderRoute = ApiImportReadingOrderRouteImport.update({
+  id: '/api/import/reading-order',
+  path: '/api/import/reading-order',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPairActionRoute = ApiPairActionRouteImport.update({
@@ -809,6 +815,7 @@ export interface FileRoutesByFullPath {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -931,6 +938,7 @@ export interface FileRoutesByTo {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -1055,6 +1063,7 @@ export interface FileRoutesById {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -1179,6 +1188,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1301,6 +1311,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1424,6 +1435,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1547,6 +1559,7 @@ export interface RootRouteChildren {
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiImportArticleRoute: typeof ApiImportArticleRoute
+  ApiImportReadingOrderRoute: typeof ApiImportReadingOrderRoute
   ApiPairActionRoute: typeof ApiPairActionRoute
   ApiPushPreferencesRoute: typeof ApiPushPreferencesRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
@@ -1895,6 +1908,13 @@ declare module '@tanstack/react-router' {
       path: '/api/import/article'
       fullPath: '/api/import/article'
       preLoaderRoute: typeof ApiImportArticleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/import/reading-order': {
+      id: '/api/import/reading-order'
+      path: '/api/import/reading-order'
+      fullPath: '/api/import/reading-order'
+      preLoaderRoute: typeof ApiImportReadingOrderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/pair/$action': {
@@ -2560,6 +2580,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiImportArticleRoute: ApiImportArticleRoute,
+  ApiImportReadingOrderRoute: ApiImportReadingOrderRoute,
   ApiPairActionRoute: ApiPairActionRoute,
   ApiPushPreferencesRoute: ApiPushPreferencesRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,

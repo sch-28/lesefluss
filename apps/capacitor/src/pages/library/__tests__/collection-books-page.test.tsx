@@ -25,11 +25,19 @@ vi.mock("../../../services/connectors/folder-watch", () => ({
 	watchFolder: (...args: unknown[]) => watchFolder(...(args as [])),
 	unwatchFolder: (...args: unknown[]) => unwatchFolder(...(args as [])),
 }));
-const importList = vi.fn(async () => ({
+const importList = vi.fn(async (_list?: unknown) => ({
 	collectionId: "rl1",
 	name: "Marvel part 7",
 	total: 2,
 	inLibrary: 1,
+}));
+vi.mock("../reading-list-import-dialog", () => ({
+	ReadingListImportDialog: (p: { open: boolean; onCreate: (list: unknown) => void }) =>
+		p.open ? (
+			<button type="button" onClick={() => p.onCreate({ name: "Marvel part 7", entries: [] })}>
+				Create from reading list
+			</button>
+		) : null,
 }));
 vi.mock("../watched-folder-note", () => ({
 	useLibraryRefreshLabel: () => "Check folders",
@@ -633,9 +641,15 @@ describe("CollectionBooksPage", () => {
 	it("imports a reading list from New collection and opens it in its place, typed name or not", async () => {
 		await open("/tabs/library/collections/new");
 		await type("collection-name", "Draft");
-		await click(button("Import reading listA ComicRack .cbl, as an ordered collection"));
+		await click(
+			button(
+				"Import reading listPaste a list, load a link or pick a .cbl, as an ordered collection",
+			),
+		);
+		expect(importList).not.toHaveBeenCalled();
+		await click(button("Create from reading list"));
 		await flush();
-		expect(importList).toHaveBeenCalledTimes(1);
+		expect(importList).toHaveBeenCalledWith({ name: "Marvel part 7", entries: [] });
 		expect(body()).not.toContain("Discard");
 		expect(location().pathname).toBe("/tabs/library/collections/rl1");
 		expect(toastSuccess).toHaveBeenCalledWith(

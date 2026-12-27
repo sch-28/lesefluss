@@ -63,7 +63,7 @@ const SOURCES: Source[] = [
 		key: "readingList",
 		icon: ListOrdered,
 		title: "Import reading list",
-		subtitle: "A ComicRack .cbl, as an ordered collection",
+		subtitle: "Ordered collection from a list, link or .cbl",
 	},
 ];
 

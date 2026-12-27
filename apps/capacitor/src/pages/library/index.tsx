@@ -1395,6 +1395,7 @@ const Library: React.FC = () => {
 				onPickReadingList={readingList.importReadingList}
 				onPickStorage={() => navigate({ to: "/tabs/library/storage" })}
 			/>
+			{readingList.dialog}
 
 			{batchImportOpen && (
 				<BatchImportSheet

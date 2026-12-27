@@ -88,7 +88,9 @@ export const EntryDialog: React.FC<Props> = ({
 					<DrawerTitle>{title}</DrawerTitle>
 					{description && <DrawerDescription>{description}</DrawerDescription>}
 				</DrawerHeader>
-				<div className="flex flex-col gap-3 px-5 pb-5">{children}</div>
+				<div className="-mt-1.5 flex min-h-0 flex-col gap-3 overflow-y-auto px-5 pt-1.5 pb-5">
+					{children}
+				</div>
 			</DrawerContent>
 		</Drawer>
 	);

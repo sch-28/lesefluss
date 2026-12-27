@@ -554,7 +554,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 						<span className="min-w-0 flex-1">
 							<span className="block font-medium text-sm">Import reading list</span>
 							<span className="block text-muted-foreground text-xs">
-								A ComicRack .cbl, as an ordered collection
+								Paste a list, load a link or pick a .cbl, as an ordered collection
 							</span>
 						</span>
 						<ChevronRight className="size-4 text-muted-foreground" />
@@ -644,6 +644,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					void router.navigate({ to: "/tabs/library", search: {}, replace: true });
 				}}
 			/>
+			{readingList.dialog}
 		</BookEditLayout>
 	);
 };
