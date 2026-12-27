@@ -25,9 +25,13 @@ export function TextHitPlace({
 	});
 	const parts = textHitPlaceParts(data ?? null, more);
 	const slots = [
-		// The title gives way before the place; "+n more" never truncates (M11).
-		book && { key: "book", text: book, className: "min-w-8 shrink-999 truncate" },
-		parts.place && { key: "place", text: parts.place, className: "min-w-0 truncate" },
+		// The title tells the books apart, so the place gives way first; "+n more" never truncates (M11).
+		book && { key: "book", text: book, className: "min-w-8 truncate" },
+		parts.place && {
+			key: "place",
+			text: parts.place,
+			className: book ? "min-w-8 shrink-99999 truncate" : "min-w-0 truncate",
+		},
 		parts.more && { key: "more", text: parts.more, className: "shrink-0 whitespace-nowrap" },
 	].filter((slot) => !!slot);
 	if (slots.length === 0) return <span className="min-w-0 truncate"> </span>;

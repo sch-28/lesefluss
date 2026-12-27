@@ -232,13 +232,13 @@ describe("footnotes and in-book links", () => {
 		const back = view.getButton(/^Back to \d+%, the saved place$/);
 		const strip = back.closest("[data-browse-strip]") as HTMLElement;
 		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
-		expect(strip.querySelector(".reader-browse-strip-label .max-sm\\:hidden")?.textContent).toBe(
+		expect(strip.querySelector(".reader-browse-strip-label")?.textContent).toBe(
 			"Browsing · not saved",
 		);
 		expect(
-			strip.querySelector(".reader-browse-strip-label .sm\\:hidden")?.textContent,
+			strip.querySelector(".reader-browse-strip-label .max-sm\\:hidden")?.textContent,
 			"a phone names the state as the header does, leaving room for the step words (LESE-416.1)",
-		).toBe("Browsing");
+		).toBe(" · not saved");
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
 		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 		expect(text.contains(strip), "not in the text's flow").toBe(false);

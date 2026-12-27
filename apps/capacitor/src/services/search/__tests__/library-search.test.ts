@@ -105,6 +105,24 @@ describe("searchLibrary", () => {
 		expect(await ids("b\u0000zzz")).toEqual({});
 	});
 
+	it("finds a book by its title and author typed together, in either order (LESE-432.6 ac-3)", async () => {
+		insertBook("b3", "Dune Notes", { author: "Someone Else" });
+		insertBook("b4", "Herbert's dune saga, a guide");
+		expect(await ids("dune saga frank herbert")).toEqual({ book: ["b1"] });
+		expect(new Set((await ids("herbert dune")).book)).toEqual(new Set(["b1", "b4"]));
+		expect(await ids("dune someone frank")).toEqual({});
+
+		const [group] = await searchLibrary("dune frank");
+		expect(group?.items[0]?.title.matches).toEqual([[4, 8]]);
+		expect(group?.items[0]?.sub?.matches).toEqual([[0, 5]]);
+	});
+
+	it("lists the books with the query as typed first", async () => {
+		insertBook("b3", "Saga of a dune");
+		raw.exec("UPDATE books SET last_read = 9 WHERE id = 'b3'");
+		expect(await ids("dune saga")).toEqual({ book: ["b1", "b3"] });
+	});
+
 	it("cuts a very long query and finds nothing for a blank one", async () => {
 		insertHighlight("h1", "b1", "x".repeat(300), null);
 		expect(await ids("x".repeat(5000))).toEqual({ highlight: ["h1"] });

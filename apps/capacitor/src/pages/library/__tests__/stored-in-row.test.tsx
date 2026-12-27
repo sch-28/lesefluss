@@ -225,7 +225,7 @@ async function moveTo(id: string) {
 	await click(confirm as HTMLElement);
 }
 
-describe("Stored in (LESE-397.2)", () => {
+describe("Original file (LESE-397.2)", () => {
 	it("shows no row for a pasted text, a friend's copy or a removed book", async () => {
 		for (const book of [
 			makeBook({ positionUnit: "word" }),
@@ -387,7 +387,7 @@ describe("Move into your own storage (LESE-397.3)", () => {
 		expect(row()).toContain("Moving to Office bucket");
 		await act(async () => finish());
 		await flush();
-		expect(row()).toContain("Stored in");
+		expect(row()).toContain("Original file");
 		expect(env.moveToConnection).toHaveBeenCalledTimes(1);
 	});
 

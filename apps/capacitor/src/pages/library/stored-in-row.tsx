@@ -126,7 +126,7 @@ function failedMoveMessage(move: Move, { code, download }: MoveFailure): string 
 const UPLOADING: ReadonlySet<FileSyncState["kind"]> = new Set(["preparing", "uploading", "paused"]);
 
 /**
- * "Stored in" in the file card: where the book's own file is kept for the
+ * "Original file" in the file card: where the book's own file is kept for the
  * account, with Move. Lesefluss cloud's copy is freed only once the file has
  * another place to stay.
  */
@@ -316,7 +316,7 @@ function StoredInBody({
 			<div className="flex items-center justify-between gap-3">
 				<div className="min-w-0">
 					<p className={`${LIST_ROW_LABEL} m-0 truncate font-medium`}>
-						{isMoving ? movingTitle() : isTextBook ? "Original file" : "Stored in"}
+						{isMoving ? movingTitle() : "Original file"}
 					</p>
 					<p
 						className={`${LIST_ROW_SUB} m-0 ${isMoving ? "truncate" : "break-words"}`}

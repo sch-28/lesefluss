@@ -166,16 +166,28 @@ function AppearanceSettings() {
 				</SettingsSection>
 
 				{(["light", "dark"] as const).map((side) => (
-					<div key={side} data-testid={`appearance-side-${side}`}>
-						<SettingsSection
-							title={`${SIDE_LABELS[side]} theme`}
-							hint={`${whenShows(side)}${isShowing(side) ? " Showing now." : ""}`}
-						>
-							<SettingsRow stacked>
-								<div className="@container">
-									<div className="grid @max-[16rem]:grid-cols-1 @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
-										{themesFor(side).map((theme) => (
-											<ThemePreviewCard
+					<SettingsSection
+						key={side}
+						data-testid={`appearance-side-${side}`}
+						title={`${SIDE_LABELS[side]} theme`}
+						hint={`${whenShows(side)}${isShowing(side) ? " Showing now." : ""}`}
+					>
+						<SettingsRow stacked>
+							<div className="@container">
+								<div className="grid @max-[16rem]:grid-cols-1 @max-[28rem]:grid-cols-2 grid-cols-3 gap-3">
+									{themesFor(side).map((theme) => (
+										<ThemePreviewCard
+											key={theme.id}
+											theme={theme}
+											isChosen={chosen[side] === theme.id}
+											disabled={isEinkMode}
+											onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
+										/>
+									))}
+									{systemThemes
+										.filter((t) => t.mode === side)
+										.map((theme) => (
+											<SystemThemeCard
 												key={theme.id}
 												theme={theme}
 												isChosen={chosen[side] === theme.id}
@@ -183,39 +195,27 @@ function AppearanceSettings() {
 												onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
 											/>
 										))}
-										{systemThemes
-											.filter((t) => t.mode === side)
-											.map((theme) => (
-												<SystemThemeCard
-													key={theme.id}
-													theme={theme}
-													isChosen={chosen[side] === theme.id}
-													disabled={isEinkMode}
-													onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
-												/>
-											))}
-										{customThemes
-											.filter((t) => t.mode === side)
-											.map((theme) => (
-												<CustomThemeCard
-													key={theme.id}
-													theme={theme}
-													isChosen={chosen[side] === theme.id}
-													disabled={isEinkMode}
-													onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
-													actions={actions}
-												/>
-											))}
-										<NewThemeCard
-											side={side}
-											onCreate={() => actions.create(side)}
-											disabled={isEinkMode}
-										/>
-									</div>
+									{customThemes
+										.filter((t) => t.mode === side)
+										.map((theme) => (
+											<CustomThemeCard
+												key={theme.id}
+												theme={theme}
+												isChosen={chosen[side] === theme.id}
+												disabled={isEinkMode}
+												onPick={() => pick(theme.id, side, pickedMessage(theme.id, side))}
+												actions={actions}
+											/>
+										))}
+									<NewThemeCard
+										side={side}
+										onCreate={() => actions.create(side)}
+										disabled={isEinkMode}
+									/>
 								</div>
-							</SettingsRow>
-						</SettingsSection>
-					</div>
+							</div>
+						</SettingsRow>
+					</SettingsSection>
 				))}
 
 				<SettingsSection

@@ -88,10 +88,37 @@ describe("CustomThemeEditor", () => {
 		});
 	});
 
-	it("keeps a half-typed hex out of the theme", async () => {
+	it("does not save a wrong colour code: its field says so and takes the focus (LESE-432.6 ac-1)", async () => {
 		const { view, field, onSave } = await mount();
-		await type(field("Accent") as HTMLInputElement, "#12");
+		const accent = field("Accent") as HTMLInputElement;
+		document.body.append(view.container);
+		await type(accent, "#zz");
 		await click(view.getButton("Save theme"));
-		expect(onSave).toHaveBeenCalledWith(initial);
+		expect(onSave).not.toHaveBeenCalled();
+		expect(accent.value).toBe("#zz");
+		expect(accent.getAttribute("aria-invalid")).toBe("true");
+		const errors = () =>
+			[...view.container.querySelectorAll('[role="alert"]')].map((e) => e.textContent).join("");
+		expect(errors()).toContain("Not a code. Try #");
+		expect(document.activeElement).toBe(accent);
+
+		await type(accent, "#112233");
+		expect(errors()).toBe("");
+		await click(view.getButton("Save theme"));
+		expect(onSave).toHaveBeenCalledWith({
+			...initial,
+			colors: { ...initial.colors, accent: "#112233" },
+		});
+	});
+
+	it("takes the short form and a code without #", async () => {
+		const { view, field, onSave } = await mount();
+		await type(field("Accent") as HTMLInputElement, "#fBe");
+		await type(field("Surface") as HTMLInputElement, "eeeeee");
+		await click(view.getButton("Save theme"));
+		expect(onSave).toHaveBeenCalledWith({
+			...initial,
+			colors: { ...initial.colors, accent: "#ffbbee", surface: "#eeeeee" },
+		});
 	});
 });

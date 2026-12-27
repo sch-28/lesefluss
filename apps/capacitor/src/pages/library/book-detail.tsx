@@ -36,7 +36,6 @@ import { catalogKeys } from "../../services/catalog/query-keys";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
 import { useCloudStorage, useSyncedFiles } from "../../services/db/hooks/use-cloud-storage";
-import { queries } from "../../services/db/queries";
 import { hasWords, isPageBook } from "../../services/page-books";
 import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import { finishedCardData } from "../../services/share-card/card-data";
@@ -95,11 +94,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const { chapters, isResolved: areChaptersResolved } = useBookChapters(id);
 	const { data: allBooks } = queryHooks.useBooks();
 	const { data: speedModel } = queryHooks.useStatsSpeedModel();
-	const { data: highlights = [], isLoading: isHighlightsLoading } = useQuery({
-		queryKey: bookKeys.highlights(id),
-		queryFn: () => queries.getHighlightsByBook(id),
-		enabled: !!id,
-	});
+	const { data: highlights = [], isLoading: isHighlightsLoading } = queryHooks.useHighlights(id);
 
 	const { data: catalogMeta, isPending: isCatalogPending } = useQuery({
 		queryKey: book?.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],

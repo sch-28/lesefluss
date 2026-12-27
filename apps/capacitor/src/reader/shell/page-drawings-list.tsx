@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { MARK_COLORS } from "../pages/marks/mark-model";
+import { shownBounds } from "../pages/marks/mark-shapes";
 import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
+import type { PageRenderer } from "../pages/page-renderer";
 import { DrawingsToolbar } from "./drawings-toolbar";
 
 const countLabel = (count: number) => (count === 1 ? "1 drawing" : `${count} drawings`);
@@ -53,8 +55,22 @@ export function PageDrawingsList({
 	);
 }
 
-/** The contents sheet's Drawings tab; a jump there closes the sheet. */
-export function usePageDrawingsTab(onJump: (page: number) => void) {
+/** How far down the page as shown its topmost drawing starts. */
+async function drawingSpot(drawing: PageDrawing, pages: PageRenderer | null, page: number) {
+	const tops = drawing.marks.marksOn(page).map((mark) => shownBounds(mark, drawing.rotation).top);
+	const top = Math.min(1, ...tops);
+	if (!pages?.cropOf) return top;
+	// A page's crop is known only once it is measured.
+	await pages.measure(page).catch(() => null);
+	const crop = pages.cropOf(page);
+	return crop ? Math.min(1, Math.max(0, (top - crop.y) / crop.height)) : top;
+}
+
+/** The contents sheet's Drawings tab; a jump there brings the page's drawing into view and closes the sheet. */
+export function usePageDrawingsTab(
+	onJump: (page: number, spot: number) => void,
+	pages: PageRenderer | null,
+) {
 	const drawing = usePageDrawingContext();
 	if (!drawing) return undefined;
 	return {
@@ -63,7 +79,7 @@ export function usePageDrawingsTab(onJump: (page: number) => void) {
 			<PageDrawingsList
 				drawing={drawing}
 				onJump={(page) => {
-					onJump(page);
+					void drawingSpot(drawing, pages, page).then((spot) => onJump(page, spot));
 					close();
 				}}
 			/>

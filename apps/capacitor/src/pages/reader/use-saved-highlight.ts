@@ -93,7 +93,7 @@ export function useSavedHighlight(
 			update.mutate({ id, bookId, data: { note: note || null, updatedAt: Date.now() } });
 		},
 		remove() {
-			if (savedId) remove.mutate({ id: savedId, bookId });
+			if (savedId) remove({ id: savedId, bookId, hasNote: !!savedRow?.note });
 		},
 	};
 }

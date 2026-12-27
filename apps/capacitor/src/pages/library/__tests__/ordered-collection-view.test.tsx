@@ -62,7 +62,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useCollectionMembers: () => ({ isSuccess: true, data: members }),
 		useCollectionEntries: () => ({ data: entries.current }),
 		useReorderCollection: () => ({ mutate: reorder }),
-		useRemoveBooksFromCollection: () => ({ mutate: remove }),
+		useRemoveFromCollection: () => remove,
 		useStatsSpeedModel: () => ({ data: undefined }),
 	},
 }));
@@ -227,7 +227,10 @@ describe("OrderedCollectionView", () => {
 		await mount();
 		await click(rendered.getButton("More for Messiah"));
 		await click(rendered.getButton("Remove from series"));
-		expect(remove).toHaveBeenCalledWith({ collectionId: "s", bookIds: ["b"] });
+		expect(remove).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "s" }),
+			expect.objectContaining({ bookId: "b" }),
+		);
 	});
 
 	const byId = (ids: string[]) =>

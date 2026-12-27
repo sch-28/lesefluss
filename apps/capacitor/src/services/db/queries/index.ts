@@ -29,7 +29,6 @@ import {
 	getBookmarksByBook,
 	hardDeleteBookmarks,
 	renameBookmark,
-	toggleBookmarkOnScreen,
 	upsertBookmarks,
 } from "./bookmarks";
 import {
@@ -85,6 +84,7 @@ import {
 	getListPlaceBookIds,
 	hasLiveCollectionEntries,
 	removeCollectionEntry,
+	restoreCollectionEntry,
 	setEntryOrder,
 	upsertCollectionEntries,
 } from "./collection-entries";
@@ -366,7 +366,6 @@ export const queries = {
 	// Bookmarks
 	getBookmarksByBook,
 	addBookmark,
-	toggleBookmarkOnScreen,
 	renameBookmark,
 	deleteBookmark,
 	getAllBookmarksForSync,
@@ -427,6 +426,7 @@ export const queries = {
 	addCollectionEntry,
 	createOrderedCollectionWithEntries,
 	removeCollectionEntry,
+	restoreCollectionEntry,
 	getCollectionEntries,
 	setEntryOrder,
 	getAllCollectionEntriesForSync,

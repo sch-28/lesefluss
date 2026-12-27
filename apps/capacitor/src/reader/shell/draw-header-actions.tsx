@@ -28,7 +28,7 @@ export function DrawStartButton({
 	);
 }
 
-export function UndoRedo({ drawing }: { drawing: PageDrawing }) {
+export function UndoRedo({ drawing, className }: { drawing: PageDrawing; className?: string }) {
 	return (
 		<>
 			<IconButton
@@ -36,6 +36,7 @@ export function UndoRedo({ drawing }: { drawing: PageDrawing }) {
 				title="Undo"
 				disabled={!drawing.canUndo}
 				onClick={drawing.undo}
+				className={className}
 				data-testid="draw-undo"
 			>
 				<Undo2 aria-hidden />
@@ -45,6 +46,7 @@ export function UndoRedo({ drawing }: { drawing: PageDrawing }) {
 				title="Redo"
 				disabled={!drawing.canRedo}
 				onClick={drawing.redo}
+				className={className}
 				data-testid="draw-redo"
 			>
 				<Redo2 aria-hidden />
@@ -56,7 +58,7 @@ export function UndoRedo({ drawing }: { drawing: PageDrawing }) {
 export function DoneButton({ drawing }: { drawing: PageDrawing }) {
 	return (
 		<Button onClick={drawing.done} data-testid="draw-done">
-			<Check aria-hidden data-icon="inline-start" />
+			<Check aria-hidden data-icon="inline-start" className="group-data-tight/dock:hidden" />
 			Done
 		</Button>
 	);

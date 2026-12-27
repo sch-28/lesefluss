@@ -82,6 +82,14 @@ describe("New books go to (LESE-397.5)", () => {
 		expect(view?.text()).toContain("Lesefluss cloud.");
 	});
 
+	it("says for a signed-in user which files also go to Lesefluss cloud (LESE-432.7)", async () => {
+		await show();
+		await click(view?.getButton(/^New books go to/) as HTMLElement);
+		const sheet = view?.container.querySelector("[data-testid=sheet]")?.textContent;
+		expect(sheet).toContain("still sync to your other devices");
+		expect(sheet).toContain("Comics and scanned PDFs stay here.");
+	});
+
 	it("says why only this device can be chosen while signed out, with a way to sign in (LESE-413.7)", async () => {
 		await show([bucket], false);
 		await click(view?.getButton(/^New books go to/) as HTMLElement);
@@ -89,7 +97,7 @@ describe("New books go to (LESE-397.5)", () => {
 		expect(sheet.textContent).toContain("You're signed out, so files stay on this device.");
 		expect(sheet.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/sync");
 		expect(radio("cloud").disabled).toBe(true);
-		expect(sheet.textContent).not.toContain("Your other devices read its text");
+		expect(sheet.textContent).not.toContain("sync to your other devices");
 		// The sign-in line says it once; the places add no sign-in sub lines (L-20).
 		expect(sheet.textContent).not.toContain("Sign in to keep files");
 		expect(sheet.textContent).not.toContain("Sign in to store books");

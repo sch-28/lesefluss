@@ -253,6 +253,7 @@ vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
+const { commitRemovals } = await import("@/services/db/hooks/undoable-removal");
 
 const paragraphs = Array.from({ length: 4 }, (_, p) =>
 	Array.from({ length: 12 }, (_, w) => `p${p}w${w}`).join(" "),
@@ -840,6 +841,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Selection");
 		expect(button(toolbar(view), "Comment")).toBeUndefined();
+		await act(() => commitRemovals());
 	});
 
 	it("ac-2, ac-4: Comment ends the selection and posts the passage at its words for this copy's revision, without a save or a move", async () => {

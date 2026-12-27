@@ -103,8 +103,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const isSeries = collection?.seriesKey != null;
 	const entriesQuery = queryHooks.useCollectionEntries(collection ? id : null);
 	const reorder = queryHooks.useReorderCollection();
-	const removeBooks = queryHooks.useRemoveBooksFromCollection();
-	const removeEntry = queryHooks.useRemoveCollectionEntry();
+	const removeFrom = queryHooks.useRemoveFromCollection();
 	const canMouseDrag = useMediaQuery(MOUSE_QUERY);
 	const [view, setView] = usePersistentString(ENTRIES_VIEW_KEY, isEntriesView, "covers");
 	const [isReordering, setReordering] = useState(false);
@@ -296,7 +295,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 					label: `Remove from ${isSeries ? "series" : "collection"}`,
 					icon: Trash2,
 					destructive: true,
-					onSelect: () => removeBooks.mutate({ collectionId: id, bookIds: [slot.row.book.id] }),
+					onSelect: () => removeFrom(collection, { title: book.title, bookId: book.id }),
 				},
 			];
 		}
@@ -311,7 +310,8 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 							label: "Remove entry",
 							icon: Trash2,
 							destructive: true,
-							onSelect: () => removeEntry.mutate(slot.entry.id),
+							onSelect: () =>
+								removeFrom(collection, { title: slot.entry.title, entryId: slot.entry.id }),
 						},
 					]
 				: []),

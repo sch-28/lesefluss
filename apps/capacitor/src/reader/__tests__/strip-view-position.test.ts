@@ -384,6 +384,27 @@ describe("the scroll strip on the position controller", () => {
 		expect(saves).toEqual([{ word: 0, source: "settle" }]);
 	});
 
+	it("LESE-432.5 ac-5: a jump to a spot far down a tall page shows the spot, browsing without a write, also on the page shown", () => {
+		const { controller, view, viewport, saves, settle } = open({ word: 1250 });
+		view.jumpTo(1, 0.9);
+		settle();
+		expect(viewport.scrollTop, "the spot at 2800 lies a quarter down the view").toBe(2600);
+		expect(controller.browseAnchor()?.word).toBe(1250);
+		expect(saves).toEqual([]);
+		view.refit();
+		expect(viewport.scrollTop, "a relayout keeps it").toBe(2600);
+		view.jumpTo(1, 0.95);
+		expect(viewport.scrollTop, "a spot already in view moves nothing").toBe(2600);
+		controller.back();
+		expect(viewport.scrollTop).toBe(1500);
+	});
+
+	it("LESE-432.5 ac-5: a spot near the page's top lands at the page's top", () => {
+		const { view, viewport } = open({ word: 0 });
+		view.jumpTo(1, 0.1);
+		expect(viewport.scrollTop).toBe(1000 - BROWSE_STRIP_PX);
+	});
+
 	it("I6d: a jump that shows the browse row lands the page's top below it; Read here saves the jump's page and nothing moves after the row goes", () => {
 		const { controller, view, viewport, saves, settle } = open({ word: 1250 });
 		view.jumpTo(2);

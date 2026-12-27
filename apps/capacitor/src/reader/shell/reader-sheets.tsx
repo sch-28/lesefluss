@@ -31,7 +31,7 @@ export function ReaderSheets(props: Props) {
 	const { data: highlights = [] } = queryHooks.useHighlights(book.id);
 	const { data: glossary = [] } = queryHooks.useGlossary(book.id);
 	const { mutate: rename } = queryHooks.useRenameBookmark();
-	const { mutate: remove } = queryHooks.useDeleteBookmark();
+	const remove = queryHooks.useDeleteBookmark();
 	const close = () => setSheets(CLOSED);
 	const refocus = (event: Event) => focusBack(event, props.hostRef.current, null);
 	const bookmarkHere = lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word);

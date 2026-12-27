@@ -16,7 +16,7 @@ vi.mock("@/services/db/hooks", () => ({
 		useHighlights: () => ({ data: db.highlights }),
 		useAddHighlight: () => ({ mutate: db.add }),
 		useUpdateHighlight: () => ({ mutate: db.update }),
-		useDeleteHighlight: () => ({ mutate: vi.fn() }),
+		useDeleteHighlight: () => vi.fn(),
 	},
 }));
 vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({

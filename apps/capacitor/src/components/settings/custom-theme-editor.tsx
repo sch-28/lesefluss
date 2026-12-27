@@ -13,7 +13,7 @@ import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { TriangleAlert } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
 	type ContrastCheck,
 	contrastChecks,
@@ -36,6 +36,8 @@ const COLOR_FIELDS: { key: CustomThemeColorKey; label: string }[] = [
 	{ key: "accent", label: "Accent" },
 ];
 
+type ColorErrors = Partial<Record<CustomThemeColorKey, boolean>>;
+
 type Props = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -51,15 +53,20 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 	const [name, setName] = useState(initial.name);
 	const [mode, setMode] = useState<ThemeSide>(initial.mode);
 	const [colors, setColors] = useState<CustomThemeColors>(initial.colors);
+	const [codes, setCodes] = useState<CustomThemeColors>(initial.colors);
+	const [errors, setErrors] = useState<ColorErrors>({});
 	const [isColorTouched, setColorTouched] = useState(false);
 	const [isConfirmOpen, setConfirmOpen] = useState(false);
 	const nameId = useId();
+	const fieldsRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
 		if (!open) return;
 		setName(initial.name);
 		setMode(initial.mode);
 		setColors(initial.colors);
+		setCodes(initial.colors);
+		setErrors({});
 		setColorTouched(false);
 	}, [open, initial]);
 
@@ -68,15 +75,33 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 
 	const changeMode = (next: ThemeSide) => {
 		setMode(next);
-		if (isNew && !isColorTouched) setColors(DEFAULT_CUSTOM_COLORS[next]);
+		if (isNew && !isColorTouched) {
+			setColors(DEFAULT_CUSTOM_COLORS[next]);
+			setCodes(DEFAULT_CUSTOM_COLORS[next]);
+		}
 	};
-	const changeColor = (key: CustomThemeColorKey, value: string) => {
+	const changeCode = (key: CustomThemeColorKey, code: string) => {
 		setColorTouched(true);
-		setColors((c) => ({ ...c, [key]: value.toLowerCase() }));
+		setCodes((c) => ({ ...c, [key]: code }));
+		const color = parseColorCode(code);
+		if (!color) return;
+		setErrors((e) => ({ ...e, [key]: false }));
+		setColors((c) => ({ ...c, [key]: color }));
+	};
+	const checkCode = (key: CustomThemeColorKey) => {
+		const color = parseColorCode(codes[key]);
+		setErrors((e) => ({ ...e, [key]: !color }));
+		if (color) setCodes((c) => ({ ...c, [key]: color }));
 	};
 	const save = () => onSave({ name: cleanName, mode, colors });
 	const requestSave = () => {
 		if (!cleanName) return;
+		const badKeys = COLOR_FIELDS.map((f) => f.key).filter((key) => !parseColorCode(codes[key]));
+		if (badKeys.length > 0) {
+			setErrors(Object.fromEntries(badKeys.map((key) => [key, true])));
+			fieldsRef.current?.querySelector<HTMLInputElement>(`[data-color="${badKeys[0]}"]`)?.focus();
+			return;
+		}
 		if (isHardToRead(colors)) setConfirmOpen(true);
 		else save();
 	};
@@ -84,7 +109,10 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 	return (
 		<>
 			<SheetOrDialog open={open} onOpenChange={onOpenChange} title={title}>
-				<div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="theme-editor">
+				<div
+					className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4"
+					data-testid="theme-editor"
+				>
 					<div className="flex flex-col gap-1">
 						<label htmlFor={nameId} className="text-muted-foreground text-xs">
 							Name
@@ -106,13 +134,17 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 						onValueChange={changeMode}
 						options={SIDE_OPTIONS}
 					/>
-					<div className="grid grid-cols-2 gap-3">
+					<div ref={fieldsRef} className="grid grid-cols-2 gap-x-3 gap-y-2">
 						{COLOR_FIELDS.map(({ key, label }) => (
 							<ColorField
 								key={key}
+								name={key}
 								label={label}
-								value={colors[key]}
-								onChange={(value) => changeColor(key, value)}
+								color={colors[key]}
+								code={codes[key]}
+								hasError={!!errors[key]}
+								onChange={(code) => changeCode(key, code)}
+								onBlur={() => checkCode(key)}
 							/>
 						))}
 					</div>
@@ -122,14 +154,14 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 							<ContrastRow key={check.id} check={check} />
 						))}
 					</ul>
-					<div className="flex flex-col gap-2 md:pointer-fine:flex-row md:pointer-fine:justify-end">
-						<Button variant="ghost" onClick={() => onOpenChange(false)}>
-							Cancel
-						</Button>
-						<Button onClick={requestSave} disabled={!cleanName} data-testid="theme-editor-save">
-							Save theme
-						</Button>
-					</div>
+				</div>
+				<div className="flex flex-col-reverse gap-2 border-border border-t px-4 pt-3 pb-4 sm:flex-row sm:justify-end">
+					<Button variant="outline" onClick={() => onOpenChange(false)}>
+						Cancel
+					</Button>
+					<Button onClick={requestSave} disabled={!cleanName} data-testid="theme-editor-save">
+						Save theme
+					</Button>
 				</div>
 			</SheetOrDialog>
 			<ConfirmDialog
@@ -145,19 +177,32 @@ export function CustomThemeEditor({ open, onOpenChange, title, initial, isNew, o
 	);
 }
 
+/** "#abc" and "abcdef" count too, as a colour code is often copied that way; null when it is none. */
+export function parseColorCode(code: string): string | null {
+	const digits = code.trim().replace(/^#/, "").toLowerCase();
+	const full = digits.length === 3 ? [...digits].map((d) => d + d).join("") : digits;
+	return HEX_COLOR_REGEX.test(`#${full}`) ? `#${full}` : null;
+}
+
 function ColorField({
+	name,
 	label,
-	value,
+	color,
+	code,
+	hasError,
 	onChange,
+	onBlur,
 }: {
+	name: CustomThemeColorKey;
 	label: string;
-	value: string;
-	onChange: (value: string) => void;
+	color: string;
+	code: string;
+	hasError: boolean;
+	onChange: (code: string) => void;
+	onBlur: () => void;
 }) {
 	const id = useId();
-	const [draft, setDraft] = useState(value);
-	useEffect(() => setDraft(value), [value]);
-	const isValid = HEX_COLOR_REGEX.test(draft);
+	const errorId = `${id}-error`;
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
 			<label htmlFor={id} className="text-muted-foreground text-xs">
@@ -166,7 +211,7 @@ function ColorField({
 			<div className="flex items-center gap-2">
 				<input
 					type="color"
-					value={value}
+					value={color}
 					onChange={(e) => onChange(e.target.value)}
 					aria-label={`${label} colour`}
 					className="h-11 w-11 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0"
@@ -174,21 +219,23 @@ function ColorField({
 				<InputHitArea className="min-w-0 flex-1">
 					<Input
 						id={id}
-						value={draft}
+						data-color={name}
+						value={code}
 						maxLength={7}
 						spellCheck={false}
 						autoCapitalize="off"
-						aria-invalid={!isValid}
+						aria-invalid={hasError}
+						aria-describedby={hasError ? errorId : undefined}
 						className="min-w-0 font-mono"
-						onChange={(e) => {
-							const next = e.target.value.trim();
-							setDraft(next);
-							if (HEX_COLOR_REGEX.test(next)) onChange(next);
-						}}
-						onBlur={() => setDraft(value)}
+						onChange={(e) => onChange(e.target.value.trim())}
+						onBlur={onBlur}
 					/>
 				</InputHitArea>
 			</div>
+			{/* Always there, so an error does not move the buttons. */}
+			<p id={errorId} className="m-0 min-h-4 text-destructive text-xs" role="alert">
+				{hasError && `Not a code. Try ${color}.`}
+			</p>
 		</div>
 	);
 }

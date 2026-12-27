@@ -1,7 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import {
 	Brush,
 	Circle,
@@ -14,16 +13,11 @@ import {
 	Type,
 } from "lucide-react";
 import { Fragment, useState } from "react";
-import type { PageMarkColor, PageMarkWidth } from "@/services/db/schema";
-import {
-	type DrawTool,
-	MARK_COLOR_KEYS,
-	MARK_COLORS,
-	MARK_WIDTHS,
-	TOOL_GROUPS,
-} from "../pages/marks/mark-model";
+import { useTight } from "@/hooks/use-tight";
+import { type DrawTool, TOOL_GROUPS } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { DoneButton, UndoRedo } from "./draw-header-actions";
+import { StyleButton } from "./draw-style-button";
 
 // The Marker draws freehand; Highlight (selection bar, Highlighter icon) marks a PDF's text.
 const markerHint = (hasText: boolean) =>
@@ -38,95 +32,6 @@ const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
 	arrow: { label: "Arrow", Icon: MoveUpRight },
 	text: { label: "Text", Icon: Type },
 };
-const COLOR_LABELS: Record<PageMarkColor, string> = {
-	yellow: "Yellow",
-	green: "Green",
-	blue: "Blue",
-	pink: "Pink",
-};
-const WIDTH_LABELS: Record<PageMarkWidth, string> = {
-	thin: "Thin",
-	medium: "Medium",
-	thick: "Thick",
-};
-const WIDTH_PX: Record<PageMarkWidth, number> = { thin: 2, medium: 4, thick: 8 };
-function ColourDot({ color }: { color: PageMarkColor }) {
-	return (
-		<span
-			aria-hidden
-			className="inline-block size-5 rounded-full ring-1 ring-foreground/20"
-			style={{ background: MARK_COLORS[color] }}
-		/>
-	);
-}
-
-function StylePicker({ drawing }: { drawing: PageDrawing }) {
-	const { color, width } = drawing.style;
-	return (
-		<div className="flex flex-col gap-3">
-			<fieldset className="flex gap-1">
-				<legend className="sr-only">Colour</legend>
-				{MARK_COLOR_KEYS.map((key) => (
-					<IconButton
-						key={key}
-						aria-label={COLOR_LABELS[key]}
-						aria-pressed={key === color}
-						onClick={() => drawing.setStyle({ color: key })}
-						className="aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"
-						data-testid={`draw-color-${key}`}
-					>
-						<ColourDot color={key} />
-					</IconButton>
-				))}
-			</fieldset>
-			<fieldset className="flex gap-1">
-				<legend className="sr-only">Width</legend>
-				{MARK_WIDTHS.map((key) => (
-					<IconButton
-						key={key}
-						aria-label={WIDTH_LABELS[key]}
-						aria-pressed={key === width}
-						onClick={() => drawing.setStyle({ width: key })}
-						className="aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"
-						data-testid={`draw-width-${key}`}
-					>
-						<span
-							aria-hidden
-							className="block w-5 rounded-full bg-foreground"
-							style={{ height: WIDTH_PX[key] }}
-						/>
-					</IconButton>
-				))}
-			</fieldset>
-		</div>
-	);
-}
-
-function StyleButton({
-	drawing,
-	side,
-	className,
-}: {
-	drawing: PageDrawing;
-	side: "top" | "right";
-	className?: string;
-}) {
-	const { color, width } = drawing.style;
-	const label = `Colour and width: ${COLOR_LABELS[color]}, ${WIDTH_LABELS[width].toLowerCase()}`;
-	return (
-		<Popover>
-			<PopoverTrigger asChild>
-				<IconButton aria-label={label} title={label} className={className} data-testid="draw-style">
-					<ColourDot color={color} />
-				</IconButton>
-			</PopoverTrigger>
-			<PopoverContent side={side} align="center" sideOffset={8} className="w-auto p-2">
-				<StylePicker drawing={drawing} />
-			</PopoverContent>
-		</Popover>
-	);
-}
-
 /** `hasText`: the pages have text to select, so the Marker's hint points to Highlight. */
 type ToolsProps = { drawing: PageDrawing; hasText: boolean };
 
@@ -138,7 +43,7 @@ function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool })
 			title={tool === "highlighter" ? markerHint(hasText) : label}
 			aria-pressed={drawing.style.tool === tool}
 			onClick={() => drawing.setStyle({ tool })}
-			className="aria-pressed:bg-muted aria-pressed:text-foreground"
+			className="aria-pressed:bg-muted aria-pressed:text-foreground aria-pressed:ring-2 aria-pressed:ring-foreground/60"
 			data-testid={`draw-tool-${tool}`}
 		>
 			<Icon aria-hidden />
@@ -172,24 +77,26 @@ export function DrawRail({ drawing, hasText }: ToolsProps) {
 /** A phone's tool chip: the tools open in a sheet, all eight too many for a popover. */
 function ToolSheet({ drawing, hasText }: ToolsProps) {
 	const [isOpen, setOpen] = useState(false);
+	const grid = useTight();
 	const { label, Icon } = TOOLS[drawing.style.tool];
 	return (
 		<>
 			<Button
 				variant="outline"
 				aria-label={`Tool: ${label}`}
+				className="group-data-tight/dock:w-[44px] group-data-tight/dock:px-0!"
 				onClick={() => setOpen(true)}
 				data-testid="draw-tool"
 			>
 				<Icon aria-hidden data-icon="inline-start" />
-				{label}
+				<span className="group-data-tight/dock:hidden">{label}</span>
 			</Button>
 			<Drawer open={isOpen} onOpenChange={setOpen}>
 				<DrawerContent aria-describedby={undefined} data-testid="draw-tool-sheet">
 					<DrawerHeader>
 						<DrawerTitle>Tool</DrawerTitle>
 					</DrawerHeader>
-					<div className="grid grid-cols-4 gap-2 px-4 pb-3">
+					<div ref={grid} className="grid grid-cols-4 gap-2 px-4 pb-3 data-tight:grid-cols-2">
 						{TOOL_GROUPS.flat().map((tool) => {
 							const { label, Icon } = TOOLS[tool];
 							return (
@@ -201,7 +108,7 @@ function ToolSheet({ drawing, hasText }: ToolsProps) {
 										drawing.setStyle({ tool });
 										setOpen(false);
 									}}
-									className="h-auto min-h-16 flex-col gap-1 py-2 aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"
+									className="h-auto min-h-16 flex-col gap-1 px-1 py-2 aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"
 									data-testid={`draw-tool-${tool}`}
 								>
 									<Icon aria-hidden />
@@ -219,20 +126,26 @@ function ToolSheet({ drawing, hasText }: ToolsProps) {
 	);
 }
 
+/** Icons grow with large text; in the dock they give that room back, down to a touch target. */
+const SHRINKS = "min-w-[44px] shrink";
+
 /** A phone's tools in place of the page bar: tool, colour and width, undo, redo and Done. */
 export function DrawDock({ drawing, hasText }: ToolsProps) {
+	const dock = useTight(drawing.style.tool);
 	return (
 		<div
+			ref={dock}
 			role="toolbar"
 			aria-label="Drawing tools"
-			className="flex items-center gap-1 border-border border-t bg-background px-2 pt-1"
+			// ui-rules-allow: off-grid-spacing -- px: rem spacing would grow with the text that has no room (LESE-432.5)
+			className="group/dock flex items-center gap-1 border-border border-t bg-background px-2 pt-1 data-tight:gap-[4px] data-tight:px-[8px]"
 			style={{ paddingBottom: "calc(var(--safe-bottom) + 4px)" }}
 			data-testid="draw-dock"
 		>
 			<ToolSheet drawing={drawing} hasText={hasText} />
-			<StyleButton drawing={drawing} side="top" />
+			<StyleButton drawing={drawing} side="top" className={SHRINKS} />
 			<div className="flex-1" />
-			<UndoRedo drawing={drawing} />
+			<UndoRedo drawing={drawing} className={SHRINKS} />
 			<DoneButton drawing={drawing} />
 		</div>
 	);

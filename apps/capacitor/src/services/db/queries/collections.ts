@@ -394,10 +394,11 @@ export async function restoreEmptiedSeries(
 	collectionId: string,
 	seriesKey: string,
 	now = serverNow(),
+	cover: Partial<Pick<Collection, "coverBookId" | "coverImage">> = {},
 ): Promise<void> {
 	await db
 		.update(collections)
-		.set({ deleted: false, seriesKey, updatedAt: now })
+		.set({ deleted: false, seriesKey, ...cover, updatedAt: now })
 		.where(
 			and(
 				eq(collections.id, collectionId),

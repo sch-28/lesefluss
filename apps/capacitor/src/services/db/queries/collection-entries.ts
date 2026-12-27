@@ -137,6 +137,14 @@ export async function removeCollectionEntry(id: string, now = serverNow()): Prom
 		.where(and(eq(collectionEntries.id, id), eq(collectionEntries.deleted, false)));
 }
 
+/** Undoes `removeCollectionEntry`; the entry kept its #N and position. */
+export async function restoreCollectionEntry(id: string, now = serverNow()): Promise<void> {
+	await db
+		.update(collectionEntries)
+		.set({ deleted: false, updatedAt: now })
+		.where(eq(collectionEntries.id, id));
+}
+
 export type EntryOrder = { entryId: string; seriesIndex: number | null; position: number | null };
 
 /** Writes #N and manual positions of a collection's entries, as `setMembershipOrder` does for books. */

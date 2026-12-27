@@ -1,7 +1,15 @@
 import { and, desc, eq, isNull, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { db } from "../db/index";
 import { bookmarks, books, type GlossaryEntry, glossaryEntries, highlights } from "../db/schema";
-import { excerpt, likePattern, type Marked, markMatches, normalizeQuery } from "./marked";
+import {
+	excerpt,
+	likePattern,
+	type Marked,
+	markAny,
+	markMatches,
+	normalizeQuery,
+	queryWords,
+} from "./marked";
 
 export type SearchKind = "book" | "text" | "highlight" | "bookmark" | "glossary";
 
@@ -58,7 +66,11 @@ export const KIND_LIMIT = 500;
 const contains = (column: SQLWrapper, pattern: string): SQL =>
 	sql`${column} LIKE ${pattern} ESCAPE '\\'`;
 
+/** A book matches when every word is in its title or its author, so the two can be typed together.
+ *  The query as typed, in one of the two, comes first. */
 async function searchBooks(query: string, pattern: string): Promise<SearchResult[]> {
+	const words = queryWords(query);
+	const asTyped = sql`(${contains(books.title, pattern)} OR ${contains(books.author, pattern)})`;
 	const rows = await db
 		.select({
 			id: books.id,
@@ -71,22 +83,31 @@ async function searchBooks(query: string, pattern: string): Promise<SearchResult
 			and(
 				eq(books.deleted, false),
 				isNull(books.seriesId),
-				or(contains(books.title, pattern), contains(books.author, pattern)),
+				...words.map((word) => {
+					const wordPattern = likePattern(word);
+					return or(contains(books.title, wordPattern), contains(books.author, wordPattern));
+				}),
 			),
 		)
-		.orderBy(desc(books.lastRead), desc(books.addedAt))
+		.orderBy(sql`coalesce(${asTyped}, 0) DESC`, desc(books.lastRead), desc(books.addedAt))
 		.limit(KIND_LIMIT);
-	return rows.map((r) => ({
-		kind: "book",
-		id: r.id,
-		bookId: r.id,
-		bookTitle: r.title,
-		title: markMatches(r.title, query),
-		sub: r.author ? markMatches(r.author, query) : null,
-		detail: null,
-		word: null,
-		date: r.lastRead,
-	}));
+	return rows.map((r) => {
+		const isAsTyped = [r.title, r.author ?? ""].some(
+			(text) => markMatches(text, query).matches.length > 0,
+		);
+		const terms = isAsTyped ? [query] : words;
+		return {
+			kind: "book",
+			id: r.id,
+			bookId: r.id,
+			bookTitle: r.title,
+			title: markAny(r.title, terms),
+			sub: r.author ? markAny(r.author, terms) : null,
+			detail: null,
+			word: null,
+			date: r.lastRead,
+		};
+	});
 }
 
 async function searchHighlights(query: string, pattern: string): Promise<SearchResult[]> {

@@ -130,7 +130,7 @@ function TextOriginals({ files }: { files: OriginalListResponse }) {
 				</Button>
 			</div>
 			<p className="mt-1 px-4 text-muted-foreground text-xs">
-				The EPUB, TXT and other files your text books came from, so any of your devices can download
+				The EPUB, PDF and other files your text books came from, so any of your devices can download
 				them. They are removed first when space runs low; your books stay readable, and removing
 				keeps them on the devices that have them.
 			</p>

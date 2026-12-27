@@ -33,13 +33,19 @@ describe("landTextOriginal (LESE-397.6)", () => {
 		getBook.mockResolvedValue({ deleted: false, filePath: null, sourceSha256: "abc" });
 		const file = kept();
 		expect(await landTextOriginal("b1", file, "epub", backend)).toBe("attached");
-		expect(recordOriginal).toHaveBeenCalledWith("b1", {
-			filePath: "originals/abc.epub",
-			sha256: "abc",
-			format: "epub",
-		});
+		expect(recordOriginal).toHaveBeenCalledWith(
+			"b1",
+			{ filePath: "originals/abc.epub", sha256: "abc", format: "epub" },
+			undefined,
+		);
 		expect(releaseOriginal).not.toHaveBeenCalled();
 		expect(file.done).toHaveBeenCalled();
+	});
+
+	it("makes the book a PDF once its PDF is here, so its pages are offered (LESE-432.7 ac-2)", async () => {
+		getBook.mockResolvedValue({ deleted: false, filePath: null, sourceSha256: "abc" });
+		await landTextOriginal("b1", kept(), "pdf", backend);
+		expect(recordOriginal).toHaveBeenCalledWith("b1", expect.anything(), "pdf");
 	});
 
 	it("releases a different file and never records it", async () => {

@@ -40,7 +40,7 @@ export function usePageBookmarks(
 	const { data: bookmarks = NO_BOOKMARKS } = queryHooks.useBookmarks(bookId);
 	const { mutate: toggleOnScreen } = queryHooks.useToggleBookmark();
 	const { mutate: rename } = queryHooks.useRenameBookmark();
-	const { mutate: remove } = queryHooks.useDeleteBookmark();
+	const remove = queryHooks.useDeleteBookmark();
 	const from = span?.from ?? null;
 	const to = span?.to ?? null;
 	const toggle = useCallback(() => {

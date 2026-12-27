@@ -1,6 +1,7 @@
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { IS_WEB } from "../../utils/platform";
+import { commitRemovals } from "../db/hooks/undoable-removal";
 import { getAllBooks } from "../db/queries/books";
 import {
 	getAllHighlights,
@@ -60,6 +61,7 @@ function collectionTitle(scope: ExportScope, seriesMap: Map<string, Series>): st
 }
 
 async function fetchHighlightsByScope(scope: ExportScope): Promise<Highlight[]> {
+	await commitRemovals();
 	if (scope.type === "all") return getAllHighlights();
 	if (scope.type === "book") return getHighlightsByBook(scope.id);
 	const chapters = await getSeriesChapters(scope.id);

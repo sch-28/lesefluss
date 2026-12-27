@@ -172,6 +172,7 @@ export function PageChrome({
 						position={position}
 						pageOf={pageOf}
 						view={view}
+						pages={pages}
 					/>
 				)}
 			</PageSearchHitsContext.Provider>

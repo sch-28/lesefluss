@@ -80,7 +80,7 @@ const OrderedCollectionView: React.FC<Props> = ({
 	const members = queryHooks.useCollectionMembers(collection.id);
 	const entries = queryHooks.useCollectionEntries(collection.id);
 	const reorder = queryHooks.useReorderCollection();
-	const remove = queryHooks.useRemoveBooksFromCollection();
+	const removeFrom = queryHooks.useRemoveFromCollection();
 	const isSeries = collection.seriesKey !== null;
 	const noun = isSeries ? "series" : "collection";
 
@@ -298,7 +298,7 @@ const OrderedCollectionView: React.FC<Props> = ({
 						destructive: true,
 						onSelect: () => {
 							if (menuRow)
-								remove.mutate({ collectionId: collection.id, bookIds: [menuRow.book.id] });
+								removeFrom(collection, { title: menuRow.book.title, bookId: menuRow.book.id });
 						},
 					},
 				]}

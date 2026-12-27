@@ -541,8 +541,7 @@ resets it to untested.
 ### Place
 
 Where a book's own file is stored: this device, Lesefluss cloud, or an S3 connection and a path
-in it (`sourceConnectorId` + `sourcePath`), shown as **Stored in** in Book details (`storedPlaceOf`;
-a text book's row says **Original file**, since its text syncs on its own).
+in it (`sourceConnectorId` + `sourcePath`), shown as **Original file** in Book details (`storedPlaceOf`).
 A friend's copy and a text without a file have none. **Move** writes the file to the new place,
 checks its fingerprint there, re-points the book and only then frees the old copy, so a failed or
 cut-off move leaves the old place as the truth. A move is refused before it starts when a friend
@@ -567,7 +566,7 @@ cleared once the cloud holds the file.
 
 ### Originals
 
-A text book's kept original (EPUB, TXT, Markdown, HTML, FB2, DOCX, MOBI, AZW3) sent to Lesefluss cloud unasked on import.
+A text book's kept original (EPUB, PDF, Markdown, HTML, FB2, DOCX, MOBI, AZW3) sent to Lesefluss cloud unasked on import.
 It is a lower tier inside the content quota (`yields`): it never takes space text, images or a page
 book's file need, and is freed first when they need room. Settings → Lesefluss cloud shows its total
 with Remove all. _Avoid_: Original files.

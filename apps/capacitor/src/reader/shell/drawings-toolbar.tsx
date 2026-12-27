@@ -20,32 +20,34 @@ export function DrawingsToolbar({
 	const { marks, isHidden, toggleHidden } = drawing;
 	const bookId = firstPage === undefined ? undefined : marks.marksOn(firstPage)[0]?.bookId;
 	return (
-		<div className="flex items-center gap-3 border-border border-b px-5 py-2">
-			<p className="m-0 min-w-0 flex-1 text-muted-foreground text-sm">
+		<div className="flex flex-wrap items-center gap-3 border-border border-b px-5 py-2">
+			<p className="m-0 flex-1 basis-20 text-muted-foreground text-sm">
 				{isHidden ? "Hidden on all your devices" : "Shown on all your devices"}
 			</p>
-			<Button
-				variant="outline"
-				size="sm"
-				aria-pressed={isHidden}
-				onClick={toggleHidden}
-				data-testid="drawings-hide"
-			>
-				{isHidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-				{isHidden ? "Show drawings" : "Hide drawings"}
-			</Button>
-			{bookId && (
+			<div className="flex flex-wrap gap-3">
 				<Button
 					variant="outline"
 					size="sm"
-					aria-label="Export with drawings"
-					onClick={() => void exportBook(bookId)}
-					data-testid="drawings-export"
+					aria-pressed={isHidden}
+					onClick={toggleHidden}
+					data-testid="drawings-hide"
 				>
-					<FilePen aria-hidden />
-					Export
+					{isHidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+					{isHidden ? "Show drawings" : "Hide drawings"}
 				</Button>
-			)}
+				{bookId && (
+					<Button
+						variant="outline"
+						size="sm"
+						aria-label="Export with drawings"
+						onClick={() => void exportBook(bookId)}
+						data-testid="drawings-export"
+					>
+						<FilePen aria-hidden />
+						Export
+					</Button>
+				)}
+			</div>
 		</div>
 	);
 }

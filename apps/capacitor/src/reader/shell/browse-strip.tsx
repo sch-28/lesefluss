@@ -1,7 +1,6 @@
 import { Compass } from "lucide-react";
 import { BrowseButtons, type BrowseButtonsProps as Props } from "./browse-buttons";
-
-export const BROWSING_LABEL = "Browsing · not saved";
+import { BrowsingTitle } from "./browsing-title";
 
 export function wordPercent(word: number, wordCount: number) {
 	return wordCount > 0 ? Math.min(100, (word / wordCount) * 100) : 0;
@@ -21,8 +20,9 @@ export function BrowseStrip(props: Props) {
 		>
 			<span className="reader-browse-strip-label" aria-hidden>
 				<Compass />
-				<span className="sm:hidden">Browsing</span>
-				<span className="max-sm:hidden">{BROWSING_LABEL}</span>
+				<span>
+					<BrowsingTitle />
+				</span>
 			</span>
 			<BrowseButtons {...props} />
 		</fieldset>

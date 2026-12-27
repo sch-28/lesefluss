@@ -4,7 +4,8 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import type { PositionController } from "../position/types";
-import { BROWSING_LABEL, BrowseBarRow, BrowseStrip } from "./browse-strip";
+import { BrowseBarRow, BrowseStrip } from "./browse-strip";
+import { BrowsingTitle } from "./browsing-title";
 import { percentOf, spotsToAsk } from "./leave-spots";
 import type { BookOutline } from "./outline";
 
@@ -76,7 +77,7 @@ export function useBrowseChrome(
 	return {
 		ask,
 		barRow,
-		title: barRow ? BROWSING_LABEL : undefined,
+		title: barRow ? <BrowsingTitle /> : undefined,
 		chrome: (
 			<>
 				{strip}

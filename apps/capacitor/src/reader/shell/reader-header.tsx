@@ -33,7 +33,7 @@ export type HeaderProps = {
 };
 
 type Props = Omit<HeaderProps, "fold"> & {
-	title?: string;
+	title?: ReactNode;
 	columnPx: number;
 	/** A web serial's previous and next chapter, after Back. */
 	seriesNav: ReactNode;

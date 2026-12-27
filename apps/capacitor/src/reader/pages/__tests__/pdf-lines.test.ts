@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type { PDFPageProxy } from "pdfjs-dist";
 import { describe, expect, it } from "vitest";
+import { glyphsOf } from "../glyph-advances";
 import { linesOfPage } from "../pdf-lines";
 
 const item = (str: string, x: number, y: number, width: number, fontName = "g_f1") => ({
@@ -11,7 +12,10 @@ const item = (str: string, x: number, y: number, width: number, fontName = "g_f1
 	height: 12,
 });
 
-function pageOf(items: object[], styles: Record<string, { fontFamily: string }> = {}) {
+function pageOf(
+	items: object[],
+	styles: Record<string, { fontFamily: string; ascent?: number; descent?: number }> = {},
+) {
 	return {
 		getViewport: () => ({
 			width: 600,
@@ -33,9 +37,36 @@ describe("a PDF page's lines", () => {
 		expect(line.runs?.map((run) => run.text)).toEqual(["Hello ", "world"]);
 		const box = line.runs?.[1].rect;
 		expect(box?.x).toBeCloseTo(0.2);
-		expect(box?.y).toBeCloseTo(388 / 800);
+		expect(box?.y).toBeCloseTo((400 - 0.8 * 12) / 800);
 		expect(box?.width).toBeCloseTo(0.1);
-		expect(box?.height).toBeCloseTo(12 / 800);
+		expect(box?.height).toBeCloseTo((1.02 * 12) / 800);
+	});
+
+	it("reach a run's box from the font's ascent down past its descenders (LESE-432.5 ac-1)", async () => {
+		const [line] = await linesOfPage(
+			pageOf([item("spy", 60, 400, 60), item("glass", 120, 400, 60, "g_f2")], {
+				g_f1: { fontFamily: "serif", ascent: 0.9, descent: -0.21 },
+				g_f2: { fontFamily: "serif", ascent: 0.7, descent: -0.3 },
+			}),
+		);
+		for (const run of line.runs ?? []) {
+			expect(run.rect.y).toBeCloseTo((400 - 0.9 * 12) / 800);
+			expect(run.rect.y + run.rect.height).toBeCloseTo((400 + 0.3 * 12) / 800);
+		}
+		expect(line.bottom).toBeCloseTo(0.5);
+	});
+
+	it("leave a leader's wide dots out of the words before it, so a word's box stays on it (LESE-432.5 ac-1)", async () => {
+		const [line] = await linesOfPage(
+			pageOf([item("wide . . . . .", 60, 400, 190), item("35", 260, 400, 20)], {
+				g_f1: { fontFamily: "serif" },
+			}),
+			(chars) => chars.map(() => 1),
+		);
+		const run = line.runs?.[0];
+		const word = run && glyphsOf(run, [...run.text])[3];
+		// "35" shows a character 10 wide, so "wide" is 40 wide and ends at 100, not at 60 + 4/14 of 190.
+		expect(((word?.x0 ?? 0) + (word?.width ?? 0)) * 600).toBeCloseTo(100);
 	});
 
 	it("carry each character's advance in the run's font, for word boxes a proportional font fits (LESE-413.8 ac-1)", async () => {

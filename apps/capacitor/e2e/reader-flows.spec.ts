@@ -329,7 +329,12 @@ test.describe("reader flows", () => {
 		await openMenu(page);
 		await expect(page.getByRole("menuitem", { name: "Bookmark here", exact: true })).toBeVisible();
 		await page.keyboard.press("Escape");
-		await expect.poll(() => bookmarkWords(page, bookId), "removing it deletes it").toEqual([]);
+		await expect
+			.poll(() => bookmarkWords(page, bookId), {
+				message: "removing it deletes it once its Undo toast ends",
+				timeout: 15_000,
+			})
+			.toEqual([]);
 
 		expect(await oracleTopWord(page)).toBe(read);
 		expect(await saveRequests(page), "bookmarks write no position").toBe(requests);

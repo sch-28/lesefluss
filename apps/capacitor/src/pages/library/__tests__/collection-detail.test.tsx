@@ -27,8 +27,7 @@ vi.mock("../../../services/db/hooks", () => {
 			useCollectionMembers: () => done(state.members),
 			useCollectionEntries: (id: string | null) => done(id ? state.entries : []),
 			useReorderCollection: () => ({ mutate: reorder }),
-			useRemoveBooksFromCollection: () => ({ mutate: vi.fn() }),
-			useRemoveCollectionEntry: () => ({ mutate: vi.fn() }),
+			useRemoveFromCollection: () => vi.fn(),
 		},
 	};
 });

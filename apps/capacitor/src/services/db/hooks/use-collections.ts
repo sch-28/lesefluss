@@ -15,6 +15,7 @@ import { errorMessage, reportEvent } from "../../telemetry";
 import { queries } from "../queries";
 import type { EntryOrder } from "../queries/collection-entries";
 import type { CollectionEdit, MembershipOrder } from "../queries/collections";
+import type { Collection } from "../schema";
 import { collectionKeys } from "./query-keys";
 
 function useCollections() {
@@ -246,10 +247,51 @@ function useRemoveBooksFromCollection() {
 	);
 }
 
+/**
+ * Takes one book or entry out of a collection, with an Undo toast. Undo revives the same row,
+ * which kept its #N and position; collection rows sync newest-wins, so it beats the removal.
+ */
+function useRemoveFromCollection() {
+	const removeBooks = useRemoveBooksFromCollection();
+	const removeEntry = useRemoveCollectionEntry();
+	const restoreBook = useCollectionMutation(
+		async ({ collection, bookId }: { collection: RemovedFrom; bookId: string }) => {
+			const { id, seriesKey, coverBookId, coverImage } = collection;
+			// Taking a series' last book out deleted the series.
+			if (seriesKey)
+				await queries.restoreEmptiedSeries(id, seriesKey, undefined, { coverBookId, coverImage });
+			await queries.addBooksToCollection(id, [bookId]);
+		},
+	);
+	const restoreEntry = useCollectionMutation((id: string) => queries.restoreCollectionEntry(id));
+	return (
+		collection: RemovedFrom,
+		item: { title: string } & ({ bookId: string } | { entryId: string }),
+	) => {
+		const [removed, undo] =
+			"bookId" in item
+				? [
+						removeBooks.mutateAsync({ collectionId: collection.id, bookIds: [item.bookId] }),
+						() => restoreBook.mutate({ collection, bookId: item.bookId }),
+					]
+				: [removeEntry.mutateAsync(item.entryId), () => restoreEntry.mutate(item.entryId)];
+		// Not a per-call onSuccess: that is lost once the page unmounts, as after a series' last book.
+		removed.then(
+			() =>
+				toast.success(`Removed "${item.title}" from ${collection.name}`, {
+					action: { label: "Undo", onClick: undo },
+				}),
+			() => {},
+		);
+	};
+}
+
+type RemovedFrom = Pick<Collection, "id" | "name" | "seriesKey" | "coverBookId" | "coverImage">;
+
 export const collectionHooks = {
+	useRemoveFromCollection,
 	useCollections,
 	useCollectionEntries,
-	useRemoveCollectionEntry,
 	useCollectionBookIds,
 	useCollectionIdsForBook,
 	useCollectionMemberships,

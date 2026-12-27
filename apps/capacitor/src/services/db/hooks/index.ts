@@ -230,7 +230,7 @@ export const queryHooks = {
 	useSeriesMemberships: collectionHooks.useSeriesMemberships,
 	useCollectionMembers: collectionHooks.useCollectionMembers,
 	useCollectionEntries: collectionHooks.useCollectionEntries,
-	useRemoveCollectionEntry: collectionHooks.useRemoveCollectionEntry,
+	useRemoveFromCollection: collectionHooks.useRemoveFromCollection,
 	/** Mutation: books into a collection or a new series, with their #N. */
 	useAddNumberedBooks: collectionHooks.useAddNumberedBooks,
 	useCreateCollection: collectionHooks.useCreateCollection,

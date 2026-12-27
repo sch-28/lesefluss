@@ -1,6 +1,9 @@
 import { pageTextLines } from "@lesefluss/book-import/parsers/pdf";
 import type { PDFPageProxy } from "pdfjs-dist";
-import { type MeasureChars, pageRun } from "./glyph-advances";
+import type { MeasureChars } from "./char-widths";
+import { pageRun } from "./glyph-advances";
+import { glyphExtent } from "./glyph-extent";
+import { fontScales } from "./leader-dots";
 import type { PageLine, PageRect } from "./page-content";
 
 /** A page's text lines with their box as fractions of the page's height, top first. */
@@ -18,14 +21,17 @@ export async function linesOfPage(page: PDFPageProxy, measure?: MeasureChars): P
 			height: Math.abs(y2 - y1) / viewport.height,
 		};
 	};
+	const scales = fontScales(lines, styles, measure);
 	return lines.map(({ y, height, text, runs }) => {
 		const baseline = viewport.convertToViewportPoint(0, y)[1] / viewport.height;
+		const { ascent, descent } = glyphExtent(runs, styles);
 		return {
 			top: Math.max(0, baseline - height / viewport.height),
 			bottom: baseline,
 			text,
 			runs: runs.map((run) => {
-				const shown = pageRun(run, rectOf(run.x, y, run.width, height), styles, measure);
+				const box = rectOf(run.x, y - descent * height, run.width, (ascent + descent) * height);
+				const shown = pageRun(run, box, styles, measure, (scales.get(run.font) ?? 0) * height);
 				return run.spaced ? { ...shown, spaced: true } : shown;
 			}),
 		};

@@ -196,7 +196,7 @@ const Library: React.FC = () => {
 	const membershipDetailsQuery = queryHooks.useMembershipDetails();
 	const activeCollection = collectionsQuery.data?.find((c) => c.id === collectionId);
 	const isOrderedView = !!activeCollection?.ordered;
-	const removeFromCollection = queryHooks.useRemoveBooksFromCollection();
+	const removeFromCollection = queryHooks.useRemoveFromCollection();
 	const smart = useSmartShelves();
 	const activeShelf = shelfId ? smart.shelves.find((s) => s.id === shelfId) : undefined;
 	const updateShelf = queryHooks.useUpdateSmartShelf();
@@ -415,10 +415,7 @@ const Library: React.FC = () => {
 							label: `Remove from ${activeCollection.name}`,
 							icon: FolderMinus,
 							onSelect: () =>
-								removeFromCollection.mutate({
-									collectionId: activeCollection.id,
-									bookIds: [book.id],
-								}),
+								removeFromCollection(activeCollection, { title: book.title, bookId: book.id }),
 						},
 					]
 				: []),

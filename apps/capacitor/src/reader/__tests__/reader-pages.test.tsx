@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	markBookFinished: vi.fn(async () => true),
 }));
 
@@ -247,10 +247,10 @@ describe("a book of pages in the reader", () => {
 		await act(async () => {
 			dispatchCommandKey(new KeyboardEvent("keydown", { key: "b", cancelable: true }));
 		});
-		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith("scan-bookmark", 1000, 1999);
+		expect(db.addBookmark).toHaveBeenLastCalledWith({ bookId: "scan-bookmark", word: 1000 });
 		await click(view.getButton("Bookmark"));
 		for (let i = 0; i < 20; i++) await flush();
-		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledTimes(2);
+		expect(db.addBookmark).toHaveBeenCalledTimes(2);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 

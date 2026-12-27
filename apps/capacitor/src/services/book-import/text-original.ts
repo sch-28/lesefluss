@@ -25,7 +25,8 @@ export async function landTextOriginal(
 		else if (book && !book.deleted && book.sourceSha256 !== kept.sha256) outcome = "different";
 		else if (book && !book.deleted) {
 			const stored = { filePath: kept.filePath, sha256: kept.sha256, format };
-			if (await recordOriginal(bookId, stored)) {
+			// A synced book's format is "txt"; its pages are offered for a "pdf".
+			if (await recordOriginal(bookId, stored, format === "pdf" ? "pdf" : undefined)) {
 				void queryClient.invalidateQueries({ queryKey: bookKeys.detail(bookId), exact: true });
 				return "attached";
 			}

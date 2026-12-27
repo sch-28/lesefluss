@@ -8,7 +8,8 @@ export const RatingInput: React.FC<{
 	onRate: (rating: number) => void;
 }> = ({ rating, onRate }) => (
 	<fieldset
-		className="m-0 flex min-w-0 items-center justify-center gap-1 border-0 p-0"
+		// The empty slot before the stars is as wide as the number's after them, so the stars sit in the middle.
+		className="m-0 flex min-w-0 items-center justify-center gap-1 border-0 p-0 before:-mr-1 before:w-11"
 		aria-label={
 			rating === null ? "Not rated" : `Rated ${ratingStars(rating)} out of ${RATING_STARS}`
 		}

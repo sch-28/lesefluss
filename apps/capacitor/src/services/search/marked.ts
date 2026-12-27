@@ -19,10 +19,20 @@ export function likePattern(query: string): string {
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+export function queryWords(query: string): string[] {
+	return [...new Set(query.split(/\s+/).filter(Boolean))];
+}
+
 export function markMatches(text: string, query: string): Marked {
-	if (!query) return { text, matches: [] };
+	return markAny(text, [query]);
+}
+
+/** Marks each of `terms`; where two start at the same letter, the longer one. */
+export function markAny(text: string, terms: string[]): Marked {
+	const wanted = terms.filter(Boolean).sort((a, b) => b.length - a.length);
+	if (wanted.length === 0) return { text, matches: [] };
 	const matches: [number, number][] = [];
-	for (const m of text.matchAll(new RegExp(literal(query), "giu"))) {
+	for (const m of text.matchAll(new RegExp(wanted.map(literal).join("|"), "giu"))) {
 		matches.push([m.index, m.index + m[0].length]);
 	}
 	return { text, matches };

@@ -2,6 +2,7 @@ import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import journal from "../../../drizzle/meta/_journal.json";
 import { log } from "../../utils/log";
 import { type BlobBackend, blobBackend, bookImageBytes } from "../blobs";
+import { commitRemovals } from "../db/hooks/undoable-removal";
 import { queries } from "../db/queries";
 import { getBookContent, getBookImages, getBookWordIndexJson } from "../db/queries/books";
 import { getLivePageMarks } from "../db/queries/page-marks";
@@ -121,6 +122,7 @@ export async function writeBackup(
 	options: WriteBackupOptions,
 ): Promise<BackupManifest> {
 	const { signal, onProgress, openOriginal } = options;
+	await commitRemovals();
 	const [
 		books,
 		settings,

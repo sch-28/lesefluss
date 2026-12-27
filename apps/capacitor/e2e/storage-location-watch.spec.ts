@@ -124,7 +124,7 @@ for (const viewport of [
 			);
 			await goTo(page, "/tabs/library/book/$id", { id: bookId });
 			const row = page.getByTestId("stored-in");
-			await expect(row).toContainText("Stored in");
+			await expect(row).toContainText("Original file");
 			await expect(row).toContainText(`Test bucket · ${path}`);
 			await page.screenshot({ path: test.info().outputPath("file-location.png"), fullPage: true });
 			expect(bucket.methods.every((m) => m === "GET" || m === "HEAD")).toBe(true);

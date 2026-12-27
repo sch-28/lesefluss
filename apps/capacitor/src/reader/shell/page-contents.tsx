@@ -2,6 +2,7 @@ import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import type { Book, Chapter } from "@/services/db/schema";
 import { sourceFormatOf } from "@/services/page-books";
+import type { PageRenderer } from "../pages/page-renderer";
 import type { PageNav } from "./layout-views/pages";
 import { usePageDrawingsTab } from "./page-drawings-list";
 import { usePageHighlightsTab } from "./page-highlights-tab";
@@ -19,6 +20,7 @@ export function PageContents({
 	position,
 	pageOf,
 	view,
+	pages,
 }: {
 	book: Book;
 	chapters: Chapter[];
@@ -28,6 +30,8 @@ export function PageContents({
 	position: number;
 	pageOf: (word: number) => number;
 	view: PageNav;
+	/** The pages as shown. */
+	pages: PageRenderer | null;
 }) {
 	return (
 		<AnnotationsSheet
@@ -52,7 +56,7 @@ export function PageContents({
 			onAddEntry={noop}
 			{...usePageHighlightsTab(book, view)}
 			keepsContentsTab={sourceFormatOf(book) === "pdf"}
-			drawings={usePageDrawingsTab(view.jumpTo)}
+			drawings={usePageDrawingsTab(view.jumpTo, pages)}
 		/>
 	);
 }

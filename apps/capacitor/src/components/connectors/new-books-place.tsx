@@ -165,7 +165,7 @@ function PlaceChoice({
 			id: "device",
 			title: "This device",
 			sub: isSignedIn
-				? "Stays here. Your other devices read its text but can't open a PDF or comic."
+				? "Text books, such as EPUBs, still sync to your other devices, with their file while there is space. Comics and scanned PDFs stay here."
 				: "Stays here.",
 			place: { kind: "device" },
 		},

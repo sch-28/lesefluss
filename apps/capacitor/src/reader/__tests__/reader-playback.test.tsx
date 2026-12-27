@@ -26,7 +26,7 @@ const db = vi.hoisted(() => ({
 	getHighlights: vi.fn(async () => []),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
@@ -511,7 +511,7 @@ describe("RSVP on the reader", () => {
 		await during(view, () => rsvpView.report?.(7, false));
 		const bookmark = allCommands().find((c) => c.id === "reader.bookmark");
 		await during(view, () => bookmark?.run());
-		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledWith(bookId, 7, 7);
+		expect(db.addBookmark).toHaveBeenCalledWith({ bookId, word: 7 });
 	});
 
 	it("Look up on the word shown opens the dictionary in the book's language", async () => {

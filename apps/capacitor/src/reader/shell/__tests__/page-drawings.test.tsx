@@ -9,8 +9,10 @@ import type { MarksIO, MarksStore } from "../../pages/marks/marks-store";
 import { PageDrawingContext } from "../../pages/marks/page-drawing";
 import { PageMarksLayer } from "../../pages/marks/page-marks-layer";
 import { useDrawingState } from "../../pages/marks/use-drawing-state";
+import type { PageRenderer } from "../../pages/page-renderer";
 import type { PageNav } from "../layout-views/pages";
 import { PageContents } from "../page-contents";
+import { DrawDock } from "../page-drawing-controls";
 
 const exporting = vi.hoisted(() => ({
 	getBook: vi.fn(async (id: string) => ({ id })),
@@ -84,6 +86,7 @@ const buttonNamed = (name: string) =>
 function Reader({
 	seeds,
 	onJumpPage = () => {},
+	pages = null,
 	onKeep = () => {},
 	onStore = () => {},
 	isOpen = true,
@@ -91,6 +94,7 @@ function Reader({
 	seeds: Seed[];
 	isOpen?: boolean;
 	onJumpPage?: (page: number) => void;
+	pages?: PageRenderer | null;
 	onKeep?: (hidden: boolean) => void;
 	onStore?: (store: MarksStore) => void;
 }) {
@@ -118,6 +122,7 @@ function Reader({
 				position={0}
 				pageOf={() => 0}
 				view={{ jumpTo: onJumpPage, api: { goToWord: () => {} } } as unknown as PageNav}
+				pages={pages}
 			/>
 		</PageDrawingContext.Provider>
 	);
@@ -154,7 +159,28 @@ describe("the notes list's drawings", () => {
 		expect(rows[1].querySelector("b")).toBeNull();
 
 		await click(rows[1]);
-		expect(onJumpPage).toHaveBeenCalledWith(11);
+		expect(onJumpPage, "with how far down the page its drawing starts").toHaveBeenCalledWith(
+			11,
+			0.01,
+		);
+	});
+
+	it("LESE-432.5 ac-5: a row's jump counts from the top of a page shown with cropped margins", async () => {
+		const onJumpPage = vi.fn();
+		let crop: { x: number; y: number; width: number; height: number } | null = null;
+		const pages = {
+			measure: async () => {
+				crop = { x: 0, y: 0.1, width: 1, height: 0.5 };
+				return { width: 1, height: 1 };
+			},
+			cropOf: () => crop,
+		} as unknown as PageRenderer;
+		await openReader({ onJumpPage, pages, seeds: [{ page: 4, shape: note("Low") }] });
+		await click(all('[data-testid="drawings-page"]')[0]);
+		await flush();
+		expect(onJumpPage).toHaveBeenCalledTimes(1);
+		expect(onJumpPage.mock.calls[0][0]).toBe(4);
+		expect(onJumpPage.mock.calls[0][1]).toBeCloseTo(0.2);
 	});
 
 	it("hides every mark and shows them again unchanged, kept with the book", async () => {
@@ -187,6 +213,21 @@ describe("the notes list's drawings", () => {
 		expect(onKeep).toHaveBeenLastCalledWith(false);
 		expect([shapes(), notes()]).toEqual([1, 1]);
 		expect(store?.marksOn(0)).toEqual(before);
+	});
+});
+
+describe("the drawing dock", () => {
+	function Dock() {
+		const options = { options: DEFAULT_PAGE_OPTIONS, change: () => {} };
+		return <DrawDock drawing={useDrawingState("b", options, undefined, NO_IO)} hasText />;
+	}
+
+	it("LESE-432.5 ac-4: while colour and width are open the pages take no press, so closing them draws nothing", async () => {
+		view = await render(<Dock />);
+		await click(document.body.querySelector('[data-testid="draw-style"]') as HTMLElement);
+		await flush();
+		expect(document.body.querySelector('[data-testid="draw-color-blue"]')).not.toBeNull();
+		expect(document.body.style.pointerEvents).toBe("none");
 	});
 });
 

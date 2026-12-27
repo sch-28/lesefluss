@@ -26,7 +26,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	getMembershipDetails: vi.fn(async () => new Map()),
 	getCollectionMembers: vi.fn(async () => [] as unknown[]),
 	getCollectionEntries: vi.fn(async () => []),
@@ -580,29 +580,24 @@ describe("a PDF's pages in the reader", () => {
 				dispatchCommandKey(new KeyboardEvent("keydown", { key: "b", cancelable: true }));
 			});
 		await pressB();
-		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith(
-			"pdf-bookmark",
-			0,
-			2 * WORDS_PER_PAGE - 1,
-		);
+		expect(db.addBookmark).toHaveBeenLastCalledWith({ bookId: "pdf-bookmark", word: 0 });
 		await click(view.getButton("Next page"));
 		for (let i = 0; i < 20; i++) await flush();
 		expect(view.getButton("Bookmark").disabled, "kept in place, so the header holds still").toBe(
 			true,
 		);
 		await pressB();
-		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledOnce();
+		expect(db.addBookmark).toHaveBeenCalledOnce();
 		await click(view.getButton("Next page"));
 		for (let i = 0; i < 20; i++) await flush();
 		const saves = db.writeReaderPosition.mock.calls.length;
 		await click(view.getButton("Bookmark"));
 		for (let i = 0; i < 20; i++) await flush();
 		expect(db.writeReaderPosition).toHaveBeenCalledTimes(saves);
-		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith(
-			"pdf-bookmark",
-			2 * WORDS_PER_PAGE,
-			3 * WORDS_PER_PAGE - 1,
-		);
+		expect(db.addBookmark).toHaveBeenLastCalledWith({
+			bookId: "pdf-bookmark",
+			word: 2 * WORDS_PER_PAGE,
+		});
 	});
 
 	it("C9e: an unlinked page says the place stays, saves nothing, and turning back onto linked pages saves again", async () => {

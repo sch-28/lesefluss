@@ -22,7 +22,7 @@ vi.mock("@/services/db/hooks", () => ({
 		useHighlights: () => ({ data: db.highlights }),
 		useAddHighlight: () => ({ mutate: db.add }),
 		useUpdateHighlight: () => ({ mutate: db.update }),
-		useDeleteHighlight: () => ({ mutate: db.remove }),
+		useDeleteHighlight: () => db.remove,
 	},
 }));
 
@@ -196,7 +196,7 @@ describe("a page selection's highlight", () => {
 		);
 		expect(shown.current?.isNoteOpen).toBe(false);
 		await act(async () => shown.current?.toolbar.onDelete());
-		expect(db.remove).toHaveBeenCalledWith({ id: "h1", bookId: "b" });
+		expect(db.remove).toHaveBeenCalledWith({ id: "h1", bookId: "b", hasNote: false });
 		expect(onClose).toHaveBeenCalled();
 		expect(db.add).not.toHaveBeenCalled();
 	});

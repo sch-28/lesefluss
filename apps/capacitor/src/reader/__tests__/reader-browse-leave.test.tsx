@@ -23,7 +23,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	getMembershipDetails: vi.fn(async () => new Map()),
 	getCollectionMembers: vi.fn(async () => [] as unknown[]),
 	getCollectionEntries: vi.fn(async () => []),

@@ -74,7 +74,8 @@ describe("search layout", () => {
 		expect(book?.textContent).toBe("A Rather Long Book Title For A Phone");
 		expect(separator?.textContent).toBe(" · ");
 		expect(place?.textContent).toBe("Two · 50%");
-		expect(book?.className, "LESE-412.2: a long title truncates first").toContain("shrink-999");
+		expect(book?.className, "LESE-432.6: the title gives way last").not.toContain("shrink-99999");
+		expect(place?.className).toContain("shrink-99999");
 		expect(
 			place?.className,
 			"M11: no fixed cap cuts the place while the row has room",

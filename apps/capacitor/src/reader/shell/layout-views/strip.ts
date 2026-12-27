@@ -11,6 +11,7 @@ import { pagesApi } from "./pages-api";
 import { stripPlaces } from "./strip-places";
 import { stripResume } from "./strip-resume";
 import { watchStripScrolls } from "./strip-scrolls";
+import { spotTop } from "./strip-spot";
 import { stripWordAim } from "./strip-word-aim";
 
 export type StripView = ReturnType<typeof attachStripView>;
@@ -92,16 +93,22 @@ export function attachStripView(
 		browsePace: stripBrowsePace(screensBetween),
 	};
 
-	// Done after drawing in Scroll stays where the user drew; away from the place it browses there (C12b).
-	const browseWhereDrawn = (on: HeldStrip, held: StripPlace) => {
-		if (strip !== on || controller.playback() !== null) return false;
+	/** Browses the place the strip shows, which stays as it is. */
+	const browseHere = (on: HeldStrip) => {
 		const { page, word } = topOf(on);
-		if (page === held.page && word === wordAt(held)) return false;
 		turned = null;
 		if (word !== null) controller.jump(word, true, offsetAt(on, word));
 		else if (!controller.jumpAside()) return false;
 		show(page, word);
 		return true;
+	};
+
+	// Done after drawing in Scroll stays where the user drew; away from the place it browses there (C12b).
+	const browseWhereDrawn = (on: HeldStrip, held: StripPlace) => {
+		if (strip !== on || controller.playback() !== null) return false;
+		const { page, word } = topOf(on);
+		if (page === held.page && word === wordAt(held)) return false;
+		return browseHere(on);
 	};
 
 	let unmount: (() => void) | null = null;
@@ -147,9 +154,21 @@ export function attachStripView(
 		const inset = stripInset(controller)();
 		if (inset && strip) turned = { page: to, top: strip.aim(top - inset) };
 	};
-	const jumpTo = (index: number) => {
+	const jumpToSpot = (on: HeldStrip, place: StripPlace) => {
+		const top = spotTop(on, place, stripInset(controller)(), place.page === current);
+		if (top === on.top()) return true;
+		if (top === null || controller.playback() !== null) return false;
+		turned = null;
+		on.aim(top);
+		browseHere(on);
+		cues.cue("hide");
+		return true;
+	};
+	const jumpTo = (index: number, spot?: number) => {
 		const to = clamp(index);
-		if (to === current) return;
+		if (strip && spot !== undefined) {
+			if (jumpToSpot(strip, { page: to, fraction: spot })) return;
+		} else if (to === current) return;
 		const start = positions.startOf(to);
 		if (start !== null) return controller.jump(start);
 		// An unlinked page has no word to browse to: it browses with the kept word, as Pages does.

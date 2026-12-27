@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { bookKeys, textIndexKeys } from "@/services/db/hooks/query-keys";
+import { commitRemovals } from "@/services/db/hooks/undoable-removal";
 import { type SearchGroup, searchLibrary } from "@/services/search/library-search";
 import { normalizeQuery } from "@/services/search/marked";
 import { type TextIndexCoverage, textIndex } from "@/services/search/text-index";
@@ -27,7 +28,10 @@ export function useSearchResults(query: string): {
 	const enabled = normalized !== "";
 	const like = useQuery({
 		queryKey: searchKey(normalized),
-		queryFn: ({ signal }) => searchLibrary(normalized, signal),
+		queryFn: async ({ signal }) => {
+			await commitRemovals();
+			return searchLibrary(normalized, signal);
+		},
 		enabled,
 		placeholderData: keepPreviousData,
 		staleTime: 0,
