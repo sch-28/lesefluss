@@ -222,6 +222,11 @@ describe("BookSelection boxed", () => {
 		expect(mask()).toMatch(NO_TOP);
 	});
 
+	it("keeps a focused row clear of the fade with scroll padding as deep (LESE-421.2)", async () => {
+		view = await render(<Harness boxed />);
+		expect(list().style.scrollPaddingBlock).toBe("1.5rem");
+	});
+
 	it("follows a resize of the box or its rows, without a scroll (LESE-429)", async () => {
 		captureObservers();
 		view = await render(<Harness boxed />);

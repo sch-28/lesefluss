@@ -35,6 +35,19 @@ describe("ClampedDescription (LESE-426)", () => {
 		);
 	});
 
+	it("lets a long address wrap after its separators instead of mid-word (LESE-421.2)", async () => {
+		view = await render(<ClampedDescription text={URL_TEXT} />);
+		const link = view.container.querySelector("a") as HTMLAnchorElement;
+		expect(link.textContent).toBe(
+			"https://comicbookreadingorders.com/guides/jonathan-hickman-marvel-reading-order/",
+		);
+		const breaksAfter = [...link.querySelectorAll("wbr")].map((wbr) =>
+			wbr.previousSibling?.textContent?.at(-1),
+		);
+		expect(breaksAfter).toEqual(["/", ".", "/", "/"]);
+		expect(link.innerHTML).not.toContain("https:/<wbr>");
+	});
+
 	it("keeps a bracket the address opened itself, and finds every address in the text", async () => {
 		view = await render(
 			<ClampedDescription text="https://a.org/x first (see https://en.wikipedia.org/wiki/Foo_(bar)), then http://b.org/y?q=1。" />,

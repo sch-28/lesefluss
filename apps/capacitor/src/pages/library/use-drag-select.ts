@@ -36,28 +36,40 @@ export function useDragSelect(
 	const activeRef = useRef(isActive);
 	activeRef.current = isActive;
 
-	// Registered for the page's whole life: Chrome decides at touchstart whether
-	// a touch's moves can be cancelled, so a listener added once the long press
-	// fires would come too late to stop that touch's scroll.
+	// On the grid for its whole life, not only while a drag runs: Chrome decides at touchstart
+	// whether a touch's moves can be cancelled, so a listener added once the long press fires
+	// comes too late. On the grid alone, swipes elsewhere stay off the main thread.
+	const onMove = useRef((e: TouchEvent) => {
+		const touch = e.touches[0];
+		if (!activeRef.current || !touch) return;
+		e.preventDefault();
+		const grid = e.currentTarget as HTMLElement;
+		const scroller = grid.closest<HTMLElement>('[data-scroll-restoration-id="app-scroll"]');
+		if (scroller) {
+			const rect = scroller.getBoundingClientRect();
+			const step = edgeScrollStep(touch.clientY, rect.top, rect.bottom);
+			if (step) scroller.scrollBy(0, step);
+		}
+		const id = bookIdAt(touch.clientX, touch.clientY);
+		if (id) handlers.current.onOver(id);
+	}).current;
+	// The grid mounts after loading and swaps between grid and table, so the listener follows
+	// whichever element the ref holds after each render.
+	const boundTo = useRef<HTMLElement | null>(null);
 	useEffect(() => {
-		const onMove = (e: TouchEvent) => {
-			const touch = e.touches[0];
-			if (!activeRef.current || !touch) return;
-			e.preventDefault();
-			const scroller = containerRef.current?.closest<HTMLElement>(
-				'[data-scroll-restoration-id="app-scroll"]',
-			);
-			if (scroller) {
-				const rect = scroller.getBoundingClientRect();
-				const step = edgeScrollStep(touch.clientY, rect.top, rect.bottom);
-				if (step) scroller.scrollBy(0, step);
-			}
-			const id = bookIdAt(touch.clientX, touch.clientY);
-			if (id) handlers.current.onOver(id);
-		};
-		window.addEventListener("touchmove", onMove, { passive: false });
-		return () => window.removeEventListener("touchmove", onMove);
-	}, [containerRef]);
+		const el = containerRef.current;
+		if (el === boundTo.current) return;
+		boundTo.current?.removeEventListener("touchmove", onMove);
+		el?.addEventListener("touchmove", onMove, { passive: false });
+		boundTo.current = el;
+	});
+	useEffect(
+		() => () => {
+			boundTo.current?.removeEventListener("touchmove", onMove);
+			boundTo.current = null;
+		},
+		[onMove],
+	);
 
 	useEffect(() => {
 		const container = containerRef.current;

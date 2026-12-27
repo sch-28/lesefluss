@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const world = vi.hoisted(() => ({
 	native: true,
 	connection: "wifi" as "wifi" | "cellular" | "none",
+	metered: false,
 	appActive: true,
 	waiting: [] as string[],
 	prefs: new Map<string, string>(),
@@ -44,6 +45,7 @@ vi.mock("@capacitor/network", () => ({
 		},
 	},
 }));
+vi.mock("../../device-info", () => ({ isNetworkMetered: async () => world.metered }));
 vi.mock("@capacitor/preferences", () => ({
 	Preferences: {
 		get: async ({ key }: { key: string }) => ({ value: world.prefs.get(key) ?? null }),
@@ -116,6 +118,7 @@ beforeEach(() => {
 	Object.assign(world, {
 		native: true,
 		connection: "wifi",
+		metered: false,
 		appActive: true,
 		waiting: [],
 		read: [],
@@ -180,6 +183,18 @@ describe("fingerprinting the storage library in the background (LESE-418)", () =
 		world.networkListener?.({ connectionType: "wifi" });
 		await settled();
 		expect(world.read.sort()).toEqual(books(3));
+	});
+
+	it("reads nothing on metered Wi-Fi such as a phone hotspot (LESE-421.2)", async () => {
+		world.metered = true;
+		world.waiting = books(2);
+		queue.startFingerprintQueue();
+		await settled();
+		expect(world.read).toEqual([]);
+		world.metered = false;
+		world.networkListener?.({ connectionType: "wifi" });
+		await settled();
+		expect(world.read.sort()).toEqual(books(2));
 	});
 
 	it("reads nothing while the app is in the background", async () => {

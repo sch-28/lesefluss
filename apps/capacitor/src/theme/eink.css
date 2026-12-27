@@ -218,3 +218,8 @@ html.eink [data-slot="tab-bar"] [data-active="true"] {
 html.eink [data-page-break] {
 	border-top: 2px dashed var(--foreground);
 }
+
+/* A secondary button's fill is the page white here, so it keeps an edge (LESE-421.2). */
+html.eink [data-slot="button"][data-variant="secondary"] {
+	border-color: var(--border);
+}

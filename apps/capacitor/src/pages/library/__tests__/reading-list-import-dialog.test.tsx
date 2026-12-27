@@ -17,24 +17,30 @@ vi.mock("../../../services/reading-list-import", () => ({
 }));
 const overlay = vi.hoisted(() => ({ isDesktop: false }));
 vi.mock("../../../hooks/use-media-query", () => ({ useDesktopOverlay: () => overlay.isDesktop }));
+const navigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 const pickReadingListFile = vi.fn();
 vi.mock("../../../services/book-import/sources/file-picker", () => ({
 	pickReadingListFile: () => pickReadingListFile(),
 }));
 
-const { ReadingListImportDialog } = await import("../reading-list-import-dialog");
+const { ReadingListImportDialog, TYPING_SETTLE_MS } = await import("../reading-list-import-dialog");
 
 const onCreate = vi.fn();
+const onClose = vi.fn();
 let view: Rendered;
 beforeEach(async () => {
 	vi.clearAllMocks();
 	session.isLoggedIn = true;
 	overlay.isDesktop = false;
 	view = await render(
-		<ReadingListImportDialog open isCreating={false} onClose={() => {}} onCreate={onCreate} />,
+		<ReadingListImportDialog open isCreating={false} onClose={onClose} onCreate={onCreate} />,
 	);
 });
-afterEach(() => view.unmount());
+afterEach(() => {
+	view.unmount();
+	vi.useRealTimers();
+});
 
 function type(selector: string, value: string) {
 	const field = view.container.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
@@ -198,24 +204,70 @@ describe("ReadingListImportDialog", () => {
 		expect(view.container.querySelector("[role=alert]")).toBeNull();
 	});
 
-	it("says when no line is an issue", async () => {
+	it("says when no line is an issue, once typing pauses (LESE-421.2)", async () => {
+		vi.useFakeTimers();
+		const count = () => view.container.querySelector("[data-testid=reading-list-count]");
+		const isHidden = () => count()?.classList.contains("invisible");
+		type("textarea", "Avengers Vol");
+		await act(async () => {});
+		expect(isHidden(), "a half-typed first issue flickers no 'No issues found'").toBe(true);
+		type("textarea", "Avengers Vol. 5 #1");
+		await act(async () => {});
+		expect(count()?.textContent).toBe("1 entry, in this order");
+
 		type("textarea", "My Hickman order");
-		await flush();
-		expect(view.container.querySelector("[data-testid=reading-list-count]")?.textContent).toBe(
-			"No issues found",
-		);
+		await act(async () => {});
+		expect(isHidden()).toBe(true);
+		const rows = view.container.querySelector("textarea")?.getAttribute("rows");
+		act(() => {
+			vi.advanceTimersByTime(TYPING_SETTLE_MS);
+		});
+		expect(count()?.textContent).toBe("No issues found");
+		expect(isHidden()).toBe(false);
+		type("textarea", "My Hickman order\nAvengers Vol");
+		await act(async () => {});
+		expect(isHidden(), "resuming typing hides the line but keeps the layout").toBe(true);
+		expect(view.container.querySelector("textarea")?.getAttribute("rows")).toBe(rows);
 		expect(create().disabled).toBe(true);
+	});
+
+	it("keeps a renamed list's name when the source changes (LESE-421.2)", async () => {
+		type("textarea", "Hickman's Marvel\nAvengers Vol. 5 #1");
+		await flush();
+		type("input[aria-label='Collection name']", "My order");
+		await click(source("Link"));
+		await click(source("Paste"));
+		type("textarea", "Avengers Vol. 5 #1\nAvengers Vol. 5 #2");
+		await flush();
+		const name = view.container.querySelector<HTMLInputElement>(
+			"input[aria-label='Collection name']",
+		);
+		expect(name?.value).toBe("My order");
+	});
+
+	it("says why Create is off while the name is empty (LESE-421.2)", async () => {
+		type("textarea", "Avengers Vol. 5 #1");
+		await flush();
+		expect(view.text()).not.toContain("Give the collection a name");
+		type("input[aria-label='Collection name']", "  ");
+		expect(create().disabled).toBe(true);
+		expect(view.text()).toContain("Give the collection a name to create it.");
+		const name = view.container.querySelector("input[aria-label='Collection name']");
+		expect(name?.getAttribute("aria-invalid")).toBe("true");
 	});
 
 	it("asks a signed-out reader to sign in or paste instead of loading a link", async () => {
 		view.unmount();
 		session.isLoggedIn = false;
 		view = await render(
-			<ReadingListImportDialog open isCreating={false} onClose={() => {}} onCreate={onCreate} />,
+			<ReadingListImportDialog open isCreating={false} onClose={onClose} onCreate={onCreate} />,
 		);
 		await click(source("Link"));
 		expect(view.text()).toContain("Sign in to load a reading order from a link");
 		expect(view.container.querySelector("input[aria-label='Reading order link']")).toBeNull();
+		await click(view.getButton("Sign in"));
+		expect(onClose).toHaveBeenCalled();
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/sync" });
 	});
 
 	it("keeps .cbl files working through the same preview", async () => {
@@ -252,5 +304,19 @@ describe("ReadingListImportDialog", () => {
 		await click(source(".cbl file"));
 		await click(view.getButton("Choose .cbl file"));
 		expect(view.container.querySelector("[role=alert]")).toBeNull();
+	});
+
+	it("keeps a loaded .cbl list when the next picker is dismissed (LESE-421.2)", async () => {
+		pickReadingListFile.mockResolvedValueOnce({ name: "x.cbl", bytes: new Uint8Array([1]) });
+		readReadingListFile.mockReturnValueOnce({
+			name: "Marvel part 7",
+			entries: [{ title: "Avengers (5) #35", series: "Avengers", number: 35, volume: "5" }],
+		});
+		await click(source(".cbl file"));
+		await click(view.getButton("Choose .cbl file"));
+		pickReadingListFile.mockRejectedValueOnce(new Error("CANCELLED"));
+		await click(view.getButton("Choose .cbl file"));
+		expect(view.text()).toContain("1 entry, in this order");
+		expect(create().disabled).toBe(false);
 	});
 });

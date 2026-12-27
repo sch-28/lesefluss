@@ -10,7 +10,8 @@ import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { Label } from "@lesefluss/ui/label";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { FileUp } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { FileUp, LogIn } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { EntryDialog } from "../../components/entry-dialog";
 import { useSyncContext } from "../../contexts/sync-context";
@@ -34,6 +35,8 @@ const SOURCES = [
 ] as const;
 
 const UNPARSED_SHOWN = 20;
+/** How long typing must pause before a paste with no issue says so, instead of flickering. */
+export const TYPING_SETTLE_MS = 600;
 const ENTRIES_SHOWN = 5;
 
 /** A default name that no collection has yet: "Reading list 2" beside "Reading list". */
@@ -88,8 +91,10 @@ export function ReadingListImportDialog({
 }) {
 	const isDesktop = useDesktopOverlay();
 	const { isLoggedIn } = useSyncContext();
+	const navigate = useNavigate();
 	const [source, setSource] = useState<Source>("paste");
 	const [text, setText] = useState("");
+	const [settledText, setSettledText] = useState("");
 	const [url, setUrl] = useState("");
 	const [loaded, setLoaded] = useState<Preview | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -102,14 +107,21 @@ export function ReadingListImportDialog({
 		if (!open) return;
 		setSource("paste");
 		setText("");
+		setSettledText("");
 		setUrl("");
 		setLoaded(null);
 		setLoadError(null);
 		setName(typedName);
 	}, [open]);
 
+	useEffect(() => {
+		const timer = setTimeout(() => setSettledText(text), TYPING_SETTLE_MS);
+		return () => clearTimeout(timer);
+	}, [text]);
 	const deferredText = useDeferredValue(text);
 	const pasted = useMemo(() => pastedPreview(deferredText), [deferredText]);
+	// A half-typed first issue parses as none; say "No issues found" only once typing pauses.
+	const isTyping = source === "paste" && text !== settledText;
 	const preview = source === "paste" ? pasted.preview : loaded;
 	const error = source === "paste" ? pasted.error : loadError;
 	const defaultName = useMemo(
@@ -123,18 +135,17 @@ export function ReadingListImportDialog({
 		setSource(next);
 		setLoaded(null);
 		setLoadError(null);
-		setName(typedName);
 	};
 
+	// The list shown stays until another replaces it: a dismissed picker keeps it.
 	const load = async (read: () => Promise<Preview>) => {
 		setIsLoading(true);
 		setLoadError(null);
-		setLoaded(null);
-		setName(typedName);
 		try {
 			setLoaded(await read());
 		} catch (err) {
 			if (!(err instanceof Error && err.message === "CANCELLED")) {
+				setLoaded(null);
 				setLoadError(errorMessage(err, "Couldn't load this reading list"));
 			}
 		} finally {
@@ -236,10 +247,24 @@ export function ReadingListImportDialog({
 								</Button>
 							</div>
 						) : (
-							<p className="m-0 text-muted-foreground text-sm">
-								Sign in to load a reading order from a link. Without an account, copy the list from
-								the page and paste it.
-							</p>
+							<div className="flex flex-col gap-3">
+								<p className="m-0 text-muted-foreground text-sm">
+									Sign in to load a reading order from a link. Without an account, copy the list
+									from the page and paste it.
+								</p>
+								<Button
+									type="button"
+									variant="outline"
+									className="self-start"
+									onClick={() => {
+										onClose();
+										void navigate({ to: "/tabs/settings/sync" });
+									}}
+								>
+									<LogIn aria-hidden />
+									Sign in
+								</Button>
+							</div>
 						))}
 
 					{source === "file" && (
@@ -275,6 +300,7 @@ export function ReadingListImportDialog({
 							preview={preview}
 							name={name ?? defaultName}
 							isDesktop={isDesktop}
+							isTyping={isTyping}
 							onName={setName}
 						/>
 					)}
@@ -301,11 +327,13 @@ function ReadingListPreview({
 	preview,
 	name,
 	isDesktop,
+	isTyping,
 	onName,
 }: {
 	preview: Preview;
 	name: string;
 	isDesktop: boolean;
+	isTyping: boolean;
 	onName: (name: string) => void;
 }) {
 	const { entries, unparsed } = preview;
@@ -314,6 +342,7 @@ function ReadingListPreview({
 	const shownEntries = showsAll ? entries : entries.slice(0, ENTRIES_SHOWN);
 	const shownUnparsed = unparsed.slice(0, UNPARSED_SHOWN);
 	const toggle = cn("px-0", !isDesktop && "min-h-11");
+	const isNameMissing = !name.trim();
 	return (
 		<section aria-label="Preview" className="flex flex-col gap-2">
 			<Label htmlFor="reading-list-name">Name</Label>
@@ -324,10 +353,20 @@ function ReadingListPreview({
 					placeholder="Collection name"
 					maxLength={COLLECTION_NAME_MAX}
 					value={name}
+					aria-invalid={isNameMissing || undefined}
+					aria-describedby={isNameMissing ? "reading-list-name-missing" : undefined}
 					onChange={(e) => onName(e.target.value)}
 				/>
 			</InputHitArea>
-			<p className="m-0 text-sm" data-testid="reading-list-count">
+			{isNameMissing && (
+				<p id="reading-list-name-missing" className="m-0 text-destructive text-sm">
+					Give the collection a name to create it.
+				</p>
+			)}
+			<p
+				className={cn("m-0 text-sm", entries.length === 0 && isTyping && "invisible")}
+				data-testid="reading-list-count"
+			>
 				{entries.length === 0
 					? "No issues found"
 					: `${entries.length === 1 ? "1 entry" : `${formatCount(entries.length)} entries`}, in this order`}

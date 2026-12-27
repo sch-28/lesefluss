@@ -87,6 +87,17 @@ describe("useReadingListImport", () => {
 		expect(setDisplay).toHaveBeenCalledWith({ id: "c1", display: "card" });
 	});
 
+	it("names no issue count for a list of events only (LESE-421.2)", async () => {
+		mutateAsync.mockResolvedValueOnce({
+			collectionId: "c1",
+			name: "Events",
+			total: 0,
+			inLibrary: 0,
+		});
+		await runImport();
+		expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Events: created");
+	});
+
 	it("tells the dialog which names collections already have", async () => {
 		view = await render(<Harness />);
 		await click(view.getButton("Import"));

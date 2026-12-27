@@ -630,6 +630,20 @@ describe("CollectionBooksPage", () => {
 		expect(document.querySelector("h1")?.textContent).toBe("Edit “The Expanse”");
 	});
 
+	it("names the collection while the form loads, never a generic title first (LESE-421.2)", async () => {
+		members.query = { data: ["b2"], isPending: true };
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.querySelector("[data-book-id]")).toBeNull();
+		expect(document.querySelector("h1")?.textContent).toBe("Edit “Classics”");
+		rendered.unmount();
+		const loaded = collections.query;
+		collections.query = { data: [], isPending: true };
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.body.textContent).not.toContain("Edit collection");
+		expect(document.querySelector("h1")).toBeNull();
+		collections.query = loaded;
+	});
+
 	it("shows a collection as one card with a description, then toasts with Show and no Undo", async () => {
 		await open("/tabs/library/collections/c1/edit");
 		await click(button("As one card"));

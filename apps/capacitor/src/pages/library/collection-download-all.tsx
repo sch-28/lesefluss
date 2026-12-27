@@ -23,6 +23,7 @@ import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import type { Book, Collection } from "@/services/db/schema";
 import { canKeepOriginals } from "@/services/originals";
 import { bookTitle } from "@/utils/entry-title";
+import { formatCount } from "@/utils/format-number";
 import type { DetailAction } from "../_shared/detail-shell";
 import {
 	isKeepBusy,
@@ -219,6 +220,8 @@ export function useCollectionDownloadAll(
 				? [
 						{
 							label: "Download all",
+							hint: streamed.length === 1 ? "1 book" : `${formatCount(streamed.length)} books`,
+							isTonal: true,
 							icon: HardDriveDownload,
 							disabled: isLoading,
 							onClick: () => void downloadAll(collection, streamed, sizeConfirm.confirmSize),

@@ -5,6 +5,7 @@ import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
 import { bookKeys, isBookPayloadKey, socialKeys } from "../db/hooks/query-keys";
 import { listUnfingerprintedStorageBooks } from "../db/queries/page-books";
+import { isNetworkMetered } from "../device-info";
 import { queryClient } from "../query-client";
 import { pushSync } from "../sync";
 import { readStorageFingerprint } from "./storage-fingerprint";
@@ -94,7 +95,8 @@ async function mayRead(): Promise<boolean> {
 	if (!Capacitor.isNativePlatform()) return true;
 	try {
 		if (!(await CapacitorApp.getState()).isActive) return false;
-		return (await Network.getStatus()).connectionType === "wifi";
+		if ((await Network.getStatus()).connectionType !== "wifi") return false;
+		return !(await isNetworkMetered());
 	} catch {
 		return false;
 	}

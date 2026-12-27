@@ -15,6 +15,7 @@ import { scheduleCollectionReconcile } from "./series-collections";
 export type ReadingListImport = {
 	collectionId: string;
 	name: string;
+	/** Issues only: an event entry holds a place in the order but is no issue. */
 	total: number;
 	/** Entries a book in the library took the place of right away. */
 	inLibrary: number;
@@ -89,10 +90,14 @@ export async function createReadingListCollection(
 	return {
 		collectionId: collection.id,
 		name: collection.name,
-		total: list.entries.length,
+		total: list.entries.filter(isIssueEntry).length,
 		inLibrary: list.entries.length - missing,
 	};
 }
+
+/** Events ("Infinity (Event)", a .cbl book with no number) are the only entries without "#". */
+const isIssueEntry = (entry: ReadingListEntry) =>
+	entry.number !== null || entry.title.includes("#");
 
 /**
  * A collection holds a book once, so an issue listed twice would vanish when

@@ -106,6 +106,18 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 		expect(mainText()).toBe("");
 	});
 
+	it("Download all says how many books it takes and stands apart as tonal (LESE-421.2)", async () => {
+		const seen: { hint?: string; isTonal?: boolean }[] = [];
+		function Probe({ books }: { books: Book[] }) {
+			seen.push(useCollectionDownloadAll(collection, books).actions[0] ?? {});
+			return null;
+		}
+		view = await render(<Probe books={[comic("1"), comic("2"), comic("3", "x")]} />);
+		expect(seen.at(-1)).toMatchObject({ hint: "2 books", isTonal: true });
+		await view.rerender(<Probe books={[comic("1"), comic("3", "x")]} />);
+		expect(seen.at(-1)?.hint).toBe("1 book");
+	});
+
 	it("Stream all stays out of the main actions and is offered to the edit page whenever a book is downloaded (LESE-426)", async () => {
 		view = await render(<DownloadAll collection={collection} books={[comic("1"), comic("2")]} />);
 		expect(editText()).toBe("");

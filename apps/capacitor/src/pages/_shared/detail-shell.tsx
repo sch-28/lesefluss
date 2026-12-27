@@ -36,6 +36,10 @@ export interface DetailAction {
 	loading?: boolean;
 	/** Renders the button in danger color. */
 	destructive?: boolean;
+	/** Muted after the label at every width, e.g. "12 books": what the action takes on. */
+	hint?: string;
+	/** A filled, quieter button that sets a storage-style action apart from the plain outline ones. */
+	isTonal?: boolean;
 }
 
 export type HeaderAction = Pick<DetailAction, "label" | "onClick" | "destructive" | "disabled"> & {
@@ -385,7 +389,15 @@ const ActionButton: React.FC<{ action: DetailAction; primary: boolean; fullWidth
 	const Icon = action.icon;
 	return (
 		<Button
-			variant={action.destructive ? "destructive" : primary ? "default" : "outline"}
+			variant={
+				action.destructive
+					? "destructive"
+					: primary
+						? "default"
+						: action.isTonal
+							? "secondary"
+							: "outline"
+			}
 			disabled={action.disabled || action.loading}
 			onClick={action.onClick}
 			// The primary fills the phone column, where its container query hides the detail when
@@ -404,6 +416,9 @@ const ActionButton: React.FC<{ action: DetailAction; primary: boolean; fullWidth
 				{action.label}
 				{action.detail && <span className="@md:inline hidden md:inline"> · {action.detail}</span>}
 			</span>
+			{action.hint && (
+				<span className="shrink-0 font-normal text-muted-foreground">{action.hint}</span>
+			)}
 		</Button>
 	);
 };

@@ -8,6 +8,8 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 const state = vi.hoisted(() => ({
 	isLoggedIn: true,
 	handle: "jan" as string | null,
+	profileFailed: false,
+	refetchProfile: vi.fn(),
 	isOnline: true,
 	syncHighlights: true,
 	book: null as unknown as Book,
@@ -35,7 +37,10 @@ vi.mock("../../../contexts/sync-context-value", () => ({
 }));
 vi.mock("../../../services/social/cache", () => ({ useIsOnline: () => state.isOnline }));
 vi.mock("../../../services/social/profile", () => ({
-	useOwnSocialProfile: () => ({ data: { handle: state.handle }, isPending: false }),
+	useOwnSocialProfile: () =>
+		state.profileFailed
+			? { data: undefined, isPending: false, isError: true, refetch: state.refetchProfile }
+			: { data: { handle: state.handle }, isPending: false, isError: false },
 }));
 vi.mock("../../../services/social/profile-highlights", () => ({
 	highlightShareErrorMessage: () => "You can share at most 20 highlights per book.",
@@ -103,6 +108,8 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	state.isLoggedIn = true;
 	state.handle = "jan";
+	state.profileFailed = false;
+	state.refetchProfile.mockReset();
 	state.isOnline = true;
 	state.syncHighlights = true;
 	state.shares = [];
@@ -171,9 +178,12 @@ describe("HighlightShareSheet", () => {
 		expect(state.shareText).toHaveBeenCalledWith(expect.stringContaining("— Morning Star"));
 	});
 
-	it("offers no friends share for a highlight too long for one (LESE-118.3)", async () => {
+	it("offers no friends share for a highlight too long for one, and says why (LESE-118.3, LESE-421.2)", async () => {
 		const v = await open(highlight({ text: "word ".repeat(80) }));
 		expect(v.getButton("Share with friends").disabled).toBe(true);
+		expect(v.container.querySelector("[data-testid=share-card-empty]")?.textContent).toContain(
+			"or a friends share (300 characters at most)",
+		);
 	});
 
 	it("shares in the buddy read once the sheet has closed, when the book is in one (LESE-118.3)", async () => {
@@ -234,6 +244,18 @@ describe("HighlightShareSheet", () => {
 		expect(state.navigate).toHaveBeenCalledWith({ to: "/tabs/social" });
 	});
 
+	it("offers a retry, not a handle pick, when the own profile failed to load (LESE-421.2)", async () => {
+		state.profileFailed = true;
+		const v = await open();
+		await click(v.getButton("Share with friends"));
+		expect(v.text()).toContain("Couldn't load your profile");
+		expect(v.text()).not.toContain("Pick a handle");
+		await click(v.getButton("Try again"));
+		expect(state.refetchProfile).toHaveBeenCalledOnce();
+		expect(state.navigate).not.toHaveBeenCalled();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
 	it("shows an existing share as Shared with Save changes and Unshare", async () => {
 		state.shares = [{ highlightId: "h1", includeNote: false, isSpoiler: true }];
 		const v = await open();
@@ -283,6 +305,7 @@ describe("HighlightShareSheet", () => {
 describe("friendsShareBlockReason", () => {
 	const ok = {
 		isLoggedIn: true,
+		isProfileFailed: false,
 		hasHandle: true,
 		isSuspended: false,
 		isHighlightSyncOn: true,
@@ -318,5 +341,8 @@ describe("friendsShareBlockReason", () => {
 		expect(friendsShareFix({ ...signedOut, isOverCap: true })).toBeNull();
 		expect(friendsShareFix(signedOut)).toBe("sign_in");
 		expect(friendsShareFix({ ...ok, hasHandle: false })).toBe("pick_handle");
+		expect(friendsShareFix({ ...ok, hasHandle: false, isProfileFailed: true })).toBe(
+			"retry_profile",
+		);
 	});
 });
