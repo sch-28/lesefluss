@@ -26,7 +26,12 @@ vi.mock("../../sync", () => ({ scheduleSyncPush: vi.fn() }));
 vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }));
 afterAll(close);
 
-const { importReadingList } = await import("../../reading-list-import");
+const { createReadingListCollection, importReadingList } = await import(
+	"../../reading-list-import"
+);
+const { parseReadingOrderText } = await import(
+	"@lesefluss/book-import/reading-list/reading-order-text"
+);
 const { applyBookSeriesPlan, reconcileCollections } = await import("../../series-collections");
 const { queries } = await import("../queries");
 
@@ -328,5 +333,49 @@ describe("a comic's ComicInfo series and number", () => {
 			["first", 2],
 			["later", 12],
 		]);
+	});
+});
+
+describe("createReadingListCollection from pasted lines", () => {
+	it("links the single-issue books an equivalent .cbl links", async () => {
+		insertBook("av35", { series_name: "Avengers", series_index: 35, series_volume: "5" });
+		insertBook("na1", { series_name: "New Avengers", series_index: 1 });
+		const pasted = await createReadingListCollection(
+			parseReadingOrderText(
+				"Avengers Vol. 5 #35\nNew Avengers Vol. 3 #1-2\nInfinity (Event)",
+				"Pasted",
+			),
+		);
+		const fromCbl = await importReadingList(
+			cbl(
+				'<Book Series="Avengers" Volume="5" Number="35"/><Book Series="New Avengers" Volume="3" Number="1"/><Book Series="New Avengers" Volume="3" Number="2"/><Book Series="Infinity"/>',
+			),
+			"x.cbl",
+		);
+		expect({ total: pasted.total, inLibrary: pasted.inLibrary }).toEqual({
+			total: 4,
+			inLibrary: 2,
+		});
+		expect({ total: fromCbl.total, inLibrary: fromCbl.inLibrary }).toEqual({
+			total: 4,
+			inLibrary: 2,
+		});
+		const linked = (collectionId: string) =>
+			raw
+				.prepare(
+					"SELECT linked_book_id AS book FROM collection_entries WHERE collection_id = ? ORDER BY position",
+				)
+				.all(collectionId)
+				.map((row) => (row as { book: string | null }).book);
+		expect(linked(pasted.collectionId)).toEqual(["av35", "na1", null, null]);
+		expect(linked(fromCbl.collectionId)).toEqual(linked(pasted.collectionId));
+	});
+
+	it("links a Vol. N line to a book tagged with the volume's start year", async () => {
+		insertBook("av1", { series_name: "Avengers", series_index: 1, series_volume: "2012" });
+		const result = await createReadingListCollection(
+			parseReadingOrderText("Avengers Vol. 5 #1\nAvengers Vol. 3 #1", "Pasted"),
+		);
+		expect(result.inLibrary).toBe(1);
 	});
 });

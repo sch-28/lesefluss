@@ -1,10 +1,10 @@
+import type { ReadingList } from "@lesefluss/book-import/reading-list/cbl";
 import type { CollectionDisplay } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import type { SeriesPlan } from "../../../pages/library/book-edit-form";
 import { log } from "../../../utils/log";
-import { pickReadingListFile } from "../../book-import/sources/file-picker";
-import { importReadingList } from "../../reading-list-import";
+import { createReadingListCollection } from "../../reading-list-import";
 import {
 	applyBookSeriesPlan,
 	moveBooksToSeries,
@@ -121,14 +121,11 @@ function useCollectionMutation<T, R>(mutationFn: (vars: T) => Promise<R>) {
 	});
 }
 
-/** Pick a .cbl and make it an ordered collection; the caller says what a refused file means. */
+/** Make a previewed reading list an ordered collection; the caller says what a refusal means. */
 function useImportReadingList() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: async () => {
-			const file = await pickReadingListFile();
-			return importReadingList(file.bytes, file.name);
-		},
+		mutationFn: (list: Pick<ReadingList, "name" | "entries">) => createReadingListCollection(list),
 		onSuccess: () => {
 			scheduleSyncPush();
 			return qc.invalidateQueries({ queryKey: collectionKeys.all });

@@ -105,6 +105,28 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		msg: "This reading list names no issues. Nothing was saved",
 		color: "warning",
 	},
+	READING_ORDER_HOST_NOT_ALLOWED: {
+		msg: "Reading orders import from comicbookreadingorders.com only. Copy the list and paste it instead",
+		color: "warning",
+	},
+	READING_ORDER_FETCH_FAILED: {
+		msg: "Couldn't load that page. Check the link, or copy the list and paste it",
+		color: "warning",
+	},
+	READING_ORDER_TIMEOUT: {
+		msg: "That page took too long to answer. Try again, or copy the list and paste it",
+		color: "warning",
+	},
+	READING_ORDER_TOO_LARGE: { msg: "That page is too large to import", color: "warning" },
+	READING_ORDER_NOT_HTML: { msg: "That link isn't a reading-order page", color: "warning" },
+	READING_ORDER_NO_READING_ORDER: {
+		msg: "No reading order was found on that page",
+		color: "warning",
+	},
+	READING_ORDER_RATE_LIMITED: {
+		msg: "Too many pages loaded at once. Wait a minute and try again",
+		color: "warning",
+	},
 	COLLECTION_ENTRIES_FULL: {
 		msg: "Your collections hold too many issues to sync another list this long. Nothing was saved",
 		color: "warning",

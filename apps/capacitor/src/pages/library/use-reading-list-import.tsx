@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
 import { toast } from "../../components/toast";
 import { queryHooks } from "../../services/db/hooks";
 import type { ReadingListImport } from "../../services/reading-list-import";
@@ -6,6 +7,7 @@ import { formatCount } from "../../utils/format-number";
 import { log } from "../../utils/log";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
 import { ERROR_TOASTS } from "./import-errors";
+import { type ReadingListDraft, ReadingListImportDialog } from "./reading-list-import-dialog";
 
 function readingListSummary({ name, total, inLibrary }: ReadingListImport): string {
 	const issues = total === 1 ? "issue" : "issues";
@@ -13,24 +15,25 @@ function readingListSummary({ name, total, inLibrary }: ReadingListImport): stri
 }
 
 /**
- * Import a .cbl and open the new collection. Its toast offers the card display,
- * the one moment a reading list is likely to want it; shelf stays the default.
- * `replace` opens it in place of the current page, after `onImported`.
+ * Open the reading-list dialog; its Create makes the collection and opens it.
+ * The toast offers the card display, the one moment a reading list is likely
+ * to want it; shelf stays the default. `replace` opens it in place of the
+ * current page, after `onImported`. The caller renders `dialog`.
  */
 export function useReadingListImport(
 	options: { replace?: boolean; onImported?: () => void } = {},
-): { importReadingList: () => void } {
+): { importReadingList: () => void; dialog: ReactNode } {
 	const importList = queryHooks.useImportReadingList();
 	const setDisplay = queryHooks.useSetCollectionDisplay();
 	const navigate = useNavigate();
+	const [isOpen, setIsOpen] = useState(false);
 
-	const importReadingList = async () => {
+	const create = async (list: ReadingListDraft) => {
 		let result: ReadingListImport;
 		try {
-			result = await importList.mutateAsync();
+			result = await importList.mutateAsync(list);
 		} catch (err) {
 			const code = err instanceof Error ? err.message : "";
-			if (code === "CANCELLED") return;
 			const known = ERROR_TOASTS[code];
 			if (known) toast.warning(known.msg);
 			else {
@@ -42,6 +45,7 @@ export function useReadingListImport(
 			importList.reset();
 		}
 		const { collectionId: id } = result;
+		setIsOpen(false);
 		options.onImported?.();
 		navigate({ to: "/tabs/library/collections/$id", params: { id }, replace: options.replace });
 		toast.success(readingListSummary(result), {
@@ -56,5 +60,13 @@ export function useReadingListImport(
 		});
 	};
 
-	return { importReadingList: () => void importReadingList() };
+	const dialog = (
+		<ReadingListImportDialog
+			open={isOpen}
+			isCreating={importList.isPending}
+			onClose={() => setIsOpen(false)}
+			onCreate={(list) => void create(list)}
+		/>
+	);
+	return { importReadingList: () => setIsOpen(true), dialog };
 }
