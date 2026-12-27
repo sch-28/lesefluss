@@ -22,8 +22,10 @@ import { log } from "../../utils/log";
  */
 
 const KEY = "sync_server_pictures";
+const DELTA_KEY = "sync_server_sends_picture_delta";
 
 let cache: HavePictures | null = null;
+let sendsDelta: boolean | null = null;
 
 export async function getServerPictures(): Promise<HavePictures> {
 	if (cache) return cache;
@@ -53,7 +55,28 @@ export async function setServerPictures(pictures: HavePictures): Promise<void> {
 
 export async function clearServerPictures(): Promise<void> {
 	cache = null;
+	sendsDelta = null;
 	await Preferences.remove({ key: KEY });
+	await Preferences.remove({ key: DELTA_KEY });
+}
+
+/**
+ * Whether the last pull found a server that takes the pictures header. A 3.0
+ * server's CORS allow-list refuses any header it does not know, which fails
+ * the whole pull, so the header waits until a pull has said so.
+ */
+export async function getServerSendsPictureDelta(): Promise<boolean> {
+	if (sendsDelta === null) {
+		const { value } = await Preferences.get({ key: DELTA_KEY });
+		sendsDelta ??= value === "1";
+	}
+	return sendsDelta;
+}
+
+export async function setServerSendsPictureDelta(sends: boolean): Promise<void> {
+	sendsDelta = sends;
+	if (sends) await Preferences.set({ key: DELTA_KEY, value: "1" });
+	else await Preferences.remove({ key: DELTA_KEY });
 }
 
 /** This device's pictures, for the pull to name. */

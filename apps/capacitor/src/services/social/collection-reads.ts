@@ -1,6 +1,7 @@
 import type { CollectionRead, CollectionReadBody, CollectionReadStartBody } from "@lesefluss/core";
 import { collectionReadErrorMessage, SOCIAL_API } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { noAnswerMessage } from "../../utils/network-error";
 import { authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { buddyReadsClient } from "./buddy-reads";
@@ -26,7 +27,7 @@ export const collectionReadsClient = {
 };
 
 export function collectionReadFailureMessage(err: unknown): string {
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	return collectionReadErrorMessage(shareErrorReason(err));
 }
 

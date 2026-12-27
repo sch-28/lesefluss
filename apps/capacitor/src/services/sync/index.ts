@@ -12,6 +12,7 @@ import {
 	formatHaveRevs,
 	formatSyncCapabilities,
 	GLOSSARY_IMAGE_MAX_CHARS,
+	type HavePictures,
 	isDeleteAccountRefusal,
 	isInlineImage,
 	isRevisionRefusal,
@@ -50,6 +51,7 @@ import {
 	serverKeepsRevisions,
 	serverMovesPlaces,
 	serverReadsAllOriginalFormats,
+	serverSendsPictureDelta,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
@@ -61,6 +63,7 @@ import {
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
+import { isNetworkError } from "../../utils/network-error";
 import { AuthedFetchError, type AuthedFetchOptions, authedFetch } from "../authed-fetch";
 import { blobBackend } from "../blobs";
 import { stopImports } from "../connectors/running-imports";
@@ -128,10 +131,12 @@ import {
 import { ServerOlderError, setServerOlder } from "./server-older";
 import {
 	getServerPictures,
+	getServerSendsPictureDelta,
 	localPictures,
 	serverPicturesAfterPull,
 	serverPicturesAfterPush,
 	setServerPictures,
+	setServerSendsPictureDelta,
 	withoutHeldPictures,
 } from "./server-pictures";
 import {
@@ -151,13 +156,13 @@ import {
 	hasAdoptedServerSettings,
 	hasCompletedPull,
 	isSyncReady,
-	LAST_SYNCED_KEY,
 	markPullCompleted,
 	SESSIONS_PUSHED_KEY,
 	SYNC_ENABLED,
 } from "./session";
 import { pushableSmartShelves } from "./smart-shelf-sync";
 import { pushableSpeedTests } from "./speed-test-sync";
+import { recordSyncFailure, recordSyncSuccess, SyncRequestError } from "./sync-health";
 import { pushableWishlist } from "./wishlist-sync";
 import { getWithheldBooks, setWithheldBooks } from "./withheld-books";
 
@@ -204,7 +209,6 @@ export {
 	consumeAuthLoginHandoffState,
 	consumeAuthLoginVerifier,
 	finalizeVerifiedAuthLoginHandoff,
-	getLastSynced,
 	getToken,
 	getUserEmail,
 	IS_WEB_BUILD,
@@ -465,7 +469,7 @@ function pullFetch(
 			headers: {
 				"X-Sync-Have": haveHeader,
 				[SYNC_HAVE_REVS_HEADER]: haveRevs,
-				[SYNC_HAVE_PICTURES_HEADER]: havePictures,
+				...(havePictures && { [SYNC_HAVE_PICTURES_HEADER]: havePictures }),
 				...capabilities,
 			},
 			signal,
@@ -500,9 +504,7 @@ function postPageMarks(marks: SyncPageMark[]) {
 }
 
 function toSyncError(err: unknown): unknown {
-	return err instanceof AuthedFetchError
-		? new Error(`Sync failed (${err.status}): ${err.text}`)
-		: err;
+	return err instanceof AuthedFetchError ? new SyncRequestError(err.status, err.text) : err;
 }
 
 /** The server refused the deletion (wrong or missing password, stale sign-in); nothing was deleted. */
@@ -1045,7 +1047,9 @@ export async function pullSync(): Promise<Set<string>> {
 		const haveBooks = localBooks.filter((b) => !b.seriesId && !b.deleted);
 		const have = haveBooks.map((b) => b.id);
 		const haveRevs = formatHaveRevs(haveBooks, new Set((await localRevisions()).keys()));
-		const listedPictures = localPictures(localBooks, localEntries);
+		const listedPictures: HavePictures = (await getServerSendsPictureDelta())
+			? localPictures(localBooks, localEntries)
+			: new Map();
 		const havePictures = formatHavePictures(listedPictures);
 		log(
 			"sync",
@@ -1054,7 +1058,13 @@ export async function pullSync(): Promise<Set<string>> {
 
 		const tombstonesSince = await getSessionTombstoneWatermark();
 		const sentAt = Date.now();
-		const res = await pullFetch(tombstonesSince, have, haveRevs, havePictures);
+		const res = await pullFetch(tombstonesSince, have, haveRevs, havePictures).catch(
+			async (err: unknown) => {
+				// A server rolled back to 3.0 refuses the header at preflight, so no later pull could clear the flag.
+				if (havePictures && isNetworkError(err)) await setServerSendsPictureDelta(false);
+				throw err;
+			},
+		);
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();
 		// Before anything of the answer lands: an older server's positions and texts count other words.
@@ -1091,6 +1101,9 @@ export async function pullSync(): Promise<Set<string>> {
 			() => {},
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverMovesPlaces });
+		await setServerSendsPictureDelta(serverSendsPictureDelta(data.serverCapabilities)).catch(
+			() => {},
+		);
 
 		// The server tells us outright which books it stores content for. Older
 		// servers omit the field; fall back to inferring it per book below.
@@ -1379,6 +1392,18 @@ type PendingRevise = BookRevise & { outcome: ReviseOutcome };
 
 /** @returns books refused for lack of room that the user has not been told about yet. */
 async function push(
+	serverHasContent?: Set<string>,
+	revise?: PendingRevise,
+): Promise<NotBackedUpBook[]> {
+	try {
+		return await pushOnce(serverHasContent, revise);
+	} catch (err) {
+		recordSyncFailure(err);
+		throw err;
+	}
+}
+
+async function pushOnce(
 	serverHasContent?: Set<string>,
 	revise?: PendingRevise,
 ): Promise<NotBackedUpBook[]> {
@@ -1723,10 +1748,7 @@ async function push(
 			);
 		}
 
-		await Preferences.set({
-			key: LAST_SYNCED_KEY,
-			value: String(Date.now()),
-		});
+		await recordSyncSuccess();
 
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
@@ -1884,7 +1906,10 @@ export function pullWithRetries(): Promise<Set<string>> {
 				return await pullSync();
 			} catch (err) {
 				const delay = pullRetryDelaysMs[attempt];
-				if (delay === undefined || err instanceof ServerOlderError) throw err;
+				if (delay === undefined || err instanceof ServerOlderError) {
+					recordSyncFailure(err);
+					throw err;
+				}
 				log.warn("sync", `pull failed, retrying in ${delay}ms:`, err);
 				await new Promise((resolve) => setTimeout(resolve, delay));
 			}
@@ -1925,7 +1950,10 @@ function schedulePull(reason: string, delayMs: number): void {
 	if (_pullTimer) clearTimeout(_pullTimer);
 	_pullTimer = setTimeout(() => {
 		_pullTimer = null;
-		pullSync().catch((err) => log.error("sync", `pull ${reason} failed:`, err));
+		pullSync().catch((err) => {
+			recordSyncFailure(err);
+			log.error("sync", `pull ${reason} failed:`, err);
+		});
 	}, delayMs);
 }
 

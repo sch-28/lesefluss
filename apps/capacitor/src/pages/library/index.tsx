@@ -130,6 +130,7 @@ import {
 	tagsInUse,
 } from "./sort-filter";
 import SortPopover, { type PopoverSortBy, SERIES_ORDER } from "./sort-popover";
+import { SyncFailingNotice, useSyncFailingNotice } from "./sync-failing-notice";
 import { type CellContext, headerSort } from "./table-columns";
 import TransferModal from "./transfer-modal";
 import { UpdateShelfAction } from "./update-shelf-action";
@@ -214,6 +215,7 @@ const Library: React.FC = () => {
 	} = useLibraryItems();
 	const withheld = useWithheldNotice();
 	const serverOlder = useServerOlderNotice();
+	const syncFailing = useSyncFailingNotice(isLoggedIn);
 	// The Collection facet and its pruning need both; mid-load every collection looks deleted.
 	const isPending =
 		isLibraryPending ||
@@ -802,6 +804,7 @@ const Library: React.FC = () => {
 		isLocalNoticeDismissed: noticeDismissed,
 		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,
 		isServerOlder: serverOlder.isShown,
+		isSyncFailing: syncFailing.isShown,
 	});
 	const filterLabel = filterCount > 0 ? `Filter, ${filterCount} active` : "Filter";
 	const filterButton = (
@@ -1088,6 +1091,14 @@ const Library: React.FC = () => {
 				</NoticeBar>
 			)}
 			{notice === "server-older" && <ServerOlderNotice onDismiss={serverOlder.dismiss} />}
+			{notice === "sync-failing" && (
+				<SyncFailingNotice
+					lastSyncedAt={syncFailing.lastSyncedAt}
+					isSyncing={isSyncing}
+					onRetry={syncNow}
+					onDismiss={syncFailing.dismiss}
+				/>
+			)}
 			{notice === "app-update" && (
 				<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
 			)}

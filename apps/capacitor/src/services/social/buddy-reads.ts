@@ -14,6 +14,7 @@ import {
 } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDayKey, localDateKey } from "../../utils/date-utils";
+import { noAnswerMessage } from "../../utils/network-error";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { offerPushAfterFriendship } from "../push/offer";
@@ -86,7 +87,7 @@ export async function buddyReadExists(buddyReadId: string): Promise<boolean> {
 }
 
 export function buddyReadFailureMessage(err: unknown): string {
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	if (err instanceof AuthedFetchError) {
 		return buddyReadErrorMessage(err.status === 429 ? "rate_limited" : socialErrorBody(err).reason);
 	}

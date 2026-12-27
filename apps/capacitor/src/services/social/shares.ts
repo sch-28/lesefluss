@@ -6,6 +6,7 @@ import {
 	shareErrorMessage,
 } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { noAnswerMessage } from "../../utils/network-error";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { socialQueryDefaults } from "./cache";
@@ -45,7 +46,7 @@ export function shareErrorReason(err: unknown): string | undefined {
 }
 
 export function shareFailureMessage(err: unknown): string {
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	return shareErrorMessage(shareErrorReason(err));
 }
 

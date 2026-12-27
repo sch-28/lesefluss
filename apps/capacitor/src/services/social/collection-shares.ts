@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useSyncContext } from "../../contexts/sync-context-value";
 import { log } from "../../utils/log";
+import { noAnswerMessage } from "../../utils/network-error";
 import { randomHexId } from "../../utils/random-id";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { collectionKeys, socialKeys } from "../db/hooks/query-keys";
@@ -59,7 +60,7 @@ export const collectionSharesClient = {
 };
 
 export function collectionShareFailureMessage(err: unknown): string {
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	if (err instanceof Error && err.message === "COLLECTION_ENTRIES_FULL") {
 		return "Your library holds too many entries without a book to add this list.";
 	}

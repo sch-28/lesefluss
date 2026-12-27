@@ -66,7 +66,7 @@ export function AddByHandleField({ className }: { className?: string }) {
 							enterKeyHint="send"
 							aria-invalid={status?.isError || undefined}
 							aria-describedby={statusId}
-							className="pl-7"
+							className="pl-[1.75em]"
 						/>
 					</InputHitArea>
 				</div>

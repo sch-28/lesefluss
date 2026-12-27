@@ -21,6 +21,7 @@ import { clearMergedLists } from "./merged-lists";
 import { clearServerContentIds } from "./server-content-cache";
 import { clearServerOlder } from "./server-older";
 import { clearServerPictures } from "./server-pictures";
+import { clearSyncHealth, getLastSynced } from "./sync-health";
 import { clearWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
@@ -37,7 +38,7 @@ export const NATIVE_SYNC_ENABLED = SYNC_ENABLED && !IS_WEB_BUILD;
 // ---------------------------------------------------------------------------
 
 const TOKEN_KEY = "sync_token";
-export const LAST_SYNCED_KEY = "sync_last_synced";
+
 const USER_EMAIL_KEY = "sync_user_email";
 const AUTH_STATE_KEY = "sync_auth_state";
 const AUTH_VERIFIER_KEY = "sync_auth_verifier";
@@ -135,7 +136,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 	await Preferences.remove({ key: SETTINGS_ADOPTED_KEY });
-	await Preferences.remove({ key: LAST_SYNCED_KEY });
+	await clearSyncHealth();
 	clearSocialQueries();
 	// Usage and not-backed-up books describe the previous account until a pull lands.
 	queryClient.removeQueries({ queryKey: syncKeys.all });
@@ -199,11 +200,6 @@ export async function isSyncReady(): Promise<boolean> {
 	if (!SYNC_ENABLED) return false;
 	if (!IS_WEB_BUILD && !(await getToken())) return false;
 	return true;
-}
-
-export async function getLastSynced(): Promise<number | null> {
-	const { value } = await Preferences.get({ key: LAST_SYNCED_KEY });
-	return value ? Number(value) : null;
 }
 
 /**

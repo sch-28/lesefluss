@@ -87,7 +87,7 @@ import {
 import { type NotBackedUpBook, onBooksNotBackedUp, pushSync } from "../index";
 import { recordServerTime } from "../server-clock";
 import { getServerContentIds } from "../server-content-cache";
-import { LAST_SYNCED_KEY } from "../session";
+import { LAST_SYNCED_KEY } from "../sync-health";
 
 // A clock compared with the server's already, so a push does not pull first.
 recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });

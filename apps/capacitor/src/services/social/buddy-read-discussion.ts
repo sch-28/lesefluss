@@ -7,6 +7,7 @@ import {
 } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
+import { noAnswerMessage } from "../../utils/network-error";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { bookKeys, socialKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
@@ -74,7 +75,7 @@ export const discussionClient = {
 export type ReactionTarget = { commentId?: string; sharedHighlightId?: string };
 
 export function discussionFailureMessage(err: unknown): string {
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	if (err instanceof AuthedFetchError) {
 		return discussionErrorMessage(
 			err.status === 429 ? "rate_limited" : socialErrorBody(err).reason,

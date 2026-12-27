@@ -42,7 +42,6 @@ vi.mock("../../services/sync", () => ({
 	finalizeVerifiedAuthLoginHandoff: vi.fn(),
 	fullSync: vi.fn(() => Promise.resolve()),
 	getCloudStorage: vi.fn(),
-	getLastSynced: vi.fn(),
 	getToken: vi.fn(),
 	getUserEmail: vi.fn(),
 	IS_WEB_BUILD: true,
@@ -170,5 +169,30 @@ describe("SyncProvider and lists shared with this library (LESE-418)", () => {
 		await act(async () => {});
 		expect(startFingerprintQueue).not.toHaveBeenCalled();
 		expect(scheduleSharedCopyLinks).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider and a sync that fails in the background (LESE-422)", () => {
+	it("hands its error to Settings under Last synced, and drops it after the next good sync", async () => {
+		const { recordSyncFailure, recordSyncSuccess } = await import(
+			"../../services/sync/sync-health"
+		);
+		serveSession({ email: "a@b.c" });
+		let shown: { syncError: string | null; lastSynced: number | null } | undefined;
+		function Grab() {
+			const { syncError, lastSynced } = useSyncContext();
+			shown = { syncError, lastSynced };
+			return null;
+		}
+		view = await render(
+			<SyncProvider>
+				<Grab />
+			</SyncProvider>,
+		);
+		await act(async () => {});
+		await act(async () => recordSyncFailure(new TypeError("Failed to fetch")));
+		expect(shown?.syncError).toBe("Couldn't reach Lesefluss. Try again later.");
+		await act(() => recordSyncSuccess(1_000));
+		expect(shown).toEqual({ syncError: null, lastSynced: 1_000 });
 	});
 });

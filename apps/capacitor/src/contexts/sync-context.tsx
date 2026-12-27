@@ -30,7 +30,6 @@ import {
 	finalizeVerifiedAuthLoginHandoff,
 	fullSync,
 	getCloudStorage,
-	getLastSynced,
 	getToken,
 	getUserEmail,
 	IS_WEB_BUILD,
@@ -56,6 +55,7 @@ import {
 } from "../services/sync/collection-cover-refusal";
 import { resumeOriginalUploads } from "../services/sync/original-upload";
 import { SIGN_IN_FAILED_MESSAGE } from "../services/sync/sign-in-copy";
+import { syncErrorText, useSyncHealth } from "../services/sync/sync-health";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
 import { SyncContext, type SyncContextType } from "./sync-context-value";
@@ -206,14 +206,13 @@ function useRestoreSession(
 					setIsLoggedIn(true);
 					setIsSessionResolved(true);
 					setUserEmail(await getUserEmail());
-					setLastSynced(await getLastSynced());
 				}
 				await fullSync();
 				invalidateAfterSync();
 				if (!cancelled) setLastSynced(Date.now());
 			} catch (err) {
 				if (cancelled) return;
-				setSyncError(err instanceof Error ? err.message : "Initial sync failed");
+				setSyncError(syncErrorText(err));
 				log.warn("sync", "initial sync failed:", err);
 			} finally {
 				if (!cancelled) {
@@ -350,8 +349,14 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	const [isLoggedIn, setIsLoggedIn] = useState(false);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
 	const [isSyncing, setIsSyncing] = useState(false);
+	// Bumped by every full sync, for the effects that run after one; what the user sees is `health`.
 	const [lastSynced, setLastSynced] = useState<number | null>(null);
+	const health = useSyncHealth();
 	const [syncError, setSyncError] = useState<string | null>(null);
+	// A sync that reached the server since replaces whatever failed before it.
+	useEffect(() => {
+		if (health.lastSyncedAt !== null) setSyncError(null);
+	}, [health.lastSyncedAt]);
 
 	const [isSessionResolved, setIsSessionResolved] = useState(!SYNC_ENABLED);
 	useRestoreSession(
@@ -428,7 +433,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 				invalidateAfterSync();
 				setLastSynced(Date.now());
 			} catch (err) {
-				const msg = err instanceof Error ? err.message : "Sync failed";
+				const msg = syncErrorText(err);
 				setSyncError(msg);
 				toast.error(msg);
 				log.warn("sync", "first sync after sign-in failed:", err);
@@ -517,7 +522,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 				toast.success("Synced");
 			}
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : "Sync failed";
+			const msg = syncErrorText(err);
 			setSyncError(msg);
 			toast.error(msg);
 		} finally {
@@ -530,8 +535,8 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		isSessionResolved,
 		userEmail,
 		isSyncing,
-		lastSynced,
-		syncError,
+		lastSynced: health.lastSyncedAt,
+		syncError: syncError ?? health.lastError,
 		logout,
 		syncNow,
 		signInWithPassword,

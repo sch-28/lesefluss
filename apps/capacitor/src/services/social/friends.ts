@@ -10,6 +10,7 @@ import type {
 import { SOCIAL_API, socialActionErrorMessage } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../components/toast";
+import { noAnswerMessage, UNREACHABLE_MESSAGE } from "../../utils/network-error";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { offerPushAfterFriendship } from "../push/offer";
@@ -53,7 +54,7 @@ export function socialErrorMessage(err: unknown): string {
 			err.status === 429 ? "rate_limited" : socialErrorBody(err).reason,
 		);
 	}
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	return socialActionErrorMessage(undefined);
 }
 
@@ -121,6 +122,8 @@ export function addByHandleErrorMessage(err: unknown): string {
 	if (err instanceof AuthedFetchError) {
 		const reason = socialErrorBody(err).reason;
 		if (reason === "not_found" || reason === "invalid") return "No one with that handle.";
+		// A server without the route answers 404 with no reason of its own.
+		if (err.status === 404) return UNREACHABLE_MESSAGE;
 	}
 	return socialErrorMessage(err);
 }
