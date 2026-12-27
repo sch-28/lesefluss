@@ -4,8 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { click, type Rendered, render } from "../../../test/render";
 
+const virtualizer: { scrollRef?: React.RefObject<HTMLElement | null>; startMargin?: number } = {};
 vi.mock("virtua", () => ({
-	Virtualizer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+	Virtualizer: (p: {
+		children: React.ReactNode;
+		scrollRef?: React.RefObject<HTMLElement | null>;
+		startMargin?: number;
+	}) => {
+		virtualizer.scrollRef = p.scrollRef;
+		virtualizer.startMargin = p.startMargin;
+		return <div>{p.children}</div>;
+	},
 }));
 vi.mock("../../book-cover", () => ({ default: () => null }));
 const navigate = vi.fn();
@@ -146,6 +155,14 @@ describe("BookSelection", () => {
 });
 
 describe("BookSelection with an empty library", () => {
+	it("boxed, scrolls its rows inside the list itself (LESE-426)", async () => {
+		view = await render(<Harness boxed />);
+		const list = view.container.querySelector<HTMLElement>('[data-testid="book-selection"]');
+		expect(list?.className).toContain("overflow-y-auto");
+		expect(virtualizer.scrollRef?.current).toBe(list);
+		expect(virtualizer.startMargin).toBe(0);
+	});
+
 	it("shows one empty state that leads to the library, with no search or rows", async () => {
 		view = await render(<Harness books={[]} />);
 		expect(view.text()).toContain("Your library is empty.");

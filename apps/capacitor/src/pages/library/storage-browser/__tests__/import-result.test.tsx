@@ -102,6 +102,7 @@ describe("an import's result (LESE-365)", () => {
 		expect(navigate).toHaveBeenCalledWith({
 			to: "/tabs/library/collections/$id",
 			params: { id: "card1" },
+			replace: false,
 		});
 		view.unmount();
 		view = await render(
@@ -114,6 +115,7 @@ describe("an import's result (LESE-365)", () => {
 		expect(navigate).toHaveBeenLastCalledWith({
 			to: "/tabs/library",
 			search: { collection: "shelf1" },
+			replace: false,
 		});
 	});
 
@@ -129,6 +131,50 @@ describe("an import's result (LESE-365)", () => {
 		expect(navigate).toHaveBeenLastCalledWith({
 			to: "/tabs/library/collections/$id",
 			params: { id: "fresh" },
+			replace: false,
+		});
+	});
+
+	it("a file added to the collection it was opened from counts as added, not as already there (LESE-426)", () => {
+		const linked = summaryText(
+			summary({ alreadyHad: 1, total: 1, collectionId: "c1", bookIds: ["b1"], joined: true }),
+		);
+		expect(linked).toMatchObject({ title: "Added 1 book", tone: "done" });
+		expect(linked.line).toBe("It's in this collection now.");
+		const mixed = summaryText(
+			summary({ imported: 1, alreadyHad: 1, total: 2, collectionId: "c1", joined: true }),
+		);
+		expect(mixed.title).toBe("Added 2 books");
+		expect(mixed.line).toBe("They're in this collection now.");
+	});
+
+	it("Open collection clears the result, so the next visit starts at the files (LESE-426)", async () => {
+		collections.list = [{ id: "card1", display: "card" }];
+		const onDone = vi.fn();
+		view = await render(
+			<ImportResult
+				summary={summary({ imported: 1, total: 1, collectionId: "card1" })}
+				onDone={onDone}
+			/>,
+		);
+		await click(view.getButton("Open collection"));
+		expect(onDone).toHaveBeenCalledOnce();
+		expect(navigate).toHaveBeenCalledOnce();
+	});
+
+	it("Open collection after adding to the collection the browser came from replaces the browser, so one back leaves it (LESE-426)", async () => {
+		collections.list = [{ id: "card1", display: "card" }];
+		view = await render(
+			<ImportResult
+				summary={summary({ imported: 1, total: 1, collectionId: "card1", joined: true })}
+				onDone={() => {}}
+			/>,
+		);
+		await click(view.getButton("Open collection"));
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/collections/$id",
+			params: { id: "card1" },
+			replace: true,
 		});
 	});
 });

@@ -21,6 +21,7 @@ import {
 } from "@/services/connectors/storage-source";
 import { bookKeys, collectionKeys } from "@/services/db/hooks/query-keys";
 import { getBookIdsBySource } from "@/services/db/queries/books";
+import { getCollectionBookIds } from "@/services/db/queries/collections";
 import { scheduleSyncPush } from "@/services/sync";
 import { log } from "@/utils/log";
 import { redactLocator } from "@/utils/redact";
@@ -56,7 +57,8 @@ function advance(run: ImportRun, progress: SequentialProgress, filePct: number):
 	};
 }
 
-export type ImportSummary = RemoteImportResult & { total: number };
+/** `joined`: the run added its files to the collection the browser was opened from. */
+export type ImportSummary = RemoteImportResult & { total: number; joined?: boolean };
 
 function errorCode(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
@@ -103,8 +105,14 @@ function keptTrail(connectionId: string, root: Crumb): Crumb[] {
  * Where the browser is: its trail of folders or feeds, the entries of the
  * current one, the picked files and the import that runs. The trail stays in
  * memory, never in the route, so a catalog address never lands in history.
+ * With `intoCollectionId` every import joins that collection, and only its own
+ * books count as already there.
  */
-export function useStorageBrowser(connectionId: string, connectionLabel: string) {
+export function useStorageBrowser(
+	connectionId: string,
+	connectionLabel: string,
+	intoCollectionId?: string,
+) {
 	const qc = useQueryClient();
 	const { stage } = useImportStaging();
 	const [source, setSource] = useState<StorageSource | null>(null);
@@ -143,14 +151,19 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 
 	const refreshLibrary = useCallback(async () => {
 		const known = await getBookIdsBySource(connectionId);
-		const now = new Set([...known.keys()].map(sourceIdentityOf));
+		const members = intoCollectionId ? new Set(await getCollectionBookIds(intoCollectionId)) : null;
+		const now = new Set(
+			[...known]
+				.filter(([, bookId]) => !members || members.has(bookId))
+				.map(([path]) => sourceIdentityOf(path)),
+		);
 		setInLibrary(now);
 		// A pick that landed meanwhile (another device, a run that ran on) would import twice.
 		setPicked((prev) => {
 			const kept = [...prev].filter(([, f]) => !now.has(sourceIdentityOf(f.sourcePath)));
 			return kept.length === prev.size ? prev : new Map(kept);
 		});
-	}, [connectionId]);
+	}, [connectionId, intoCollectionId]);
 
 	// A run started by an earlier visit refreshes that visit's state, not this one's.
 	const hadRun = useRef(run !== null);
@@ -380,6 +393,14 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			endRun(controller);
 		}
 		if (controller.signal.aborted) return;
+		if (intoCollectionId) {
+			const listed = files.length;
+			files = files.filter((file) => !inLibrary.has(sourceIdentityOf(file.sourcePath)));
+			if (listed > 0 && files.length === 0) {
+				toast.info("Every book in this folder is in this collection already");
+				return;
+			}
+		}
 		if (files.length === 0) {
 			toast.info("No books in this folder to import");
 			return;
@@ -397,6 +418,10 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		setRequest(null);
 		if (!source || run || !asked) return;
 		const { files } = asked;
+		if (intoCollectionId) {
+			await importBatch(files, settings, { intoCollectionId }, {}, null);
+			return;
+		}
 		// One loose file goes to the Add-book page like a picked one, to check its details there.
 		if (files.length === 1 && settings.kind === "none") {
 			await stageOne(files[0], settings);
@@ -407,7 +432,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			display: settings.display,
 		};
 		const collectionName = settings.kind === "none" ? undefined : settings.name;
-		const result = await importBatch(files, settings, collectionName, shape, asked.folderPath);
+		const result = await importBatch(files, settings, { collectionName }, shape, asked.folderPath);
 		// A watch checks the folder at once, which would bring back a cancelled run's files.
 		const finished = result && !result.cancelled && result.collectionId;
 		if (finished && settings.watch && collectionName && asked.folderPath) {
@@ -449,7 +474,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 	const importBatch = async (
 		files: StorageFile[],
 		settings: ImportSettings,
-		collectionName: string | undefined,
+		target: { collectionName?: string; intoCollectionId?: string },
 		collectionShape: CollectionShape,
 		folderPath: string | null,
 	): Promise<RemoteImportResult | null> => {
@@ -459,7 +484,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			const result = await importRemoteFiles({
 				source,
 				files,
-				collectionName,
+				...target,
 				collectionShape,
 				folderPath,
 				mode: settings.mode,
@@ -471,7 +496,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				onProgress: (progress) => setRun((r) => r && advance(r, progress, 0)),
 				onFileProgress: (pct) => setRun((r) => r && advance(r, r.progress, pct)),
 			});
-			const ended = { ...result, total: files.length };
+			const ended = { ...result, total: files.length, joined: !!target.intoCollectionId };
 			setSummary(ended);
 			if (!isWatched(connectionId)) announce(ended);
 			setPicked(new Map());

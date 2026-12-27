@@ -58,9 +58,22 @@ export function directConnection(
 	return usable.length === 1 ? usable[0] : null;
 }
 
-export default function StorageBrowserPage({ connectionId }: { connectionId?: string }) {
+/** `intoCollectionId`: the collection every import joins, when the browser was opened from it. */
+export default function StorageBrowserPage({
+	connectionId,
+	intoCollectionId: askedInto,
+}: {
+	connectionId?: string;
+	intoCollectionId?: string;
+}) {
 	const { data: settings } = queryHooks.useSettings();
 	const { data: connections } = queryHooks.useConnections();
+	const { data: collections } = queryHooks.useCollections();
+	// A collection deleted meanwhile (here or on another device) must not gain memberships.
+	const intoCollectionId =
+		askedInto && (collections === undefined || collections.some((c) => c.id === askedInto))
+			? askedInto
+			: undefined;
 	const enabled = settings?.useOwnStorage ?? false;
 	const connection = connectionId
 		? connections?.find((c) => c.id === connectionId && c.connectedHere)
@@ -72,6 +85,7 @@ export default function StorageBrowserPage({ connectionId }: { connectionId?: st
 				key={connection.id}
 				connection={connection}
 				backTo={connectionId ? "/tabs/library/storage" : "/tabs/library"}
+				intoCollectionId={intoCollectionId}
 			/>
 		);
 	}
@@ -83,6 +97,7 @@ export default function StorageBrowserPage({ connectionId }: { connectionId?: st
 					enabled={enabled}
 					connections={settings === undefined ? undefined : connections}
 					missing={!!connectionId && connections !== undefined}
+					intoCollectionId={intoCollectionId}
 				/>
 			</PageBody>
 		</div>
@@ -93,10 +108,12 @@ function ConnectionList({
 	enabled,
 	connections,
 	missing,
+	intoCollectionId,
 }: {
 	enabled: boolean;
 	connections: Connection[] | undefined;
 	missing: boolean;
+	intoCollectionId: string | undefined;
 }) {
 	const usable = connections?.filter((c) => c.connectedHere) ?? [];
 	if (connections === undefined) return <div className={LOADING_HEIGHT} />;
@@ -131,7 +148,7 @@ function ConnectionList({
 					<Link
 						key={c.id}
 						to="/tabs/library/storage"
-						search={{ connection: c.id }}
+						search={{ connection: c.id, ...(intoCollectionId ? { into: intoCollectionId } : {}) }}
 						className={cn(LIST_ROW, "hover:bg-muted")}
 						data-testid="storage-connection"
 					>
@@ -233,12 +250,16 @@ function RunBar({ run }: { run: ImportRun }) {
 function Browser({
 	connection,
 	backTo,
+	intoCollectionId,
 }: {
 	connection: Connection;
 	backTo: "/tabs/library/storage" | "/tabs/library";
+	intoCollectionId: string | undefined;
 }) {
 	const router = useRouter();
-	const browser = useStorageBrowser(connection.id, connection.label);
+	const browser = useStorageBrowser(connection.id, connection.label, intoCollectionId);
+	const { data: collections } = queryHooks.useCollections();
+	const into = intoCollectionId ? collections?.find((c) => c.id === intoCollectionId) : undefined;
 	const [query, setQuery] = useState("");
 	const files = browser.entries.filter((e): e is StorageFile => e.kind === "file");
 	const isOpds = connection.kind === "opds";
@@ -355,6 +376,7 @@ function Browser({
 											file={entry}
 											checked={browser.picked.has(entry.key)}
 											inLibrary={browser.inLibrary.has(sourceIdentityOf(entry.sourcePath))}
+											inLibraryLabel={intoCollectionId ? "In this collection" : undefined}
 											disabled={!!browser.run}
 											onToggle={(extend) => browser.toggle(entry, extend)}
 											preview={
@@ -413,6 +435,7 @@ function Browser({
 			)}
 			<ImportSheet
 				request={browser.request}
+				intoName={intoCollectionId ? (into?.name ?? "") : undefined}
 				onCancel={browser.cancelImport}
 				onConfirm={browser.confirmImport}
 			/>

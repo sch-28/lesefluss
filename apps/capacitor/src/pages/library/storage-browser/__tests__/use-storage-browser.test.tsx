@@ -47,6 +47,11 @@ vi.mock("@/services/db/queries/books", async (original) => ({
 }));
 vi.mock("@/services/sync", () => ({ scheduleSyncPush: vi.fn() }));
 let inLibrary = new Map<string, string>();
+let members: string[] = [];
+vi.mock("@/services/db/queries/collections", async (original) => ({
+	...(await original<typeof import("@/services/db/queries/collections")>()),
+	getCollectionBookIds: async () => members,
+}));
 const watchFolder = vi.hoisted(() => vi.fn(async () => ({})));
 vi.mock("@/services/connectors/folder-watch", () => ({ watchFolder }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), info: vi.fn() }));
@@ -60,8 +65,9 @@ let percents: number[] = [];
 // Each test its own connection: the browser remembers a connection's last folder.
 let mounts = 0;
 let connectionId = "c1";
+let into: string | undefined;
 function Probe() {
-	browser = useStorageBrowser(connectionId, "Shelf");
+	browser = useStorageBrowser(connectionId, "Shelf", into);
 	if (browser.run) percents.push(browser.run.percent);
 	return null;
 }
@@ -71,6 +77,8 @@ afterEach(() => view?.unmount());
 beforeEach(async () => {
 	vi.clearAllMocks();
 	inLibrary = new Map();
+	members = [];
+	into = undefined;
 	percents = [];
 	connectionId = `c${++mounts}`;
 	view = await render(<Probe />);
@@ -97,6 +105,44 @@ const importFolder = async (settings: ImportSettings) => {
 	await act(async () => browser.confirmImport(settings));
 	await flush();
 };
+
+describe("opened from a collection (LESE-426)", () => {
+	it("blocks only that collection's own books and adds even one file straight into it", async () => {
+		view?.unmount();
+		inLibrary = new Map([
+			["comics/1.cbz", "b1"],
+			["comics/2.cbz", "b2"],
+		]);
+		members = ["b1"];
+		into = "hickman";
+		view = await render(<Probe />);
+		await flush();
+		expect([...browser.inLibrary]).toEqual(["comics/1.cbz"]);
+		await pick("1.cbz", "2.cbz");
+		expect([...browser.picked.keys()]).toEqual(["2.cbz"]);
+		await act(async () => browser.askPicked());
+		await act(async () => browser.confirmImport(settingsOf({ kind: "none" })));
+		await flush();
+		expect(calls.stageStorageFile).not.toHaveBeenCalled();
+		expect(calls.importRemoteFiles).toHaveBeenCalledWith(
+			expect.objectContaining({ files: [fileOf("2.cbz")], intoCollectionId: "hickman" }),
+		);
+		expect(calls.importRemoteFiles.mock.calls[0]).not.toHaveProperty("0.collectionName");
+		expect(watchFolder).not.toHaveBeenCalled();
+	});
+
+	it("a folder asks only for the files not yet in the collection", async () => {
+		view?.unmount();
+		inLibrary = new Map([["comics/1.cbz", "b1"]]);
+		members = ["b1"];
+		into = "hickman";
+		view = await render(<Probe />);
+		await flush();
+		await act(async () => browser.askFolder());
+		await flush();
+		expect(browser.request?.files).toEqual([fileOf("2.cbz")]);
+	});
+});
 
 describe("the import sheet before every storage import (LESE-371)", () => {
 	it("asks first, with the folder's files and a watchable path, and imports nothing yet", async () => {

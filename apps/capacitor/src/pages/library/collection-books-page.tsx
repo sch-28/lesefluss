@@ -25,7 +25,6 @@ import { ChevronRight, FileUp, ListOrdered, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARD } from "@/components/card";
-import { importRequest } from "../../commands/global";
 import { NotFound } from "../../components/app-shell/not-found";
 import { BookSelection, type QuickFilter } from "../../components/collections/book-selection";
 import { CollectionDeleteConfirm } from "../../components/collections/collection-delete-confirm";
@@ -44,8 +43,10 @@ import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
 import { CollectionCoverPicker } from "./collection-cover-picker";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { CollectionStreamAllRow } from "./collection-download-all";
+import { collectionImportRequest } from "./collection-import-request";
+import { useLibraryRefreshLabel, watchCheckWhen } from "./library-refresh-label";
 import { useReadingListImport } from "./use-reading-list-import";
-import { useLibraryRefreshLabel, watchCheckWhen } from "./watched-folder-note";
 
 type Display = "shelf" | "card";
 
@@ -248,6 +249,10 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		mode.kind === "edit" && description.trim() !== (collection?.description ?? "");
 	const coverChanged = mode.kind === "edit" && !sameCover(cover, storedCover);
 	const watchChanged = mode.kind === "edit" && !!folder && watched !== storedWatched;
+	const memberBooks = useMemo(
+		() => library.filter((b) => memberIds.has(b.id)),
+		[library, memberIds],
+	);
 	const coverBooks = useMemo(
 		() => library.filter((b) => selected.has(b.id) && covers?.has(b.id)),
 		[library, selected, covers],
@@ -288,12 +293,12 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		},
 	});
 
-	// Raised on unmount rather than on tap: the library answers it, and a
-	// "keep editing" in the discard prompt must not open the import sheet later.
+	// Raised on unmount rather than on tap: a "keep editing" in the discard
+	// prompt must not open the import sheet later.
 	const importOnLeaveRef = useRef(false);
 	useEffect(
 		() => () => {
-			if (importOnLeaveRef.current) importRequest.raise();
+			if (importOnLeaveRef.current) collectionImportRequest.raise();
 		},
 		[],
 	);
@@ -526,6 +531,9 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 										<Switch id="collection-watch" checked={watched} onCheckedChange={setWatched} />
 									</div>
 								)}
+								{folder && collection && (
+									<CollectionStreamAllRow collection={collection} books={memberBooks} />
+								)}
 							</>
 						)}
 						{mode.kind === "create" && !isNewSeries && (
@@ -590,6 +598,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					showOrder={mode.kind === "create" && ordered}
 					firstIds={mode.kind === "edit" ? memberIds : undefined}
 					covers={covers}
+					boxed={mode.kind === "edit"}
 				/>
 				{mode.kind === "edit" && collection && (
 					<DangerZone className="mt-6">

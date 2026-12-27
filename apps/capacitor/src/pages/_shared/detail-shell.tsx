@@ -15,6 +15,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { BookOpen, ExternalLink, Loader2, type LucideIcon, SearchX } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { ClampedDescription } from "@/components/clamped-description";
 import { PageBody } from "@/components/page-body";
 import type { PageWidth } from "@/components/page-container";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -74,6 +75,8 @@ export interface DetailShellProps {
 	/** `isPending` holds the description's space while it may still arrive, so the
 	 *  action button does not jump when it does. */
 	description?: { html?: string | null; text?: string | null; isPending?: boolean };
+	/** Plain text at full width under the header and its actions, clamped, instead of beside the cover. */
+	descriptionBelow?: string | null;
 	children?: React.ReactNode;
 
 	// Page chrome
@@ -118,6 +121,7 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 	primaryAction,
 	secondaryActions,
 	description,
+	descriptionBelow,
 	children,
 	externalLink,
 	headerActions = [],
@@ -308,6 +312,8 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 							{secondaries}
 						</div>
 					)}
+
+					{descriptionBelow?.trim() && <ClampedDescription text={descriptionBelow} />}
 
 					{tagLinks && tagLinks.tags.length > 0 ? (
 						<TagList tags={tagLinks.tags} onTagTap={tagLinks.onTap} />
