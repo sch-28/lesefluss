@@ -404,9 +404,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 			? `New ${noun}`
 			: mode.kind === "add"
 				? `Add to ${collection?.name}`
-				: collection?.seriesKey
-					? "Edit series"
-					: "Edit collection";
+				: `Edit “${collection?.name}”`;
 	const saveLabel =
 		mode.kind === "create"
 			? existingSeries

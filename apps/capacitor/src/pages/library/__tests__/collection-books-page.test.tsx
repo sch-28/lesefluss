@@ -622,6 +622,14 @@ describe("CollectionBooksPage", () => {
 		).not.toContain("overflow-y-auto");
 	});
 
+	it("names the collection or series it edits in the header (LESE-429)", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		expect(document.querySelector("h1")?.textContent).toBe("Edit “Classics”");
+		rendered.unmount();
+		await open("/tabs/library/collections/s1/edit");
+		expect(document.querySelector("h1")?.textContent).toBe("Edit “The Expanse”");
+	});
+
 	it("shows a collection as one card with a description, then toasts with Show and no Undo", async () => {
 		await open("/tabs/library/collections/c1/edit");
 		await click(button("As one card"));

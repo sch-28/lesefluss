@@ -75,6 +75,16 @@ describe("BookEditLayout header", () => {
 	});
 });
 
+describe("BookEditLayout on a phone", () => {
+	it("pads its content once: the shell already holds the bar's room (LESE-429)", async () => {
+		media.isWide = false;
+		view = await show();
+		const main = view.container.querySelector("main") as HTMLElement;
+		expect(main.className).toContain("pb-10");
+		expect(main.className).not.toContain("pb-24");
+	});
+});
+
 describe("BookEditLayout on a phone, with the keyboard up", () => {
 	const top = (y: number, height = 40) =>
 		({ top: y, bottom: y + height, left: 0, right: 300, width: 300, height }) as DOMRect;

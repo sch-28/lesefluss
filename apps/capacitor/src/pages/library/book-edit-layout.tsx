@@ -169,7 +169,8 @@ export const BookEditLayout: React.FC<Props> = ({
 					</>
 				}
 			/>
-			<PageBody as="main" width="text" fab className="flex-1">
+			{/* The shell already pads for the tab bar's slot, which the phone's action bar takes. */}
+			<PageBody as="main" width="text" className="flex-1">
 				{children}
 				{isWide && (
 					<p className="m-0 mt-4 text-center text-muted-foreground text-xs">

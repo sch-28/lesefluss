@@ -5,7 +5,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Virtualizer } from "virtua";
 import { applyLibraryView, buildLibraryItems } from "../../pages/library/sort-filter";
 import { useGridColumns, useScroller } from "../../pages/library/virtual-book-grid";
@@ -67,6 +67,8 @@ export const BookSelection: React.FC<Props> = ({
 	const page = useScroller(listRef);
 	const scrollRef = boxed ? listRef : page.scrollRef;
 	const startMargin = boxed ? 0 : page.startMargin;
+	// The box is not mounted while the library is empty, so its observers wait for the first book.
+	const fades = useEdgeFades(listRef, boxed && books.length > 0);
 	const gridCols = useGridColumns();
 	const cols = layout === "grid" ? gridCols : 1;
 
@@ -213,6 +215,7 @@ export const BookSelection: React.FC<Props> = ({
 				ref={listRef}
 				data-testid="book-selection"
 				className={cn(boxed && "max-h-[min(28rem,50vh)] overflow-y-auto overscroll-contain")}
+				style={boxed ? { maskImage: edgeMask(fades) } : undefined}
 			>
 				{visible.length === 0 ? (
 					<p className="m-0 py-8 text-center text-muted-foreground text-sm">
@@ -241,6 +244,46 @@ export const BookSelection: React.FC<Props> = ({
 		</div>
 	);
 };
+
+type Fades = { top: boolean; bottom: boolean };
+const NO_FADES: Fades = { top: false, bottom: false };
+
+/** Which edges of a scroll box have rows hidden beyond them. */
+function useEdgeFades(ref: React.RefObject<HTMLElement | null>, isOn: boolean): Fades {
+	const [fades, setFades] = useState(NO_FADES);
+	useEffect(() => {
+		const box = ref.current;
+		if (!isOn || !box) return;
+		const measure = () => {
+			const top = box.scrollTop > 1;
+			const bottom = box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+			setFades((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
+		};
+		measure();
+		box.addEventListener("scroll", measure, { passive: true });
+		// The box's own size and the virtualised rows' height (filter, search) both move the ends.
+		const resize = new ResizeObserver(measure);
+		resize.observe(box);
+		const content = new MutationObserver(() => {
+			for (const child of box.children) resize.observe(child);
+		});
+		for (const child of box.children) resize.observe(child);
+		content.observe(box, { childList: true });
+		return () => {
+			box.removeEventListener("scroll", measure);
+			resize.disconnect();
+			content.disconnect();
+		};
+	}, [ref, isOn]);
+	return fades;
+}
+
+const FADE = "1.5rem";
+
+function edgeMask({ top, bottom }: Fades): string | undefined {
+	if (!top && !bottom) return undefined;
+	return `linear-gradient(to bottom, ${top ? "transparent" : "black"}, black ${top ? FADE : "0px"}, black calc(100% - ${bottom ? FADE : "0px"}), ${bottom ? "transparent" : "black"})`;
+}
 
 function EmptyLibrary() {
 	const navigate = useNavigate();
