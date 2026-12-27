@@ -3,7 +3,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
-import { bookKeys, socialKeys } from "../db/hooks/query-keys";
+import { bookKeys, isBookPayloadKey, socialKeys } from "../db/hooks/query-keys";
 import { listUnfingerprintedStorageBooks } from "../db/queries/page-books";
 import { queryClient } from "../query-client";
 import { pushSync } from "../sync";
@@ -197,13 +197,14 @@ async function runPass(): Promise<void> {
 		(state as QueueState).priority.find(isReadable) ??
 		(isNative ? books.find((b) => isReadable(b.id))?.id : undefined);
 
-	let unsent = 0;
+	let unsent: string[] = [];
 	let sentAny = false;
 	let sending: Promise<void> = Promise.resolve();
 	const send = () => {
-		unsent = 0;
+		const batch = unsent;
+		unsent = [];
 		sending = sending.then(async () => {
-			if (await sendBatch()) sentAny = true;
+			if (await sendBatch(batch)) sentAny = true;
 		});
 		return sending;
 	};
@@ -222,8 +223,8 @@ async function runPass(): Promise<void> {
 			try {
 				await readStorageFingerprint(id, { signal: controller.signal });
 				unreachableConnections.delete(connectorId);
-				unsent++;
-				if (unsent >= BOOKS_PER_SEND) await send();
+				unsent.push(id);
+				if (unsent.length >= BOOKS_PER_SEND) await send();
 			} catch (err) {
 				// Cut off by leaving the app or Wi-Fi, or by the reader: no fault of the book's.
 				if (controller.signal.aborted || awayTrips !== tripsBefore || !(await mayRead())) return;
@@ -241,7 +242,7 @@ async function runPass(): Promise<void> {
 	for (const ended of await Promise.allSettled(Array.from({ length: READS_AT_ONCE }, worker)))
 		if (ended.status === "rejected")
 			log.warn("connectors", "fingerprint pass worker failed:", ended.reason);
-	if (unsent > 0) await send();
+	if (unsent.length > 0) await send();
 	await sending;
 	// Once per pass: each link run reads every received list with gaps.
 	if (sentAny) await linkSharedCopiesSoon();
@@ -256,7 +257,7 @@ async function markFailure(bookId: string, code: string): Promise<void> {
 	await save({ ...s, failed: { ...s.failed, [bookId]: { attempts, code, at: Date.now() } } });
 }
 
-async function sendBatch(): Promise<boolean> {
+async function sendBatch(bookIds: string[]): Promise<boolean> {
 	try {
 		await pushSync();
 	} catch (err) {
@@ -264,7 +265,14 @@ async function sendBatch(): Promise<boolean> {
 		log.warn("connectors", "fingerprint batch not sent:", err);
 		return false;
 	}
-	void queryClient.invalidateQueries({ queryKey: bookKeys.all });
+	// Refetching every mounted book list mid-scroll stalled the library (LESE-425):
+	// lists refresh when next shown, only these books' own views at once.
+	void queryClient.invalidateQueries({ queryKey: bookKeys.all, refetchType: "none" });
+	for (const id of bookIds)
+		void queryClient.invalidateQueries({
+			queryKey: bookKeys.detail(id),
+			predicate: (query) => !isBookPayloadKey(query.queryKey),
+		});
 	void queryClient.invalidateQueries({ queryKey: socialKeys.collectionReadAll });
 	return true;
 }

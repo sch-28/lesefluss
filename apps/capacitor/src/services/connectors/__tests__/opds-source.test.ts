@@ -333,3 +333,9 @@ describe("a watched OPDS folder (LESE-270.6)", () => {
 		expect(source.folderAt(path as string)).toContain(`${KAVITA_KEY}/series/3`);
 	});
 });
+
+describe("whole-file hashes outside Android (LESE-425)", () => {
+	it("are not offered: the JS ranged read fingerprints the file", () => {
+		expect(opdsSource("c1", komga).hashFile).toBeUndefined();
+	});
+});

@@ -28,6 +28,7 @@
 		"e2e:app": "playwright test -c playwright.app.config.ts",
 		"e2e:app:webkit": "sh scripts/e2e-app-webkit.sh",
 		"e2e:perf": "playwright test -c playwright.perf.config.ts",
+		"perf:fingerprint": "node scripts/perf-fingerprint/measure.mjs",
 		"fidelity:private": "sh scripts/fidelity-private.sh",
 		"e2e:position": "sh scripts/e2e-isolated.sh playwright test -c playwright.position.config.ts",
 		"gate:release": "node scripts/release-gate.mjs",

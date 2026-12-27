@@ -5,6 +5,8 @@ import {
 	type BytesRequest,
 	ConnectorHttpError,
 	type DownloadedFile,
+	type HashAnswer,
+	type HashRequest,
 } from "./connector-http";
 
 /**
@@ -109,6 +111,12 @@ export type StorageSource = {
 	folderAt(path: string): string | null;
 	/** Bytes of a file at `href`: a 200 or 206 answer as sent, else its reason thrown. */
 	readBytes(href: string, options: ReadBytesOptions): Promise<BytesAnswer>;
+	/**
+	 * The sha256 of the whole file at `href` of `total` bytes, hashed where it
+	 * is read: a 200 or 206 answer as sent, else its reason thrown. Absent where
+	 * the page would have to hash the bytes itself.
+	 */
+	hashFile?(href: string, options: HashFileOptions): Promise<HashAnswer>;
 	/** The file's pages one by one, when the source serves them so (OPDS-PSE); else absent or null. */
 	pageStream?(sourcePath: string): PageStream | null;
 };
@@ -124,6 +132,8 @@ export type PageStream = {
 };
 
 export type ReadBytesOptions = Pick<BytesRequest, "range" | "maxBytes" | "signal">;
+
+export type HashFileOptions = Pick<HashRequest, "total" | "signal" | "onBytes">;
 
 /** The sync schema refuses an address or an overlong path, and one refused row would fail the whole push. */
 export function syncablePath(path: string): string | null {

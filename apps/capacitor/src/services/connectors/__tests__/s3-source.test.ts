@@ -218,3 +218,9 @@ describe("a folder's size and book count (LESE-363)", () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 });
+
+describe("whole-file hashes outside Android (LESE-425)", () => {
+	it("are not offered: the JS ranged read fingerprints the file", () => {
+		expect(s3Source("c1", config).hashFile).toBeUndefined();
+	});
+});

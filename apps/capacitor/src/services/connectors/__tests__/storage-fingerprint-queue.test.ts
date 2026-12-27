@@ -18,6 +18,11 @@ const world = vi.hoisted(() => ({
 	onRead: null as ((id: string) => void) | null,
 	readMs: 1,
 	cancelled: [] as string[],
+	invalidated: [] as Array<{
+		queryKey: unknown[];
+		refetchType?: string;
+		predicate?: (q: { queryKey: unknown[] }) => boolean;
+	}>,
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => world.native } }));
@@ -83,7 +88,13 @@ vi.mock("../../sync", () => ({
 		world.events.push("push");
 	},
 }));
-vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: async () => {} } }));
+vi.mock("../../query-client", () => ({
+	queryClient: {
+		invalidateQueries: async (filters: (typeof world.invalidated)[number]) => {
+			world.invalidated.push(filters);
+		},
+	},
+}));
 vi.mock("../../social/collection-shares", () => ({
 	scheduleSharedCopyLinks: () => {
 		world.linked++;
@@ -115,6 +126,7 @@ beforeEach(() => {
 		onRead: null,
 		readMs: 1,
 		cancelled: [],
+		invalidated: [],
 	});
 	world.prefs.clear();
 	world.failWith.clear();
@@ -132,6 +144,22 @@ describe("fingerprinting the storage library in the background (LESE-418)", () =
 		expect(world.events.at(-1)).toBe("push");
 		// Once per pass, not per batch: each link run reads every received list with gaps.
 		await vi.waitFor(() => expect(world.linked).toBe(1));
+	});
+
+	it("refreshes only the sent books at once, never every mounted book list mid-scroll (LESE-425)", async () => {
+		world.waiting = books(10);
+		queue.startFingerprintQueue();
+		await settled();
+		const bookKeys = world.invalidated.filter((f) => f.queryKey[0] === "books");
+		expect(bookKeys.filter((f) => f.queryKey.length === 1)).toEqual([
+			{ queryKey: ["books"], refetchType: "none" },
+		]);
+		expect(bookKeys.filter((f) => f.queryKey.length === 2).map((f) => f.queryKey[1])).toEqual(
+			expect.arrayContaining(books(10)),
+		);
+		const detail = bookKeys.find((f) => f.queryKey[1] === "b1");
+		expect(detail?.predicate?.({ queryKey: ["books", "b1"] })).toBe(true);
+		expect(detail?.predicate?.({ queryKey: ["books", "b1", "content"] })).toBe(false);
 	});
 
 	it("reads the books a list was shared with first", async () => {

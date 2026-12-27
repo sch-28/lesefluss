@@ -47,6 +47,8 @@ public class ConnectorHttpPlugin extends Plugin {
     private static final long MAX_ERROR_BODY_BYTES = 64L * 1024;
     private static final String DOWNLOAD_DIR = "connector-downloads";
     private static final long MAX_READ_BYTES = 64L * 1024 * 1024;
+    /** At least FINGERPRINT_MAX_BYTES in remote-file.ts, the largest file the app fingerprints. */
+    private static final long MAX_HASH_BYTES = 2L * 1024 * 1024 * 1024;
 
 
     private OkHttpClient client;
@@ -54,6 +56,7 @@ public class ConnectorHttpPlugin extends Plugin {
     private final Map<String, Call> downloads = new ConcurrentHashMap<>();
     /** A cancel can arrive before the worker thread has registered its call. */
     private final Set<String> cancelledBeforeStart = ConcurrentHashMap.newKeySet();
+    private final Map<String, Call> hashes = new ConcurrentHashMap<>();
 
     @Override
     public void load() {
@@ -284,6 +287,101 @@ public class ConnectorHttpPlugin extends Plugin {
                 call.reject("No answer", "NETWORK");
             }
         }).start();
+    }
+
+    /**
+     * SHA-256 of a whole file of `total` bytes, streamed through one GET of
+     * bytes 0 to total-1 on a background thread: no file bytes cross the bridge
+     * (LESE-425). Answers like readBytes: a non-2xx with the start of its body,
+     * a 200 with nothing read (the server ignored the range); else the
+     * Content-Range, how many bytes came and whether more did, checked in JS.
+     */
+    @PluginMethod
+    public void hashFile(PluginCall call) {
+        String url = call.getString("url");
+        String id = call.getString("id");
+        long total = call.getData().optLong("total", -1);
+        boolean progress = call.getData().optBoolean("progress", false);
+        String plainHttpHost = confirmedHosts.hostOf(call.getString("plainHttpGrant", null));
+        if (!CleartextGuard.connectorMaySend(url, plainHttpHost)
+                || id == null
+                || total <= 0
+                || total > MAX_HASH_BYTES) {
+            call.reject("Request refused", "REFUSED");
+            return;
+        }
+        JSObject headers = call.getObject("headers", new JSObject());
+
+        new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            try {
+                Request.Builder req = new Request.Builder().url(url).get();
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String value = headers.optString(key, null);
+                    if (value != null) req.header(key, value);
+                }
+                req.header("Range", "bytes=0-" + (total - 1));
+                req.header("Accept-Encoding", "identity");
+                Call http = client.newCall(req.build());
+                synchronized (downloads) {
+                    hashes.put(id, http);
+                    if (cancelledBeforeStart.remove(id)) http.cancel();
+                }
+                try (Response res = http.execute()) {
+                    JSObject result = new JSObject();
+                    result.put("status", res.code());
+                    result.put("contentRange", orNull(res.header("Content-Range")));
+                    ResponseBody body = res.body();
+                    if (!res.isSuccessful() || body == null) {
+                        result.put("body", body == null ? "" : readCapped(body, MAX_ERROR_BODY_BYTES));
+                        call.resolve(result);
+                        return;
+                    }
+                    if (res.code() != 206) {
+                        call.resolve(result);
+                        return;
+                    }
+                    RangeHasher.Progress onBytes = progress ? read -> {
+                        JSObject update = new JSObject();
+                        update.put("id", id);
+                        update.put("bytes", read);
+                        notifyListeners("hashProgress", update);
+                    } : null;
+                    RangeHasher.Result hashed;
+                    try (InputStream in = body.byteStream()) {
+                        hashed = RangeHasher.hash(in, total, onBytes);
+                    }
+                    result.put("sha256", hashed.sha256);
+                    result.put("bytesRead", hashed.bytesRead);
+                    result.put("overflow", hashed.overflow);
+                    call.resolve(result);
+                }
+            } catch (Exception e) {
+                Call http = hashes.get(id);
+                if (http != null && http.isCanceled()) {
+                    call.reject("Cancelled", "CANCELLED");
+                    return;
+                }
+                Log.w(TAG, "hash from " + hostOf(url) + " failed: " + e.getClass().getSimpleName());
+                call.reject("No answer", "NETWORK");
+            } finally {
+                hashes.remove(id);
+                cancelledBeforeStart.remove(id);
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void cancelHash(PluginCall call) {
+        String id = call.getString("id", "");
+        synchronized (downloads) {
+            Call http = hashes.get(id);
+            if (http != null) http.cancel();
+            else cancelledBeforeStart.add(id);
+        }
+        call.resolve();
     }
 
     /**

@@ -74,6 +74,15 @@ type NativeBytesAnswer = {
 	body?: string;
 };
 
+type NativeHashAnswer = {
+	status: number;
+	contentRange: string | null;
+	sha256?: string;
+	bytesRead?: number;
+	overflow?: boolean;
+	body?: string;
+};
+
 /** One S3 write op as the app built and signed it; the body is the op's XML, a few bytes, or a range of a file in the app's storage. */
 export type NativeWriteRequest = {
 	url: string;
@@ -103,10 +112,18 @@ export type ConnectorHttpPlugin = {
 	write(
 		options: NativeWriteRequest,
 	): Promise<{ status: number; etag: string | null; body: string }>;
+	hashFile(
+		options: Omit<NativeConnectorRequest, "method"> & {
+			id: string;
+			total: number;
+			progress: boolean;
+		},
+	): Promise<NativeHashAnswer>;
 	cancelDownload(options: { id: string }): Promise<void>;
+	cancelHash(options: { id: string }): Promise<void>;
 	discard(options: { path: string }): Promise<void>;
 	addListener(
-		event: "downloadProgress",
+		event: "downloadProgress" | "hashProgress",
 		listener: (data: { id: string; bytes: number }) => void,
 	): Promise<{ remove: () => Promise<void> }>;
 };
@@ -582,6 +599,94 @@ async function nativeReadBytes(
 		const code = (err as { code?: string }).code;
 		if (code === "REFUSED") throw new ConnectorHttpError("refused", "Request refused");
 		throw new ConnectorHttpError("network", "No answer from the server");
+	}
+}
+
+export type HashRequest = Omit<ConnectorRequest, "method"> & {
+	/** The file's size: bytes 0 to total-1 are asked for in one ranged GET. */
+	total: number;
+	signal?: AbortSignal;
+	onBytes?: (bytes: number) => void;
+};
+
+/**
+ * The answer to a ranged GET of a whole file that was hashed as it came. Only
+ * a 206 was read: it carries `sha256`, `bytesRead` and `overflow` (more came
+ * than asked for). `body` is the start of an error answer's text.
+ */
+export type HashAnswer = {
+	status: number;
+	contentRange: string | null;
+	sha256: string | null;
+	bytesRead: number;
+	overflow: boolean;
+	body: string;
+};
+
+/** Mirrors the native cap, above the largest file the app fingerprints. */
+const MAX_HASH_BYTES = 2 * 1024 ** 3;
+
+/** Whether files are hashed where they are read (Android), so none of their bytes cross into the page. */
+export const hashesNatively = native !== null;
+
+/**
+ * SHA-256 of a whole file, hashed natively as it streams in. Throws
+ * `Error("CANCELLED")` on abort, which also stops the native read, and
+ * `ConnectorHttpError` when no answer came. Android only.
+ */
+export async function connectorHashFile(req: HashRequest): Promise<HashAnswer> {
+	if (!native) throw new ConnectorHttpError("refused", "Hashing needs the Android app");
+	if (!isSchemeAllowed(req.url, req.plainHttpHost)) {
+		throw new ConnectorHttpError("refused", "Only https addresses, or http you confirmed");
+	}
+	if (!Number.isSafeInteger(req.total) || req.total <= 0 || req.total > MAX_HASH_BYTES) {
+		throw new ConnectorHttpError("refused", "Read refused");
+	}
+	if (req.signal?.aborted) throw new Error("CANCELLED");
+	return nativeHashFile(native, req);
+}
+
+let hashSeq = 0;
+
+async function nativeHashFile(plugin: ConnectorHttpPlugin, req: HashRequest): Promise<HashAnswer> {
+	const id = `hash-${Date.now()}-${++hashSeq}`;
+	const onAbort = () => void plugin.cancelHash({ id }).catch(() => {});
+	req.signal?.addEventListener("abort", onAbort, { once: true });
+	const listener = req.onBytes
+		? await plugin.addListener("hashProgress", (data) => {
+				if (data.id === id) req.onBytes?.(data.bytes);
+			})
+		: null;
+	try {
+		const plainHttpGrant = req.plainHttpHost
+			? await plainHttpGrantFor(plugin, req.plainHttpHost)
+			: null;
+		if (req.signal?.aborted) throw new Error("CANCELLED");
+		const answer = await plugin.hashFile({
+			url: req.url,
+			headers: req.headers,
+			plainHttpGrant,
+			id,
+			total: req.total,
+			progress: !!req.onBytes,
+		});
+		if (req.signal?.aborted) throw new Error("CANCELLED");
+		return {
+			status: answer.status,
+			contentRange: answer.contentRange ?? null,
+			sha256: answer.sha256 ?? null,
+			bytesRead: answer.bytesRead ?? 0,
+			overflow: answer.overflow === true,
+			body: answer.body ?? "",
+		};
+	} catch (err) {
+		const code = (err as { code?: string }).code;
+		if (code === "CANCELLED" || req.signal?.aborted) throw new Error("CANCELLED");
+		if (code === "REFUSED") throw new ConnectorHttpError("refused", "Request refused");
+		throw new ConnectorHttpError("network", "No answer from the server");
+	} finally {
+		req.signal?.removeEventListener("abort", onAbort);
+		void listener?.remove();
 	}
 }
 
