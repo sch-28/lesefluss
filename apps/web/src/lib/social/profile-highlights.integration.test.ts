@@ -9,6 +9,7 @@ import {
 	socialFeedEvent,
 	socialHandle,
 	socialNotice,
+	socialNotification,
 	socialProfileHighlight,
 	socialRestriction,
 	syncBooks,
@@ -16,8 +17,9 @@ import {
 	syncSeries,
 } from "~/db/schema";
 import { purgeCloudData } from "~/lib/account-deletion";
+import { sendMail } from "~/lib/mailer";
 import { decideNotice } from "~/lib/moderation/decide";
-import { createNotice } from "~/lib/moderation/notices";
+import { createNotice, createWebNotice } from "~/lib/moderation/notices";
 import { Route as SyncRoute } from "~/routes/api/sync";
 import { listFeed } from "./feed";
 import { blockUser, createFriendship } from "./friends";
@@ -27,6 +29,7 @@ import {
 	listOwnHighlightShares,
 	shareProfileHighlight,
 	unshareProfileHighlight,
+	visibleProfileHighlight,
 } from "./profile-highlights";
 import { resolveProfileView } from "./profile-view";
 
@@ -104,6 +107,14 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		}
 	}
 
+	const reportOf = (highlightId: string) => ({
+		targetType: "profile_highlight" as const,
+		targetUserId: ann,
+		subjectId: highlightId,
+		reason: "spam" as const,
+		text: "This is spam spam spam",
+	});
+
 	const sectionOf = async (viewer: string) =>
 		(await resolveProfileView(viewer, ann, { now })).sections.highlights;
 
@@ -152,6 +163,9 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 	afterAll(async () => {
 		vi.unstubAllEnvs();
 		await db.delete(socialNotice).where(inArray(socialNotice.targetUserId, all));
+		await db
+			.delete(socialNotice)
+			.where(eq(socialNotice.notifierEmail, `phl-notifier-${run}@example.test`));
 		await db.delete(socialProfileHighlight).where(inArray(socialProfileHighlight.userId, all));
 		await db.delete(syncHighlights).where(inArray(syncHighlights.userId, all));
 		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
@@ -472,13 +486,7 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 		await addHighlight(ann, "h1", "book1");
 		await share(ann, "h1", true);
 
-		const report = {
-			targetType: "profile_highlight" as const,
-			targetUserId: ann,
-			subjectId: "h1",
-			reason: "spam" as const,
-			text: "This is spam spam spam",
-		};
+		const report = reportOf("h1");
 		expect(await codeOf(createNotice(dan, report))).toBe("not_found");
 		const { id: noticeId } = await createNotice(ben, report);
 		const [notice] = await db.select().from(socialNotice).where(eq(socialNotice.id, noticeId));
@@ -508,5 +516,137 @@ describe.skipIf(!hasDb)("profile shared highlights (integration)", () => {
 			.from(syncHighlights)
 			.where(and(eq(syncHighlights.userId, ann), eq(syncHighlights.highlightId, "h1")));
 		expect(kept?.deleted).toBe(false);
+	});
+
+	test("the single-highlight read applies the profile's ban and suspension rules", async () => {
+		await addBook(ann, "book1");
+		await addHighlight(ann, "h1", "book1");
+		await share(ann, "h1");
+		const read = (viewer: string) => visibleProfileHighlight(db, ann, "h1", viewer, now);
+		expect(await read(ben)).toMatchObject({ highlightId: "h1", snippet: "Quote h1" });
+
+		await db.update(user).set({ banned: true, banExpires: null }).where(eq(user.id, ann));
+		try {
+			expect(await read(ben)).toBeNull();
+		} finally {
+			await db.update(user).set({ banned: false }).where(eq(user.id, ann));
+		}
+		expect(await read(ben)).not.toBeNull();
+
+		await db.insert(socialRestriction).values({
+			userId: ann,
+			kind: "sharing_suspended",
+			until: null,
+			reason: "test",
+			createdBy: admin,
+			createdAt: now,
+		});
+		expect(await read(ben)).toBeNull();
+		expect(await codeOf(createNotice(ben, reportOf("h1")))).toBe("not_found");
+	});
+
+	describe("web notice form", () => {
+		const webReport = (location: string) =>
+			createWebNotice(
+				{
+					targetType: "profile_highlight",
+					location,
+					reason: "copyright",
+					text: "This quote is far too long to be fair use.",
+					name: "Notifier",
+					email: `phl-notifier-${run}@example.test`,
+					goodFaith: true,
+				},
+				now,
+			);
+		const noticeRow = async (noticeId: string) =>
+			(await db.select().from(socialNotice).where(eq(socialNotice.id, noticeId)))[0];
+
+		test("a handle and title resolve to the book's only share", async () => {
+			await addBook(ann, "book1", { title: "Moby-Dick" });
+			await addHighlight(ann, "h1", "book1", { text: "Call me Ishmael. Some years ago" });
+			await share(ann, "h1");
+			const row = await noticeRow((await webReport(`@ann_${run}, moby-dick`)).id);
+			expect(row).toMatchObject({ targetUserId: ann, targetRef: `${ann}:h1` });
+			expect(row?.targetSnapshot).toMatchObject({
+				title: "Moby-Dick",
+				text: "Call me Ishmael. Some years ago",
+				note: null,
+			});
+		});
+
+		test("with several shares in the book, the quote picks one; an ambiguous or unknown location stays as typed", async () => {
+			await addBook(ann, "book1", { title: "Moby-Dick" });
+			await addHighlight(ann, "h1", "book1", { text: "Call me Ishmael. Some years ago" });
+			await addHighlight(ann, "h2", "book1", {
+				text: "It is a way I have of driving off the spleen",
+			});
+			await addBook(ann, "book2", { title: "Hidden" });
+			await addHighlight(ann, "h3", "book2", { text: "Call me Ishmael again, from a hidden book" });
+			await share(ann, "h1");
+			await share(ann, "h2");
+			await share(ann, "h3");
+			await db
+				.update(syncBooks)
+				.set({ hideFromProfile: true })
+				.where(and(eq(syncBooks.userId, ann), eq(syncBooks.bookId, "book2")));
+
+			const byQuote = await noticeRow(
+				(await webReport(`@ann_${run}, Moby-Dick, \u201cdriving off the spleen\u201d`)).id,
+			);
+			expect(byQuote).toMatchObject({ targetUserId: ann, targetRef: `${ann}:h2` });
+			const quoteOnly = await noticeRow((await webReport(`@ann_${run}\ncall me ishmael...`)).id);
+			expect(quoteOnly).toMatchObject({ targetRef: `${ann}:h1` });
+
+			for (const location of [
+				`@ann_${run}, Moby-Dick`,
+				`@ann_${run}, Moby-Dick, whale`,
+				`@ann_${run}, Moby-Dick, spleen`,
+				`@ann_${run}, Hidden`,
+				`@nobody_${run}, Moby-Dick`,
+			]) {
+				const row = await noticeRow((await webReport(location)).id);
+				expect(row, location).toMatchObject({ targetUserId: null, targetRef: location });
+			}
+		});
+
+		test("a takedown from a web notice removes the share for good and sends the owner a statement of reasons", async () => {
+			await addBook(ann, "book1", { title: "Moby-Dick" });
+			await addHighlight(ann, "h1", "book1");
+			await share(ann, "h1", true);
+			const { id: noticeId } = await webReport(`@ann_${run}, Moby-Dick`);
+			vi.mocked(sendMail).mockClear();
+
+			const { statement } = await decideNotice(
+				{ noticeId, adminId: admin, action: "remove_highlight_share", now },
+				{ ban: { ban: vi.fn(async () => {}), unban: vi.fn(async () => {}) } },
+			);
+			expect(statement).toContain("shared on your profile");
+			expect(await sectionOf(ben)).toBeUndefined();
+			expect(await listOwnHighlightShares(ann)).toEqual([]);
+			expect(await codeOf(share(ann, "h1"))).toBe("not_shareable");
+			const [kept] = await db
+				.select({ deleted: syncHighlights.deleted })
+				.from(syncHighlights)
+				.where(and(eq(syncHighlights.userId, ann), eq(syncHighlights.highlightId, "h1")));
+			expect(kept?.deleted).toBe(false);
+
+			const statements = await db
+				.select({ id: socialNotification.id })
+				.from(socialNotification)
+				.where(
+					and(
+						eq(socialNotification.recipientId, ann),
+						eq(socialNotification.type, "statement_of_reasons"),
+						eq(socialNotification.subjectId, noticeId),
+					),
+				);
+			expect(statements).toHaveLength(1);
+			const toOwner = vi
+				.mocked(sendMail)
+				.mock.calls.map((c) => c[0])
+				.filter((m) => m.to === `${ann}@example.test`);
+			expect(toOwner).toHaveLength(1);
+		});
 	});
 });

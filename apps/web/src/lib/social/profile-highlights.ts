@@ -370,8 +370,9 @@ export async function profileHighlightsFor(
 
 /**
  * One shared highlight as `viewerId` would see it on the owner's profile, or
- * null when they cannot: not friends, a block, a ban, the profile or the
- * section hidden, or the share, highlight or book gone.
+ * null when they cannot: not friends, a block, a ban (both through
+ * `areFriends`), the profile or the section hidden, a sharing suspension, or
+ * the share, highlight or book gone.
  */
 export async function visibleProfileHighlight(
 	exec: DbExecutor,
@@ -386,6 +387,7 @@ export async function visibleProfileHighlight(
 		.from(socialProfile)
 		.where(eq(socialProfile.userId, ownerId));
 	if (profile?.visibility !== "friends" || !profile.showHighlights) return null;
+	if (await isSharingSuspended(ownerId, now, exec)) return null;
 	const [row] = await liveShareRows(exec, ownerId, highlightId);
 	const content = row ? sharedContentOf(row) : null;
 	return row && content ? { ...content, book: attributionOf(row) } : null;

@@ -13,7 +13,11 @@ import {
 	syncHighlights,
 } from "~/db/schema";
 import { isVisibleToViewer } from "~/lib/social/discussion-gate";
-import { profileHighlightState, visibleProfileHighlight } from "~/lib/social/profile-highlights";
+import {
+	profileHighlightState,
+	profileHighlightsFor,
+	visibleProfileHighlight,
+} from "~/lib/social/profile-highlights";
 import { isUuid } from "~/lib/uuid";
 
 export type NoticeSnapshot = Record<string, string | null>;
@@ -373,26 +377,78 @@ export function parseProfileHighlightRef(
 	return parsed ? { userId: parsed.userId, highlightId: parsed.bookId } : null;
 }
 
-/** Only a friend who can see the share right now can report it. */
+async function profileHighlightSnapshot(
+	exec: DbExecutor,
+	ownerId: string,
+	shown: {
+		highlightId: string;
+		snippet: string;
+		note: string | null;
+		book: { title: string; author: string | null };
+	},
+): Promise<ResolvedTarget> {
+	return {
+		targetUserId: ownerId,
+		targetRef: `${ownerId}:${shown.highlightId}`,
+		snapshot: {
+			authorHandle: await handleOf(exec, ownerId),
+			title: shown.book.title,
+			author: shown.book.author,
+			text: shown.snippet,
+			note: shown.note,
+		},
+	};
+}
+
+const MIN_QUOTE_CHARS = 8;
+
+function looseText(text: string): string {
+	return text
+		.toLowerCase()
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/[\u201c\u201d\u201e"]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/**
+ * Picks the one share a typed "@handle, title[, quote]" points at: the book
+ * title, a quote from the snippet, or both. Anything that fits several shares
+ * stays unresolved rather than guess.
+ */
+async function profileHighlightByLocation(
+	exec: DbExecutor,
+	location: string,
+): Promise<ResolvedTarget | null> {
+	const [handlePart, ...rest] = location.split(/[,\n]/);
+	const typed = looseText(rest.join(","));
+	if (!handlePart || !typed) return null;
+	const profile = await profileByHandle(exec, handlePart.trim());
+	if (!profile) return null;
+	// The reporter's view cannot be checked here (no account), so any live share counts.
+	const shares = await profileHighlightsFor(exec, profile.userId, undefined);
+	const matches = shares.filter((share) => {
+		const title = looseText(share.book.title);
+		const isTitled = typed.startsWith(title);
+		const quote = (isTitled ? typed.slice(title.length) : typed)
+			.replace(/^[\s,;:.-]+/, "")
+			.replace(/(\.\.\.|\u2026)$/, "")
+			.trim();
+		if (!quote) return isTitled;
+		return quote.length >= MIN_QUOTE_CHARS && looseText(share.snippet).includes(quote);
+	});
+	const [only] = matches;
+	return matches.length === 1 && only ? profileHighlightSnapshot(exec, profile.userId, only) : null;
+}
+
+/** In the app, only a friend who can see the share right now can report it. */
 const profileHighlightTarget: NoticeTarget = {
 	resolveById: async (exec, targetUserId, highlightId, reporterId) => {
 		if (!highlightId) return null;
 		const shown = await visibleProfileHighlight(exec, targetUserId, highlightId, reporterId);
-		if (!shown) return null;
-		return {
-			targetUserId,
-			targetRef: `${targetUserId}:${highlightId}`,
-			snapshot: {
-				authorHandle: await handleOf(exec, targetUserId),
-				title: shown.book.title,
-				author: shown.book.author,
-				text: shown.snippet,
-				note: shown.note,
-			},
-		};
+		return shown ? profileHighlightSnapshot(exec, targetUserId, shown) : null;
 	},
-	// Only friends ever see a profile's shared highlights.
-	resolveByLocation: async () => null,
+	resolveByLocation: profileHighlightByLocation,
 	context: async (exec, notice) => {
 		const ref = parseProfileHighlightRef(notice.targetRef);
 		const state = ref ? await profileHighlightState(exec, ref.userId, ref.highlightId) : null;
