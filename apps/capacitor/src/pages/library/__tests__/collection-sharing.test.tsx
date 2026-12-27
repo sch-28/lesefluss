@@ -274,7 +274,7 @@ describe("sharing on a collection's page", () => {
 		expect(view.text()).toContain("Has this list");
 		await pickAnna();
 		expect(view.queryButton("Send update to Anna")).not.toBeNull();
-		await click("Stop sharing with Anna");
+		await click("Stop sharing");
 		expect(state.revoke).not.toHaveBeenCalled();
 		const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]");
 		expect(dialog()?.textContent).toContain("Stop sharing with Anna?");
@@ -300,7 +300,7 @@ describe("sharing on a collection's page", () => {
 		view = await render(<Page />);
 		await click("Share collection");
 		await pickAnna();
-		await click("Stop sharing with Anna");
+		await click("Stop sharing");
 		const dialog = document.querySelector<HTMLElement>("[role=alertdialog]");
 		expect(dialog?.textContent).toContain("The offer is withdrawn");
 		expect(dialog?.textContent).toContain("Reading it together ends too.");

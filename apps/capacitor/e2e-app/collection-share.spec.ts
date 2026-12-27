@@ -122,7 +122,16 @@ test("a shared ordered collection arrives as a list: own files linked, the rest 
 	await dee.page.setViewportSize({ width: 1280, height: 800 });
 	await shoot(dee.page, "4-friends-copy-1280");
 
-	const again = await shareWithDee(cy.page, /^Send update to Dee$/);
+	// At 390 px the label drops the name, so Cancel, Stop sharing and Send update fit one row.
+	const again = await shareWithDee(cy.page, /^Send update( to Dee)?$/);
+	const footerTops = await Promise.all(
+		[
+			again.sheet.getByRole("button", { name: "Cancel" }),
+			again.sheet.getByRole("button", { name: "Stop sharing" }),
+			again.send,
+		].map(async (b) => (await b.boundingBox())?.y),
+	);
+	expect(new Set(footerTops).size).toBe(1);
 	await again.send.click();
 	await expect(again.sheet).toBeHidden();
 

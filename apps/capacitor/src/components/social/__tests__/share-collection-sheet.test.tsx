@@ -148,14 +148,11 @@ describe("sharing a list with a friend", () => {
 		view = await show();
 		expect(view.container.querySelector('input[type="radio"]')).toBeNull();
 		expect(radio("anna")?.getAttribute("aria-checked")).toBe("false");
-		const rowsBefore = view.container.querySelectorAll("label, button, p").length;
-		expect(stopButton()?.className).toContain("invisible");
+		const rowsBefore = view.container.querySelectorAll("label, p").length;
 		const what = view.container.querySelector('[data-testid="share-collection-what"]')?.textContent;
 		await act(async () => radio("ben")?.click());
 		expect(radio("ben")?.getAttribute("aria-checked")).toBe("true");
-		expect(view.container.querySelectorAll("label, button, p").length).toBe(rowsBefore);
-		expect(stopButton()?.className).not.toContain("invisible");
-		expect(stopButton()?.textContent).toBe("Stop sharing with Ben");
+		expect(view.container.querySelectorAll("label, p").length).toBe(rowsBefore);
 		expect(view.container.querySelector('[data-testid="share-collection-what"]')?.textContent).toBe(
 			what,
 		);
@@ -164,6 +161,30 @@ describe("sharing a list with a friend", () => {
 		);
 		expect(together?.disabled).toBe(true);
 		expect(together?.className).toContain("accent-primary");
+	});
+
+	it("reserves no hidden row: Stop sharing shows beside Cancel only for a friend who has the list, and asks first (LESE-428)", async () => {
+		view = await show();
+		expect(stopButton()).toBeUndefined();
+		expect(view.container.querySelector(".invisible")).toBeNull();
+		expect(
+			view.container.querySelector('[data-testid="share-collection-missing"]')?.className,
+		).toBe("sr-only");
+		await act(async () => radio("anna")?.click());
+		expect(stopButton()).toBeUndefined();
+		await act(async () => radio("ben")?.click());
+		const cancel = view.getButton("Cancel");
+		expect(cancel.nextElementSibling).toBe(stopButton());
+		expect(stopButton()?.textContent).toBe("Stop sharing");
+		// "Stopping…" takes the same width, so the footer buttons stay put while it runs.
+		expect(
+			stopButton()?.querySelector('[data-slot="busy-label"]')?.getAttribute("data-reserve"),
+		).toBe("Stopping…");
+		// Beside Stop sharing the phone label drops the name, so it does not truncate.
+		const update = view.getButton("Send update to Ben");
+		expect(update.querySelector(".max-md\\:hidden")?.textContent).toBe(" to Ben");
+		await act(async () => stopButton()?.click());
+		expect(document.body.textContent).toContain("Stop sharing with Ben?");
 	});
 
 	it("shows the rights box from the start and says what is missing until Share can go", async () => {

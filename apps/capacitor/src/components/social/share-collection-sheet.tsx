@@ -3,6 +3,7 @@ import {
 	type SentCollectionShare,
 	type SocialIdentity,
 } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -329,29 +330,8 @@ export function ShareCollectionSheet({
 									</span>
 								</label>
 							)}
-							{/* Kept in place while hidden, so picking a friend moves no row. */}
-							<Button
-								variant="outline"
-								size="sm"
-								className={existing ? "self-start" : "invisible self-start"}
-								aria-hidden={!existing}
-								tabIndex={existing ? undefined : -1}
-								disabled={isBusy || !existing}
-								onClick={() => setIsConfirmingStop(true)}
-							>
-								<span className="truncate">
-									{revoke.isPending
-										? "Stopping…"
-										: existing
-											? `Stop sharing with ${existing.recipient.name}`
-											: "Stop sharing"}
-								</span>
-							</Button>
-							<p
-								className="m-0 min-h-5 text-muted-foreground text-sm"
-								data-testid="share-collection-missing"
-								aria-live="polite"
-							>
+							{/* Heard, not seen: a visible line would leave an empty row, or move the rows when it goes. */}
+							<p className="sr-only" data-testid="share-collection-missing" aria-live="polite">
 								{missing}
 							</p>
 							{error && (
@@ -366,16 +346,32 @@ export function ShareCollectionSheet({
 					<Button variant="outline" className="md:flex-none" disabled={isBusy} onClick={onClose}>
 						{entries === null || friends.length === 0 ? "Close" : "Cancel"}
 					</Button>
+					{existing && (
+						<Button
+							variant="ghost"
+							className="px-3 text-destructive hover:text-destructive md:flex-none"
+							disabled={isBusy}
+							onClick={() => setIsConfirmingStop(true)}
+						>
+							<BusyLabel isBusy={revoke.isPending} label="Stop sharing" busyLabel="Stopping…" />
+						</Button>
+					)}
 					{entries !== null && friends.length > 0 && (
 						<Button className="min-w-0 flex-1 md:flex-none" disabled={!canSubmit} onClick={submit}>
 							<span className="truncate">
-								{share.isPending
-									? "Sharing…"
-									: !recipient
-										? "Share"
-										: existing
-											? `Send update to ${recipient.name}`
-											: `Share with ${recipient.name}`}
+								{share.isPending ? (
+									"Sharing…"
+								) : !recipient ? (
+									"Share"
+								) : existing ? (
+									<>
+										Send update
+										{/* Beside Stop sharing a phone has no room for the name; the picked row shows it. */}
+										<span className="max-md:hidden"> to {recipient.name}</span>
+									</>
+								) : (
+									`Share with ${recipient.name}`
+								)}
 							</span>
 						</Button>
 					)}
