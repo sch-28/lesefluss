@@ -1,11 +1,11 @@
 import { act, useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { render } from "@/test/render";
 import { MARKS_SURFACE } from "../marks/draw-surface";
 import { createMarksStore, type MarksStore } from "../marks/marks-store";
 import { type PageDrawing, PageDrawingContext } from "../marks/page-drawing";
-import { PageMenuHost } from "../page-menu";
+import { PageMenuHost, PageMenuMark } from "../page-menu";
 import type { PageBookmark } from "../page-menu-items";
 import type { PageSelectInput } from "../page-selection";
 import type { PageText } from "../page-text";
@@ -56,13 +56,17 @@ function Pages({ select, selection = null, mode, text = null }: PagesProps) {
 				}}
 				data-text-surface={4}
 				{...{ [MARKS_SURFACE]: 4 }}
-			/>
+			>
+				<PageMenuMark index={4} />
+			</div>
 			<div
 				ref={(el) => {
 					if (el) el.getBoundingClientRect = () => SECOND_RECT;
 				}}
 				{...{ [MARKS_SURFACE]: 5 }}
-			/>
+			>
+				<PageMenuMark index={5} />
+			</div>
 			<button type="button">Next page</button>
 		</div>
 	);
@@ -151,6 +155,15 @@ async function choose(name: string) {
 	await wait(20);
 }
 
+/** Whether lifting the finger over `el` is kept from tapping there. */
+function isLiftDropped(el: Element) {
+	const event = Object.assign(new Event("touchend", { bubbles: true, cancelable: true }), {
+		touches: [],
+	});
+	el.dispatchEvent(event);
+	return event.defaultPrevented;
+}
+
 describe("the page's menu (LESE-433)", () => {
 	it("opens for a held finger with one tick, naming the page under it", async () => {
 		const { host, bookmarkOf } = await openPages();
@@ -168,13 +181,7 @@ describe("the page's menu (LESE-433)", () => {
 
 	it("drops the tap of the finger that opened it, and only that one", async () => {
 		const { host } = await openPages();
-		const lift = () => {
-			const event = Object.assign(new Event("touchend", { bubbles: true, cancelable: true }), {
-				touches: [],
-			});
-			host.dispatchEvent(event);
-			return event.defaultPrevented;
-		};
+		const lift = () => isLiftDropped(host);
 		const land = Object.assign(new Event("touchstart", { bubbles: true }), { touches: [{}] });
 		host.dispatchEvent(land);
 		expect(lift(), "no menu opened").toBe(false);
@@ -371,5 +378,199 @@ describe("the page's menu (LESE-433)", () => {
 		});
 		await wait(20);
 		expect(document.activeElement).toBe(button);
+	});
+});
+
+const marks = () => [...document.querySelectorAll<HTMLElement>("[data-testid=page-menu-mark]")];
+const placeOfMark = () => {
+	const [mark] = marks();
+	const page = mark?.closest(`[${MARKS_SURFACE}]`)?.getAttribute(MARKS_SURFACE);
+	return mark && { page: Number(page), left: mark.style.left, top: mark.style.top };
+};
+const pressEscape = () =>
+	act(async () => {
+		menu()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	});
+
+describe("the open menu's spot and presses beside it (LESE-434)", () => {
+	const root = document.documentElement;
+	const finger = { pointerType: "touch", pointerId: 7, isPrimary: true };
+	/** What lies at a point once the menu no longer holds the page inert. */
+	let below: Element | null = null;
+	const elementFromPoint = document.elementFromPoint;
+	beforeEach(() => {
+		document.elementFromPoint = () => (document.body.style.pointerEvents === "none" ? root : below);
+	});
+	afterEach(() => {
+		document.elementFromPoint = elementFromPoint;
+	});
+
+	async function openWithMenu(options: Parameters<typeof openPages>[0] = {}) {
+		const pages = await openPages(options);
+		below = pages.host;
+		await rightClick(pages.host);
+		await wait(5);
+		expect(document.body.style.pointerEvents, "the open menu holds the page inert").toBe("none");
+		tick.mockClear();
+		return pages;
+	}
+	const hold = async (at: { clientX: number; clientY: number }) => {
+		await send(root, "pointerdown", { ...finger, ...at });
+		await wait(LONG_PRESS_MS + 40);
+	};
+
+	it("marks the pressed spot of the page while the menu is open, for no pointer or screen reader", async () => {
+		await openWithMenu();
+		expect(marks()).toHaveLength(1);
+		expect(placeOfMark()).toEqual({ page: 4, left: "25%", top: "25%" });
+		expect(marks()[0].getAttribute("aria-hidden")).toBe("true");
+		expect(marks()[0].className).toContain("pointer-events-none");
+		await pressEscape();
+		expect(marks()).toHaveLength(0);
+	});
+
+	it("loses the mark with a choice and with a press outside", async () => {
+		const { host } = await openWithMenu();
+		await choose("Bookmark this page");
+		expect(marks()).toHaveLength(0);
+		await rightClick(host);
+		await wait(5);
+		expect(marks()).toHaveLength(1);
+		await send(root, "pointerdown", { pointerType: "mouse", isPrimary: true });
+		expect(menu()).toBeNull();
+		expect(marks()).toHaveLength(0);
+	});
+
+	it("moves to a finger held elsewhere, with a tick, and its lift neither closes nor chooses", async () => {
+		const { marks: kept } = await openWithMenu();
+		await hold({ clientX: 510, clientY: 450 });
+		expect(menu()?.getAttribute("aria-label")).toBe("Page 6");
+		expect(document.querySelectorAll("[role=menu]")).toHaveLength(1);
+		expect(marks()).toHaveLength(1);
+		expect(placeOfMark()).toEqual({ page: 5, left: "25%", top: "75%" });
+		expect(tick).toHaveBeenCalledOnce();
+		await send(root, "pointerup", finger);
+		expect(isLiftDropped(root)).toBe(true);
+		await wait(20);
+		expect(entries()).toHaveLength(3);
+		await choose("Add note");
+		expect(kept.note()).toMatchObject({ page: 5, geom: { x: 2500, y: 7500 } });
+	});
+
+	it("moves again and again, and gives the focus back to where it was before the first", async () => {
+		const { host } = await openPages();
+		below = host;
+		const button = host.querySelector("button") as HTMLElement;
+		button.focus();
+		await rightClick(host);
+		await wait(5);
+		for (const clientX of [200, 300]) {
+			await hold({ clientX, clientY: 300 });
+			await send(root, "pointerup", finger);
+			await wait(20);
+			expect(placeOfMark()?.left).toBe(`${clientX / 4}%`);
+			expect(menu()?.contains(document.activeElement), "the moved menu has the focus").toBe(true);
+		}
+		await pressEscape();
+		await wait(20);
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("moves to a right click elsewhere", async () => {
+		const { host } = await openWithMenu();
+		const at = { pointerType: "mouse", isPrimary: true, clientX: 300, clientY: 450 };
+		await send(root, "pointerdown", { ...at, button: 2 });
+		expect(document.body.style.pointerEvents, "the page takes the click's own menu").toBe("");
+		await rightClick(host, at);
+		expect(entries()).toHaveLength(3);
+		expect(placeOfMark()).toEqual({ page: 4, left: "75%", top: "75%" });
+	});
+
+	it("stays for a tap until its click closes it, and the page sees no press", async () => {
+		await openWithMenu();
+		isReleaseTaken.mockClear();
+		await send(root, "pointerdown", finger);
+		await send(root, "pointerup", finger);
+		await wait(LONG_PRESS_MS + 40);
+		expect(placeOfMark()?.left).toBe("25%");
+		expect(tick).not.toHaveBeenCalled();
+		await act(async () => root.click());
+		expect(menu()).toBeNull();
+		expect(isReleaseTaken).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["moves", (el: Element) => send(el, "pointermove", { ...finger, clientX: 140 })],
+		[
+			"is joined by a second",
+			(el: Element) => send(el, "pointerdown", { ...finger, pointerId: 8, isPrimary: false }),
+		],
+		["is cancelled", (el: Element) => send(el, "pointercancel", finger)],
+	])("does not follow a finger that %s", async (_, then) => {
+		await openWithMenu();
+		await send(root, "pointerdown", { ...finger, clientX: 200 });
+		await then(root);
+		await wait(LONG_PRESS_MS + 40);
+		expect(placeOfMark()?.left).toBe("25%");
+		expect(tick).not.toHaveBeenCalled();
+	});
+
+	it("closes for a hold beside the pages, or on a control over them, and its lift taps nothing", async () => {
+		const { host } = await openWithMenu();
+		await hold({ clientX: 900, clientY: 300 });
+		expect(menu()).toBeNull();
+		await send(root, "pointerup", finger);
+		expect(isLiftDropped(root)).toBe(true);
+
+		for (const over of [document.body, host.querySelector("button")]) {
+			await rightClick(host);
+			await wait(5);
+			below = over;
+			await hold({ clientX: 200, clientY: 300 });
+			expect(menu()).toBeNull();
+			expect(marks()).toHaveLength(0);
+			await send(root, "pointerup", finger);
+			expect(isLiftDropped(root)).toBe(true);
+		}
+		expect(tick).not.toHaveBeenCalled();
+	});
+
+	it("stays where it is for a finger held on one of its own entries", async () => {
+		await openWithMenu();
+		const item = menu()?.querySelector("[role=menuitem]") as HTMLElement;
+		await send(item, "pointerdown", { ...finger, clientX: 200 });
+		await wait(LONG_PRESS_MS + 40);
+		expect(entries()).toHaveLength(3);
+		expect(placeOfMark()?.left).toBe("25%");
+		expect(tick).not.toHaveBeenCalled();
+	});
+
+	it("selects no word under a control over the page", async () => {
+		const begin = vi.fn(() => true);
+		const select: PageSelectInput = {
+			isOpen: () => false,
+			isOnWord: () => true,
+			begin,
+			extend: () => {},
+			settle: () => {},
+			close: () => {},
+		};
+		const { host } = await openWithMenu({ select });
+		below = host.querySelector("button");
+		await hold({ clientX: 200, clientY: 300 });
+		expect(begin).not.toHaveBeenCalled();
+		expect(menu()).toBeNull();
+	});
+
+	it("moves to a page only once its words are read", async () => {
+		let words: [] | null = [];
+		await openWithMenu({ text: { words: () => words } as unknown as PageText });
+		words = null;
+		await hold({ clientX: 200, clientY: 300 });
+		expect(placeOfMark()?.left).toBe("25%");
+		words = [];
+		await wait(140);
+		expect(placeOfMark()?.left).toBe("50%");
+		expect(tick).toHaveBeenCalledOnce();
 	});
 });

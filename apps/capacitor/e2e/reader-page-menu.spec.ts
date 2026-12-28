@@ -5,12 +5,13 @@ import { editor, marksOf, openPages, shownPage } from "./helpers/pdf-pages";
 import { emulateTextZoom } from "./helpers/text-zoom";
 import { openPageBookInScroll, PHONE, pageStrip } from "./position/fixtures";
 
-/** The menu of a long press or a right click on a page book's page (LESE-433). */
+/** The menu of a long press or a right click on a page book's page (LESE-433, LESE-434). */
 
 type At = { x: number; y: number };
 
 const menu = (page: Page) => page.getByTestId("page-menu");
 const entry = (page: Page, name: string) => menu(page).getByRole("menuitem", { name });
+const mark = (page: Page) => page.getByTestId("page-menu-mark");
 const shownComicPage = (page: Page) =>
 	page.locator('[data-testid="page-view-page"][data-status="drawn"]').first();
 const saveRequests = (page: Page) => page.evaluate(() => window.__lesefluss_e2e_saveRequests ?? 0);
@@ -43,6 +44,27 @@ async function openByHold(page: Page, cdp: CDPSession, at: At) {
 	await touch(cdp, "touchStart", [at]);
 	await expect(menu(page)).toBeVisible();
 	await touch(cdp, "touchEnd");
+}
+
+async function expectMarkAt(page: Page, at: At) {
+	await expect(mark(page)).toHaveCount(1);
+	await expect(mark(page)).toBeVisible();
+	const centre = async () => {
+		const box = await mark(page).boundingBox();
+		return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	};
+	await expect.poll(async () => Math.abs(((await centre())?.x ?? 0) - at.x)).toBeLessThan(2);
+	await expect.poll(async () => Math.abs(((await centre())?.y ?? 0) - at.y)).toBeLessThan(2);
+}
+
+/** Holds with the menu open until it moved there, then lifts: it stays, with nothing chosen. */
+async function moveByHold(page: Page, cdp: CDPSession, at: At) {
+	await touch(cdp, "touchStart", [at]);
+	await expectMarkAt(page, at);
+	await touch(cdp, "touchEnd");
+	await page.waitForTimeout(400);
+	await expect(menu(page)).toBeVisible();
+	await expectMarkAt(page, at);
 }
 
 async function spot(page: Page, side: number, height: number): Promise<At> {
@@ -174,6 +196,91 @@ test.describe("by touch", () => {
 			await writeAt({ x: 60, y: 400 });
 		});
 
+	test("a finger held elsewhere moves the open menu and its mark; a tap or a hold off the page only closes", async ({
+		page,
+	}) => {
+		const bookId = await openComic(page);
+		const cdp = await page.context().newCDPSession(page);
+		const saves = await saveRequests(page);
+		const first = { x: 195, y: 300 };
+		await openByHold(page, cdp, first);
+		await expectMarkAt(page, first);
+		for (const at of [
+			{ x: 60, y: 560 },
+			{ x: 350, y: 250 },
+			{ x: 120, y: 480 },
+		]) {
+			await moveByHold(page, cdp, at);
+			const box = await expectOnScreen(page);
+			expect(Math.abs(box.y - at.y), "the menu is at the new spot").toBeLessThan(24);
+		}
+		await page.touchscreen.tap(370, 700);
+		await expect(menu(page)).toHaveCount(0);
+		await expect(mark(page)).toHaveCount(0);
+
+		const box = await shownComicPage(page).boundingBox();
+		if (!box) throw new Error("no page");
+		for (const off of [
+			{ x: 195, y: box.y + box.height + 6 },
+			{ x: 195, y: 20 },
+		]) {
+			await openByHold(page, cdp, first);
+			await touch(cdp, "touchStart", [off]);
+			await expect(menu(page)).toHaveCount(0);
+			await page.waitForTimeout(300);
+			await touch(cdp, "touchEnd");
+			await page.waitForTimeout(400);
+			await expect(menu(page)).toHaveCount(0);
+			await expect(mark(page)).toHaveCount(0);
+		}
+		await expect(shownComicPage(page), "nothing turned").toHaveAttribute(
+			"aria-label",
+			"Page 1 of 6",
+		);
+		const bookmark = page.getByRole("button", { name: "Bookmark", exact: true });
+		const header = await bookmark.boundingBox();
+		if (!header) throw new Error("no bookmark button");
+		await openByHold(page, cdp, first);
+		await touch(cdp, "touchStart", [
+			{ x: header.x + header.width / 2, y: header.y + header.height / 2 },
+		]);
+		await expect(menu(page)).toHaveCount(0);
+		await touch(cdp, "touchEnd");
+		await page.waitForTimeout(400);
+		await expect(bookmark, "the lift taps nothing").toHaveAttribute("aria-pressed", "false");
+		expect(await saveRequests(page)).toBe(saves);
+
+		await openByHold(page, cdp, first);
+		await moveByHold(page, cdp, { x: 120, y: 480 });
+		await entry(page, "Add note").tap();
+		await expect(editor(page)).toBeFocused();
+		await expect(mark(page)).toHaveCount(0);
+		await page.keyboard.type("moved");
+		const paper = await editor(page).boundingBox();
+		if (!paper) throw new Error("no note");
+		expect(Math.abs(480 - (paper.y + paper.height / 2))).toBeLessThan(60);
+		expect(120).toBeGreaterThanOrEqual(paper.x - 2);
+		expect(120).toBeLessThanOrEqual(paper.x + paper.width + 2);
+		await page.getByRole("button", { name: "Done", exact: true }).tap();
+		await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
+	});
+
+	test("the mark is at the finger on a cropped and zoomed page", async ({ page }) => {
+		await openPages(page, { cropMargins: true, hasGap: true });
+		const cdp = await page.context().newCDPSession(page);
+		await openByHold(page, cdp, await spot(page, 0.06, 0.5));
+		await expectMarkAt(page, await spot(page, 0.06, 0.5));
+		await moveByHold(page, cdp, await spot(page, 0.95, 0.62));
+		await page.keyboard.press("Escape");
+		await expect(menu(page)).toHaveCount(0);
+		const middle = await spot(page, 0.5, 0.72);
+		await page.touchscreen.tap(middle.x, middle.y);
+		await page.touchscreen.tap(middle.x, middle.y);
+		await expect.poll(async () => (await shownPage(page)).width).toBeGreaterThan(500);
+		await openByHold(page, cdp, { x: 60, y: 400 });
+		await expectMarkAt(page, { x: 60, y: 400 });
+	});
+
 	test("lifting a finger that drifted picks no entry, and a note leaves Draw its pen", async ({
 		page,
 	}) => {
@@ -226,6 +333,11 @@ test.describe("by touch", () => {
 		await touch(cdp, "touchMove", [{ x: 195, y: 650 }]);
 		await touch(cdp, "touchEnd");
 		expect(await top(), "the pages rest under the open menu").toBe(held);
+		await moveByHold(page, cdp, { x: 195, y: 300 });
+		await touch(cdp, "touchStart", [{ x: 195, y: 750 }]);
+		await touch(cdp, "touchMove", [{ x: 195, y: 650 }]);
+		await touch(cdp, "touchEnd");
+		expect(await top(), "and under a moved one").toBe(held);
 		await page.touchscreen.tap(195, 750);
 		await expect(menu(page)).toHaveCount(0);
 		expect(await top()).toBe(held);
@@ -237,7 +349,15 @@ test.describe("by touch", () => {
 		// Linking the pages to their text ends a selection made before it is done.
 		await expect(page.getByRole("button", { name: "Bookmark" })).toBeEnabled();
 		await longPress(page, cdp, await spot(page, 0.42, 0.4));
-		await expect(page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
+		const selection = page.getByRole("toolbar", { name: "Selection" });
+		await expect(selection).toBeVisible();
+		await expect(menu(page)).toHaveCount(0);
+		await page.touchscreen.tap(195, 780);
+		await expect(selection).toHaveCount(0);
+
+		await openByHold(page, cdp, await spot(page, 0.02, 0.9));
+		await longPress(page, cdp, await spot(page, 0.42, 0.4));
+		await expect(selection, "with the menu open too").toBeVisible();
 		await expect(menu(page)).toHaveCount(0);
 	});
 });
@@ -294,8 +414,10 @@ test.describe("with a mouse", () => {
 
 		await page.mouse.click(at.x, at.y, { button: "right" });
 		await expect(menu(page)).toBeVisible();
+		await expectMarkAt(page, at);
 		await page.mouse.click(box.x + box.width * 0.95, at.y);
 		await expect(menu(page)).toHaveCount(0);
+		await expect(mark(page)).toHaveCount(0);
 		await expect(shownComicPage(page)).toHaveAttribute("aria-label", "Page 1 of 6");
 
 		await page.mouse.click(at.x, at.y, { button: "right" });
@@ -306,5 +428,46 @@ test.describe("with a mouse", () => {
 		await page.keyboard.press("Enter");
 		await expect(menu(page)).toHaveCount(0);
 		await expect(editor(page)).toBeFocused();
+	});
+
+	test("a right click elsewhere moves the open menu and its mark; one beside the page closes it", async ({
+		page,
+	}) => {
+		await openComic(page);
+		const box = await shownComicPage(page).boundingBox();
+		if (!box) throw new Error("no page");
+		const on = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
+		await page.mouse.click(on(0.5, 0.4).x, on(0.5, 0.4).y, { button: "right" });
+		for (const at of [on(0.2, 0.7), on(0.8, 0.2), on(0.3, 0.5)]) {
+			await page.mouse.click(at.x, at.y, { button: "right" });
+			await expectMarkAt(page, at);
+			const shown = await expectOnScreen(page);
+			expect(Math.abs(shown.y - at.y)).toBeLessThan(24);
+		}
+		await entry(page, "Add note").click();
+		await expect(editor(page)).toBeFocused();
+		const paper = await editor(page).boundingBox();
+		expect(Math.abs((paper?.y ?? 0) + (paper?.height ?? 0) / 2 - on(0.3, 0.5).y)).toBeLessThan(60);
+		await page.getByRole("button", { name: "Done", exact: true }).click();
+		await expect(editor(page)).toHaveCount(0);
+
+		await page.mouse.click(on(0.5, 0.4).x, on(0.5, 0.4).y, { button: "right" });
+		await expect(mark(page)).toBeVisible();
+		await page.keyboard.press("PageDown");
+		await page.keyboard.press("ArrowRight");
+		await page.waitForTimeout(300);
+		await expect(shownComicPage(page), "no key turns under it").toHaveAttribute(
+			"aria-label",
+			"Page 1 of 6",
+		);
+		await page.keyboard.press("Control+=");
+		await expect
+			.poll(async () => (await shownComicPage(page).boundingBox())?.width ?? 0)
+			.toBeGreaterThan(box.width * 1.1);
+		await expect(mark(page)).toBeVisible();
+		await page.keyboard.press("Control+0");
+		await page.mouse.click(box.x - 40, on(0.5, 0.4).y, { button: "right" });
+		await expect(menu(page)).toHaveCount(0);
+		await expect(mark(page)).toHaveCount(0);
 	});
 });

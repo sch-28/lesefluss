@@ -5,6 +5,7 @@ import { PageMarksLayer } from "./marks/page-marks-layer";
 import { useDrawInput } from "./marks/use-draw-input";
 import type { PageLinkTarget } from "./page-content";
 import { linkLayerOf } from "./page-links";
+import { PageMenuMark } from "./page-menu";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import { anyTapOf } from "./page-presses";
 import type { PageRenderer } from "./page-renderer";
@@ -15,8 +16,9 @@ import { usePagePresses } from "./use-page-presses";
 
 /**
  * What a view lays over its window-mounted pages, bottom to top: highlights and search hits, marks,
- * words (their selection, the saved word's mark), links, comment pins. Pointer modes take turns:
- * drawing takes every press, a pin being placed stops selecting, an open selection's is no tap or turn.
+ * words (their selection, the saved word's mark), links, comment pins, the open menu's spot.
+ * Pointer modes take turns: drawing takes every press, a pin being placed stops selecting, an open
+ * selection's is no tap or turn.
  */
 export function usePageLayers(
 	host: RefObject<HTMLElement | null>,
@@ -47,6 +49,7 @@ export function usePageLayers(
 				{text && here && <HereMark text={text} index={index} here={here} />}
 				{links?.over(index)}
 				{pins?.over(index)}
+				<PageMenuMark index={index} />
 			</CropBox>
 		),
 		...presses,
