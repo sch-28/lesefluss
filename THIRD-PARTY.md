@@ -94,9 +94,9 @@ of them asks for attribution; the licences page credits them all the same.
 
 Each recording is a separate work under its own licence below; the app's AGPL does not cover it.
 `apps/capacitor/scripts/build-music.mjs` cuts them from originals pinned by SHA-256 and writes
-`apps/capacitor/src/services/ambience/pieces.json`; the app offers and credits none while that
-file says `draft`. The compositions are in the public domain. Who released each recording, and in
-which words, is in `apps/catalog/music-evidence/`. Musopen asks for credit and gets it.
+`apps/capacitor/src/services/ambience/pieces.json`; the app offers and credits exactly the pieces
+in it. The compositions are in the public domain. Who released each recording, and in which words,
+is in `apps/catalog/music-evidence/`. Musopen asks for credit and gets it.
 
 - `bach-prelude-c-major`: Johann Sebastian Bach, Prelude in C major, BWV 846, played by Kimiko
   Ishizaka.

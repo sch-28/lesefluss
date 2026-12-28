@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { MARGIN_SECONDS } from "../src/services/ambience/piece-player";
 import type { E2EAmbienceDriver } from "../src/test-hooks/ambience";
-import { PIANO, stubPiano } from "./helpers/piano";
+import { PIANO, SHIPPED, serveShippedPieces, stubPiano, switchPianoOff } from "./helpers/piano";
 import { PLAIN_BOOK_TITLE, plainBookFixture } from "./helpers/plain-book";
 import { openBookFromLibrary, resetStorage, seedFixture } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
@@ -15,6 +16,11 @@ async function openInReader(page: Page) {
 	await page.addInitScript(() => {
 		(window as { __lesefluss_e2e_fakeAmbience?: boolean }).__lesefluss_e2e_fakeAmbience = true;
 	});
+	await openWithEngine(page);
+}
+
+/** The reader's mixer over the real audio engine. */
+async function openWithEngine(page: Page) {
 	await seedFixture(page, plainBookFixture(), "plain.epub");
 	await openBookFromLibrary(page, PLAIN_BOOK_TITLE);
 	await reader.expectLoaded(page);
@@ -542,9 +548,10 @@ test.describe("the piano pieces", () => {
 		await expect.poll(() => inPlan(page)).toContain("rain");
 	});
 
-	test("with the pieces still a draft the mixer has no Music group and asks nothing", async ({
+	test("with piano switched off the mixer has no Music group and asks nothing", async ({
 		page,
 	}) => {
+		await switchPianoOff(page);
 		const asked: string[] = [];
 		page.on("request", (request) => {
 			if (new URL(request.url()).pathname.startsWith("/music/")) asked.push(request.url());
@@ -555,5 +562,135 @@ test.describe("the piano pieces", () => {
 		expect(groups).toEqual(["Mixes", "In your mix", "Nature", "Places", "Noise"]);
 		await expect(page.getByText(/piano/i)).toHaveCount(0);
 		expect(asked).toEqual([]);
+		await page.goto("/tabs/settings/licenses");
+		await expect(page.getByRole("button", { name: /^Ambie/ })).toBeVisible();
+		await expect(page.getByText("Piano recordings")).toHaveCount(0);
+	});
+});
+
+test.describe("the shipped pieces", () => {
+	test.skip(!SHIPPED.isOn, "this build ships without piano");
+	const TITLES = SHIPPED.titles;
+	/** The title the line shows, once a piece plays. */
+	const playing = async (page: Page) => {
+		const shown = async () => {
+			const text = (await line(page).textContent()) ?? "";
+			return TITLES.find((title) => text.includes(title));
+		};
+		await expect.poll(shown).toBeDefined();
+		return (await shown()) ?? "";
+	};
+
+	test("download, play, skip, resume and go again, through the real engine", async ({ page }) => {
+		await serveShippedPieces(page, 1_000);
+		await openWithEngine(page);
+		await expect(line(page)).toContainText(SHIPPED.count);
+		await line(page)
+			.getByRole("button", { name: `Download piano pieces, ${SHIPPED.size}` })
+			.click();
+		const first = await playing(page);
+		await expect(music(page).getByRole("button", CANCEL)).toBeVisible();
+		await expect(music(page).getByRole("status")).toHaveText("Piano pieces are on this device");
+
+		const heard = [first];
+		for (let i = 1; i < TITLES.length; i++) {
+			await line(page).getByRole("button", SKIP).click();
+			await expect(line(page)).not.toContainText(heard[i - 1]);
+			heard.push(await playing(page));
+		}
+		expect(heard.sort()).toEqual([...TITLES].sort());
+
+		const last = await playing(page);
+		await page.getByRole("button", STOP).click();
+		await expect(line(page)).toContainText(SHIPPED.count);
+		await page.getByRole("button", START).click();
+		expect(await playing(page)).toBe(last);
+
+		await page.goto("/tabs/settings/ambient-sound");
+		await settled(page);
+		await page.getByRole("button", { name: `Remove piano pieces · ${SHIPPED.size}` }).click();
+		await expect(
+			line(page).getByRole("button", { name: `Download piano pieces, ${SHIPPED.size}` }),
+		).toBeVisible();
+		const kept = await page.evaluate(async () => {
+			const root = await navigator.storage.getDirectory();
+			const music = await (await root.getDirectoryHandle("lesefluss")).getDirectoryHandle("music");
+			const names: string[] = [];
+			for await (const name of music.keys()) names.push(name);
+			return names.filter((name) => name.endsWith(".mp3"));
+		});
+		expect(kept).toEqual([]);
+	});
+
+	for (const width of [390, 1280, 1920]) {
+		test(`every title fits the group at ${width}`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 844 });
+			await serveShippedPieces(page);
+			await openWithEngine(page);
+			await line(page)
+				.getByRole("button", { name: /^Download/ })
+				.click();
+			await expect(music(page).getByRole("status")).toHaveText("Piano pieces are on this device");
+			for (const _ of TITLES) {
+				const title = await playing(page);
+				expect(TITLES).toContain(title);
+				expect((await music(page).boundingBox())?.height, title).toBe(76);
+				expect(await sideways(page), title).toBeLessThanOrEqual(0);
+				const cut = await line(page)
+					.getByText(title)
+					.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]);
+				expect(Math.max(...cut), `${title} is cut off`).toBeLessThanOrEqual(1);
+				await line(page).getByRole("button", SKIP).click();
+				await expect(line(page)).not.toContainText(title);
+			}
+		});
+	}
+
+	test("every segment of every piece decodes to the length the manifest gives", async ({
+		page,
+	}) => {
+		await serveShippedPieces(page);
+		await page.goto("/");
+		for (const { id, hash, seconds, segments } of SHIPPED.pieces) {
+			const decoded = await page.evaluate(
+				async ({ url, ranges }) => {
+					const file = await (await fetch(url)).arrayBuffer();
+					const context = new OfflineAudioContext(1, 1, 44_100);
+					const lengths: number[] = [];
+					for (const { offset, bytes } of ranges) {
+						const audio = await context.decodeAudioData(file.slice(offset, offset + bytes));
+						lengths.push(audio.duration);
+					}
+					return lengths;
+				},
+				{ url: `/music/${hash}.mp3`, ranges: segments },
+			);
+			expect(Math.min(...decoded), id).toBeGreaterThan(0);
+			// Each segment goes on for MARGIN_SECONDS on both sides.
+			const played = decoded.reduce((sum, length) => sum + length - 2 * MARGIN_SECONDS, 0);
+			expect(Math.abs(played - seconds), `${id}: ${played} s`).toBeLessThan(0.1);
+		}
+	});
+
+	test("the licences page credits every piece", async ({ page }) => {
+		await resetStorage(page);
+		await page.goto("/tabs/settings/licenses");
+		await page.getByRole("button", { name: "Piano recordings" }).click();
+		await expect(page.getByText(SHIPPED.pieces[0].page)).toBeVisible();
+		const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
+		for (const {
+			composer,
+			title,
+			performer,
+			publisher,
+			licence,
+			licenceUrl,
+			page: source,
+		} of SHIPPED.pieces) {
+			const by = publisher ? `${performer}, published by ${publisher}` : performer;
+			expect(text).toContain(
+				`${composer}: ${title} Played by ${by} ${source} ${licence}: ${licenceUrl} Changes:`,
+			);
+		}
 	});
 });

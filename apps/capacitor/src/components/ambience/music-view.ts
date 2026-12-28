@@ -29,8 +29,11 @@ export type MusicView = {
 
 const calmPieces = (count: number) => `${count} calm ${count === 1 ? "piece" : "pieces"}`;
 
+const CATALOGUE_NUMBER = /, (?:BWV|Op\.) \d+(?: No\. \d+)?/;
+
+/** Without the catalogue number, so a phone shows the whole name in the line's two rows. */
 export const pieceTitle = ({ composer, title }: PianoPiece) =>
-	`${composer.split(" ").at(-1)}: ${title}`;
+	`${composer.split(" ").at(-1)}: ${title.replace(CATALOGUE_NUMBER, "")}`;
 
 export function musicPresence(music: MusicState, isSupported: boolean): MusicPresence {
 	if (!isSupported) return null;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { STUB_CATALOG_ID, stubCatalog } from "./shots/catalog";
+import { STUB_CATALOG_ID, stubCatalog, stubMusic } from "./shots/catalog";
 import { defineShots, type ShotContext, type ShotScreen } from "./shots/define";
 import { DICTIONARIES_SINCE, importShotDictionary } from "./shots/dictionary";
 import {
@@ -38,6 +38,7 @@ const SINCE = {
 	speedAndDiagnostics: "3b775e98",
 	collectionPage: "f72ee32c",
 	storage: "d834cab6",
+	pianoCredits: "b621f1e9",
 };
 
 const IPHONE_SAFARI_UA =
@@ -131,6 +132,7 @@ const settings = (
 	title: string | RegExp,
 	since?: string,
 	extraPaths: string[] = [],
+	before?: ScreenSpec["before"],
 ): ShotScreen<Page> =>
 	screen({
 		id: `settings-${slug || "index"}`,
@@ -139,6 +141,7 @@ const settings = (
 		url: fixed(`/tabs/settings/${slug}`),
 		paths: [routeFile(`tabs/settings/${slug || "index"}.tsx`), ...pages("settings"), ...extraPaths],
 		since,
+		before,
 		wait: heading(title),
 	});
 
@@ -377,7 +380,13 @@ export default defineShots<Page>({
 		settings("reader", "Reader"),
 		settings("rsvp", /RSVP/),
 		settings("read-aloud", "Listen"),
-		settings("ambient-sound", "Ambient sound", AMBIENCE_SINCE, [`${SRC}/services/ambience/**`]),
+		settings(
+			"ambient-sound",
+			"Ambient sound",
+			AMBIENCE_SINCE,
+			[`${SRC}/services/ambience/**`],
+			stubMusic,
+		),
 		settings("goals", /Goals/, SINCE.goalsAndStats, pages("library/reading-goal")),
 		settings("speed", /Speed/, SINCE.speedAndDiagnostics),
 		settings("notifications", "Notifications"),
@@ -416,7 +425,21 @@ export default defineShots<Page>({
 			wait: importShotDictionary,
 		}),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
-		settings("licenses", "Open source licenses"),
+		settings("licenses", "Open source licenses", undefined, [`${SRC}/services/ambience/pieces.*`]),
+		screen({
+			id: "settings-licenses-piano",
+			area: "settings",
+			route: "/tabs/settings/licenses",
+			url: fixed("/tabs/settings/licenses"),
+			paths: [routeFile("tabs/settings/licenses.tsx"), `${SRC}/services/ambience/pieces.*`],
+			since: SINCE.pianoCredits,
+			wait: async (page) => {
+				await heading("Open source licenses")(page);
+				// Before the pieces shipped the row is missing, and the shot shows the page without it.
+				const recordings = page.getByRole("button", { name: "Piano recordings" });
+				if (await recordings.isVisible()) await recordings.click();
+			},
+		}),
 		screen({
 			id: "onboarding",
 			area: "onboarding",

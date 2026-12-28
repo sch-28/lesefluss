@@ -2,7 +2,7 @@
 // reads the pinned originals from tmp/piano-originals/ (a missing one is downloaded once), and
 // writes the served files and a plain preview of each to tmp/piano-encoded/ and the cleared
 // candidates to src/services/ambience/pieces.json. Needs ffmpeg with libmp3lame; the same ffmpeg
-// version gives the same bytes. No audio goes into git from here: apps/catalog/music/README.md.
+// version gives the same bytes. Which of them go into git: apps/catalog/music/README.md.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,8 +16,8 @@ const OUT = path.join(APP, "tmp/piano-encoded");
 const MANIFEST = path.join(APP, "src/services/ambience/pieces.json");
 export const EVIDENCE = path.join(APP, "../catalog/music-evidence");
 
-/** The app offers no piece while this is true: set it to false once the user has signed them off. */
-const DRAFT = true;
+/** True holds every piece back in the app, e.g. while the user has yet to hear a new set. */
+const DRAFT = false;
 
 /** The loudness of the ambient sounds, so both sit at the same level in a mix. */
 export const LIMITS = { lufs: -26, lufsTolerance: 1, truePeakDb: -6, rangeLu: 13 };

@@ -203,4 +203,23 @@ describe("the manifest (LESE-435.2)", () => {
 			expect(end).toBe(bytes);
 		}
 	});
+
+	it("ships with its pieces in the catalog and in the docs, and no file is unaccounted for (LESE-435.7)", () => {
+		expect(manifest.draft).toBe(false);
+		const repo = path.join(EVIDENCE, "../../..");
+		const music = path.join(repo, "apps/catalog/music");
+		const readme = fs.readFileSync(path.join(music, "README.md"), "utf8");
+		const checklist = fs.readFileSync(path.join(repo, "docs/exit-checklist-3.0.md"), "utf8");
+		// An older encoding stays for released clients, so the README may name more than the manifest.
+		for (const name of fs.readdirSync(music).filter((file) => file.endsWith(".mp3"))) {
+			expect(readme).toContain(name);
+		}
+		for (const { id, hash, bytes } of manifest.pieces) {
+			const data = fs.readFileSync(path.join(music, `${hash}.mp3`));
+			expect(createHash("sha256").update(data).digest("hex"), id).toBe(hash);
+			expect(data.length, id).toBe(bytes);
+			expect(readme, id).toContain(hash);
+			expect(checklist, id).toContain(hash);
+		}
+	});
 });

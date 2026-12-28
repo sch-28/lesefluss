@@ -19,7 +19,7 @@ vi.mock("@/services/ambience/music", () => ({
 		failed: "Couldn't download",
 	},
 }));
-const { musicPresence, musicView } = await import("../music-view");
+const { musicPresence, musicView, pieceTitle } = await import("../music-view");
 
 let state: MusicState;
 const have = (count: number): Partial<MusicState> => ({
@@ -139,4 +139,16 @@ describe("the Music group", () => {
 		expect(presence({ availability: "unavailable" })).toBeNull();
 		expect(presence({ availability: "unavailable", hasChecked: false })).toBe("unknown");
 	});
+});
+
+it("names a piece without its catalogue number", () => {
+	const names = [
+		["Prelude in C major, BWV 846", "Prelude in C major"],
+		["Goldberg Variations, BWV 988: Aria", "Goldberg Variations: Aria"],
+		["Moonlight Sonata, Op. 27 No. 2: I. Adagio", "Moonlight Sonata: I. Adagio"],
+		["Gymnopédie No. 1", "Gymnopédie No. 1"],
+	];
+	for (const [title, shown] of names) {
+		expect(pieceTitle({ ...all[0], title })).toBe(`Bach: ${shown}`);
+	}
 });

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { HttpBindings } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -25,9 +26,9 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 /** The route in front of an allowlist CORS and a shared limit, as index.ts mounts it. */
-async function service(logError = vi.fn()) {
+async function service(logError = vi.fn(), library = dir) {
 	const app = new Hono<{ Bindings: HttpBindings }>();
-	app.route("/music", createMusicRoute(await loadMusicLibrary(dir, logError)));
+	app.route("/music", createMusicRoute(await loadMusicLibrary(library, logError)));
 	app.use("*", cors({ origin: "https://allowed.example" }));
 	app.use("*", createRateLimit({ capacity: 60, windowMs: 60_000 }));
 	app.get("/search", (c) => c.text("found"));
@@ -50,6 +51,29 @@ describe("the deployed service", () => {
 		expect(await read("../../../Dockerfile")).toContain(
 			"COPY --from=build /app/apps/catalog/music ./apps/catalog/music",
 		);
+	});
+
+	it("lists every piece of the repo that is not withdrawn and serves each under its own hash", async () => {
+		const library = fileURLToPath(new URL("../../../music/", import.meta.url));
+		const { get, logError } = await service(vi.fn(), library);
+		const index = (await (await get("/music/index.json")).json()) as { files: string[] };
+		const withdrawn: { id: string; files: string[] }[] = JSON.parse(
+			await readFile(join(library, "withdrawn.json"), "utf8"),
+		);
+		const gone = withdrawn.flatMap(({ files }) => files);
+		const there = (await readdir(library))
+			.filter((name) => name.endsWith(".mp3"))
+			.map((name) => name.slice(0, -".mp3".length));
+		expect(there.length).toBeGreaterThan(0);
+		expect(index).toEqual({
+			files: there.filter((file) => !gone.includes(file)).sort(),
+			withdrawn: withdrawn.map(({ id }) => id),
+		});
+		for (const file of index.files) {
+			const res = await get(`/music/${file}.mp3`);
+			expect(sha256(Buffer.from(await res.arrayBuffer()))).toBe(file);
+		}
+		expect(logError).not.toHaveBeenCalled();
 	});
 });
 

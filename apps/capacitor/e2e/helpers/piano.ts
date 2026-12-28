@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { Page, Route } from "@playwright/test";
+import manifest from "../../src/services/ambience/pieces.json" with { type: "json" };
 
 const MB = 1024 * 1024;
 const PIECES = [
@@ -72,4 +74,42 @@ export async function stubPiano(page: Page) {
 			held.clear();
 		},
 	};
+}
+
+const pieces = manifest.pieces;
+/** What the app ships, as the mixer names it. */
+export const SHIPPED = {
+	isOn: readFileSync(
+		new URL("../../src/services/ambience/pieces.ts", import.meta.url),
+		"utf8",
+	).includes("IS_PIANO_ON: boolean = true"),
+	pieces,
+	titles: pieces.map(
+		({ composer, title }) =>
+			`${composer.split(" ").at(-1)}: ${title.replace(/, (BWV|Op\.) \d+( No\. \d+)?/, "")}`,
+	),
+	count: `${pieces.length} calm pieces`,
+	size: `${(pieces.reduce((sum, { bytes }) => sum + bytes, 0) / MB).toFixed(1)} MB`,
+};
+
+/** Serves the shipped pieces from the repo, `delayMs` each. Before the first goto. */
+export async function serveShippedPieces(page: Page, delayMs = 0) {
+	const music = new URL("../../../catalog/music/", import.meta.url);
+	const files = manifest.pieces.map(({ hash }) => hash);
+	await page.route("**/music/index.json", (route) =>
+		route.fulfill({ json: { files, withdrawn: [] }, headers: CORS }),
+	);
+	await page.route("**/music/*.mp3", async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, delayMs));
+		const name = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+		const body = readFileSync(new URL(name, music));
+		await route.fulfill({ body, headers: CORS }).catch(() => {});
+	});
+}
+
+/** A build with piano switched off. Before the first goto. */
+export async function switchPianoOff(page: Page) {
+	await page.addInitScript(() => {
+		(window as { __lesefluss_e2e_pieces?: unknown }).__lesefluss_e2e_pieces = [];
+	});
 }

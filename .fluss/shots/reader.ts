@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { installFakeSpeech } from "../../apps/capacitor/e2e/helpers/fake-speech";
 import type { DictionaryLookupResponse } from "../../packages/core/src/dictionary";
+import { stubMusic } from "./catalog";
 import type { ShotContext, ShotScreen } from "./define";
 import { DICTIONARIES_SINCE, importShotDictionary, SHOT_ENTRY_TEXT } from "./dictionary";
 import {
@@ -144,6 +145,40 @@ async function playAmbience(page: Page): Promise<void> {
 	if (await ambienceSwitch(page).isVisible()) await ambienceSwitch(page).click();
 	await button(page, "Rainy café").click();
 	await page.getByText("2 of 5").waitFor({ timeout: TIMEOUT });
+}
+
+const PIANO_TITLE = "Beethoven: Moonlight Sonata: I. Adagio sostenuto";
+/** The shuffle plays each of the five pieces once before one comes again. */
+const MAX_SKIPS = 10;
+
+/** The mixer playing the piece with the longest title; stays on the mixer where the ref has no piano. */
+async function playPiano(page: Page): Promise<void> {
+	await playAmbience(page);
+	const download = page.getByRole("button", { name: /^Download piano pieces/ });
+	const isOffered = await download.waitFor({ timeout: 3_000 }).then(
+		() => true,
+		() => false,
+	);
+	if (!isOffered) return;
+	await download.click();
+	await page.getByText("Piano pieces are on this device").waitFor({
+		state: "attached",
+		timeout: TIMEOUT,
+	});
+	const line = page.locator("[data-music]");
+	const skip = button(page, "Skip this piece");
+	for (let i = 0; i < MAX_SKIPS; i++) {
+		await skip.waitFor({ timeout: TIMEOUT });
+		const title = await line.textContent();
+		if (title?.includes(PIANO_TITLE)) return;
+		await skip.click();
+		await page.waitForFunction(
+			(before) => document.querySelector("[data-music]")?.textContent !== before,
+			title,
+			{ timeout: TIMEOUT },
+		);
+	}
+	throw new Error(`"${PIANO_TITLE}" did not play in ${MAX_SKIPS} skips`);
 }
 
 /** "Save mix" open over the mixer; stays on the mixer where the ref cannot save one. */
@@ -390,12 +425,14 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-ambience",
 		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
 		act: playAmbience,
 		probe: (page) => ambienceSwitch(page).or(button(page, STOP_AMBIENCE)).isVisible(),
 	},
 	{
 		id: "reader-new-ambience-stopped",
 		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
 		act: async (page) => {
 			await playAmbience(page);
 			if (!(await page.getByText("2 of 5").isVisible())) return;
@@ -407,6 +444,7 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-ambience-save",
 		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
 		act: async (page) => {
 			if (await openSaveMix(page)) await page.getByRole("textbox", { name: "Mix name" }).fill("");
 		},
@@ -415,18 +453,27 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-ambience-saved",
 		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
 		act: saveMix,
 		probe: (page) => button(page, "More for Night train home").isVisible(),
 	},
 	{
 		id: "reader-new-ambience-cue",
 		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
 		act: async (page) => {
 			await playAmbience(page);
 			await page.keyboard.press("Escape");
 			await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
 		},
 		probe: (page) => page.getByRole("button", { name: /^Ambient sound( is|,) on/ }).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-piano",
+		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
+		act: playPiano,
+		probe: (page) => page.locator("[data-music]").getByText(PIANO_TITLE).isVisible(),
 	},
 	{
 		id: "reader-new-rsvp",
