@@ -631,6 +631,20 @@
       "when": 1788912000000,
       "tag": "0104_profile_highlights_and_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1788998400000,
+      "tag": "0105_ambience_mix",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1789084800000,
+      "tag": "0106_saved_mixes",
+      "breakpoints": true
     }
   ]
 }

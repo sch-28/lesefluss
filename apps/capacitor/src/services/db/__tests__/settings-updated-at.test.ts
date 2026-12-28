@@ -10,7 +10,7 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { getSettings, saveSettings } = await import("../queries/settings");
+const { adoptUnsetAmbienceMix, getSettings, saveSettings } = await import("../queries/settings");
 
 describe("saveSettings updatedAt", () => {
 	beforeEach(async () => {
@@ -35,6 +35,7 @@ describe("saveSettings updatedAt", () => {
 			readerFullscreen: true,
 			readerSystemBrightness: false,
 			readerBrightness: 30,
+			ambienceOn: true,
 		});
 
 		const s = await getSettings();
@@ -47,6 +48,7 @@ describe("saveSettings updatedAt", () => {
 			readerSystemBrightness: false,
 			readerBrightness: 30,
 		});
+		expect(s.ambienceOn).toBe(true);
 		expect(s.onboardingCompleted).toBe(true);
 		expect(s.einkMode).toBe(true);
 		expect(s.volumeKeyPageTurn).toBe(false);
@@ -60,6 +62,17 @@ describe("saveSettings updatedAt", () => {
 		const before = Date.now();
 		await saveSettings({ readerFontSize: 22 });
 		expect((await getSettings()).updatedAt).toBeGreaterThanOrEqual(before);
+	});
+
+	it("a changed ambience mix is a new revision, and none is adopted over it", async () => {
+		await saveSettings({ readerFontSize: 20 }, 1000);
+		const before = Date.now();
+		const own = '{"master":0.2,"layers":{}}';
+		await saveSettings({ ambienceMix: own });
+		await adoptUnsetAmbienceMix('{"master":0.5,"layers":{"rain":0.6}}');
+		const s = await getSettings();
+		expect(s.ambienceMix).toBe(own);
+		expect(s.updatedAt).toBeGreaterThanOrEqual(before);
 	});
 
 	it("adopting a server row from before text spacing, bold and alignment keeps them as set here", async () => {

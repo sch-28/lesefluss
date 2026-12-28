@@ -119,6 +119,7 @@ import { getMergedLists, setMergedLists } from "./merged-lists";
 import { pullPageMarks, pushPageMarks } from "./page-mark-sync";
 import { type BookRevise, revisePayload, takeInRevision } from "./revise";
 import { pullWhenHeldBookFreed, takeInPushedLocalRevision } from "./revision-intake";
+import { pushableSavedMixes } from "./saved-mix-sync";
 import {
 	aheadOnFirstMeasurement,
 	isClockUnmeasured,
@@ -915,7 +916,12 @@ if (import.meta.env.DEV) {
 export function settingsToSync(s: Settings): SyncSettings {
 	// Cast: SQLite columns widen enum fields to `string`; SyncSettings narrows
 	// them to literal unions. Values originate from validated UI/Zod input.
-	return { ...pick(s, SYNCED_SETTING_KEYS), updatedAt: s.updatedAt } as SyncSettings;
+	return {
+		...pick(s, SYNCED_SETTING_KEYS),
+		// Left out while never set, so this device cannot blank the mix another one made.
+		ambienceMix: s.ambienceMix ?? undefined,
+		updatedAt: s.updatedAt,
+	} as SyncSettings;
 }
 
 export function highlightToSync(h: Highlight): SyncHighlight {
@@ -1479,6 +1485,7 @@ async function pushOnce(
 			collectionEntryRows,
 			connectorRows,
 			customThemeRows,
+			savedMixRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1496,6 +1503,7 @@ async function pushOnce(
 			queries.getAllCollectionEntriesForSync(),
 			_serverTakesConnectors ? queries.getAllConnectorsForSync() : Promise.resolve([]),
 			queries.getAllCustomThemesForSync(),
+			queries.getAllSavedMixesForSync(),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1604,6 +1612,11 @@ async function pushOnce(
 			log("sync", `push: dropped ${customThemesForPush.rejected} malformed custom theme(s)`);
 		}
 
+		const savedMixesForPush = pushableSavedMixes(savedMixRows);
+		if (savedMixesForPush.rejected > 0) {
+			log("sync", `push: dropped ${savedMixesForPush.rejected} malformed saved mix(es)`);
+		}
+
 		const payload: SyncPayload = {
 			books: booksWithContent,
 			settings: hasAdoptedSettings ? settingsToSync(settings) : null,
@@ -1633,6 +1646,7 @@ async function pushOnce(
 			// Omitted with stats sync off, so the server keeps what it holds.
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
 			customThemes: customThemesForPush.customThemes,
+			savedMixes: savedMixesForPush.savedMixes,
 			connectors: connectorsForPush?.connectors,
 		};
 

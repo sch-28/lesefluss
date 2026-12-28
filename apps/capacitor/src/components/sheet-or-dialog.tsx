@@ -10,6 +10,8 @@ type Props = {
 	title: React.ReactNode;
 	/** Beside the title, e.g. what the flow is for. */
 	aside?: React.ReactNode;
+	/** A control at the end of the title row, e.g. the switch of what the flow sets. */
+	action?: React.ReactNode;
 	/** When false, neither a swipe, the backdrop nor Escape closes it. Default true. */
 	dismissible?: boolean;
 	snapPoints?: (number | string)[];
@@ -27,6 +29,7 @@ export const SheetOrDialog: React.FC<Props> = ({
 	onOpenChange,
 	title,
 	aside,
+	action,
 	dismissible = true,
 	snapPoints,
 	drawerClassName,
@@ -48,8 +51,14 @@ export const SheetOrDialog: React.FC<Props> = ({
 					}}
 					className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0"
 				>
-					<DialogHeader className="gap-1 px-4 pt-5 pr-12 pb-3 text-left">
-						<DialogTitle className="truncate leading-normal">{title}</DialogTitle>
+					<DialogHeader
+						// A control in the row sits level with the close button.
+						className={cn("gap-1 px-4 pr-12 pb-3 text-left", action ? "pt-3" : "pt-5")}
+					>
+						<div className="flex items-center justify-between gap-3 pr-1">
+							<DialogTitle className="truncate leading-normal">{title}</DialogTitle>
+							{action}
+						</div>
 						{aside && <div className="truncate text-muted-foreground text-xs">{aside}</div>}
 					</DialogHeader>
 					<div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -67,10 +76,15 @@ export const SheetOrDialog: React.FC<Props> = ({
 		>
 			<DrawerContent aria-describedby={undefined} className={drawerClassName}>
 				<DrawerHeader
-					className={cn(aside && "flex-row items-baseline justify-between gap-3 text-left")}
+					className={cn(
+						(aside || action) && "flex-row justify-between gap-3 text-left",
+						aside && "items-baseline",
+						action && "items-center",
+					)}
 				>
 					<DrawerTitle className="truncate leading-normal">{title}</DrawerTitle>
 					{aside && <span className="truncate text-muted-foreground text-xs">{aside}</span>}
+					{action}
 				</DrawerHeader>
 				{children}
 			</DrawerContent>

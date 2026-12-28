@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { ManageBookContext } from "@/contexts/manage-book-context";
 import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
 import { useReaderWindow } from "@/pages/reader/use-reader-window";
+import { useAmbienceInReader } from "@/services/ambience/use-ambience";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
@@ -83,6 +84,7 @@ function ReaderRoute() {
 	const { id } = Route.useParams();
 	const { mode, at, q, collection } = Route.useSearch();
 	useReaderWindow();
+	useAmbienceInReader();
 	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
 	return (
 		<ReaderCollectionContext.Provider value={collection}>

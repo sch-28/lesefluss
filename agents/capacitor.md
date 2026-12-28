@@ -48,7 +48,7 @@ WEB_BUILD=1 VITE_SYNC_URL="" VITE_WEB_BUILD=true pnpm build
 - Cookie-based auth instead of Bearer token (same-domain session)
 - WASM path set to `/app/assets` for the jeep-sqlite fallback
 - BLE/device UI hidden, file import uses HTML5 File API
-- With `WEB_BUILD`, two vite plugins in `vite.config.ts` emit the app manifest and `sw.js` (the template `src/service-worker/sw.js` plus the precache list of every built file with its sha256 revision); `services/app-update` registers the worker and drives the update bar. The Android build has neither.
+- With `WEB_BUILD`, two vite plugins in `vite.config.ts` emit the app manifest and `sw.js` (the template `src/service-worker/sw.js` plus the precache list of the built files with their sha256 revisions; the ambience loops and pdf.js are cached on first use instead); `services/app-update` registers the worker and drives the update bar. The Android build has neither.
 
 Platform detection: `Capacitor.getPlatform() === "web"` (used throughout for BLE guards, UI hiding). Web build detection: `import.meta.env.VITE_WEB_BUILD === "true"` (used for auth and sync differences). The desktop app (`apps/desktop`, LESE-126) runs the plain build (no `WEB_BUILD`; `DESKTOP_BUILD=1` only marks the boot script) in an Electron window, where `Capacitor.getPlatform()` is also "web": `IS_DESKTOP` in `utils/platform.ts` tells it apart by the preload's bridge object, and `services/desktop` is the only way to the shell. Its database is `userData/lesefluss.db`, a SQLite file in a worker of the main process (`apps/desktop/src/main/sqlite-host.ts`, LESE-126.2) behind the `desktop` DbDriver; no tab ownership there. `apps/desktop`'s tests run `src/services/db/__tests__` through that host (`LESEFLUSS_TEST_DB_HOST`).
 
@@ -346,6 +346,14 @@ Shows part of speech, up to 3 definitions per part of speech, and examples. Infl
 - **Reader** (`pages/reader/use-read-aloud.ts`, `read-aloud-controls.tsx`, `reader/shell/use-voice.ts`): while active the voice owns the position (an owner of the position controller). The spoken word is marked with a CSS custom highlight, never React state, and followed unless Follow the voice is off; in RSVP the voice drives `RsvpViewHandle.showWord`. Position saves are throttled to 2 s and flushed on pause/stop/unmount; the visual session tracker is off while read aloud is on, playing or paused.
 - **Settings**: `routes/tabs/settings/read-aloud.tsx` (device-local `tts_*` columns, migration `0042_read_aloud.sql`); speed is `tts_wpm`, never a raw multiplier.
 - **Rollout**: the server must accept `listen` sessions (web migration `0039_listen_session_mode.sql`) before an app that records them ships, or the whole sync push is rejected.
+
+### Ambience, shown as "Ambient sound"
+
+- **Rule** (`src/services/ambience/plan.ts`): a pure function from the setting, the open reader and the blocks (voice, session pause, background) to what should sound. `controller.ts` holds that state for the whole app and imports `engine.ts` (Web Audio) only with the first sound, so nothing loads while ambience is off.
+- **Sounds**: `public/ambience/<version>/*.mp3` with the loop points and credits in `sounds.json`; the noises are generated (`noise.ts`). Changed files need a new version directory, since clients cache them for good.
+- **Settings**: `ambience_mix` syncs, `ambience_on` is device-local. A server row without a mix never blanks the local one; `adoptServerSettings` stamps the row so the next push carries it.
+- **Saved mixes**: own rows (`saved_mixes`, `services/sync/saved-mix-sync.ts`) with tombstones.
+- **Rollout**: web migrations `0105` and `0106` go out before an app that syncs mixes.
 
 ### Library interaction model (`BookCard.tsx`)
 

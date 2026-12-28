@@ -28,6 +28,7 @@ import {
 } from "../sync/index";
 import { pageMarkToSync } from "../sync/page-mark-sync";
 import { openStreamHasher } from "../sync/part-hash";
+import { savedMixToSync } from "../sync/saved-mix-sync";
 import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
 import { wishlistItemToSync } from "../sync/wishlist-sync";
@@ -141,6 +142,7 @@ export async function writeBackup(
 		connectors,
 		pageMarks,
 		customThemes,
+		savedMixes,
 	] = await Promise.all([
 		queries.getAllBooks(),
 		queries.getSettings(),
@@ -159,6 +161,7 @@ export async function writeBackup(
 		queries.getAllConnectorsForSync(),
 		getLivePageMarks(),
 		queries.getAllCustomThemesForSync(),
+		queries.getAllSavedMixesForSync(),
 	]);
 	signal?.throwIfAborted();
 	const pages = pageLabeller(books);
@@ -183,6 +186,7 @@ export async function writeBackup(
 		speedTests: speedTests.map(speedTestToSync),
 		pageMarks: pageMarks.flatMap((row) => pageMarkToSync(row) ?? []),
 		customThemes: customThemes.map(customThemeToSync).filter(isLive),
+		savedMixes: savedMixes.map(savedMixToSync).filter(isLive),
 		settings: settingsForBackup(settings),
 	};
 	const counts: Record<string, number> = {};

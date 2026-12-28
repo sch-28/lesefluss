@@ -245,12 +245,23 @@
  * covers the last lines and moves nothing. */
 .reader-nav-room {
 	--reader-status-h: 1.25rem;
-	padding-bottom: calc(3px + var(--safe-bottom));
+	--reader-status-room: 0px;
+	--reader-ambience-room: 0px;
+	padding-bottom: calc(
+		3px +
+		var(--safe-bottom) +
+		var(--reader-status-room) +
+		var(--reader-ambience-room)
+	);
+}
+
+.reader-nav-room:has(.reader-ambience-room) {
+	--reader-ambience-room: 2.25rem;
 }
 
 /* The status line's own room: the text ends above it, so its values move no line. */
 .reader-nav-room:has(.reader-status-room) {
-	padding-bottom: calc(3px + var(--safe-bottom) + var(--reader-status-h));
+	--reader-status-room: var(--reader-status-h);
 }
 
 /* In the flow (several columns, where the bar cannot rest) the line takes its own row above the bar. */
@@ -268,6 +279,26 @@
 	left: 0;
 	right: 0;
 	bottom: calc(3px + var(--safe-bottom));
+}
+
+.reader-ambience-room {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	height: 2.25rem;
+	padding-inline: 12px;
+	pointer-events: none;
+}
+
+.reader-ambience-room > * {
+	pointer-events: auto;
+}
+
+.reader-nav-room .reader-ambience-room {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(3px + var(--safe-bottom) + var(--reader-status-room));
 }
 
 .reader-status-line {

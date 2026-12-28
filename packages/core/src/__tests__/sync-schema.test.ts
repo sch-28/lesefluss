@@ -109,6 +109,14 @@ describe("SyncPushSchema settings", () => {
 		expect(push({ ...settings, readerHyphenation: "manual" }).data?.settings).toEqual(settings);
 	});
 
+	it("takes an ambience mix with layers it doesn't know, and drops only a malformed one", () => {
+		const ambienceMix = '{"master":0.5,"layers":{"whales":0.3}}';
+		expect(push({ ...settings, ambienceMix }).data?.settings).toEqual({ ...settings, ambienceMix });
+		for (const bad of [null, "{}", "not json", `${ambienceMix}${" ".repeat(3000)}`]) {
+			expect(push({ ...settings, ambienceMix: bad }).data?.settings).toEqual(settings);
+		}
+	});
+
 	it("leaves the spacing fields out of a push from a client that predates them", () => {
 		const {
 			readerLetterSpacing: _l,

@@ -1,6 +1,6 @@
 // The web build's service worker. The build prepends `self.__LESEFLUSS_PRECACHE`
 // (see vite.config.ts) with the shell's files and a revision per file.
-// Only precached files, files under the `lazy` prefix and app navigations are
+// Only precached files, files under a `lazy` prefix and app navigations are
 // answered here; every other request, the server API above all, goes to the
 // network untouched.
 
@@ -9,7 +9,8 @@ const CACHE_PREFIX = "lesefluss-shell-";
 const CACHE = `${CACHE_PREFIX}${version}`;
 // Files fetched on first use and kept across deploys while their prefix stays.
 const LAZY_CACHE = "lesefluss-lazy";
-const LAZY = lazy ? new URL(lazy, self.location.origin).href : null;
+const LAZY = lazy.map((prefix) => new URL(prefix, self.location.origin).href);
+const isLazy = (href) => LAZY.some((prefix) => href.startsWith(prefix));
 const SHELL = new URL(`${base}index.html`, self.location.origin).href;
 const revisions = new Map(
 	files.map(([path, rev]) => [new URL(path, self.location.origin).href, rev]),
@@ -51,7 +52,7 @@ self.addEventListener("install", (event) => {
 async function dropStaleLazyFiles() {
 	if (!(await caches.has(LAZY_CACHE))) return;
 	const cache = await caches.open(LAZY_CACHE);
-	const stale = (await cache.keys()).filter((request) => !LAZY || !request.url.startsWith(LAZY));
+	const stale = (await cache.keys()).filter((request) => !isLazy(request.url));
 	await Promise.all(stale.map((request) => cache.delete(request)));
 }
 
@@ -140,7 +141,7 @@ self.addEventListener("fetch", (event) => {
 		event.respondWith(fromCache(href, request));
 		return;
 	}
-	if (LAZY && !url.search && href.startsWith(LAZY)) {
+	if (!url.search && isLazy(href)) {
 		event.respondWith(fromLazyCache(href, request));
 		return;
 	}

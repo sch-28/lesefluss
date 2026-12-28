@@ -60,6 +60,36 @@ jsDelivr's Fontsource mirror on the first export that needs it (pinned version a
 PDF. SIL Open Font License 1.1, text in `apps/capacitor/src/assets/licenses/fonts/noto-OFL.txt`.
 Latin, Greek and Cyrillic notes use PDF.js's Liberation Sans, which ships already.
 
+## Ambient sounds
+
+The loops in `apps/capacitor/public/ambience/` are cut from the recordings below by
+`apps/capacitor/scripts/build-ambience-loops.mjs`, which pins each download by SHA-256. None
+of them asks for attribution; the licences page credits them all the same.
+
+| Loop | Recording | By | Licence |
+| --- | --- | --- | --- |
+| `rain` | [Rain heavy 1 (rural)](https://freesound.org/s/200270/) | jmbphilmes | CC0 1.0 |
+| `thunder` | [thunder](https://freesound.org/s/242735/) | hifijohn | CC0 1.0 |
+| `wind` | [wind-noise.wav](https://freesound.org/s/361053/) | jorge0000 | CC0 1.0 |
+| `waves` | [Sea Barcelona Beach Traffic Voices.wav](https://freesound.org/s/360578/) | jordir | CC0 1.0 |
+| `stream` | [Burbling Brook](https://freesound.org/s/324591/) | hargissssound | CC0 1.0 |
+| `birds` | [Spring Birds Raw (New Jersey)](https://freesound.org/s/345851/) | hargissssound | CC0 1.0 |
+| `crickets` | [Crickets Chirping At Night](https://soundbible.com/2083-Crickets-Chirping-At-Night.html) | Lisa Redfern | public domain |
+| `rainforest` | [Rain Sound and Rainforest.mp3](https://freesound.org/s/457447/) | INNORECORDS | CC0 1.0 |
+| `underwater` | [Underwater Ambience](https://freesound.org/s/393819/) | Kinoton | CC0 1.0 |
+| `fire` | [13_Fire in fireplace.wav](https://freesound.org/s/499032/) | 16FThumaF | CC0 1.0 |
+| `cafe` | [370973__waweee__coffee-shop-ambience_remastered.mp3](https://freesound.org/s/453074/) | C_Rogers | CC0 1.0 |
+| `train` | [Train car](https://bigsoundbank.com/train-car-s2727.html) | Joseph Sardin | CC0 1.0 |
+
+- `train` is downloaded from BigSoundBank and `crickets` from Blanket
+  (https://github.com/rafaelmardojai/blanket, commit `88127f23`, file `summer-night.ogg`);
+  Blanket's `SOUNDS_LICENSING.md` lists it as public domain. No code was taken from it.
+- The other ten come from Ambie, https://github.com/jenius-apps/ambie, commit `a133c879`. Its
+  repo is MIT (copy in `apps/capacitor/src/assets/licenses/ambie-LICENSE.txt`), its `Data.json`
+  and the Freesound pages give each recording as CC0 1.0. No code was taken from it.
+- Not used: Moodist, Pixabay, BBC and Sonniss sounds (unlabelled, or a licence that bars
+  passing the sound on by itself) and Blanket's CC BY and CC BY-SA files.
+
 ## libarchive-android (CBR comics, Android app only)
 
 - Package: `me.zhanghai.android.libarchive:library` 1.1.6, https://github.com/zhanghai/libarchive-android

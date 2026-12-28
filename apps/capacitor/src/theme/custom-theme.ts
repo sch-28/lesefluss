@@ -4,6 +4,7 @@ import {
 	THEME_NAME_MAX,
 	type ThemeSide,
 } from "@lesefluss/core";
+import { uniqueName } from "@/utils/unique-name";
 import { betterOn, contrastRatio, mix, withAlpha, withContrast } from "./color";
 
 /** Custom theme ids share the settings' theme columns with built-in ids; the prefix keeps them apart. */
@@ -162,11 +163,5 @@ export function isHardToRead(colors: CustomThemeColors): boolean {
 
 /** "Name", or "Name (2)", "Name (3)"… when a theme already has that name. */
 export function uniqueThemeName(name: string, taken: readonly string[]): string {
-	const names = new Set(taken.map((n) => n.toLowerCase()));
-	if (!names.has(name.toLowerCase())) return name;
-	for (let n = 2; ; n++) {
-		const suffix = ` (${n})`;
-		const candidate = `${name.slice(0, THEME_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
-		if (!names.has(candidate.toLowerCase())) return candidate;
-	}
+	return uniqueName(name, taken, THEME_NAME_MAX);
 }

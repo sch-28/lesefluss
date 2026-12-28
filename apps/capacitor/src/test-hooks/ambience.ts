@@ -1,0 +1,46 @@
+import type { AmbienceLayerId } from "@lesefluss/core";
+import type { CreateEngine, LayerStatus } from "../services/ambience/engine";
+import type { AmbiencePlan } from "../services/ambience/plan";
+
+/**
+ * Dev-only stand-in for the ambience engine: a browser test reads what would sound, and sets how a
+ * sound loads, through `window.__lesefluss_e2e_ambience`. Enabled by setting
+ * `window.__lesefluss_e2e_fakeAmbience` before the app loads; the callsite is behind `import.meta.env.DEV`.
+ */
+
+export type E2EAmbienceDriver = {
+	plan: () => AmbiencePlan | null;
+	/** What each sound reports from now on; a sound not named here plays at once. */
+	setStatuses: (statuses: Partial<Record<AmbienceLayerId, LayerStatus>>) => void;
+};
+
+type FakeWindow = {
+	__lesefluss_e2e_fakeAmbience?: boolean;
+	__lesefluss_e2e_ambience?: E2EAmbienceDriver;
+};
+const fakeWindow = () => window as unknown as FakeWindow;
+
+export const isFakeAmbienceRequested = () => fakeWindow().__lesefluss_e2e_fakeAmbience === true;
+
+export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
+	let plan: AmbiencePlan | null = null;
+	let forced: Partial<Record<AmbienceLayerId, LayerStatus>> = {};
+	const report = () => {
+		const layers = plan?.mode === "released" ? [] : (plan?.layers ?? []);
+		onStatus(Object.fromEntries(layers.map(({ id }) => [id, forced[id] ?? "playing"])));
+	};
+	fakeWindow().__lesefluss_e2e_ambience = {
+		plan: () => plan,
+		setStatuses: (statuses) => {
+			forced = statuses;
+			report();
+		},
+	};
+	return {
+		apply: (next) => {
+			plan = next;
+			report();
+		},
+		retry: report,
+	};
+};

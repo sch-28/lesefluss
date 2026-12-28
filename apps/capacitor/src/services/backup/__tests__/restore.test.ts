@@ -104,6 +104,8 @@ function book(id: string, over: Record<string, unknown> = {}) {
 	};
 }
 
+const AMBIENCE_MIX = '{"master":0.7,"layers":{"rain":0.6,"whales":0.2}}';
+
 async function seedSource() {
 	await addBookWithContent(
 		book("b1b1b1b1", { wordPosition: 4, lastRead: 500 }),
@@ -143,7 +145,9 @@ async function seedSource() {
 			VALUES ('aaaaaaaaaaaaaaa1', 'b1b1b1b1', 0, 'pen', 'yellow', 'medium', '{"pts":[1,2,3,4]}', NULL, 0, 1, 50);
 	`);
 	await queries.getSettings();
-	source.raw.exec("UPDATE settings SET wpm = 520, updated_at = 1000");
+	source.raw.exec(
+		`UPDATE settings SET wpm = 520, ambience_mix = '${AMBIENCE_MIX}', ambience_on = 1, updated_at = 1000`,
+	);
 }
 
 async function exportBackup(
@@ -283,7 +287,34 @@ describe("restoring a backup", () => {
 		expect(await queries.getAllEntries()).toMatchObject([{ id: "g1" }]);
 		expect(await queries.getAllReadingSessions()).toMatchObject([{ id: "r1", wordsRead: 200 }]);
 		expect((await queries.getAllBookmarksForSync()).map((b) => b.id)).toEqual(["bm1"]);
-		expect((await queries.getSettings()).wpm).toBe(520);
+		expect(await queries.getSettings()).toMatchObject({
+			wpm: 520,
+			ambienceMix: AMBIENCE_MIX,
+			ambienceOn: false,
+		});
+	});
+
+	it("restores the other settings when the backup's ambience mix is unreadable", async () => {
+		useLibrary();
+		const file = await tamper(backup, async (zip, json) => {
+			const settings = await json("data/settings.json");
+			settings.synced.ambienceMix = "garbage";
+			zip.file("data/settings.json", JSON.stringify(settings));
+		});
+		await restore(file);
+		expect(await queries.getSettings()).toMatchObject({ wpm: 520, ambienceMix: null });
+	});
+
+	it("brings saved mixes back", async () => {
+		useLibrary();
+		const mix = '{"master":0.5,"layers":{"rain":0.5}}';
+		const id = "00000000-0000-4000-8000-0000000000aa";
+		const file = await tamper(backup, async (zip) => {
+			const row = { mixId: id, name: "Night", mix, deleted: false, createdAt: 1, updatedAt: 2 };
+			zip.file("data/savedMixes.json", JSON.stringify([row]));
+		});
+		await restore(file);
+		expect(await queries.getAllSavedMixesForSync()).toMatchObject([{ id, name: "Night", mix }]);
 	});
 
 	it("brings custom themes back, so a restored light or dark pick still finds its theme", async () => {

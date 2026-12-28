@@ -13,7 +13,7 @@ import {
 	SERIAL_ID,
 	seedLibrary,
 } from "./shots/library";
-import { newReaderScreens } from "./shots/reader";
+import { AMBIENCE_SINCE, newReaderScreens } from "./shots/reader";
 
 const APP = "apps/capacitor";
 const SRC = `${APP}/src`;
@@ -146,6 +146,7 @@ const READER_PATHS = [
 	routeFile("tabs/reader.$id.tsx"),
 	...pages("reader"),
 	`${SRC}/reader/**`,
+	`${SRC}/services/ambience/**`,
 	...["reader-view", "page-books", "book-text-holds"].map((name) => `${SRC}/services/${name}.ts`),
 	...["dictionary", "tts", "page-maps", "originals", "serial-scrapers"].map(
 		(dir) => `${SRC}/services/${dir}/**`,
@@ -376,6 +377,7 @@ export default defineShots<Page>({
 		settings("reader", "Reader"),
 		settings("rsvp", /RSVP/),
 		settings("read-aloud", "Listen"),
+		settings("ambient-sound", "Ambient sound", AMBIENCE_SINCE, [`${SRC}/services/ambience/**`]),
 		settings("goals", /Goals/, SINCE.goalsAndStats, pages("library/reading-goal")),
 		settings("speed", /Speed/, SINCE.speedAndDiagnostics),
 		settings("notifications", "Notifications"),

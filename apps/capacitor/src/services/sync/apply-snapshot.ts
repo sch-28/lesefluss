@@ -1,6 +1,7 @@
 import {
 	DeletedSessionIdsSchema,
 	FIRST_CONTENT_REV,
+	isAmbienceMixJson,
 	pick,
 	revisionContentHash,
 	SYNCED_SETTING_KEYS,
@@ -22,6 +23,7 @@ import {
 	customThemeKeys,
 	glossaryKeys,
 	readingSessionKeys,
+	savedMixKeys,
 	serialKeys,
 	settingsKeys,
 	statsKeys,
@@ -44,6 +46,7 @@ import { buildConnectorMerge } from "./connector-sync";
 import { buildCustomThemeMerge } from "./custom-theme-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
+import { buildSavedMixMerge } from "./saved-mix-sync";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
 import { buildSmartShelfMerge } from "./smart-shelf-sync";
 import { buildSpeedTestMerge } from "./speed-test-sync";
@@ -58,7 +61,23 @@ export function shouldAdoptServerSettings(
 }
 
 export async function adoptServerSettings(settings: SyncSettings): Promise<void> {
-	await queries.saveSettings(pick(settings, SYNCED_SETTING_KEYS), settings.updatedAt);
+	const ambienceMix = isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined;
+	// A mix only this device has makes its row the newer one, so the next push carries it.
+	const keepsOwnMix = !ambienceMix && (await queries.getSettings()).ambienceMix !== null;
+	await queries.saveSettings(
+		{ ...pick(settings, SYNCED_SETTING_KEYS), ambienceMix },
+		keepsOwnMix ? settings.updatedAt + 1 : settings.updatedAt,
+	);
+}
+
+/**
+ * A device that updated to a version with ambient sound already holds the account's revision, so
+ * the merge alone would leave the mix another device made behind until the next settings change.
+ */
+async function adoptFirstMix(server: SyncSettings, local: Settings): Promise<boolean> {
+	if (local.ambienceMix != null || !isAmbienceMixJson(server.ambienceMix)) return false;
+	await queries.adoptUnsetAmbienceMix(server.ambienceMix);
+	return true;
 }
 
 function goalFromSync(g: SyncReadingGoal): ReadingGoal {
@@ -695,6 +714,8 @@ export async function applySnapshot(
 		);
 		changed = true;
 		if (backup) counts.settingsRestored = true;
+	} else if (!backup && data.settings && (await adoptFirstMix(data.settings, localSettings))) {
+		changed = true;
 	}
 	if (options.source === "sync" && options.isFirstPull) await markServerSettingsAdopted();
 
@@ -939,6 +960,16 @@ export async function applySnapshot(
 			changed = true;
 		}
 	}
+	// Absent from an older server: leave local saved mixes alone.
+	if (data.savedMixes) {
+		const merge = buildSavedMixMerge(await queries.getAllSavedMixesForSync(), data.savedMixes);
+		if (merge.rejected > 0) log("sync", `pull: skipped ${merge.rejected} malformed saved mix(es)`);
+		if (merge.upserts.length > 0) {
+			await queries.upsertSavedMixes(merge.upserts);
+			counts.otherRestored += merge.upserts.length;
+			changed = true;
+		}
+	}
 	// Absent from an older server and an older backup: leave local connections alone.
 	if (data.connectors) {
 		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
@@ -1027,6 +1058,7 @@ export function invalidateMergedData(): void {
 	queryClient.invalidateQueries({ queryKey: bookKeys.all });
 	queryClient.invalidateQueries({ queryKey: settingsKeys.all });
 	queryClient.invalidateQueries({ queryKey: customThemeKeys.all });
+	queryClient.invalidateQueries({ queryKey: savedMixKeys.all });
 	queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
 	queryClient.invalidateQueries({ queryKey: serialKeys.all });
 	queryClient.invalidateQueries({ queryKey: readingSessionKeys.all });

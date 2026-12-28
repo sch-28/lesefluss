@@ -23,6 +23,7 @@ import {
 	SyncReadingGoalSchema,
 	SyncReadingSessionSchema,
 	type SyncResponse,
+	SyncSavedMixSchema,
 	SyncSeriesSchema,
 	SyncSettingsSchema,
 	SyncSmartShelfSchema,
@@ -205,7 +206,12 @@ const BookExtrasSchema = z.object({
 });
 
 /** `writeBackup` splits settings; only the synced half is ever applied. */
-const BackupSettingsSchema = z.object({ synced: SyncSettingsSchema });
+const BackupSettingsSchema = z.object({
+	synced: SyncSettingsSchema.extend({
+		// An unreadable mix must not cost the restore every other setting.
+		ambienceMix: SyncSettingsSchema.shape.ambienceMix.catch(undefined),
+	}),
+});
 
 const decoder = new TextDecoder();
 
@@ -389,6 +395,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		speedTests: await rows(SyncSpeedTestSchema, "speedTests"),
 		connectors: await rows(SyncConnectorSchema, "connectors"),
 		customThemes: await rows(SyncCustomThemeSchema, "customThemes"),
+		savedMixes: await rows(SyncSavedMixSchema, "savedMixes"),
 	};
 
 	// Marks are the one optional file: a damaged one costs the marks, not the restore.

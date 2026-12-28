@@ -130,6 +130,7 @@ export const DEFAULT_SETTINGS = {
 	TTS_VOICES: "{}", // JSON: primary language → chosen voice name
 	TTS_FOLLOW: true, // keep the spoken word in view
 	RSVP_AUDIO: false, // RSVP plays with the voice instead of the timer
+	AMBIENCE_ON: false, // ambient sound while reading; device-local (the mix itself syncs)
 } as const;
 
 /**
@@ -198,6 +199,7 @@ export const SYNCED_SETTING_KEYS = [
 	"readerGlossaryUnderline",
 	"defaultReaderMode",
 	"paginationStyle",
+	"ambienceMix",
 ] as const satisfies readonly (keyof Omit<SyncSettings, "updatedAt">)[];
 
 /**

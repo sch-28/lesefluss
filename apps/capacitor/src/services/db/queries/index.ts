@@ -199,6 +199,7 @@ import {
 	upsertReadingSession,
 	upsertReadingSessions,
 } from "./reading-sessions";
+import { getAllSavedMixesForSync, upsertSavedMixes } from "./saved-mixes";
 import {
 	addSeries,
 	addSeriesWithChapters,
@@ -222,7 +223,13 @@ import {
 	updateChapterIndex,
 	updateSeries,
 } from "./series";
-import { adoptSettingsStamp, getSettings, saveSettings, shiftSettingsStamp } from "./settings";
+import {
+	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
+	getSettings,
+	saveSettings,
+	shiftSettingsStamp,
+} from "./settings";
 import {
 	createSmartShelf,
 	deleteSmartShelf,
@@ -283,6 +290,7 @@ export const queries = {
 	getSettings,
 	saveSettings,
 	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
 	shiftSettingsStamp,
 
 	// Devices
@@ -511,6 +519,10 @@ export const queries = {
 	// Custom themes
 	getAllCustomThemesForSync,
 	upsertCustomThemes,
+
+	// Saved mixes
+	getAllSavedMixesForSync,
+	upsertSavedMixes,
 
 	// Wishlist
 	getWishlist,

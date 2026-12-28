@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAmbienceMixJson, savedMixNameSchema } from "./ambience";
 import { MAX_SYNCED_MARKUP_CHARS } from "./book-format";
 import {
 	type BookRevisionMap,
@@ -377,6 +378,8 @@ export const SyncSettingsSchema = z.object({
 	readerGlossaryUnderline: z.boolean().optional().default(true),
 	defaultReaderMode: z.enum(["scroll", "rsvp"]),
 	paginationStyle: z.enum(["scroll", "page"]),
+	// Optional: a backup or server from before ambient sound keeps the device's mix.
+	ambienceMix: z.custom<string>(isAmbienceMixJson).optional(),
 	updatedAt: z.number().int().nonnegative(),
 });
 
@@ -730,6 +733,18 @@ export const SyncCustomThemeSchema = z.object({
 	updatedAt: epochMs(),
 });
 
+export const SAVED_MIXES_PUSH_MAX = 200;
+
+/** A named ambience mix. `mix` may name sounds the server has never heard of. */
+export const SyncSavedMixSchema = z.object({
+	mixId: z.string().uuid(),
+	name: savedMixNameSchema,
+	mix: z.custom<string>(isAmbienceMixJson),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
 export const SyncPayloadSchema = z.object({
 	// Cap is generous because serial chapter rows (seriesId set) carry no body
 	// content/cover/TOC, so a 50k-row payload is still small in bytes. The real
@@ -762,6 +777,8 @@ export const SyncPayloadSchema = z.object({
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no custom themes".
 	customThemes: z.array(SyncCustomThemeSchema).max(CUSTOM_THEMES_PUSH_MAX).optional(),
+	// No default, as with goals: an omitted array never means "no saved mixes".
+	savedMixes: z.array(SyncSavedMixSchema).max(SAVED_MIXES_PUSH_MAX).optional(),
 	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
 	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
@@ -899,6 +916,7 @@ export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
 export type SyncCustomTheme = z.infer<typeof SyncCustomThemeSchema>;
+export type SyncSavedMix = z.infer<typeof SyncSavedMixSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
 export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
@@ -986,6 +1004,8 @@ export type SyncResponse = {
 	speedTests?: SyncSpeedTest[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	customThemes?: SyncCustomTheme[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	savedMixes?: SyncSavedMix[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	connectors?: SyncConnector[];
 	/**

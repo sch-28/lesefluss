@@ -11,6 +11,7 @@ import { setReaderView, useReaderView } from "@/services/reader-view";
 import { TapZones } from "@/utils/tap-zones";
 import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
+import { ReaderAmbience } from "./reader-ambience";
 import { ReaderOpening } from "./reader-opening";
 import { TextBookShell } from "./text-book-shell";
 import { useJumpRequest } from "./use-jump-start";
@@ -73,22 +74,29 @@ export default function ReaderShell({
 			data-book-id={id}
 		>
 			<TapZones.Provider value={tapZones}>
-				{book && isPageBook(book) ? (
-					<PageBookShell
-						book={book}
-						filePath={withFile?.filePath ?? null}
-						jumpRequest={jumpRequest}
-					/>
-				) : !book || (pdf && isOnDevice === undefined) ? (
-					<>
-						<ReaderOpening book={book} />
-						<ReaderAnnouncer />
-					</>
-				) : pdf && isOnDevice ? (
-					<PdfPageShell book={pdf} />
-				) : (
-					<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} jumpRequest={jumpRequest} />
-				)}
+				<ReaderAmbience>
+					{book && isPageBook(book) ? (
+						<PageBookShell
+							book={book}
+							filePath={withFile?.filePath ?? null}
+							jumpRequest={jumpRequest}
+						/>
+					) : !book || (pdf && isOnDevice === undefined) ? (
+						<>
+							<ReaderOpening book={book} />
+							<ReaderAnnouncer />
+						</>
+					) : pdf && isOnDevice ? (
+						<PdfPageShell book={pdf} />
+					) : (
+						<TextBookShell
+							id={id}
+							book={book}
+							rsvpRequest={rsvpRequest}
+							jumpRequest={jumpRequest}
+						/>
+					)}
+				</ReaderAmbience>
 			</TapZones.Provider>
 		</div>
 	);

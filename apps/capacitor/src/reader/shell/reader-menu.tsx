@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import {
+	AudioWaveform,
 	BookText,
 	ExternalLink,
 	Headphones,
@@ -18,6 +19,7 @@ import { providerLabel } from "@/services/serial-scrapers";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { bookTitle } from "@/utils/entry-title";
 import { openLink } from "@/utils/open-link";
+import { AmbienceContext } from "./ambience-context";
 import type { HeaderProps } from "./reader-header";
 import { wordMenuItems } from "./word-actions";
 
@@ -28,6 +30,7 @@ export function ReaderMenu(props: HeaderProps) {
 	const disabled = !props.isReady;
 	const router = useRouter();
 	const manageBook = useContext(ManageBookContext);
+	const ambience = useContext(AmbienceContext);
 	const { data: series } = queryHooks.useSeries(book.seriesId);
 	const sourceUrl =
 		book.chapterSourceUrl ??
@@ -59,6 +62,12 @@ export function ReaderMenu(props: HeaderProps) {
 			label: "Listen settings",
 			icon: Headphones,
 			onSelect: () => void router.navigate({ href: "/tabs/settings/read-aloud" }),
+		}),
+		...when(!!ambience, {
+			label: "Ambient sound",
+			icon: AudioWaveform,
+			commandId: "reader.ambience",
+			onSelect: () => ambience?.openMixer(),
 		}),
 		...when(!!sourceUrl, {
 			label: `Open on ${series ? providerLabel(series.provider) : "website"}`,

@@ -32,6 +32,7 @@ import {
 	type SyncReadingSession,
 	type SyncResponse,
 	type SyncResponseBook,
+	type SyncSavedMix,
 	type SyncSeries,
 	type SyncSettings,
 	type SyncSmartShelf,
@@ -54,6 +55,7 @@ import {
 	syncHighlights,
 	syncReadingGoals,
 	syncReadingSessions,
+	syncSavedMixes,
 	syncSeries,
 	syncSettings,
 	syncSmartShelves,
@@ -400,6 +402,10 @@ async function readUserSyncData(
 		.select()
 		.from(syncCustomThemes)
 		.where(eq(syncCustomThemes.userId, userId));
+	const savedMixRows = await tx
+		.select()
+		.from(syncSavedMixes)
+		.where(eq(syncSavedMixes.userId, userId));
 	const connectorRows = await tx
 		.select()
 		.from(syncConnectors)
@@ -569,6 +575,7 @@ async function readUserSyncData(
 		settings: settingsRows[0]
 			? ({
 					...pick(settingsRows[0], SYNCED_SETTING_KEYS),
+					ambienceMix: settingsRows[0].ambienceMix ?? undefined,
 					updatedAt: toMs(settingsRows[0].updatedAt),
 				} as SyncSettings)
 			: null,
@@ -787,6 +794,16 @@ async function readUserSyncData(
 				deleted: t.deleted,
 				createdAt: toMs(t.createdAt),
 				updatedAt: toMs(t.updatedAt),
+			}),
+		),
+		savedMixes: savedMixRows.map(
+			(m): SyncSavedMix => ({
+				mixId: m.mixId,
+				name: m.name,
+				mix: m.mix,
+				deleted: m.deleted,
+				createdAt: toMs(m.createdAt),
+				updatedAt: toMs(m.updatedAt),
 			}),
 		),
 		speedTests: speedTestRows.map(

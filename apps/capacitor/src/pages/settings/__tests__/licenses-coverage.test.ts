@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
 
 const APP = resolve(__dirname, "../../../..");
 const REPO = resolve(APP, "../..");
@@ -57,6 +58,17 @@ describe("open source licences (LESE-264.8)", () => {
 			const sources = [...read(resolve(dir, file)).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
 			for (const source of sources) expect(source, file).toMatch(/^(\.|@lesefluss\/)/);
 		}
+	});
+
+	it("every ambient recording is in THIRD-PARTY.md, and Ambie's notice is on the page (LESE-431.1)", () => {
+		const table = thirdParty.split("## Ambient sounds")[1].split("\n## ")[0];
+		for (const { id, source } of AMBIENCE_SOUNDS) {
+			expect(table, id).toContain(source.page);
+			expect(table, id).toContain(`${source.author} | ${source.licence}`);
+		}
+		expect(licensesPage).toContain("AMBIENCE_SOUNDS.map(");
+		expect(licensesPage).toContain('title: "Ambie');
+		expect(read(resolve(APP, "src/assets/licenses/ambie-LICENSE.txt"))).toContain("Jenius Apps");
 	});
 
 	it("the repo's own licence fields name the AGPL like LICENSE does", () => {

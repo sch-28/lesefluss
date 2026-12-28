@@ -150,6 +150,10 @@ export const settings = sqliteTable("settings", {
 	ttsVoices: text("tts_voices").notNull().default("{}"),
 	ttsFollow: integer("tts_follow", { mode: "boolean" }).notNull().default(true),
 	rsvpAudio: integer("rsvp_audio", { mode: "boolean" }).notNull().default(false),
+	// JSON, null = never set; see parseAmbienceMix.
+	ambienceMix: text("ambience_mix"),
+	// Device-only: whether the mix plays here.
+	ambienceOn: integer("ambience_on", { mode: "boolean" }).notNull().default(false),
 	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
 	dictionaryOrder: text("dictionary_order").notNull().default(""),
 	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),
@@ -740,6 +744,21 @@ export const customThemes = sqliteTable("custom_themes", {
 });
 
 export type CustomThemeRow = typeof customThemes.$inferSelect;
+
+/**
+ * An ambience mix kept under a name; `mix` is JSON, see `parseAmbienceMix`. Delete tombstones
+ * it, as with a custom theme.
+ */
+export const savedMixes = sqliteTable("saved_mixes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mix: text("mix").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type SavedMixRow = typeof savedMixes.$inferSelect;
 
 /**
  * A reader font the user added from a file, device-only. `id` is the sha256 of the bytes,

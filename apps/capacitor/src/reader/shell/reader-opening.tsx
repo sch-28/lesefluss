@@ -1,5 +1,5 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { Bookmark, Headphones, MoreHorizontal, Zap } from "lucide-react";
+import { AudioWaveform, Bookmark, Headphones, MoreHorizontal, Zap } from "lucide-react";
 import { useRef } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useElementWidth } from "@/hooks/use-element-width";
@@ -50,6 +50,11 @@ export function LoadingHeader({ book }: { book: Book | null | undefined }) {
 					{hasWords && IS_READ_ALOUD_SUPPORTED && !isNarrow && (
 						<IconButton aria-label="Listen" disabled>
 							<Headphones />
+						</IconButton>
+					)}
+					{!isNarrow && (
+						<IconButton aria-label="Ambient sound" disabled>
+							<AudioWaveform />
 						</IconButton>
 					)}
 					{hasWords && !isTight && (

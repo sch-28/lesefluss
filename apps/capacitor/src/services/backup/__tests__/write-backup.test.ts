@@ -106,6 +106,7 @@ async function seed() {
 	);
 	await addBookWithContent(book("deaddead", { deleted: true }), CONTENT, null, null, null, null);
 	raw.exec(`
+		INSERT INTO settings (id, ambience_mix, updated_at) VALUES (1, '{"master":0.5,"layers":{"rain":0.6}}', 1);
 		INSERT INTO series (id, title, source_url, toc_url, provider, created_at, updated_at) VALUES
 			('s1', 'Serial', 'https://x', 'https://x/toc', 'rss', 1, 1),
 			('s0', 'Dropped', 'https://y', 'https://y/toc', 'rss', 1, 1);
@@ -124,6 +125,8 @@ async function seed() {
 		INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 250, 'p1', 1, 1);
 		INSERT INTO custom_themes (id, name, mode, background, foreground, surface, accent, deleted, created_at, updated_at) VALUES ('custom:00000000-0000-4000-8000-000000000001', 'Dusk', 'dark', '#101820', '#e0e0e0', '#1a2430', '#ff9900', 0, 1, 1);
 		INSERT INTO custom_themes (id, name, mode, background, foreground, surface, accent, deleted, created_at, updated_at) VALUES ('custom:00000000-0000-4000-8000-000000000002', 'Gone', 'light', '#ffffff', '#111111', '#eeeeee', '#336699', 1, 1, 2);
+		INSERT INTO saved_mixes (id, name, mix, deleted, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', 'Night', '{"master":0.5,"layers":{"rain":0.5}}', 0, 1, 1);
+		INSERT INTO saved_mixes (id, name, mix, deleted, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000002', 'Gone', '{"master":0.5,"layers":{}}', 1, 1, 2);
 		INSERT INTO collections (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1);
 		INSERT INTO collections (id, name, sort_order, source_connector_id, source_path, watched, created_at, updated_at) VALUES ('c2', 'Comics', 1, 'c0ffee01', 'comics/', 1, 1, 1);
 		INSERT INTO connectors (id, kind, label, display_host, plain_http, created_at, updated_at) VALUES ('c0ffee01', 's3', 'My bucket', 's3.example.com', 0, 1, 1);
@@ -197,6 +200,7 @@ describe("writeBackup", () => {
 		expect(await data("customThemes")).toMatchObject([
 			{ themeId: "custom:00000000-0000-4000-8000-000000000001", name: "Dusk" },
 		]);
+		expect(await data("savedMixes")).toMatchObject([{ name: "Night" }]);
 		expect(await data("collections")).toHaveLength(2);
 		expect(await data("collectionBooks")).toHaveLength(1);
 		expect(await data("collectionEntries")).toMatchObject([
@@ -207,6 +211,7 @@ describe("writeBackup", () => {
 		expect(Object.keys(settings.synced).sort()).toEqual(
 			[...SYNCED_SETTING_KEYS, "updatedAt"].sort(),
 		);
+		expect(settings.localOnly).toHaveProperty("ambienceOn");
 		expect(settings.localOnly).toHaveProperty("onboardingCompleted");
 		expect(settings.localOnly).toHaveProperty("devMode");
 		expect(settings.localOnly).not.toHaveProperty("wpm");

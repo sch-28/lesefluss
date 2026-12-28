@@ -6,6 +6,7 @@ import { closeMini, isMiniAvailable } from "@/pages/mini/open-mini";
 import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import type { ReaderMenuItem } from "@/pages/reader/more-menu";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { AmbienceButton } from "./ambience-button";
 import { autoScrollItems } from "./auto-scroll-controls";
 import type { HeaderProps } from "./reader-header";
 import type { Playback } from "./use-playback";
@@ -51,6 +52,7 @@ export function WordActions({
 					<Headphones />
 				</IconButton>
 			)}
+			{!fold.isNarrow && <AmbienceButton />}
 			{!fold.isTight && (
 				<IconButton
 					aria-label={rsvpLabel(playback)}

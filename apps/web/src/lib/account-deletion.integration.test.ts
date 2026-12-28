@@ -43,6 +43,7 @@ import {
 	syncHighlights,
 	syncPageMarks,
 	syncReadingSessions,
+	syncSavedMixes,
 	syncSeries,
 	syncSettings,
 	syncSpeedTests,
@@ -185,6 +186,14 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			kind: "catalog",
 			ref: "gutenberg:84",
 			title: "Frankenstein",
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db.insert(syncSavedMixes).values({
+			userId,
+			mixId: "00000000-0000-4000-8000-0000000000aa",
+			name: "Night",
+			mix: '{"master":0.5,"layers":{"rain":0.5}}',
 			createdAt: now,
 			updatedAt: now,
 		});
@@ -472,6 +481,9 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, userId)),
 		).toHaveLength(0);
 		expect(
+			await db.select().from(syncSavedMixes).where(eq(syncSavedMixes.userId, userId)),
+		).toHaveLength(0);
+		expect(
 			await db.select().from(syncPageMarks).where(eq(syncPageMarks.userId, userId)),
 		).toHaveLength(0);
 
@@ -710,6 +722,14 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			updatedAt: now,
 			changedAt: now,
 		});
+		await db.insert(syncSavedMixes).values({
+			userId: id,
+			mixId: "00000000-0000-4000-8000-0000000000aa",
+			name: "Night",
+			mix: '{"master":0.5,"layers":{"rain":0.5}}',
+			createdAt: now,
+			updatedAt: now,
+		});
 		await db.insert(syncCustomThemes).values({
 			userId: id,
 			themeId: "custom:00000000-0000-4000-8000-0000000000bb",
@@ -746,6 +766,7 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 		expect(await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, id))).toEqual(
 			[],
 		);
+		expect(await db.select().from(syncSavedMixes).where(eq(syncSavedMixes.userId, id))).toEqual([]);
 		expect(await db.select().from(syncSettings).where(eq(syncSettings.userId, id))).toEqual([]);
 		const [profile] = await db.select().from(socialProfile).where(eq(socialProfile.userId, id));
 		expect(profile?.handle).toBe(clearHandle);

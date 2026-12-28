@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
+import { useAmbienceBlock } from "@/services/ambience/use-ambience";
 import type { Voice } from "./use-voice";
 
 type PausableVoice = Pick<Voice, "status" | "pause" | "toggle">;
@@ -10,6 +11,7 @@ export function useSessionPause() {
 	const pausedRef = useRef(false);
 	const voiceRef = useRef<PausableVoice | null>(null);
 	const heldVoice = useRef(false);
+	useAmbienceBlock("session-paused", paused);
 
 	const resume = () => {
 		const voice = voiceRef.current;

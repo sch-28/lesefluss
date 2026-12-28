@@ -231,6 +231,7 @@ const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
 const { dispatchCommandKey } = await import("@/commands/dispatcher");
+const { ambience } = await import("@/services/ambience/ambience");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -658,6 +659,30 @@ describe("read aloud on the reader", () => {
 		await during(view, () => pressKey("p"));
 		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).toBeNull();
 		expect(view.queryButton("Pause listening"), "and plays again").not.toBeNull();
+	});
+
+	it("ambient sound is silent under Listen, playing or paused, and under a session pause (LESE-431)", async () => {
+		const held: string[] = [];
+		const block = vi.spyOn(ambience, "block").mockImplementation((reason) => {
+			held.push(reason);
+			return () => void held.splice(held.indexOf(reason), 1);
+		});
+		try {
+			view = await openReady();
+			expect(held).toEqual([]);
+			await click(view.getButton("Listen"));
+			expect(held).toEqual(["voice"]);
+			await click(view.getButton("Pause listening"));
+			expect(held).toEqual(["voice"]);
+			await click(view.getButton("Stop listening"));
+			expect(held).toEqual([]);
+			await during(view, () => pressKey("p"));
+			expect(held).toEqual(["session-paused"]);
+			await during(view, () => pressKey("p"));
+			expect(held).toEqual([]);
+		} finally {
+			block.mockRestore();
+		}
 	});
 
 	it("a two-finger tap resumes no voice the user paused before it (LESE-302.2)", async () => {

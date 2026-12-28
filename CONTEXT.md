@@ -83,6 +83,18 @@ Shown to users as **Listen**.
 
 The phone's own speech engine reading the book out loud, from the current [position](#position) on (Android only, free and offline once a voice is downloaded). The original text is spoken, sentence by sentence, not the word index's folded tokens. While it is on, the voice owns the position: the reader saves the spoken word, follows it on screen, and a [listen session](#session) records the time. Scrolling or turning a page stops following without stopping the voice ("Back to voice" / "Listen from here"); tapping a word or jumping moves the voice there. After an interruption (a call, a navigation prompt, a Bluetooth disconnect) it resumes a few words back. In RSVP the voice paces the words. Leaving the reader stops it. Speed is set in words per minute, like everything else; the app learns each voice's pace to hit it. Voice, speed, pitch and rewind are device-local settings.
 
+### Ambience
+
+Shown to users as **Ambient sound**.
+
+Looping background sounds under an open book. It plays only while a book is open in the foreground, and keeps silent under [read aloud](#read-aloud), playing or paused, and under a session pause. On or off stays on the device; what plays is the *mix*, which syncs with the settings.
+
+- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix.
+- **Layer**: one sound in a mix, a recorded loop or a generated noise. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
+- **Master volume**: shown as "Volume".
+- **Starter mix**: a mix the app ships with. Picking one replaces the layers and keeps the master volume.
+- **Saved mix**: a mix the reader named and kept. Each is its own synced row, so mixes saved on two devices both stay.
+
 ### Browse mode
 
 A reader state for looking around without moving the [position](#position). It starts on a jump that only previews (contents, search, a link, the scrub bar) or on a manual scroll too fast to be reading. The *anchor* is the position at entry. While browsing, nothing is persisted (no DB, sync or device write) and the [session](#session) is paused; in Scroll a row under the header shows it, in Page view the header's title and a row on the bottom bar. Back returns to the anchor; "Read here" makes the current spot the position and, if it moved, starts a new session. A device position update moves the anchor, not the view. Reading on at the browsed spot (three forward reading-paced settles over a minute) saves it and ends browse. Leaving the book while browsing asks first: Save this place, Keep N% (the anchor), or Stay in the book; a background or kill asks nothing and keeps the anchor. RSVP never browses: its saves always land, and switching to it reads from the browsed spot. The full rules are §17 of `docs/reader-position-design/part-3.md` (I12, I17).

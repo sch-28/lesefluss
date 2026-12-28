@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+	AudioWaveform,
 	Bell,
 	BookA,
 	BookOpen,
@@ -169,6 +170,12 @@ function SettingsLanding() {
 							to="/tabs/settings/read-aloud"
 						/>
 					)}
+					<NavRow
+						icon={AudioWaveform}
+						title="Ambient sound"
+						subtitle="Rain, waves, noise and more while you read"
+						to="/tabs/settings/ambient-sound"
+					/>
 					<NavRow
 						icon={Gauge}
 						title="Speed & estimates"

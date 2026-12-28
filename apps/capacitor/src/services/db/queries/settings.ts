@@ -5,7 +5,7 @@ import {
 	SYNCED_SETTING_KEYS,
 	type ThemeSide,
 } from "@lesefluss/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Settings, settings } from "../schema";
@@ -107,6 +107,8 @@ export async function getSettings(): Promise<Settings> {
 		ttsVoices: DEFAULT_SETTINGS.TTS_VOICES,
 		ttsFollow: DEFAULT_SETTINGS.TTS_FOLLOW,
 		rsvpAudio: DEFAULT_SETTINGS.RSVP_AUDIO,
+		ambienceMix: null,
+		ambienceOn: DEFAULT_SETTINGS.AMBIENCE_ON,
 		dictionaryOrder: "",
 		wiktionaryEnabled: true,
 		wikipediaEnabled: true,
@@ -142,6 +144,14 @@ export async function saveSettings(
 		.update(settings)
 		.set(stamp === undefined ? patch : { ...patch, updatedAt: stamp })
 		.where(eq(settings.id, SETTINGS_ID));
+}
+
+/** Fills in a mix never set on this device; the settings revision stays, as nothing was edited. */
+export async function adoptUnsetAmbienceMix(ambienceMix: string): Promise<void> {
+	await db
+		.update(settings)
+		.set({ ambienceMix })
+		.where(and(eq(settings.id, SETTINGS_ID), isNull(settings.ambienceMix)));
 }
 
 /** Moves the settings revision by `offsetMs`, never below 0; see `shiftBookStamps`. */

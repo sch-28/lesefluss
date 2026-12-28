@@ -12,6 +12,7 @@ import openjpegBindingLicense from "pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG?raw";
 import qcmsBindingLicense from "pdfjs-dist/wasm/LICENSE_PDFJS_QCMS?raw";
 import qcmsLicense from "pdfjs-dist/wasm/LICENSE_QCMS?raw";
 import { useState } from "react";
+import ambieLicense from "@/assets/licenses/ambie-LICENSE.txt?raw";
 import fontkitBundled from "@/assets/licenses/fontkit-bundled.txt?raw";
 import fontkitLicense from "@/assets/licenses/fontkit-LICENSE.txt?raw";
 import atkinsonLicense from "@/assets/licenses/fonts/atkinson-hyperlegible-OFL.txt?raw";
@@ -33,6 +34,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
 import { ExpanderRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
 
 export const Route = createFileRoute("/tabs/settings/licenses")({
 	component: Licenses,
@@ -94,6 +96,17 @@ const COMIC_NOTICES = [
 	{ title: "zlib", license: zlibLicense },
 ];
 
+const SOUND_NOTICES = [
+	{
+		title: "Recordings",
+		license: AMBIENCE_SOUNDS.map(
+			({ id, source }) =>
+				`${id[0].toUpperCase()}${id.slice(1)}: "${source.title}" by ${source.author}, ${source.licence}\n${source.page}`,
+		).join("\n\n"),
+	},
+	{ title: "Ambie (source of most recordings)", license: ambieLicense },
+];
+
 function Licenses() {
 	return (
 		<div className="bg-background">
@@ -111,6 +124,11 @@ function Licenses() {
 				</SettingsSection>
 				<SettingsSection title="CBR comics (Android)">
 					{COMIC_NOTICES.map(({ title, license }) => (
+						<LicenseNotice key={title} title={title} license={license} />
+					))}
+				</SettingsSection>
+				<SettingsSection title="Ambient sounds">
+					{SOUND_NOTICES.map(({ title, license }) => (
 						<LicenseNotice key={title} title={title} license={license} />
 					))}
 				</SettingsSection>

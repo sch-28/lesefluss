@@ -9,7 +9,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { syncBookRevisions, syncBooks } from "~/db/schema";
+import { syncBookRevisions, syncBooks, syncSettings } from "~/db/schema";
 import { Route as SyncRoute } from "~/routes/api/sync";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -55,6 +55,7 @@ describe.skipIf(!hasDb)("pull consistency (integration)", () => {
 	const userId = `test-pull-snap-${randomUUID().slice(0, 8)}`;
 
 	async function wipe() {
+		await db.delete(syncSettings).where(eq(syncSettings.userId, userId));
 		await db.delete(syncBooks).where(eq(syncBooks.userId, userId));
 		await db.delete(syncBookRevisions).where(eq(syncBookRevisions.originUserId, userId));
 	}
@@ -113,6 +114,16 @@ describe.skipIf(!hasDb)("pull consistency (integration)", () => {
 		deleted: false,
 		updatedAt: 1_000,
 		...overrides,
+	});
+
+	test("an account whose clients never sent an ambience mix pulls no mix, not a null", async () => {
+		const settings = { userId, wpm: 300, fontSize: 18, updatedAt: new Date(1_000) };
+		await db.insert(syncSettings).values(settings as typeof syncSettings.$inferInsert);
+		expect((await pull(REVS)).settings).not.toHaveProperty("ambienceMix");
+
+		const ambienceMix = '{"master":0.5,"layers":{"whales":0.3}}';
+		await db.update(syncSettings).set({ ambienceMix }).where(eq(syncSettings.userId, userId));
+		expect((await pull(REVS)).settings).toMatchObject({ ambienceMix });
 	});
 
 	test("a raise committed between the pull's reads reaches it on the next pull, never mixed in", async () => {
