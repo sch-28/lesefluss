@@ -106,6 +106,7 @@ async function seed() {
 	);
 	await addBookWithContent(book("deaddead", { deleted: true }), CONTENT, null, null, null, null);
 	raw.exec(`
+		INSERT INTO settings (id, ambience_mix, updated_at) VALUES (1, '{"master":0.5,"layers":{"rain":0.6}}', 1);
 		INSERT INTO series (id, title, source_url, toc_url, provider, created_at, updated_at) VALUES
 			('s1', 'Serial', 'https://x', 'https://x/toc', 'rss', 1, 1),
 			('s0', 'Dropped', 'https://y', 'https://y/toc', 'rss', 1, 1);
@@ -207,6 +208,7 @@ describe("writeBackup", () => {
 		expect(Object.keys(settings.synced).sort()).toEqual(
 			[...SYNCED_SETTING_KEYS, "updatedAt"].sort(),
 		);
+		expect(settings.localOnly).toHaveProperty("ambienceOn");
 		expect(settings.localOnly).toHaveProperty("onboardingCompleted");
 		expect(settings.localOnly).toHaveProperty("devMode");
 		expect(settings.localOnly).not.toHaveProperty("wpm");

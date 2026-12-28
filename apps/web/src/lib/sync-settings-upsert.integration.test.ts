@@ -102,6 +102,20 @@ describe.skipIf(!hasDb)("sync_settings upsert (integration)", () => {
 		expect(await read()).toMatchObject({ speedWindow: "30d" });
 	});
 
+	test("the ambience mix is stored, and a push without it or with a malformed one keeps it", async () => {
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.6,"whales":0.3}}';
+		await upsertSyncSettings(db, userId, parsed(full));
+		expect(await read()).toMatchObject({ ambienceMix: null });
+		await upsertSyncSettings(db, userId, parsed({ ...full, ambienceMix, updatedAt: 2_000_000 }));
+		await upsertSyncSettings(db, userId, parsed({ ...full, wpm: 500, updatedAt: 3_000_000 }));
+		await upsertSyncSettings(
+			db,
+			userId,
+			parsed({ ...full, wpm: 550, ambienceMix: null, updatedAt: 4_000_000 }),
+		);
+		expect(await read()).toMatchObject({ wpm: 550, ambienceMix });
+	});
+
 	test("a push from a client that predates text spacing keeps the spacing another device set", async () => {
 		await upsertSyncSettings(db, userId, parsed(full));
 		const {

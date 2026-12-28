@@ -245,6 +245,7 @@ export const syncSettings = pgTable(
 		readerGlossaryUnderline: boolean("reader_glossary_underline").notNull().default(true),
 		defaultReaderMode: text("default_reader_mode").notNull().default("scroll"),
 		paginationStyle: text("pagination_style").notNull().default("scroll"),
+		ambienceMix: text("ambience_mix"),
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(table) => [

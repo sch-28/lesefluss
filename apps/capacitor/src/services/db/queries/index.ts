@@ -222,7 +222,13 @@ import {
 	updateChapterIndex,
 	updateSeries,
 } from "./series";
-import { adoptSettingsStamp, getSettings, saveSettings, shiftSettingsStamp } from "./settings";
+import {
+	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
+	getSettings,
+	saveSettings,
+	shiftSettingsStamp,
+} from "./settings";
 import {
 	createSmartShelf,
 	deleteSmartShelf,
@@ -283,6 +289,7 @@ export const queries = {
 	getSettings,
 	saveSettings,
 	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
 	shiftSettingsStamp,
 
 	// Devices

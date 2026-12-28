@@ -1,6 +1,7 @@
 import {
 	DeletedSessionIdsSchema,
 	FIRST_CONTENT_REV,
+	isAmbienceMixJson,
 	pick,
 	revisionContentHash,
 	SYNCED_SETTING_KEYS,
@@ -58,7 +59,23 @@ export function shouldAdoptServerSettings(
 }
 
 export async function adoptServerSettings(settings: SyncSettings): Promise<void> {
-	await queries.saveSettings(pick(settings, SYNCED_SETTING_KEYS), settings.updatedAt);
+	await queries.saveSettings(
+		{
+			...pick(settings, SYNCED_SETTING_KEYS),
+			ambienceMix: isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined,
+		},
+		settings.updatedAt,
+	);
+}
+
+/**
+ * A device that updated to a version with ambient sound already holds the account's revision, so
+ * the merge alone would leave the mix another device made behind until the next settings change.
+ */
+async function adoptFirstMix(server: SyncSettings, local: Settings): Promise<boolean> {
+	if (local.ambienceMix != null || !isAmbienceMixJson(server.ambienceMix)) return false;
+	await queries.adoptUnsetAmbienceMix(server.ambienceMix);
+	return true;
 }
 
 function goalFromSync(g: SyncReadingGoal): ReadingGoal {
@@ -695,6 +712,8 @@ export async function applySnapshot(
 		);
 		changed = true;
 		if (backup) counts.settingsRestored = true;
+	} else if (!backup && data.settings && (await adoptFirstMix(data.settings, localSettings))) {
+		changed = true;
 	}
 	if (options.source === "sync" && options.isFirstPull) await markServerSettingsAdopted();
 

@@ -150,6 +150,10 @@ export const settings = sqliteTable("settings", {
 	ttsVoices: text("tts_voices").notNull().default("{}"),
 	ttsFollow: integer("tts_follow", { mode: "boolean" }).notNull().default(true),
 	rsvpAudio: integer("rsvp_audio", { mode: "boolean" }).notNull().default(false),
+	// JSON, null = never set; see parseAmbienceMix.
+	ambienceMix: text("ambience_mix"),
+	// Device-only: whether the mix plays here.
+	ambienceOn: integer("ambience_on", { mode: "boolean" }).notNull().default(false),
 	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
 	dictionaryOrder: text("dictionary_order").notNull().default(""),
 	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),

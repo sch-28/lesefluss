@@ -10,6 +10,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 // load the workspace package's TypeScript entry.
 import { bookFileAccept } from "../../packages/book-import/src/utils/file-format";
 import { engineCheckScript, MIN_CHROMIUM } from "../../packages/core/src/engine-support";
+import { buildPrecache } from "./src/service-worker/precache";
 import { themeDefinition, withBootThemeCss, withBootThemes } from "./src/theme/registry";
 
 // IMPORTANT: must be sql.js@1.11.0 - jeep-sqlite@2.8.0 was compiled against that
@@ -233,8 +234,9 @@ function pdfjsAssets(): Plugin {
  * Writes the web build's service worker (LESE-20.7): the template in
  * src/service-worker/sw.js, preceded by every file of the build with a content
  * revision, so a deploy re-downloads only what changed. Runs after the public
- * dir is copied, which the bundle hooks don't see. The pdf.js files are not
- * precached but kept once used (`lazy`): most readers never open a PDF.
+ * dir is copied, which the bundle hooks don't see. The pdf.js files and the
+ * ambient sounds are not precached but kept once used (`lazy`): most readers
+ * never need them.
  */
 function serviceWorker(): Plugin {
 	let outDir = "";
@@ -245,21 +247,7 @@ function serviceWorker(): Plugin {
 			outDir = path.resolve(config.root, config.build.outDir);
 		},
 		closeBundle() {
-			const files = fs
-				.readdirSync(outDir, { recursive: true, withFileTypes: true })
-				.filter((entry) => entry.isFile())
-				.map((entry) => path.join(entry.parentPath, entry.name))
-				.filter((file) => file !== path.join(outDir, "sw.js"))
-				.filter((file) => !file.startsWith(path.join(outDir, PDFJS_ASSET_DIR)))
-				.sort()
-				.map((file) => {
-					const rev = createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 16);
-					const url = BASE + path.relative(outDir, file).split(path.sep).join("/");
-					return [url, rev] as const;
-				});
-			const version = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
-			const lazy = `${BASE}${PDFJS_ASSET_DIR}`;
-			const precache = JSON.stringify({ version, base: BASE, files, lazy });
+			const precache = JSON.stringify(buildPrecache(outDir, BASE, PDFJS_ASSET_DIR));
 			const template = fs.readFileSync(path.resolve(__dirname, "src/service-worker/sw.js"), "utf8");
 			fs.writeFileSync(
 				path.join(outDir, "sw.js"),

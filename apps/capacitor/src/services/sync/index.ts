@@ -915,7 +915,12 @@ if (import.meta.env.DEV) {
 export function settingsToSync(s: Settings): SyncSettings {
 	// Cast: SQLite columns widen enum fields to `string`; SyncSettings narrows
 	// them to literal unions. Values originate from validated UI/Zod input.
-	return { ...pick(s, SYNCED_SETTING_KEYS), updatedAt: s.updatedAt } as SyncSettings;
+	return {
+		...pick(s, SYNCED_SETTING_KEYS),
+		// Left out while never set, so this device cannot blank the mix another one made.
+		ambienceMix: s.ambienceMix ?? undefined,
+		updatedAt: s.updatedAt,
+	} as SyncSettings;
 }
 
 export function highlightToSync(h: Highlight): SyncHighlight {

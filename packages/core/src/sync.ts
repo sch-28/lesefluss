@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAmbienceMixJson } from "./ambience";
 import { MAX_SYNCED_MARKUP_CHARS } from "./book-format";
 import {
 	type BookRevisionMap,
@@ -377,6 +378,8 @@ export const SyncSettingsSchema = z.object({
 	readerGlossaryUnderline: z.boolean().optional().default(true),
 	defaultReaderMode: z.enum(["scroll", "rsvp"]),
 	paginationStyle: z.enum(["scroll", "page"]),
+	// Optional: a backup or server from before ambient sound keeps the device's mix.
+	ambienceMix: z.custom<string>(isAmbienceMixJson).optional(),
 	updatedAt: z.number().int().nonnegative(),
 });
 

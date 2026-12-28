@@ -205,7 +205,12 @@ const BookExtrasSchema = z.object({
 });
 
 /** `writeBackup` splits settings; only the synced half is ever applied. */
-const BackupSettingsSchema = z.object({ synced: SyncSettingsSchema });
+const BackupSettingsSchema = z.object({
+	synced: SyncSettingsSchema.extend({
+		// An unreadable mix must not cost the restore every other setting.
+		ambienceMix: SyncSettingsSchema.shape.ambienceMix.catch(undefined),
+	}),
+});
 
 const decoder = new TextDecoder();
 

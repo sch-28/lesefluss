@@ -1,0 +1,185 @@
+{
+	"dir": "ambience/470fee05511b/",
+	"sounds": [
+		{
+			"id": "rain",
+			"group": "nature",
+			"file": "rain.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 23.25,
+			"source": {
+				"title": "Rain heavy 1 (rural)",
+				"author": "jmbphilmes",
+				"page": "https://freesound.org/s/200270/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/rain.wav",
+				"sha256": "5a68ea94b6e1d83e77db80fbc55d7c2f7abef192879dfb6a9b859c1c3f753fa0"
+			}
+		},
+		{
+			"id": "thunder",
+			"group": "nature",
+			"file": "thunder.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 48.25,
+			"source": {
+				"title": "thunder",
+				"author": "hifijohn",
+				"page": "https://freesound.org/s/242735/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/thunder.mp3",
+				"sha256": "376bf069316be852eff2b8473d08375ae87cb1138fb38d0ccf07b35398d57a66"
+			}
+		},
+		{
+			"id": "wind",
+			"group": "nature",
+			"file": "wind.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 15.15,
+			"source": {
+				"title": "wind-noise.wav",
+				"author": "jorge0000",
+				"page": "https://freesound.org/s/361053/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/wind.wav",
+				"sha256": "eb05f8ffd7cac63bb926cdf8909d295786e21fbaca919d8ba448cda3a4059ff0"
+			}
+		},
+		{
+			"id": "waves",
+			"group": "nature",
+			"file": "waves.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 30.25,
+			"source": {
+				"title": "Sea Barcelona Beach Traffic Voices.wav",
+				"author": "jordir",
+				"page": "https://freesound.org/s/360578/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/beach.wav",
+				"sha256": "7ca6e70f2ab234a767e55b4a197abd10dedfe2a3c63806f5243c6cd3c58d2084"
+			}
+		},
+		{
+			"id": "stream",
+			"group": "nature",
+			"file": "stream.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 23.25,
+			"source": {
+				"title": "Burbling Brook",
+				"author": "hargissssound",
+				"page": "https://freesound.org/s/324591/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/creek.wav",
+				"sha256": "3926d7cf09975740dc39baec395a4117ea06a8f4a322978a44798b3245863777"
+			}
+		},
+		{
+			"id": "birds",
+			"group": "nature",
+			"file": "birds.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 11.85,
+			"source": {
+				"title": "Spring Birds Raw (New Jersey)",
+				"author": "hargissssound",
+				"page": "https://freesound.org/s/345851/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/birds.wav",
+				"sha256": "1b0a19cab4c14ca7263e3ddcc91cf10a7b3de157b94175af4215ff48025b0fda"
+			}
+		},
+		{
+			"id": "crickets",
+			"group": "nature",
+			"file": "crickets.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 23.75,
+			"source": {
+				"title": "Crickets Chirping At Night",
+				"author": "Lisa Redfern",
+				"page": "https://soundbible.com/2083-Crickets-Chirping-At-Night.html",
+				"licence": "public domain",
+				"download": "https://raw.githubusercontent.com/rafaelmardojai/blanket/88127f234de8471d5593dc482e2f2fddf1981045/data/resources/sounds/summer-night.ogg",
+				"sha256": "2eb2efb8f5c6733e74dc8546f2ecfac40407e8242a9eed96a72e0fc68790ac6f"
+			}
+		},
+		{
+			"id": "rainforest",
+			"group": "nature",
+			"file": "rainforest.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 32.25,
+			"source": {
+				"title": "Rain Sound and Rainforest.mp3",
+				"author": "INNORECORDS",
+				"page": "https://freesound.org/s/457447/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/Rainforest.mp3",
+				"sha256": "83f98bf8ed6009cae72ee3494ccf785284a65b339c6fb591ebf03792ec86ffcb"
+			}
+		},
+		{
+			"id": "underwater",
+			"group": "nature",
+			"file": "underwater.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 21.65,
+			"source": {
+				"title": "Underwater Ambience",
+				"author": "Kinoton",
+				"page": "https://freesound.org/s/393819/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/underwater.wav",
+				"sha256": "25a76a92409646c7052de484e7366d11f0e3d28f50fbe40ad301dbbcf03bc38c"
+			}
+		},
+		{
+			"id": "fire",
+			"group": "places",
+			"file": "fire.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 15.75,
+			"source": {
+				"title": "13_Fire in fireplace.wav",
+				"author": "16FThumaF",
+				"page": "https://freesound.org/s/499032/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/fireplace.wav",
+				"sha256": "e3c10a5a1c328edbf261a87f66ce150234cabfb88a169ec3f0de70fabc561b20"
+			}
+		},
+		{
+			"id": "cafe",
+			"group": "places",
+			"file": "cafe.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 30.25,
+			"source": {
+				"title": "370973__waweee__coffee-shop-ambience_remastered.mp3",
+				"author": "C_Rogers",
+				"page": "https://freesound.org/s/453074/",
+				"licence": "CC0 1.0",
+				"download": "https://raw.githubusercontent.com/jenius-apps/ambie/a133c879417be75d24aecee1e249195cb54033c0/src/AmbientSounds.Uwp/Assets/Sounds/coffeeshop.mp3",
+				"sha256": "efd0d9abe9bd210d922e9c1b0246508d44a45b5adbad6cc110397b10b9424e03"
+			}
+		},
+		{
+			"id": "train",
+			"group": "places",
+			"file": "train.mp3",
+			"loopStart": 0.25,
+			"loopEnd": 30.25,
+			"source": {
+				"title": "Train car",
+				"author": "Joseph Sardin",
+				"page": "https://bigsoundbank.com/train-car-s2727.html",
+				"licence": "CC0 1.0",
+				"download": "https://bigsoundbank.com/UPLOAD/flac/2727.flac",
+				"sha256": "c5802414f499ac9a3271c0e7f56fb14a3bb204f7bc431b6c020787494f5b0540"
+			}
+		}
+	]
+}

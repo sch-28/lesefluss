@@ -569,6 +569,7 @@ async function readUserSyncData(
 		settings: settingsRows[0]
 			? ({
 					...pick(settingsRows[0], SYNCED_SETTING_KEYS),
+					ambienceMix: settingsRows[0].ambienceMix ?? undefined,
 					updatedAt: toMs(settingsRows[0].updatedAt),
 				} as SyncSettings)
 			: null,
