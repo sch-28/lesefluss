@@ -22,10 +22,15 @@ export type AmbienceRecordedId = (typeof AMBIENCE_RECORDED_IDS)[number];
 export const AMBIENCE_NOISE_IDS = ["white-noise", "pink-noise", "brown-noise"] as const;
 export type AmbienceNoiseId = (typeof AMBIENCE_NOISE_IDS)[number];
 
-export type AmbienceLayerId = AmbienceRecordedId | AmbienceNoiseId;
+/** Music played from pieces the reader downloads; a piece is streamed, so it is not held in memory like a loop. */
+export const AMBIENCE_MUSIC_IDS = ["piano"] as const;
+export type AmbienceMusicId = (typeof AMBIENCE_MUSIC_IDS)[number];
+
+export type AmbienceLayerId = AmbienceRecordedId | AmbienceNoiseId | AmbienceMusicId;
 export const AMBIENCE_LAYER_IDS: readonly AmbienceLayerId[] = [
 	...AMBIENCE_RECORDED_IDS,
 	...AMBIENCE_NOISE_IDS,
+	...AMBIENCE_MUSIC_IDS,
 ];
 
 /** Together they keep every serialized mix under AMBIENCE_MIX_MAX_CHARS. */

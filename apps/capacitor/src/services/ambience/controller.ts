@@ -1,6 +1,7 @@
 import { type AmbienceMix, DEFAULT_AMBIENCE_MIX } from "@lesefluss/core";
 import { log } from "@/utils/log";
 import type { AmbienceEngine, CreateEngine, LayerStatus, LayerStatuses } from "./engine";
+import type { PianoState } from "./piano";
 import { type AmbienceBlock, type AmbiencePlan, ambiencePlan } from "./plan";
 
 /** Outlasts a chapter change or a route remount, as the reader's own session grace does. */
@@ -10,9 +11,14 @@ export type AmbienceState = {
 	statuses: LayerStatuses;
 	/** Read-aloud is on, so the mix keeps silent. */
 	isVoiceOn: boolean;
+	piano: PianoState;
 };
 
-const IDLE: AmbienceState = { statuses: {}, isVoiceOn: false };
+const IDLE: AmbienceState = {
+	statuses: {},
+	isVoiceOn: false,
+	piano: { piece: null, failed: [] },
+};
 
 /** What should sound now, from every condition around it. The engine's code loads with the first sound. */
 export function createAmbienceController(loadEngine: () => Promise<CreateEngine>) {
@@ -72,7 +78,7 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 		publishAll("loading");
 		loading = loadEngine()
 			.then((create) => {
-				engine = create((statuses) => publish({ statuses }));
+				engine = create((statuses, piano) => publish({ statuses, piano }));
 				// The engine reports only what it plays, so a sound turned off meanwhile would keep loading.
 				if (plan().mode !== "playing") publish({ statuses: {} });
 				run((e) => e.apply(plan()));
@@ -132,6 +138,8 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 				e.retry();
 			});
 		},
+		/** On to the next piano piece. */
+		skip: () => run((e) => e.skip()),
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => void listeners.delete(listener);

@@ -16,12 +16,13 @@ export function createRunStore<S>(idle: S) {
 	};
 	const subscribe = (listener: () => void) => {
 		listeners.add(listener);
-		return () => listeners.delete(listener);
+		return () => void listeners.delete(listener);
 	};
 	const get = (key: string): S => states.get(key) ?? idle;
 
 	return {
 		get,
+		subscribe,
 		set(key: string, state: S) {
 			states.set(key, state);
 			notify();

@@ -43,6 +43,8 @@ const runs = createRunStore<MusicState>({
 });
 
 export const getMusicState = () => runs.get(KEY);
+/** For code outside a component; does not count as watched. */
+export const subscribeMusic = runs.subscribe;
 /** The state for a component; counts as watched while it is mounted. */
 export const useMusicState = () => runs.useRun(KEY);
 

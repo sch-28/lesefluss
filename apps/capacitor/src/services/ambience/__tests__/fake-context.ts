@@ -6,6 +6,7 @@ type ParamEvent = { time: number; value: number; isRamp: boolean };
 export class FakeParam {
 	private events: ParamEvent[] = [];
 	private base = 1;
+	private rendered: { time: number; value: number } | null = null;
 	constructor(private readonly clock: () => number) {}
 	at(time: number) {
 		let from = { time: 0, value: this.base };
@@ -20,30 +21,52 @@ export class FakeParam {
 		}
 		return from.value;
 	}
+	/** As in Chromium, what was last rendered: a change shows once the clock has moved on. */
 	get value() {
-		return this.at(this.clock());
+		const now = this.clock();
+		return this.rendered?.time === now ? this.rendered.value : this.at(now);
 	}
 	set value(next: number) {
 		this.events = [];
+		this.rendered = null;
 		this.base = next;
 	}
+	private keepRendered() {
+		this.rendered = { time: this.clock(), value: this.value };
+	}
 	cancelScheduledValues(time: number) {
+		this.keepRendered();
 		this.events = this.events.filter((event) => event.time < time);
 	}
 	setValueAtTime(value: number, time: number) {
+		this.keepRendered();
 		this.events.push({ time, value, isRamp: false });
 	}
 	linearRampToValueAtTime(value: number, time: number) {
+		this.keepRendered();
 		this.events.push({ time, value, isRamp: true });
 	}
 }
 
 const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
 
-/** Runs on the test's fake timers: `currentTime` is `Date.now()`. */
+/** Runs on the test's fake timers: `currentTime` is `Date.now()` less the time spent suspended. */
 export function fakeContext(startState: AudioContextState = "running", startAllowed = true) {
 	let isAllowed = startAllowed;
-	const clock = () => Date.now() / 1000;
+	let suspended = 0;
+	let frozenAt: number | null = null;
+	const clock = () => frozenAt ?? Date.now() / 1000 - suspended;
+	const ends = new Map<() => void, { at: number; timer?: ReturnType<typeof setTimeout> }>();
+	const arm = (end: () => void, at: number) => {
+		const timer = setTimeout(
+			() => {
+				ends.delete(end);
+				end();
+			},
+			Math.ceil((at - clock()) * 1000),
+		);
+		ends.set(end, { at, timer });
+	};
 	const sources: Array<ReturnType<typeof makeSource>> = [];
 	const gains: Array<ReturnType<typeof makeGain>> = [];
 	const makeSource = () => {
@@ -56,7 +79,9 @@ export function fakeContext(startState: AudioContextState = "running", startAllo
 			onended: null as (() => void) | null,
 			start: vi.fn((when: number, _offset: number, duration?: number) => {
 				if (duration === undefined) return;
-				setTimeout(() => source.onended?.(), Math.ceil((when + duration - clock()) * 1000));
+				const end = () => source.onended?.();
+				if (frozenAt === null) arm(end, when + duration);
+				else ends.set(end, { at: when + duration });
 			}),
 			stop: vi.fn(),
 		};
@@ -92,9 +117,15 @@ export function fakeContext(startState: AudioContextState = "running", startAllo
 		resume: vi.fn(async () => {
 			if (!isAllowed) await new Promise(() => {});
 			context.state = "running";
+			if (frozenAt === null) return;
+			suspended = Date.now() / 1000 - frozenAt;
+			frozenAt = null;
+			for (const [end, { at }] of [...ends]) arm(end, at);
 		}),
 		suspend: vi.fn(async () => {
 			context.state = "suspended";
+			frozenAt ??= clock();
+			for (const { timer } of ends.values()) clearTimeout(timer);
 		}),
 		close: vi.fn(async () => {
 			context.state = "closed";

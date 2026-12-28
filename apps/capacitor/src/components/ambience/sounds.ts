@@ -10,6 +10,7 @@ import {
 	Flame,
 	type LucideIcon,
 	Moon,
+	Piano,
 	TrainFront,
 	TreePine,
 	Waves,
@@ -39,6 +40,7 @@ export const SOUND_LOOKS: Record<AmbienceLayerId, SoundLook> = {
 	"white-noise": { name: "White noise", chipName: "White", icon: AudioWaveform },
 	"pink-noise": { name: "Pink noise", chipName: "Pink", icon: AudioWaveform },
 	"brown-noise": { name: "Brown noise", chipName: "Brown", icon: AudioWaveform },
+	piano: { name: "Piano", icon: Piano },
 };
 
 export const SOUND_GROUPS: { title: string; ids: AmbienceLayerId[] }[] = [

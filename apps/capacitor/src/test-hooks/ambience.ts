@@ -1,5 +1,6 @@
 import type { AmbienceLayerId } from "@lesefluss/core";
 import type { CreateEngine, LayerStatus } from "../services/ambience/engine";
+import type { PianoState } from "../services/ambience/piano";
 import type { AmbiencePlan } from "../services/ambience/plan";
 
 /**
@@ -12,6 +13,10 @@ export type E2EAmbienceDriver = {
 	plan: () => AmbiencePlan | null;
 	/** What each sound reports from now on; a sound not named here plays at once. */
 	setStatuses: (statuses: Partial<Record<AmbienceLayerId, LayerStatus>>) => void;
+	/** The piano piece reported from now on, and the ones that did not play. */
+	setPiano: (state: Partial<PianoState>) => void;
+	/** How often Skip was asked for. */
+	skips: () => number;
 };
 
 type FakeWindow = {
@@ -25,9 +30,11 @@ export const isFakeAmbienceRequested = () => fakeWindow().__lesefluss_e2e_fakeAm
 export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
 	let plan: AmbiencePlan | null = null;
 	let forced: Partial<Record<AmbienceLayerId, LayerStatus>> = {};
+	let piano: PianoState = { piece: null, failed: [] };
+	let skips = 0;
 	const report = () => {
 		const layers = plan?.mode === "released" ? [] : (plan?.layers ?? []);
-		onStatus(Object.fromEntries(layers.map(({ id }) => [id, forced[id] ?? "playing"])));
+		onStatus(Object.fromEntries(layers.map(({ id }) => [id, forced[id] ?? "playing"])), piano);
 	};
 	fakeWindow().__lesefluss_e2e_ambience = {
 		plan: () => plan,
@@ -35,6 +42,11 @@ export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
 			forced = statuses;
 			report();
 		},
+		setPiano: (state) => {
+			piano = { ...piano, ...state };
+			report();
+		},
+		skips: () => skips,
 	};
 	return {
 		apply: (next) => {
@@ -42,5 +54,6 @@ export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
 			report();
 		},
 		retry: report,
+		skip: () => void skips++,
 	};
 };

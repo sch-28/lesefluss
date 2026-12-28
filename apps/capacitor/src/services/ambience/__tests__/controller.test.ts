@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAmbienceController, READER_GRACE_MS } from "../controller";
+import type { PianoPiece } from "../pieces";
 import type { AmbiencePlan } from "../plan";
 
 const rain = { isOn: true, mix: { master: 0.5, layers: { rain: 0.5 } } };
@@ -9,6 +10,7 @@ function setup() {
 	const load = vi.fn(async () => () => ({
 		apply: (plan: AmbiencePlan) => void plans.push(plan),
 		retry: vi.fn(),
+		skip: vi.fn(),
 	}));
 	const controller = createAmbienceController(load);
 	return { controller, load, mode: () => plans[plans.length - 1]?.mode, plans };
@@ -82,7 +84,7 @@ describe("ambience controller", () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const apply = vi.fn();
 		const load = vi
-			.fn(async () => () => ({ apply, retry: vi.fn() }))
+			.fn(async () => () => ({ apply, retry: vi.fn(), skip: vi.fn() }))
 			.mockRejectedValueOnce(new Error("chunk"));
 		const controller = createAmbienceController(load);
 		controller.set(rain);
@@ -103,6 +105,7 @@ describe("ambience controller", () => {
 				throw new Error("no audio device");
 			},
 			retry: () => {},
+			skip: () => {},
 		}));
 		controller.set(rain);
 		controller.holdReader();
@@ -110,6 +113,24 @@ describe("ambience controller", () => {
 		expect(() => controller.preview(rain.mix)).not.toThrow();
 		expect(controller.state().statuses).toEqual({ rain: "failed" });
 		vi.restoreAllMocks();
+	});
+
+	it("passes on the piano's piece and failures, and Skip to the engine once there is one", async () => {
+		const aria = { composer: "Bach", title: "Aria" } as PianoPiece;
+		const broken = { composer: "Satie", title: "Gymnopedie" } as PianoPiece;
+		const skip = vi.fn();
+		const controller = createAmbienceController(async () => (onStatus) => ({
+			apply: () => onStatus({ piano: "playing" }, { piece: aria, failed: [broken] }),
+			retry: () => {},
+			skip,
+		}));
+		controller.skip();
+		controller.set({ isOn: true, mix: { master: 0.5, layers: { piano: 0.5 } } });
+		controller.holdReader();
+		await settle();
+		expect(controller.state().piano).toEqual({ piece: aria, failed: [broken] });
+		controller.skip();
+		expect(skip).toHaveBeenCalledTimes(1);
 	});
 
 	it("turned off while the engine loads, no sound keeps loading", async () => {
@@ -129,9 +150,10 @@ describe("ambience controller", () => {
 		const controller = createAmbienceController(async () => (onStatus) => ({
 			apply: () => {
 				if (isBroken) throw new Error("no audio device");
-				onStatus({ rain: "playing" });
+				onStatus({ rain: "playing" }, { piece: null, failed: [] });
 			},
 			retry: () => {},
+			skip: () => {},
 		}));
 		controller.set(rain);
 		controller.holdReader();

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import { ambience } from "@/services/ambience/ambience";
 import type { LayerStatus, LayerStatuses } from "@/services/ambience/engine";
-import { isNoise, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
+import { countsToCap, isMusic, isNoise, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { useAmbienceState, useSavedAmbience } from "@/services/ambience/use-ambience";
 
 const NEW_LAYER_VOLUME = 0.5;
@@ -37,7 +37,7 @@ export function useAmbienceMix() {
 	const justAdded = useRef(new Set<AmbienceLayerId>());
 	const mix = draft ?? saved;
 	const layers = ambienceLayers(mix);
-	const recordedCount = layers.filter(({ id }) => !isNoise(id)).length;
+	const recordedCount = layers.filter(({ id }) => countsToCap(id)).length;
 	const isFull = recordedCount >= MAX_RECORDED_LAYERS;
 
 	const save = (next: AmbienceMix, { isStarting = false } = {}) => {
@@ -112,7 +112,7 @@ export function useAmbienceMix() {
 			const status = statuses[id];
 			if (isError(status)) return status;
 			// With the mix full, that is the reason a recording cannot be tapped.
-			return isFull && !isNoise(id) ? null : (refused[id] ?? null);
+			return isFull && countsToCap(id) ? null : (refused[id] ?? null);
 		},
 		dropPreview,
 		dropRequest: () => setAskedForSound(false),
@@ -128,7 +128,8 @@ export function useAmbienceMix() {
 				justAdded.current.delete(id);
 				return save(withAmbienceLayer(mix, id, null));
 			}
-			justAdded.current.add(id);
+			// Piano waits in the mix for its download; no failure takes it out again.
+			if (!isMusic(id)) justAdded.current.add(id);
 			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME), { isStarting: true });
 		},
 		applyMix(next: AmbienceMix) {

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStore } from "../../dictionaries/__tests__/memory-store";
 import type { PianoPiece } from "../pieces";
+import { fakeContext } from "./fake-context";
 
 const fake = vi.hoisted(() => ({
 	pieces: [] as unknown[],
@@ -18,6 +19,8 @@ vi.mock("../pieces", () => ({
 vi.mock("../music-store", async (original) => ({
 	...(await original<typeof import("../music-store")>()),
 	musicStore: () => fake.store,
+	readPieceRange: (piece: PianoPiece, offset: number, length: number) =>
+		(fake.store as ReturnType<typeof memoryStore>).readRange(`${piece.hash}.mp3`, offset, length),
 }));
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => fake.free }));
 
@@ -97,6 +100,31 @@ beforeEach(async () => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+});
+
+describe("the engine on the stored pieces", () => {
+	it("starts to play when the first piece is stored, from its own bytes", async () => {
+		const segments = [{ offset: 0, bytes: a.piece.bytes }];
+		const piece = { ...a.piece, seconds: 10, segments } as PianoPiece;
+		fake.pieces = [piece];
+		const audio = fakeContext();
+		vi.stubGlobal("AudioContext", function AudioContext() {
+			return audio.context;
+		});
+		const { createBrowserEngine } = await import("../engine");
+		const onStatus = vi.fn();
+		const layers = [{ id: "piano" as const, volume: 0.5 }];
+		createBrowserEngine(onStatus).apply({ mode: "playing", master: 0.5, layers });
+		await music.checkMusic();
+		expect(onStatus.mock.lastCall?.[0]).toEqual({ piano: "not-downloaded" });
+		expect(server.requests).toEqual(["/music/index.json"]);
+
+		await music.startMusicDownload();
+		await vi.waitFor(() => expect(onStatus.mock.lastCall?.[0]).toEqual({ piano: "playing" }));
+		expect(onStatus.mock.lastCall?.[1].piece).toBe(piece);
+		const [read] = audio.context.decodeAudioData.mock.calls[0];
+		expect(new Uint8Array(read)).toEqual(a.bytes);
+	});
 });
 
 describe("the piano download", () => {

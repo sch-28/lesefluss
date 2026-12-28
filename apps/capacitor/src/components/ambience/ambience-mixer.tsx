@@ -6,7 +6,7 @@ import { Slider } from "@lesefluss/ui/slider";
 import { cn } from "@lesefluss/ui/utils";
 import { CircleAlert, Loader2, Plus, X } from "lucide-react";
 import { type ReactNode, useId } from "react";
-import { isNoise, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
+import { countsToCap, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { formatPercent } from "@/utils/format-percent";
 import { SECTION_TITLE } from "../section-header";
 import { SavedMixChip, useSavedMixActions } from "./saved-mixes";
@@ -148,7 +148,7 @@ function SoundChip({
 	const isSelected = mixer.mix.layers[id] !== undefined;
 	const isLoading = mixer.isLoading(id);
 	const error = mixer.errorOf(id);
-	const isCapped = !isSelected && mixer.isFull && !isNoise(id);
+	const isCapped = !isSelected && mixer.isFull && countsToCap(id);
 	return (
 		<FilterChip
 			data-sound={id}

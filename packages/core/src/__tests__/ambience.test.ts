@@ -50,6 +50,16 @@ describe("parseAmbienceMix", () => {
 	});
 });
 
+describe("a mix with only the piano (LESE-435.4)", () => {
+	it("is a valid mix with something to play, wherever it is checked", () => {
+		const mix = withAmbienceLayer(DEFAULT_AMBIENCE_MIX, "piano", 0.4);
+		const json = serializeAmbienceMix(mix);
+		expect(isAmbienceMixJson(json)).toBe(true);
+		expect(parseAmbienceMix(json)).toEqual(mix);
+		expect(ambienceLayers(mix)).toEqual([{ id: "piano", volume: 0.4 }]);
+	});
+});
+
 describe("serializeAmbienceMix", () => {
 	it("never writes a mix the server would refuse, and keeps the known layers first", () => {
 		const unknown = Array.from({ length: 60 }, (_, i) => [

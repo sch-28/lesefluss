@@ -190,6 +190,32 @@ describe("ambience mixer", () => {
 		expect(note(view.container)).toMatch(/Turn one off to add another.*Rain couldn't load\.$/);
 	});
 
+	it("counts five recordings beside the piano, which takes no place", async () => {
+		store({ rain: 0.5, wind: 0.5, waves: 0.5, birds: 0.5, piano: 0.5 });
+		const view = await render(<Mixer />);
+		expect(view.text()).toContain("4 of 5");
+		expect(view.getButton("Train").disabled).toBe(false);
+		await click(view.getButton("Train"));
+		expect(view.text()).toContain("5 of 5");
+		expect(view.getButton("Café").disabled).toBe(true);
+	});
+
+	it.each([
+		"not-downloaded",
+		"failed",
+		"needs-connection",
+	] as const)("a piano just added stays in the mix when it is %s", async (status) => {
+		let mixer!: ReturnType<typeof useAmbienceMix>;
+		const Probe = () => {
+			mixer = useAmbienceMix();
+			return null;
+		};
+		await render(<Probe />);
+		await act(async () => mixer.toggleLayer("piano"));
+		await report({ piano: status });
+		expect(stored().layers).toEqual({ piano: 0.5 });
+	});
+
 	it("a tapped sound that cannot load is out of the mix again, with the reason", async () => {
 		const view = await render(<Mixer />);
 		await click(view.getButton("Train"));

@@ -39,13 +39,13 @@ export function useAmbienceState(): AmbienceState {
 	return useSyncExternalStore(ambience.subscribe, ambience.state);
 }
 
-/** The sounds an open book is heard with now; none while off, under read-aloud, or when they failed to load. */
+/** The sounds an open book is heard with now; none while off, under read-aloud, or when they failed to load or are not on the device. */
 export function useHeardLayers(): LayerTarget[] {
 	const { isOn, mix } = useSavedAmbience();
 	const { statuses, isVoiceOn } = useAmbienceState();
 	if (!isOn || isVoiceOn || mix.master === 0) return [];
 	return audibleLayers(mix).filter(({ id }) => {
 		const status = statuses[id];
-		return status !== "failed" && status !== "needs-connection";
+		return status !== "failed" && status !== "needs-connection" && status !== "not-downloaded";
 	});
 }

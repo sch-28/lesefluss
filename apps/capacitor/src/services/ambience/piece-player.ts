@@ -8,6 +8,9 @@ export const LEAD_SECONDS = 0.05;
 /** The segment that sounds and the one after it. */
 const MAX_HELD = 2;
 
+/** A start closer to a join than this loads both segments first, or the second could come late. */
+const TIGHT_START_SECONDS = 2;
+
 const HALF_FADE = JOIN_FADE_SECONDS / 2;
 
 export type PieceDeps = {
@@ -16,6 +19,10 @@ export type PieceDeps = {
 	seconds: number;
 	segmentCount: number;
 	loadSegment: (index: number) => Promise<AudioBuffer>;
+	/** The context time before which nothing sounds. */
+	notBefore?: number;
+	/** The context time at which the first sound comes, told just ahead of it. */
+	onStart?: (time: number) => void;
 	onEnded: () => void;
 	/** A segment did not load. What is scheduled still plays out; `position` tells where to start again. */
 	onFail: (err: unknown) => void;
@@ -52,7 +59,7 @@ export function playPiece(deps: PieceDeps, from = 0): PiecePlayer {
 	let isDone = false;
 	/** The context time at which position 0 played, or would have. */
 	let origin: number | null = null;
-	let heardUntil = 0;
+	let heardUntil = deps.notBefore ?? 0;
 	let floor = begin;
 	let ceiling = begin;
 
@@ -99,6 +106,7 @@ export function playPiece(deps: PieceDeps, from = 0): PiecePlayer {
 		};
 		heardUntil = endTime;
 		ceiling = segmentEnd(index);
+		if (index === first) deps.onStart?.(time);
 	}
 
 	function release(voice: Voice) {
@@ -114,6 +122,10 @@ export function playPiece(deps: PieceDeps, from = 0): PiecePlayer {
 		if (isLoading) return;
 		isLoading = true;
 		try {
+			if (next === first && first < last && segmentEnd(first) - begin < TIGHT_START_SECONDS) {
+				const pair = await Promise.all([first, first + 1].map(deps.loadSegment));
+				if (!isDone) for (const buffer of pair) schedule(next++, buffer);
+			}
 			while (!isDone && next <= last && voices.size < MAX_HELD) {
 				const buffer = await deps.loadSegment(next);
 				if (!isDone) schedule(next++, buffer);

@@ -146,6 +146,13 @@ describe("playPiece (LESE-435.1)", () => {
 		expect(atEnd.onEnded).toHaveBeenCalled();
 	});
 
+	it("loads both segments first when it starts just before a join", async () => {
+		const { voice, loads } = setup({ from: SEGMENT_SECONDS - 0.5, decode: slow(1, 3000) });
+		await wait(5);
+		expect(loads.slice(0, 2)).toEqual([0, 1]);
+		expect(voice(1).when).toBeCloseTo(voice(0).until - JOIN_FADE_SECONDS, 6);
+	});
+
 	it("stops at once, keeps its position and drops a segment still loading", async () => {
 		const { audio, player, onEnded } = setup({
 			decode: slow(1, 5000),

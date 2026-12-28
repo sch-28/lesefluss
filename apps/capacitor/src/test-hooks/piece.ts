@@ -293,6 +293,7 @@ async function play(dir: string, options: PlayOptions = {}) {
 			onStatus: (statuses) => {
 				ambience = statuses;
 			},
+			music: { pieces: () => [], subscribe: () => () => {}, read: async () => new Uint8Array() },
 		}).apply({ mode: "playing", master: 0.5, layers: [{ id: "rain", volume: 0.5 }] });
 	}
 

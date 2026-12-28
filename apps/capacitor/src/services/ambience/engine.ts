@@ -1,10 +1,20 @@
 import type { AmbienceLayerId } from "@lesefluss/core";
 import { log } from "@/utils/log";
+import { getMusicState, subscribeMusic } from "./music";
+import { readPieceRange } from "./music-store";
 import { NOISE_SECONDS, noiseLoop } from "./noise";
-import { type AmbiencePlan, isNoise, type LayerTarget } from "./plan";
+import { AFTER_PIANO_FADE_MS, createPiano, type MusicSource, type PianoState } from "./piano";
+import { type AmbiencePlan, isMusic, isNoise, type LayerTarget } from "./plan";
+import { ramp } from "./ramp";
 import { AMBIENCE_SOUNDS, ambienceSoundUrl } from "./sounds";
 
-export type LayerStatus = "loading" | "playing" | "needs-connection" | "failed";
+export type LayerStatus =
+	| "loading"
+	| "playing"
+	| "needs-connection"
+	| "failed"
+	/** No piece on the device: silent until the reader downloads one. */
+	| "not-downloaded";
 export type LayerStatuses = Readonly<Partial<Record<AmbienceLayerId, LayerStatus>>>;
 
 export type AmbienceEngine = {
@@ -12,6 +22,8 @@ export type AmbienceEngine = {
 	apply: (plan: AmbiencePlan) => void;
 	/** Loads the layers that failed once more. */
 	retry: () => void;
+	/** Fades to the next piano piece. */
+	skip: () => void;
 };
 
 export type EngineDeps = {
@@ -19,7 +31,9 @@ export type EngineDeps = {
 	fetchFile: (url: string, signal: AbortSignal) => Promise<ArrayBuffer>;
 	/** Runs `resume` on every tap or key until cancelled; a page may not start sound before one. */
 	onGesture: (resume: () => void) => () => void;
-	onStatus: (statuses: LayerStatuses) => void;
+	onStatus: (statuses: LayerStatuses, piano: PianoState) => void;
+	music: MusicSource;
+	random?: () => number;
 };
 
 export type CreateEngine = (onStatus: EngineDeps["onStatus"]) => AmbienceEngine;
@@ -27,6 +41,7 @@ export type CreateEngine = (onStatus: EngineDeps["onStatus"]) => AmbienceEngine;
 export const FADE_SECONDS = 0.25;
 /** Past the end of a fade, so nothing is cut while still audible. */
 export const AFTER_FADE_MS = 300;
+export const LIMITER_DB = -3;
 
 /** The file could not be reached at all, as opposed to a broken file. */
 export class ConnectionError extends Error {}
@@ -51,26 +66,32 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 	let settling: ReturnType<typeof setTimeout> | null = null;
 	let cancelGesture: (() => void) | null = null;
 	const layers = new Map<AmbienceLayerId, Layer>();
+	const piano = createPiano({
+		music: deps.music,
+		random: deps.random ?? Math.random,
+		onChange() {
+			const layer = layers.get("piano");
+			if (!layer) return;
+			layer.status = piano.status();
+			publish();
+		},
+	});
 
 	const publish = () =>
 		deps.onStatus(
 			Object.fromEntries(
 				[...layers].filter(([, l]) => l.leaving === null).map(([id, l]) => [id, l.status]),
 			),
+			piano.state(),
 		);
 
-	function ramp(param: AudioParam, value: number, context: AudioContext) {
-		const now = context.currentTime;
-		const from = param.value;
-		param.cancelScheduledValues(now);
-		param.setValueAtTime(from, now);
-		param.linearRampToValueAtTime(value, now + FADE_SECONDS);
-	}
+	const fade = (gain: GainNode, value: number, context: AudioContext) =>
+		ramp(gain.gain, value, context, FADE_SECONDS);
 
 	function openGraph() {
 		const context = deps.createContext();
 		const limiter = context.createDynamicsCompressor();
-		limiter.threshold.value = -3;
+		limiter.threshold.value = LIMITER_DB;
 		limiter.knee.value = 0;
 		limiter.ratio.value = 20;
 		limiter.attack.value = 0.003;
@@ -126,7 +147,7 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		source.start(0, start);
 		layer.source = source;
 		layer.status = "playing";
-		if (layer.leaving === null) ramp(layer.gain.gain, layer.volume, context);
+		if (layer.leaving === null) fade(layer.gain, layer.volume, context);
 	}
 
 	function add({ id, volume }: LayerTarget, { context, master }: NonNullable<typeof graph>) {
@@ -136,6 +157,11 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		const abort = new AbortController();
 		const layer: Layer = { status: "loading", volume, gain, source: null, abort, leaving: null };
 		layers.set(id, layer);
+		if (isMusic(id)) {
+			fade(gain, volume, context);
+			piano.open(context, gain);
+			return;
+		}
 		loadLoop(id, context, abort.signal)
 			.then((loop) => {
 				if (layers.get(id) === layer) play(layer, loop, context);
@@ -153,6 +179,7 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 	function drop(id: AmbienceLayerId, layer: Layer) {
 		if (layer.leaving !== null) clearTimeout(layer.leaving);
 		layer.abort.abort();
+		if (isMusic(id)) piano.close();
 		layer.source?.stop();
 		layer.source?.disconnect();
 		layer.gain.disconnect();
@@ -160,19 +187,27 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 	}
 
 	function leave(id: AmbienceLayerId, layer: Layer, context: AudioContext) {
-		if (!layer.source) return drop(id, layer);
+		if (layer.status !== "playing") return drop(id, layer);
 		if (layer.leaving !== null) return;
-		ramp(layer.gain.gain, 0, context);
-		layer.leaving = setTimeout(() => drop(id, layer), AFTER_FADE_MS);
+		if (isMusic(id)) piano.leave();
+		else fade(layer.gain, 0, context);
+		layer.leaving = setTimeout(
+			() => {
+				drop(id, layer);
+				publish();
+			},
+			isMusic(id) ? AFTER_PIANO_FADE_MS : AFTER_FADE_MS,
+		);
 	}
 
-	function keep(layer: Layer, volume: number, context: AudioContext) {
+	function keep(id: AmbienceLayerId, layer: Layer, volume: number, context: AudioContext) {
 		const isReturning = layer.leaving !== null;
 		if (layer.leaving !== null) clearTimeout(layer.leaving);
 		layer.leaving = null;
+		if (isReturning && isMusic(id)) piano.stay();
 		if (!isReturning && layer.volume === volume) return;
 		layer.volume = volume;
-		if (layer.source) ramp(layer.gain.gain, volume, context);
+		if (layer.status === "playing" || isMusic(id)) fade(layer.gain, volume, context);
 	}
 
 	function reconcile(targets: readonly LayerTarget[], open: NonNullable<typeof graph>) {
@@ -180,7 +215,7 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		for (const [id, layer] of [...layers]) if (!wanted.has(id)) leave(id, layer, open.context);
 		for (const target of targets) {
 			const layer = layers.get(target.id);
-			if (layer) keep(layer, target.volume, open.context);
+			if (layer) keep(target.id, layer, target.volume, open.context);
 			else add(target, open);
 		}
 	}
@@ -204,9 +239,9 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		if (isStart) {
 			resume(graph.context);
 			dropFailed();
+			if (layers.get("piano")?.leaving === null) piano.stay();
 		}
-		if (isStart || plan.master !== current.master)
-			ramp(graph.master.gain, plan.master, graph.context);
+		if (isStart || plan.master !== current.master) fade(graph.master, plan.master, graph.context);
 		reconcile(plan.layers, graph);
 		publish();
 	}
@@ -217,15 +252,26 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		cancelGesture = null;
 		if (settling !== null) clearTimeout(settling);
 		const { context, master } = graph;
-		if (current.mode === "playing") ramp(master.gain, 0, context);
-		settling = setTimeout(() => {
-			settling = null;
-			if (mode === "released") release();
-			else void context.suspend().catch(() => {});
-		}, AFTER_FADE_MS);
+		const isStop = mode === "released" && current.mode === "playing";
+		if (isStop) for (const [id, layer] of [...layers]) leave(id, layer, context);
+		else if (mode === "held") fade(master, 0, context);
+		// The piano may still be fading out when everything else is gone.
+		const isLong = isStop && layers.has("piano");
+		settling = setTimeout(
+			() => {
+				settling = null;
+				if (mode === "released") return release();
+				if (layers.get("piano")?.leaving === null) piano.hold();
+				void context.suspend().catch(() => {});
+			},
+			isLong ? AFTER_PIANO_FADE_MS : AFTER_FADE_MS,
+		);
 	}
 
 	return {
+		skip() {
+			if (current.mode === "playing" && layers.get("piano")?.leaving === null) piano.skip();
+		},
 		apply(plan) {
 			if (plan.mode === "playing") start(plan);
 			else silence(plan.mode);
@@ -260,4 +306,9 @@ export const createBrowserEngine: CreateEngine = (onStatus) =>
 			};
 		},
 		onStatus,
+		music: {
+			pieces: () => getMusicState().pieces,
+			subscribe: subscribeMusic,
+			read: readPieceRange,
+		},
 	});

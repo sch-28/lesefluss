@@ -22,6 +22,11 @@ describe("ambiencePlan", () => {
 		expect(plan({ blocks: new Set([block]) }).mode).toBe("held");
 	});
 
+	it("is held with the master volume at 0", () => {
+		expect(plan({ mix: { ...mix, master: 0 } }).mode).toBe("held");
+		expect(plan({ mix: { ...mix, master: 0 }, isOn: false }).mode).toBe("released");
+	});
+
 	it("is released when off, with no book open, or with nothing audible in the mix", () => {
 		expect(plan({ isOn: false }).mode).toBe("released");
 		expect(plan({ isReaderOpen: false }).mode).toBe("released");
@@ -31,7 +36,7 @@ describe("ambiencePlan", () => {
 		);
 	});
 
-	it("keeps the five loudest recordings of a bigger mix, and every noise", () => {
+	it("keeps the five loudest recordings of a bigger mix, every noise and the piano", () => {
 		const layers = {
 			rain: 0.1,
 			thunder: 0.9,
@@ -41,6 +46,7 @@ describe("ambiencePlan", () => {
 			birds: 0.5,
 			"white-noise": 0.05,
 			"brown-noise": 0.05,
+			piano: 0.01,
 		};
 		expect(plan({ mix: { master: 1, layers } }).layers.map((l) => l.id)).toEqual([
 			"thunder",
@@ -50,6 +56,7 @@ describe("ambiencePlan", () => {
 			"birds",
 			"white-noise",
 			"brown-noise",
+			"piano",
 		]);
 	});
 });
