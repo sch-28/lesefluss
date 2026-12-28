@@ -1,18 +1,28 @@
 import type { HttpBindings } from "@hono/node-server";
 import type { MiddlewareHandler } from "hono";
+import { addressBucket, proxiedAddress } from "../lib/client-address.js";
+
+type ClientContext = {
+	env: HttpBindings;
+	req: { header: (k: string) => string | undefined };
+};
 
 /**
  * Resolves the client IP. Trusts X-Forwarded-For — assumes deployment behind a reverse
  * proxy (Coolify in production). If ever exposed directly, clients could spoof the header
  * to bypass rate limits.
  */
-function getClientIp(c: {
-	env: HttpBindings;
-	req: { header: (k: string) => string | undefined };
-}): string {
+function getClientIp(c: ClientContext): string {
 	const xff = c.req.header("x-forwarded-for");
 	if (xff) return xff.split(",")[0]?.trim() ?? "unknown";
 	return c.env.incoming.socket.remoteAddress ?? "unknown";
+}
+
+/** The address our proxy saw, which a client cannot forge: for limits that guard real bandwidth. */
+export function trustedClientIp(c: ClientContext): string {
+	const address =
+		proxiedAddress(c.req.header("x-forwarded-for")) ?? c.env.incoming.socket.remoteAddress;
+	return address ? addressBucket(address) : "unknown";
 }
 
 type Bucket = { tokens: number; lastRefill: number };
@@ -24,6 +34,8 @@ export type RateLimitOptions = {
 	windowMs: number;
 	/** Namespace suffix so independent limits use independent buckets. */
 	keyPrefix?: string;
+	/** Who a bucket belongs to; the default trusts what the client puts in X-Forwarded-For. */
+	clientKey?: (c: ClientContext) => string;
 };
 
 /**
@@ -34,7 +46,7 @@ export type RateLimitOptions = {
 export function createRateLimit(opts: RateLimitOptions): MiddlewareHandler<{
 	Bindings: HttpBindings;
 }> {
-	const { capacity, windowMs, keyPrefix = "" } = opts;
+	const { capacity, windowMs, keyPrefix = "", clientKey = getClientIp } = opts;
 	const refillPerMs = capacity / windowMs;
 	const buckets = new Map<string, Bucket>();
 
@@ -46,7 +58,7 @@ export function createRateLimit(opts: RateLimitOptions): MiddlewareHandler<{
 	}, windowMs).unref();
 
 	return async (c, next) => {
-		const key = `${keyPrefix}${getClientIp(c)}`;
+		const key = `${keyPrefix}${clientKey(c)}`;
 		const now = Date.now();
 		let bucket = buckets.get(key);
 		if (!bucket) {

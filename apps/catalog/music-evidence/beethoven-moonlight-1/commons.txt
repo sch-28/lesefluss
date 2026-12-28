@@ -1,0 +1,27 @@
+=={{int:filedesc}}==
+{{Information
+|Description={{en|Sonata No. 14 in C Sharp Minor "Moonlight", Op. 27 No. 2, 1st movement (adagio sostenuto), performed by Paul Pitman for Musopen}}
+{{it|Sonata n. 14 in do diesis minore "Chiaro di luna", op. 27 n. 2, I movimento (adagio sostenuto), eseguito da Paul Pitman per Musopen}}
+|Source={{musopen|1=https://musopen.org/music/278/ludwig-van-beethoven/sonata-no-14-in-c-sharp-minor-moonlight-op-27-no-2/}}
+|Date=
+|Author={{Creator:Ludwig van Beethoven}}
+Paul Pitman
+|Permission=
+|other_versions={{DerivativeVersions|LKMK B Beethoven.ogg}}
+|other_fields = {{Information field|See also|[[:File:Moonlight Sonata Allegretto.ogg|2nd movement]]<br>[[:File:Moonlight Sonata Presto.ogg|3rd movement]]}}
+}}
+
+=={{int:license-header}}==
+Music: {{PD-old-100}}
+Recording: {{PD-author|musopen.com}}
+''See also'': {{PermissionTicket|id=2008012110017088}}
+{{en|
+
+''Q: What restrictions are there for the music downloaded from this site, can I edit it? Share it? Use it for a film project? A: The music on this site is given a public domain license, therefore, there are technically no restrictions on what you do with it. We do ask, out of courtesy, two things. One, that you do not directly sell our recordings for profit, as a great amount of work has been donated to this project, and for the benefit of the public, not profit. Two, we ask that any commerical or derived works attribute Musopen somewhere, to give credit to this project. And for all the film students emailing, yes you may use it in your film, you can then sell the film, containing our music. It's in the public domain afterall. '' -- http://www.musopen.com/faq.html
+
+{{attribution}}
+Musopen has requested in-line attribution (URL) in any article this file is used in.
+
+[[Category:Audio files of Piano Sonata No. 14 (Beethoven)|1]]
+[[Category:Audio files of adagio (music)]]
+[[Category:Musopen]]

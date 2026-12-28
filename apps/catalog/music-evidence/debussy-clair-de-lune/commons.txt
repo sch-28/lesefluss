@@ -1,0 +1,23 @@
+=={{int:filedesc}}==
+{{Information
+|description={{en|1="Clair de lune" in the ''Suite bergamasque'' by Claude Debussy performed by Laurens Goedhart (pf) in 2011.}}
+{{es|1="Clair de lune" de la ''Suite bergamasque'' de Claude Debussy interpretado por Laurens Goedhart (pf) en 2011.}}
+{{ja|1=ドビュッシー作曲「ベルガマスク組曲」より第三曲「月の光」（ピアノ：ローレンス・フットハルト、2011年）}}
+|author=Composer: {{Creator:Claude Debussy}}
+Pianist: Laurens Goedhart ([https://soundcloud.com/laurensgoedhart SoundCloud] / [https://www.imdb.com/name/nm5378872/ IMDb] / [http://www.laurensgoedhart.com/ Website])
+|date=2011-08-20
+|source=https://soundcloud.com/laurensgoedhart/claude-debussys-clair-de-lune
+|permission=[https://web.archive.org/web/20120210054738/http://soundcloud.com/laurensgoedhart/claude-debussys-clair-de-lune]: "Claude Debussy's Clair de Lune by Laurens Goedhart is licensed under a [https://creativecommons.org/licenses/by/3.0/ Creative Commons License]."
+|other_versions=
+}}
+ogg encoded by [[user:akaniji]]
+
+=={{int:license-header}}==
+{{Copyright information|recording={{cc-by-3.0}}|musical composition={{PD-old-auto-expired|deathyear=1918}}}}
+
+[[Category:Audio files of music by Claude Debussy]]
+[[Category:Audio files of piano music]]
+[[Category:Piano music composed by Claude Debussy]]
+[[Category:Music in 1905]]
+[[Category:Compositions in D-flat major]]
+[[Category:Audio files of music from Soundcloud.com]]

@@ -90,6 +90,45 @@ of them asks for attribution; the licences page credits them all the same.
 - Not used: Moodist, Pixabay, BBC and Sonniss sounds (unlabelled, or a licence that bars
   passing the sound on by itself) and Blanket's CC BY and CC BY-SA files.
 
+## Piano recordings
+
+Each recording is a separate work under its own licence below; the app's AGPL does not cover it.
+`apps/capacitor/scripts/build-music.mjs` cuts them from originals pinned by SHA-256 and writes
+`apps/capacitor/src/services/ambience/pieces.json`; the app offers and credits none while that
+file says `draft`. The compositions are in the public domain. Who released each recording, and in
+which words, is in `apps/catalog/music-evidence/`. Musopen asks for credit and gets it.
+
+- `bach-prelude-c-major`: Johann Sebastian Bach, Prelude in C major, BWV 846, played by Kimiko
+  Ishizaka.
+  Source: https://archive.org/details/bach-well-tempered-clavier-book-1
+  CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: mixed down to mono, silence trimmed, loudness levelled, encoded as MP3 in 30-second
+  segments.
+- `bach-goldberg-aria`: Johann Sebastian Bach, Goldberg Variations, BWV 988: Aria, played by
+  Kimiko Ishizaka.
+  Source: https://archive.org/details/OpenGoldbergVariations
+  CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+  Changes: mixed down to mono, silence trimmed, loudness levelled, highest peaks limited,
+  encoded as MP3 in 30-second segments.
+- `beethoven-moonlight-1`: Ludwig van Beethoven, Moonlight Sonata, Op. 27 No. 2: I. Adagio
+  sostenuto, played by Paul Pitman, published by Musopen.
+  Source: https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27,_op._27_no._2_-_i._adagio_sostenuto.ogg
+  Public domain (released by Musopen): https://commons.wikimedia.org/wiki/Template:PD-author
+  Changes: mixed down to mono, silence trimmed, loudness levelled, highest peaks limited,
+  encoded as MP3 in 30-second segments.
+- `satie-gymnopedie-1`: Erik Satie, Gymnopédie No. 1, played by Robin Alciatore, published by
+  Musopen.
+  Source: https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg
+  Public domain (released by Musopen): https://commons.wikimedia.org/wiki/Template:PD-author
+  Changes: mixed down to mono, silence trimmed, loudness levelled, highest peaks limited,
+  encoded as MP3 in 30-second segments.
+- `debussy-clair-de-lune`: Claude Debussy, Suite bergamasque: Clair de lune, played by Laurens
+  Goedhart.
+  Source: https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg
+  CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+  Changes: mixed down to mono, silence trimmed, loudness levelled, dynamic range gently
+  compressed (2:1), highest peaks limited, encoded as MP3 in 30-second segments.
+
 ## libarchive-android (CBR comics, Android app only)
 
 - Package: `me.zhanghai.android.libarchive:library` 1.1.6, https://github.com/zhanghai/libarchive-android

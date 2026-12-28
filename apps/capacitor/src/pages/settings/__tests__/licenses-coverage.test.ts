@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PIECE_CANDIDATES, pieceCredit } from "@/services/ambience/pieces";
 import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
 
 const APP = resolve(__dirname, "../../../..");
@@ -69,6 +70,26 @@ describe("open source licences (LESE-264.8)", () => {
 		expect(licensesPage).toContain("AMBIENCE_SOUNDS.map(");
 		expect(licensesPage).toContain('title: "Ambie');
 		expect(read(resolve(APP, "src/assets/licenses/ambie-LICENSE.txt"))).toContain("Jenius Apps");
+	});
+
+	it.each(
+		PIECE_CANDIDATES,
+	)("the piano recording $id is credited in full in THIRD-PARTY.md and on the page (LESE-435.2)", (piece) => {
+		const { composer, title, performer, publisher, page, licence, licenceUrl, changes } = piece;
+		const section = thirdParty.split("## Piano recordings")[1].split("\n## ")[0];
+		const entry = section.split("\n- ").find((text) => text.startsWith(`\`${piece.id}\``)) ?? "";
+		const required = { composer, title, performer, page, licence, licenceUrl, changes };
+		for (const [key, value] of Object.entries(required)) {
+			expect(value, key).toBeTruthy();
+			expect(entry.replace(/\s+/g, " "), key).toContain(value);
+			expect(pieceCredit(piece), key).toContain(value);
+		}
+		if (publisher) {
+			expect(entry).toContain(publisher);
+			expect(pieceCredit(piece)).toContain(publisher);
+		}
+		expect(licensesPage).toContain('title: "Piano recordings"');
+		expect(licensesPage).toContain("PIANO_PIECES.map(pieceCredit)");
 	});
 
 	it("the repo's own licence fields name the AGPL like LICENSE does", () => {

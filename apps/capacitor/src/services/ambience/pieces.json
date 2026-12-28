@@ -1,0 +1,304 @@
+{
+	"draft": true,
+	"ffmpeg": "n9.1",
+	"limits": {
+		"lufs": -26,
+		"lufsTolerance": 1,
+		"truePeakDb": -6,
+		"rangeLu": 13
+	},
+	"pieces": [
+		{
+			"id": "bach-prelude-c-major",
+			"composer": "Johann Sebastian Bach",
+			"title": "Prelude in C major, BWV 846",
+			"performer": "Kimiko Ishizaka",
+			"licence": "CC0 1.0",
+			"licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+			"page": "https://archive.org/details/bach-well-tempered-clavier-book-1",
+			"changes": "mixed down to mono, silence trimmed, loudness levelled, encoded as MP3 in 30-second segments",
+			"original": {
+				"download": "https://archive.org/download/bach-well-tempered-clavier-book-1/Kimiko%20Ishizaka%20-%20Bach-%20Well-Tempered%20Clavier%2C%20Book%201%20-%2001%20Prelude%20No.%201%20in%20C%20major%2C%20BWV%20846.flac",
+				"sha256": "72322c98973c0d29585600b58c2a39e187050c4068007b7f345f61f90040746a"
+			},
+			"hash": "97738d68e663d5581bb6da6232933374152ca4b98d049b7c20d65e3150511a3a",
+			"bytes": 1984759,
+			"seconds": 161.98,
+			"lufs": -26.4,
+			"rangeLu": 7.2,
+			"truePeakDb": -7.6,
+			"segments": [
+				{
+					"offset": 379,
+					"bytes": 366779
+				},
+				{
+					"offset": 367158,
+					"bytes": 366779
+				},
+				{
+					"offset": 733937,
+					"bytes": 366779
+				},
+				{
+					"offset": 1100716,
+					"bytes": 366779
+				},
+				{
+					"offset": 1467495,
+					"bytes": 366779
+				},
+				{
+					"offset": 1834274,
+					"bytes": 150485
+				}
+			]
+		},
+		{
+			"id": "bach-goldberg-aria",
+			"composer": "Johann Sebastian Bach",
+			"title": "Goldberg Variations, BWV 988: Aria",
+			"performer": "Kimiko Ishizaka",
+			"licence": "CC0 1.0",
+			"licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+			"page": "https://archive.org/details/OpenGoldbergVariations",
+			"changes": "mixed down to mono, silence trimmed, loudness levelled, highest peaks limited, encoded as MP3 in 30-second segments",
+			"original": {
+				"download": "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20%28Piano%29%20-%2001%20Aria.flac",
+				"sha256": "ea6b2443f39a017ca9ca7306287a02c0e6df078c711b0a5dbe33adcb2784d89f"
+			},
+			"hash": "12edae1cd2707214939ae5c43d82bca693d6521e9952743f1b23abca0d5fba22",
+			"bytes": 3647185,
+			"seconds": 298.26,
+			"lufs": -26.5,
+			"rangeLu": 10.1,
+			"truePeakDb": -7.1,
+			"segments": [
+				{
+					"offset": 398,
+					"bytes": 366779
+				},
+				{
+					"offset": 367177,
+					"bytes": 366779
+				},
+				{
+					"offset": 733956,
+					"bytes": 366779
+				},
+				{
+					"offset": 1100735,
+					"bytes": 366779
+				},
+				{
+					"offset": 1467514,
+					"bytes": 366779
+				},
+				{
+					"offset": 1834293,
+					"bytes": 366779
+				},
+				{
+					"offset": 2201072,
+					"bytes": 366779
+				},
+				{
+					"offset": 2567851,
+					"bytes": 366779
+				},
+				{
+					"offset": 2934630,
+					"bytes": 366779
+				},
+				{
+					"offset": 3301409,
+					"bytes": 345776
+				}
+			]
+		},
+		{
+			"id": "beethoven-moonlight-1",
+			"composer": "Ludwig van Beethoven",
+			"title": "Moonlight Sonata, Op. 27 No. 2: I. Adagio sostenuto",
+			"performer": "Paul Pitman",
+			"publisher": "Musopen",
+			"licence": "Public domain (released by Musopen)",
+			"licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+			"page": "https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27,_op._27_no._2_-_i._adagio_sostenuto.ogg",
+			"changes": "mixed down to mono, silence trimmed, loudness levelled, highest peaks limited, encoded as MP3 in 30-second segments",
+			"original": {
+				"download": "https://upload.wikimedia.org/wikipedia/commons/4/48/Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27%2C_op._27_no._2_-_i._adagio_sostenuto.ogg",
+				"sha256": "035a31b8d67de4b0574110592a6f8ce2f6e51dfc7f884e16f918e47e327d7d66"
+			},
+			"hash": "35b838b51505122805688ae470b8386164be8bf2c9912bcb1926ccfc53b5cc10",
+			"bytes": 4063045,
+			"seconds": 331.748,
+			"lufs": -26.4,
+			"rangeLu": 8.4,
+			"truePeakDb": -7.1,
+			"segments": [
+				{
+					"offset": 558,
+					"bytes": 366779
+				},
+				{
+					"offset": 367337,
+					"bytes": 366779
+				},
+				{
+					"offset": 734116,
+					"bytes": 366779
+				},
+				{
+					"offset": 1100895,
+					"bytes": 366779
+				},
+				{
+					"offset": 1467674,
+					"bytes": 366779
+				},
+				{
+					"offset": 1834453,
+					"bytes": 366779
+				},
+				{
+					"offset": 2201232,
+					"bytes": 366779
+				},
+				{
+					"offset": 2568011,
+					"bytes": 366779
+				},
+				{
+					"offset": 2934790,
+					"bytes": 366779
+				},
+				{
+					"offset": 3301569,
+					"bytes": 366779
+				},
+				{
+					"offset": 3668348,
+					"bytes": 366779
+				},
+				{
+					"offset": 4035127,
+					"bytes": 27918
+				}
+			]
+		},
+		{
+			"id": "satie-gymnopedie-1",
+			"composer": "Erik Satie",
+			"title": "Gymnopédie No. 1",
+			"performer": "Robin Alciatore",
+			"publisher": "Musopen",
+			"licence": "Public domain (released by Musopen)",
+			"licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+			"page": "https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg",
+			"changes": "mixed down to mono, silence trimmed, loudness levelled, highest peaks limited, encoded as MP3 in 30-second segments",
+			"original": {
+				"download": "https://upload.wikimedia.org/wikipedia/commons/9/90/Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg",
+				"sha256": "419e37656856224227086df32d6d481a00a738961e08fca9f6147e472beea53e"
+			},
+			"hash": "78829953df1d835baac362a8ef80532a7c30b9cbb19614b99a977af6a2565d94",
+			"bytes": 2205530,
+			"seconds": 180.36,
+			"lufs": -26.4,
+			"rangeLu": 12.7,
+			"truePeakDb": -7.1,
+			"segments": [
+				{
+					"offset": 468,
+					"bytes": 366779
+				},
+				{
+					"offset": 367247,
+					"bytes": 366779
+				},
+				{
+					"offset": 734026,
+					"bytes": 366779
+				},
+				{
+					"offset": 1100805,
+					"bytes": 366779
+				},
+				{
+					"offset": 1467584,
+					"bytes": 366779
+				},
+				{
+					"offset": 1834363,
+					"bytes": 371167
+				}
+			]
+		},
+		{
+			"id": "debussy-clair-de-lune",
+			"composer": "Claude Debussy",
+			"title": "Suite bergamasque: Clair de lune",
+			"performer": "Laurens Goedhart",
+			"licence": "CC BY 3.0",
+			"licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+			"page": "https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg",
+			"changes": "mixed down to mono, silence trimmed, loudness levelled, dynamic range gently compressed (2:1), highest peaks limited, encoded as MP3 in 30-second segments",
+			"original": {
+				"download": "https://upload.wikimedia.org/wikipedia/commons/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg",
+				"sha256": "2f7a1e833f4e2408d9d1b893131863d790ba75cd5fbcf81292dc5ed6f25918fe"
+			},
+			"hash": "1e3144d744cc85508030230f843c7ba0ff9759d12d626a843b25a021a2dc6b01",
+			"bytes": 3688652,
+			"seconds": 301.14,
+			"lufs": -26.5,
+			"rangeLu": 9.2,
+			"truePeakDb": -7.1,
+			"segments": [
+				{
+					"offset": 467,
+					"bytes": 366779
+				},
+				{
+					"offset": 367246,
+					"bytes": 366779
+				},
+				{
+					"offset": 734025,
+					"bytes": 366779
+				},
+				{
+					"offset": 1100804,
+					"bytes": 366779
+				},
+				{
+					"offset": 1467583,
+					"bytes": 366779
+				},
+				{
+					"offset": 1834362,
+					"bytes": 366779
+				},
+				{
+					"offset": 2201141,
+					"bytes": 366779
+				},
+				{
+					"offset": 2567920,
+					"bytes": 366779
+				},
+				{
+					"offset": 2934699,
+					"bytes": 366779
+				},
+				{
+					"offset": 3301478,
+					"bytes": 366779
+				},
+				{
+					"offset": 3668257,
+					"bytes": 20395
+				}
+			]
+		}
+	]
+}

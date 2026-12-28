@@ -1,0 +1,37 @@
+{
+	"composer": "Johann Sebastian Bach",
+	"title": "Prelude in C major, BWV 846",
+	"performer": "Kimiko Ishizaka",
+	"licence": "CC0 1.0",
+	"licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+	"download": "https://archive.org/download/bach-well-tempered-clavier-book-1/Kimiko%20Ishizaka%20-%20Bach-%20Well-Tempered%20Clavier%2C%20Book%201%20-%2001%20Prelude%20No.%201%20in%20C%20major%2C%20BWV%20846.flac",
+	"sha256": "72322c98973c0d29585600b58c2a39e187050c4068007b7f345f61f90040746a",
+	"readOn": "2026-12-25",
+	"statements": [
+		{
+			"page": "press-release.txt",
+			"url": "https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html",
+			"wayback": "http://web.archive.org/web/20250809052309/https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html",
+			"statedBy": "Kimiko Ishizaka's project site",
+			"role": "performer and rights holder",
+			"quote": "Pianist Kimiko Ishizaka has released her studio recording, J.S. Bach's Well-Tempered Clavier, Book 1, into the public domain."
+		},
+		{
+			"page": "bandcamp.txt",
+			"url": "https://kimikoishizaka.bandcamp.com/album/bach-well-tempered-clavier-book-1",
+			"wayback": "http://web.archive.org/web/20190515080143/https://kimikoishizaka.bandcamp.com/album/bach-well-tempered-clavier-book-1",
+			"statedBy": "Kimiko Ishizaka's Bandcamp page",
+			"role": "performer and rights holder",
+			"quote": "The recording is licensed with the Creative Commons Zero - public domain - license.",
+			"note": "The licence widget of the same page links CC BY 3.0; the credit the app gives satisfies that too."
+		},
+		{
+			"page": "archive-org-item.json.txt",
+			"url": "https://archive.org/details/bach-well-tempered-clavier-book-1",
+			"statedBy": "archive.org uploader",
+			"role": "uploader, not the rights holder",
+			"quote": "Released under CC0 1.0 Universal",
+			"note": "The item also carries the Public Domain Mark; the performer's own statements above are the evidence."
+		}
+	]
+}

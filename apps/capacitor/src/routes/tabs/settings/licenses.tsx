@@ -34,6 +34,7 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
 import { ExpanderRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { PIANO_PIECES, pieceCredit } from "@/services/ambience/pieces";
 import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
 
 export const Route = createFileRoute("/tabs/settings/licenses")({
@@ -104,6 +105,9 @@ const SOUND_NOTICES = [
 				`${id[0].toUpperCase()}${id.slice(1)}: "${source.title}" by ${source.author}, ${source.licence}\n${source.page}`,
 		).join("\n\n"),
 	},
+	...(PIANO_PIECES.length
+		? [{ title: "Piano recordings", license: PIANO_PIECES.map(pieceCredit).join("\n\n") }]
+		: []),
 	{ title: "Ambie (source of most recordings)", license: ambieLicense },
 ];
 
