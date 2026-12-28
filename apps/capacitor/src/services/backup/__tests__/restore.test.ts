@@ -305,6 +305,18 @@ describe("restoring a backup", () => {
 		expect(await queries.getSettings()).toMatchObject({ wpm: 520, ambienceMix: null });
 	});
 
+	it("brings saved mixes back", async () => {
+		useLibrary();
+		const mix = '{"master":0.5,"layers":{"rain":0.5}}';
+		const id = "00000000-0000-4000-8000-0000000000aa";
+		const file = await tamper(backup, async (zip) => {
+			const row = { mixId: id, name: "Night", mix, deleted: false, createdAt: 1, updatedAt: 2 };
+			zip.file("data/savedMixes.json", JSON.stringify([row]));
+		});
+		await restore(file);
+		expect(await queries.getAllSavedMixesForSync()).toMatchObject([{ id, name: "Night", mix }]);
+	});
+
 	it("brings custom themes back, so a restored light or dark pick still finds its theme", async () => {
 		useLibrary();
 		const id = "custom:00000000-0000-4000-8000-0000000000aa";

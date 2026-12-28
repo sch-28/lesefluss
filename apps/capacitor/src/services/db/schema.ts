@@ -746,6 +746,21 @@ export const customThemes = sqliteTable("custom_themes", {
 export type CustomThemeRow = typeof customThemes.$inferSelect;
 
 /**
+ * An ambience mix kept under a name; `mix` is JSON, see `parseAmbienceMix`. Delete tombstones
+ * it, as with a custom theme.
+ */
+export const savedMixes = sqliteTable("saved_mixes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mix: text("mix").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type SavedMixRow = typeof savedMixes.$inferSelect;
+
+/**
  * A reader font the user added from a file, device-only. `id` is the sha256 of the bytes,
  * so adding the same file twice keeps one; `data` is the file as base64.
  */

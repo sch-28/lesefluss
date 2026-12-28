@@ -1,12 +1,14 @@
-import { act, useContext, useSyncExternalStore } from "react";
+import { act, type ComponentProps, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { activeCommands } from "@/commands/registry";
 import { click, render } from "@/test/render";
+import type { PageDrawing } from "../../pages/marks/page-drawing";
 
 const row = vi.hoisted(() => ({
 	listeners: new Set<() => void>(),
 	settings: { ambienceMix: null as string | null, ambienceOn: false },
 	audio: { statuses: {}, isVoiceOn: false },
+	headerPx: 600,
 }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
@@ -19,6 +21,8 @@ vi.mock("@/services/db/hooks", () => ({
 				() => row.settings,
 			),
 		}),
+		useSavedMixes: () => ({ data: [], isSuccess: true }),
+		useSavedMixMutations: () => ({ add: {}, rename: {}, setDeleted: {} }),
 	},
 }));
 vi.mock("@/hooks/use-auto-save-settings", () => ({
@@ -33,13 +37,34 @@ vi.mock("@/services/ambience/ambience", () => {
 	return { ambience: { subscribe: () => () => {}, state: () => row.audio, preview: () => {} } };
 });
 
+vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => row.headerPx }));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({ right }: { right: ReactNode }) => <header>{right}</header>,
+}));
+vi.mock("../reader-menu", () => ({ ReaderMenu: () => null }));
+vi.mock("../draw-header-actions", () => ({ DrawHeaderActions: () => null }));
+vi.mock("../reader-header-actions", async () => {
+	const { AmbienceButton } = await import("../ambience-button");
+	return {
+		ReaderHeaderActions: ({ fold }: { fold: { isNarrow: boolean } }) =>
+			fold.isNarrow ? null : <AmbienceButton />,
+	};
+});
+
 const { ReaderAmbience } = await import("../reader-ambience");
 const { AmbienceContext } = await import("../ambience-context");
 const { AmbienceCue } = await import("../ambience-cue");
 const { ChromeFrame } = await import("../chrome-frame");
-const { AmbienceButton } = await import("../ambience-button");
+const { ReaderHeader } = await import("../reader-header");
 
 const CUE = /^Ambient sound is on\. Open mixer/;
+const Header = ({ isDrawing = false }: { isDrawing?: boolean }) => (
+	<ReaderHeader
+		{...({ book: { title: "Comic" } } as Omit<ComponentProps<typeof ReaderHeader>, "drawing">)}
+		columnPx={600}
+		drawing={isDrawing ? ({ isOn: true } as PageDrawing) : null}
+	/>
+);
 const command = () => {
 	const found = activeCommands().find((c) => c.id === "reader.ambience");
 	if (!found) throw new Error("not registered");
@@ -53,6 +78,7 @@ const play = (layers: Record<string, number>) => {
 beforeEach(() => {
 	row.settings = { ambienceMix: null, ambienceOn: false };
 	row.audio = { statuses: {}, isVoiceOn: false };
+	row.headerPx = 600;
 });
 
 describe("ambient sound in the reader", () => {
@@ -100,7 +126,7 @@ describe("ambient sound in the reader", () => {
 		expect(view.container.querySelector(".reader-ambience-room")).toBe(room);
 	});
 
-	it("no cue while off, with an empty mix, or beside the header's button", async () => {
+	it("no cue while off, with an empty mix, or where the header has room for a button", async () => {
 		const ui = (
 			<ReaderAmbience>
 				<AmbienceCue />
@@ -118,12 +144,34 @@ describe("ambient sound in the reader", () => {
 		play({ rain: 0.5 });
 		await view.rerender(
 			<ReaderAmbience>
-				<AmbienceButton />
+				<Header />
 				<AmbienceCue />
 			</ReaderAmbience>,
 		);
 		expect(view.queryButton(CUE)).toBeNull();
 		expect(view.getButton("Ambient sound, on").className).toContain("text-primary");
+	});
+
+	it("starting Draw brings no cue row where the header has room, and keeps it on a narrow one", async () => {
+		play({ rain: 0.5 });
+		const ui = (isDrawing: boolean) => (
+			<ReaderAmbience>
+				<Header isDrawing={isDrawing} />
+				<AmbienceCue />
+			</ReaderAmbience>
+		);
+		const view = await render(ui(false));
+		const room = () => view.container.querySelector(".reader-ambience-room");
+		expect(room()).toBeNull();
+		await view.rerender(ui(true));
+		expect(view.queryButton("Ambient sound, on")).toBeNull();
+		expect(room()).toBeNull();
+
+		row.headerPx = 390;
+		await view.rerender(ui(false));
+		expect(room()).not.toBeNull();
+		await view.rerender(ui(true));
+		expect(room()).not.toBeNull();
 	});
 
 	it("the palette turns it on, and opens the mixer when there is nothing to play", async () => {

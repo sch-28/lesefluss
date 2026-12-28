@@ -23,6 +23,7 @@ import {
 	SyncReadingGoalSchema,
 	SyncReadingSessionSchema,
 	type SyncResponse,
+	SyncSavedMixSchema,
 	SyncSeriesSchema,
 	SyncSettingsSchema,
 	SyncSmartShelfSchema,
@@ -394,6 +395,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		speedTests: await rows(SyncSpeedTestSchema, "speedTests"),
 		connectors: await rows(SyncConnectorSchema, "connectors"),
 		customThemes: await rows(SyncCustomThemeSchema, "customThemes"),
+		savedMixes: await rows(SyncSavedMixSchema, "savedMixes"),
 	};
 
 	// Marks are the one optional file: a damaged one costs the marks, not the restore.

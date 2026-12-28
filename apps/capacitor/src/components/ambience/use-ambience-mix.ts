@@ -86,6 +86,7 @@ export function useAmbienceMix() {
 		mix,
 		layers,
 		recordedCount: Math.min(recordedCount, MAX_RECORDED_LAYERS),
+		hasNoise: layers.some(({ id }) => isNoise(id)),
 		isFull,
 		isVoiceOn,
 		isLoading: (id: AmbienceLayerId) => statuses[id] === "loading",
@@ -110,10 +111,10 @@ export function useAmbienceMix() {
 			justAdded.current.add(id);
 			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME));
 		},
-		applyLayers(layers: AmbienceMix["layers"]) {
+		applyMix(next: AmbienceMix) {
 			justAdded.current.clear();
 			setRefused({});
-			save({ ...mix, layers });
+			save(next);
 		},
 	};
 }

@@ -3,7 +3,7 @@ import { createContext } from "react";
 export type ReaderAmbience = {
 	isMixerOpen: boolean;
 	openMixer: () => void;
-	/** The header shows its button, so the cue over the text is not needed. */
+	/** The header has room for its button, so no cue over the text; Draw only swaps the button out for a while. */
 	hasHeaderButton: boolean;
 	setHasHeaderButton: (has: boolean) => void;
 };

@@ -199,6 +199,7 @@ import {
 	upsertReadingSession,
 	upsertReadingSessions,
 } from "./reading-sessions";
+import { getAllSavedMixesForSync, upsertSavedMixes } from "./saved-mixes";
 import {
 	addSeries,
 	addSeriesWithChapters,
@@ -518,6 +519,10 @@ export const queries = {
 	// Custom themes
 	getAllCustomThemesForSync,
 	upsertCustomThemes,
+
+	// Saved mixes
+	getAllSavedMixesForSync,
+	upsertSavedMixes,
 
 	// Wishlist
 	getWishlist,

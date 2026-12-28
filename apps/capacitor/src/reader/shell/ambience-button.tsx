@@ -8,11 +8,6 @@ import { AmbienceContext } from "./ambience-context";
 export function AmbienceButton() {
 	const context = useContext(AmbienceContext);
 	const { isOn } = useSavedAmbience();
-	const setShown = context?.setHasHeaderButton;
-	useLayoutEffect(() => {
-		setShown?.(true);
-		return () => setShown?.(false);
-	}, [setShown]);
 	if (!context) return null;
 	const label = isOn ? "Ambient sound, on" : "Ambient sound";
 	return (
@@ -25,4 +20,13 @@ export function AmbienceButton() {
 			<AudioWaveform />
 		</IconButton>
 	);
+}
+
+/** The reader's header says whether its row has room for the ambience button. */
+export function useAmbienceButtonRoom(hasRoom: boolean) {
+	const setHasRoom = useContext(AmbienceContext)?.setHasHeaderButton;
+	useLayoutEffect(() => {
+		setHasRoom?.(hasRoom);
+		return () => setHasRoom?.(false);
+	}, [setHasRoom, hasRoom]);
 }

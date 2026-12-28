@@ -46,6 +46,7 @@ import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
 import { readingGoalHooks } from "./use-reading-goals";
 import { readingSessionHooks } from "./use-reading-sessions";
+import { useSavedMixes, useSavedMixMutations } from "./use-saved-mixes";
 import { serialHooks } from "./use-serials";
 import { seriesHooks } from "./use-series";
 import { settingsHooks } from "./use-settings";
@@ -132,6 +133,8 @@ export const queryHooks = {
 	/** The user's custom themes, without tombstones. */
 	useCustomThemes,
 	useCustomThemeMutations,
+	useSavedMixes,
+	useSavedMixMutations,
 
 	/** Fonts the user added on this device, registered for the reader. */
 	useCustomFonts,

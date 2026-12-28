@@ -23,6 +23,7 @@ import {
 	customThemeKeys,
 	glossaryKeys,
 	readingSessionKeys,
+	savedMixKeys,
 	serialKeys,
 	settingsKeys,
 	statsKeys,
@@ -45,6 +46,7 @@ import { buildConnectorMerge } from "./connector-sync";
 import { buildCustomThemeMerge } from "./custom-theme-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
+import { buildSavedMixMerge } from "./saved-mix-sync";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
 import { buildSmartShelfMerge } from "./smart-shelf-sync";
 import { buildSpeedTestMerge } from "./speed-test-sync";
@@ -958,6 +960,16 @@ export async function applySnapshot(
 			changed = true;
 		}
 	}
+	// Absent from an older server: leave local saved mixes alone.
+	if (data.savedMixes) {
+		const merge = buildSavedMixMerge(await queries.getAllSavedMixesForSync(), data.savedMixes);
+		if (merge.rejected > 0) log("sync", `pull: skipped ${merge.rejected} malformed saved mix(es)`);
+		if (merge.upserts.length > 0) {
+			await queries.upsertSavedMixes(merge.upserts);
+			counts.otherRestored += merge.upserts.length;
+			changed = true;
+		}
+	}
 	// Absent from an older server and an older backup: leave local connections alone.
 	if (data.connectors) {
 		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
@@ -1046,6 +1058,7 @@ export function invalidateMergedData(): void {
 	queryClient.invalidateQueries({ queryKey: bookKeys.all });
 	queryClient.invalidateQueries({ queryKey: settingsKeys.all });
 	queryClient.invalidateQueries({ queryKey: customThemeKeys.all });
+	queryClient.invalidateQueries({ queryKey: savedMixKeys.all });
 	queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
 	queryClient.invalidateQueries({ queryKey: serialKeys.all });
 	queryClient.invalidateQueries({ queryKey: readingSessionKeys.all });

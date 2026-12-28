@@ -38,6 +38,8 @@ const NEW_READER = "58b5e2c8";
 const PDF_PAGES_AND_SHOW_ROW = "70ed7eab";
 /** The last commit without the mixer, which is not-in-ref there by its probe. */
 export const AMBIENCE_SINCE = "b5d85760";
+/** The last commit without saved mixes, as above. */
+const SAVED_MIX_SINCE = "786b6604";
 const TIMEOUT = 15_000;
 const TEXT_HOST = "[data-testid=reader-text][data-layout]";
 const WORD = "geometry";
@@ -136,6 +138,23 @@ async function playAmbience(page: Page): Promise<void> {
 	await page.getByRole("switch", { name: "Ambient sound" }).click();
 	await button(page, "Rainy café").click();
 	await page.getByText("2 of 5").waitFor({ timeout: TIMEOUT });
+}
+
+/** "Save mix" open over the mixer; stays on the mixer where the ref cannot save one. */
+async function openSaveMix(page: Page): Promise<boolean> {
+	await playAmbience(page);
+	const save = button(page, "Save mix");
+	if (!(await save.isVisible())) return false;
+	await save.click();
+	await page.getByRole("textbox", { name: "Mix name" }).waitFor({ timeout: TIMEOUT });
+	return true;
+}
+
+async function saveMix(page: Page): Promise<void> {
+	if (!(await openSaveMix(page))) return;
+	await page.getByRole("textbox", { name: "Mix name" }).fill("Night train home");
+	await button(page, "Save").click();
+	await button(page, "More for Night train home").waitFor({ timeout: TIMEOUT });
 }
 
 async function browseToChapter(page: Page): Promise<void> {
@@ -367,6 +386,20 @@ const SPECS: ReaderSpec[] = [
 		since: AMBIENCE_SINCE,
 		act: playAmbience,
 		probe: (page) => page.getByRole("switch", { name: "Ambient sound" }).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-save",
+		since: SAVED_MIX_SINCE,
+		act: async (page) => {
+			if (await openSaveMix(page)) await page.getByRole("textbox", { name: "Mix name" }).fill("");
+		},
+		probe: (page) => page.getByRole("textbox", { name: "Mix name" }).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-saved",
+		since: SAVED_MIX_SINCE,
+		act: saveMix,
+		probe: (page) => button(page, "More for Night train home").isVisible(),
 	},
 	{
 		id: "reader-new-ambience-cue",

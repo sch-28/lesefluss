@@ -15,9 +15,9 @@ export function AmbienceCue() {
 	const isDrawing = usePageDrawingContext()?.isOn ?? false;
 	const { isOn, mix } = useSavedAmbience();
 	const { isVoiceOn } = useAmbienceState();
-	const ids = ambienceLayers(mix).map(({ id }) => id);
+	const layers = ambienceLayers(mix);
 	if (!context || context.hasHeaderButton) return null;
-	if (!isOn || ids.length === 0) return null;
+	if (!isOn || layers.length === 0) return null;
 	return (
 		<div className="reader-ambience-room">
 			{!isVoiceOn && !isDrawing && (
@@ -28,7 +28,7 @@ export function AmbienceCue() {
 				>
 					<AudioWaveform aria-hidden className="size-4 shrink-0 text-primary" />
 					<span className="sr-only">Ambient sound is on. Open mixer: </span>
-					<span className="truncate">{mixLabel(ids)}</span>
+					<span className="truncate">{mixLabel(layers)}</span>
 				</button>
 			)}
 		</div>

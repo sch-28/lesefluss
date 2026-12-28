@@ -6,6 +6,7 @@ import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
 import { bookTitle } from "@/utils/entry-title";
 import type { PageDrawing } from "../pages/marks/page-drawing";
+import { useAmbienceButtonRoom } from "./ambience-button";
 import { DrawHeaderActions } from "./draw-header-actions";
 import type { PageCommentControl } from "./page-comment-button";
 import { ReaderHeaderActions } from "./reader-header-actions";
@@ -50,6 +51,7 @@ export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: P
 		hasSeriesNav: seriesNav != null,
 	};
 	const fold = readerHeaderFold(size);
+	useAmbienceButtonRoom(!fold.isNarrow);
 	return (
 		<PageHeader
 			ref={ref}

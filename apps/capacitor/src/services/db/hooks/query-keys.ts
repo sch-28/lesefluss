@@ -118,6 +118,11 @@ export const customThemeKeys = {
 };
 
 /** Under `["settings"]`, so a sync pull refreshes it. */
+export const savedMixKeys = {
+	all: ["settings", "saved-mixes"] as const,
+};
+
+/** Under `["settings"]`, so a sync pull refreshes it. */
 export const connectorKeys = {
 	all: ["settings", "connectors"] as const,
 };

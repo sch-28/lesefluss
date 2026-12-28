@@ -51,6 +51,7 @@ import { upsertSyncCustomThemes } from "~/lib/sync-custom-theme-upsert";
 import { admitGlossaryImages } from "~/lib/sync-glossary-images";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
+import { upsertSyncSavedMixes } from "~/lib/sync-saved-mix-upsert";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
 import { upsertSyncSmartShelves } from "~/lib/sync-smart-shelf-upsert";
 import { upsertSyncSpeedTests } from "~/lib/sync-speed-test-upsert";
@@ -599,6 +600,9 @@ export const Route = createFileRoute("/api/sync")({
 					}
 					if (payload.customThemes) {
 						await upsertSyncCustomThemes(tx, userId, payload.customThemes);
+					}
+					if (payload.savedMixes) {
+						await upsertSyncSavedMixes(tx, userId, payload.savedMixes);
 					}
 					if (upserted.rejectedPositions.length > 0) {
 						console.warn(

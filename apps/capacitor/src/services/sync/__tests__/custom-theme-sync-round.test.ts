@@ -56,6 +56,7 @@ vi.mock("../../db/queries", () => ({
 		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllCustomThemesForSync: vi.fn(async () => [dusk]),
+		getAllSavedMixesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),

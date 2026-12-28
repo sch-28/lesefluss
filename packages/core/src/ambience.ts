@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { cleanThemeName } from "./theme-file";
+
 /** Sounds played from a recording; the app ships one loop per id. */
 export const AMBIENCE_RECORDED_IDS = [
 	"rain",
@@ -119,3 +122,13 @@ export function isAmbienceMixJson(value: unknown): value is string {
 		Object.keys(mix.layers).length <= AMBIENCE_MAX_LAYERS
 	);
 }
+
+export const SAVED_MIX_NAME_MAX = 40;
+/** How many saved mixes one user keeps. */
+export const SAVED_MIX_LIMIT = 30;
+
+export const cleanMixName = cleanThemeName;
+export const savedMixNameSchema = z
+	.string()
+	.transform(cleanMixName)
+	.pipe(z.string().min(1).max(SAVED_MIX_NAME_MAX));

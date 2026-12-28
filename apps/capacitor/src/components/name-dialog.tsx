@@ -1,7 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import type React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { EntryDialog } from "./entry-dialog";
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
 	/** The field's placeholder and accessible name. */
 	fieldLabel: string;
 	maxLength: number;
+	/** Why a name cannot be used, shown under the field; without it the field just stops at `maxLength`. */
+	problemOf?: (name: string) => string | null;
 };
 
 /** Names or renames one thing. */
@@ -26,7 +28,9 @@ export const NameDialog: React.FC<Props> = ({
 	onSubmit,
 	fieldLabel,
 	maxLength,
+	problemOf,
 }) => {
+	const problemId = useId();
 	const [name, setName] = useState(initialName);
 
 	useEffect(() => {
@@ -34,6 +38,8 @@ export const NameDialog: React.FC<Props> = ({
 	}, [open, initialName]);
 
 	const trimmed = name.trim();
+	const problem = problemOf?.(name) ?? null;
+	const canSubmit = trimmed !== "" && problem === null;
 
 	// A form, so the keyboard's action key submits through the browser's own implicit submission.
 	return (
@@ -47,7 +53,7 @@ export const NameDialog: React.FC<Props> = ({
 				className="flex flex-col gap-4"
 				onSubmit={(e) => {
 					e.preventDefault();
-					if (!trimmed) return;
+					if (!canSubmit) return;
 					onSubmit(trimmed);
 					onOpenChange(false);
 				}}
@@ -55,13 +61,21 @@ export const NameDialog: React.FC<Props> = ({
 				<InputHitArea>
 					<Input
 						value={name}
-						maxLength={maxLength}
+						maxLength={problemOf ? undefined : maxLength}
+						aria-invalid={problem !== null || undefined}
+						aria-describedby={problemOf && problemId}
 						placeholder={fieldLabel}
 						aria-label={fieldLabel}
 						enterKeyHint="done"
+						onFocus={(e) => e.target.select()}
 						onChange={(e) => setName(e.target.value)}
 					/>
 				</InputHitArea>
+				{problemOf && (
+					<p id={problemId} role="alert" className="m-0 -mt-2 min-h-4 text-destructive text-xs">
+						{problem}
+					</p>
+				)}
 				<div className="flex gap-2 md:justify-end">
 					<Button
 						type="button"
@@ -71,7 +85,7 @@ export const NameDialog: React.FC<Props> = ({
 					>
 						Cancel
 					</Button>
-					<Button type="submit" disabled={!trimmed} className="flex-1 md:flex-none">
+					<Button type="submit" disabled={!canSubmit} className="flex-1 md:flex-none">
 						{confirmLabel}
 					</Button>
 				</div>

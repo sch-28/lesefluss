@@ -100,6 +100,34 @@ describe("NameDialog", () => {
 		expect(onSubmit).toHaveBeenCalledWith("Short");
 	});
 
+	it("shows why a name is refused, and takes it once it is right", async () => {
+		view = await render(
+			<NameDialog
+				open
+				onOpenChange={onOpenChange}
+				title="Save mix"
+				confirmLabel="Save"
+				fieldLabel="Mix name"
+				maxLength={5}
+				problemOf={(name) => (name.length > 5 ? "Too long." : name ? null : "Enter a name.")}
+				onSubmit={onSubmit}
+			/>,
+		);
+		const input = typeName("Longer");
+		expect(view.container.querySelector("[role=alert]")?.textContent).toBe("Too long.");
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+		act(() => {
+			input
+				.closest("form")
+				?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		});
+		expect(onSubmit).not.toHaveBeenCalled();
+		typeName("Short");
+		expect(view.container.querySelector("[role=alert]")?.textContent).toBe("");
+		await click(view.getButton("Save"));
+		expect(onSubmit).toHaveBeenCalledWith("Short");
+	});
+
 	it("opens as a bottom sheet on phone and a narrow dialog on desktop", async () => {
 		await renderDialog();
 		expect(view?.container.querySelector("[data-testid=sheet]")).not.toBeNull();

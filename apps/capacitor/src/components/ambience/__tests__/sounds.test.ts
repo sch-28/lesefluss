@@ -2,7 +2,7 @@ import { AMBIENCE_LAYER_IDS } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
-import { mixLabel, SOUND_GROUPS, STARTER_MIXES } from "../sounds";
+import { mixLabel, SOUND_GROUPS, STARTER_MIXES, suggestedMixName } from "../sounds";
 
 describe("ambience sounds", () => {
 	it("lists every sound once, in the group its recording has", () => {
@@ -19,7 +19,21 @@ describe("ambience sounds", () => {
 	});
 
 	it("shortens a long mix", () => {
-		expect(mixLabel(["rain", "cafe"])).toBe("Rain · Café");
-		expect(mixLabel(["fire", "crickets", "wind"])).toBe("Fire +2");
+		expect(
+			mixLabel([
+				{ id: "rain", volume: 0.5 },
+				{ id: "cafe", volume: 0.5 },
+			]),
+		).toBe("Rain · Café");
+	});
+
+	it("names the loudest sounds first", () => {
+		const campfire = [
+			{ id: "wind", volume: 0.2 },
+			{ id: "crickets", volume: 0.3 },
+			{ id: "fire", volume: 0.7 },
+		] as const;
+		expect(mixLabel(campfire)).toBe("Fire +2");
+		expect(suggestedMixName(campfire)).toBe("Fire · Crickets");
 	});
 });

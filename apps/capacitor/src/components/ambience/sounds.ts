@@ -75,8 +75,18 @@ export function isSameLayers(a: AmbienceMix["layers"], b: AmbienceMix["layers"])
 	return ids.length === Object.keys(b).length && ids.every((id) => a[id] === b[id]);
 }
 
-/** "Rain · Café", or "Rain +2" where the names would run long. */
-export function mixLabel(ids: readonly AmbienceLayerId[]): string {
-	const names = ids.map((id) => SOUND_LOOKS[id].name);
+type Layers = readonly { id: AmbienceLayerId; volume: number }[];
+
+const namesByVolume = (layers: Layers) =>
+	[...layers].sort((a, b) => b.volume - a.volume).map(({ id }) => SOUND_LOOKS[id].name);
+
+/** Loudest first: "Rain · Café", or "Rain +2" where the names would run long. */
+export function mixLabel(layers: Layers): string {
+	const names = namesByVolume(layers);
 	return names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(" · ");
+}
+
+/** What a mix is called until the user names it: its two loudest sounds. */
+export function suggestedMixName(layers: Layers): string {
+	return namesByVolume(layers).slice(0, 2).join(" · ");
 }

@@ -590,6 +590,23 @@ export const syncCustomThemes = pgTable(
 
 export type NewSyncCustomTheme = typeof syncCustomThemes.$inferInsert;
 
+/** Named ambience mixes, `mix` as the client's JSON; see `SyncSavedMixSchema`. */
+export const syncSavedMixes = pgTable(
+	"sync_saved_mixes",
+	{
+		userId: text("user_id").notNull(),
+		mixId: text("mix_id").notNull(),
+		name: text("name").notNull(),
+		mix: text("mix").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.mixId] })],
+);
+
+export type NewSyncSavedMix = typeof syncSavedMixes.$inferInsert;
+
 /**
  * A user's S3 or OPDS connections, by label and host only: keys, passwords and
  * the full address stay on the device that set it up. A tombstone is final.
