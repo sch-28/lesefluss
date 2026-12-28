@@ -1,51 +1,10 @@
-import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
 import { expect, type Page, test } from "@playwright/test";
-import { openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { editor, marksOf, openPages, shownPage } from "./helpers/pdf-pages";
 import { emulateTextZoom } from "./helpers/text-zoom";
 import { PHONE } from "./position/fixtures";
 
 /** Text notes and strokes by touch on a PDF's page, whole and with its margins cropped (LESE-432). */
 test.use({ viewport: PHONE, hasTouch: true });
-
-const TITLE = "Wide Margins";
-const LINES = Array.from({ length: 40 }, (_, i) => [
-	{ x: 170, text: `Line ${i + 1}: the harbour was quiet all that morning.` },
-]);
-
-async function openPages(page: Page, options: { cropMargins: boolean }) {
-	await resetStorage(page);
-	await page.goto("/tabs/library");
-	await page.getByRole("button", { name: "Add book" }).click();
-	const chooser = page.waitForEvent("filechooser");
-	await page
-		.getByRole("menuitem", { name: /^Import file/ })
-		.or(page.getByRole("button", { name: /^Import file/ }))
-		.click();
-	await (await chooser).setFiles({
-		name: "margins.pdf",
-		mimeType: "application/pdf",
-		buffer: Buffer.from(buildPdf({ title: TITLE, pages: [[LINES]] })),
-	});
-	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
-	await expect(page.locator(`[data-book-title="${TITLE}"]`)).toHaveCount(1, { timeout: 20_000 });
-	await openBookFromLibrary(page, TITLE);
-	const bookId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
-	await page.evaluate(
-		async ([id, pageOptions]) => {
-			localStorage.setItem(`lesefluss:page-layout:${id}`, "single");
-			localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "pages" }));
-			localStorage.setItem("lesefluss:draw-hint-seen", "1");
-			await window.__lesefluss_e2e_db?.execute(
-				`UPDATE books SET page_options = '${pageOptions}' WHERE id = '${id}'`,
-			);
-		},
-		[bookId, JSON.stringify({ direction: "ltr", coverAlone: true, ...options })],
-	);
-	await page.goto(`/tabs/reader/${bookId}`);
-	await expect(page.getByTestId("page-view-page")).toBeVisible({ timeout: 20_000 });
-	await expect(page.locator("[data-crop-clip]")).toHaveCount(options.cropMargins ? 1 : 0);
-	return bookId;
-}
 
 async function pickTool(page: Page, tool: string) {
 	await page.getByTestId("draw-tool").tap();
@@ -53,30 +12,12 @@ async function pickTool(page: Page, tool: string) {
 	await expect(page.getByTestId("draw-tool-sheet")).toHaveCount(0);
 }
 
-const editor = (page: Page) => page.getByTestId("note-editor");
-
 /** Past the mouse events a tap's touch end is followed by, which is when a note lost its focus. */
 const settled = (page: Page) =>
 	page.evaluate(
 		() =>
 			new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
 	);
-
-async function shownPage(page: Page) {
-	const box = await page.getByTestId("page-view-page").boundingBox();
-	if (!box) throw new Error("no page shown");
-	return box;
-}
-
-type Mark = { kind: string; text: string | null; geom: string };
-const marksOf = (page: Page, bookId: string) =>
-	page.evaluate(
-		(id) =>
-			window.__lesefluss_e2e_db?.query(
-				`SELECT kind, text, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
-			),
-		bookId,
-	) as Promise<Mark[]>;
 
 /** How far each clipped or zoomed box above the marks was scrolled: focus must never move one. */
 const scrolled = (page: Page) =>

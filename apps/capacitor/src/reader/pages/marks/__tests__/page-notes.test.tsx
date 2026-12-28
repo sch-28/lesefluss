@@ -16,6 +16,7 @@ function drawingOf(marks: MarksStore, style: Partial<DrawStyle> = {}): PageDrawi
 		canUndo: false,
 		canRedo: false,
 		start: vi.fn(),
+		startNote: vi.fn(),
 		done: vi.fn(),
 		setStyle: vi.fn(),
 		toggleHidden: vi.fn(),

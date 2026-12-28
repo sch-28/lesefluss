@@ -1,24 +1,9 @@
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { hasOpenOverlay } from "@/commands/guard";
-import { isShownAt } from "../crop-box";
 import { type DrawArbiter, type DrawPress, drawArbiter } from "./draw-arbiter";
-import { beginGesture, type DrawSurface, type ToolGesture } from "./mark-tools";
+import { surfaceAt } from "./draw-surface";
+import { beginGesture, type ToolGesture } from "./mark-tools";
 import { useActiveDrawing } from "./page-drawing";
-import { MARKS_SURFACE } from "./page-marks-layer";
-
-type Point = { x: number; y: number };
-
-/** The drawn page under a client point, among the marks layers inside `root`. */
-function surfaceAt(root: HTMLElement, at: Point): DrawSurface | null {
-	for (const element of root.querySelectorAll(`[${MARKS_SURFACE}]`)) {
-		const rect = element.getBoundingClientRect();
-		if (rect.width <= 0 || rect.height <= 0) continue;
-		if (at.x < rect.left || at.x > rect.right || at.y < rect.top || at.y > rect.bottom) continue;
-		if (!isShownAt(element, at)) continue;
-		return { page: Number(element.getAttribute(MARKS_SURFACE)), rect, element };
-	}
-	return null;
-}
 
 /**
  * The pointers of the pages inside `root` while drawing: who draws and who moves the view (see

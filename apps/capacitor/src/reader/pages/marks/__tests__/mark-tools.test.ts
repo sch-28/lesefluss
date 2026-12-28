@@ -1,9 +1,10 @@
 import type { PageRotation } from "@lesefluss/core";
 import { describe, expect, it, vi } from "vitest";
+import type { DrawSurface } from "../draw-surface";
 import { markAt } from "../mark-hit";
 import { type DrawStyle, type DrawTool, MARK_UNITS, type MarkShape } from "../mark-model";
 import { arrowPath, ellipseOf, movedShape, rectPath, shownBounds } from "../mark-shapes";
-import { beginGesture, type DrawSurface } from "../mark-tools";
+import { beginGesture } from "../mark-tools";
 import { createMarksStore } from "../marks-store";
 import type { PageDrawing } from "../page-drawing";
 

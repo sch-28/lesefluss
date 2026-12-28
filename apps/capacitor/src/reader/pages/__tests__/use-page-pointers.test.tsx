@@ -1,5 +1,6 @@
 import { act, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { type Rendered, render } from "../../../test/render";
 import { DOUBLE_TAP_MS } from "../click-pairs";
 import { type DrawArbiter, drawArbiter } from "../marks/draw-arbiter";
@@ -20,6 +21,7 @@ function Page({
 	drag,
 	draw,
 	select,
+	onHold,
 }: {
 	onAction: (action: PageAction) => void;
 	tick: number;
@@ -29,9 +31,10 @@ function Page({
 	drag?: PageDragInput;
 	draw?: DrawArbiter;
 	select?: PageSelectInput;
+	onHold?: (at: { x: number; y: number }) => boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
-	const words = useWordPress(select);
+	const words = useWordPress(select, onHold);
 	const handlers = usePagePointers({
 		host,
 		stage: host,
@@ -579,5 +582,98 @@ describe("drawing on the page (LESE-297)", () => {
 		await touch(el, "pointerup", 220, 9, "pen");
 		expect(sink.end).toHaveBeenCalledTimes(2);
 		expect(zoom.get()).toEqual(before);
+	});
+});
+
+describe("a finger held on the page (LESE-433)", () => {
+	const HOLD = LONG_PRESS_MS + 40;
+	const finger = (el: HTMLElement, type: string, x: number, pointerId = 1, y = 300) =>
+		act(async () => {
+			el.dispatchEvent(
+				new PointerEvent(type, {
+					bubbles: true,
+					button: 0,
+					pointerId,
+					pointerType: "touch",
+					clientX: x,
+					clientY: y,
+				}),
+			);
+		});
+	const onAction = vi.fn();
+	const onHold = vi.fn((_: { x: number; y: number }) => true);
+	async function openHeld(props: { drag?: PageDragInput; onTapAt?: () => boolean } = {}) {
+		onAction.mockClear();
+		onHold.mockClear();
+		zoom = createPageZoom();
+		zoom.setFrame({ base: PAGE, box: PAGE });
+		view = await render(
+			<Page onAction={onAction} tick={0} zoom={zoom} onHold={onHold} {...props} />,
+		);
+		const el = view.container.querySelector<HTMLElement>("[data-testid=page]") as HTMLElement;
+		el.setPointerCapture = () => {};
+		el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 600 }) as DOMRect;
+		return el;
+	}
+
+	it.each([
+		["a turn zone", FORWARD],
+		["the middle", MIDDLE],
+	])("in %s opens the menu, and its release turns, taps and follows nothing", async (_, x) => {
+		const onTapAt = vi.fn(() => true);
+		const el = await openHeld({ onTapAt });
+		await finger(el, "pointerdown", x);
+		await wait(HOLD);
+		expect(onHold.mock.calls).toEqual([[{ x, y: 300 }]]);
+		await finger(el, "pointerup", x);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).not.toHaveBeenCalled();
+		expect(onTapAt).not.toHaveBeenCalled();
+	});
+
+	it("neither pans nor drags a turn after the menu opened", async () => {
+		const drag = { begin: vi.fn(() => true), move: vi.fn(), end: vi.fn(), cancel: vi.fn() };
+		const el = await openHeld({ drag });
+		zoom.set({ zoom: 2, centre: { x: 0.5, y: 0.5 } });
+		await finger(el, "pointerdown", 200);
+		await wait(HOLD);
+		await finger(el, "pointermove", 60);
+		await finger(el, "pointerup", 60);
+		expect(zoom.get().centre).toEqual({ x: 0.5, y: 0.5 });
+		expect(drag.begin).not.toHaveBeenCalled();
+		expect(onAction).not.toHaveBeenCalled();
+	});
+
+	it("that moves first pans a zoomed page however long it then rests", async () => {
+		const el = await openHeld();
+		zoom.set({ zoom: 2, centre: { x: 0.5, y: 0.5 } });
+		await finger(el, "pointerdown", 200);
+		await finger(el, "pointermove", 160);
+		await wait(HOLD);
+		await finger(el, "pointermove", 120);
+		await finger(el, "pointerup", 120);
+		expect(onHold).not.toHaveBeenCalled();
+		expect(zoom.get().centre.x - 0.5).toBeCloseTo(80 / 800);
+	});
+
+	it("that moves first drags a page at fit to its turn", async () => {
+		const drag = { begin: vi.fn(() => true), move: vi.fn(), end: vi.fn(), cancel: vi.fn() };
+		const el = await openHeld({ drag });
+		await finger(el, "pointerdown", 300);
+		await finger(el, "pointermove", 200);
+		await wait(HOLD);
+		await finger(el, "pointerup", 200);
+		expect(onHold).not.toHaveBeenCalled();
+		expect(drag.end).toHaveBeenCalledOnce();
+	});
+
+	it("joined by a second finger pinches and opens nothing", async () => {
+		const el = await openHeld();
+		await finger(el, "pointerdown", 150);
+		await finger(el, "pointerdown", 250, 2);
+		await wait(HOLD);
+		await finger(el, "pointermove", 350, 2);
+		expect(onHold).not.toHaveBeenCalled();
+		expect(zoom.get().zoom).toBeGreaterThan(1);
 	});
 });

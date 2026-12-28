@@ -1,7 +1,7 @@
 import type { PageRotation } from "@lesefluss/core";
 import { createContext, useContext } from "react";
 import type { DrawStyle } from "./mark-model";
-import type { MarksStore } from "./marks-store";
+import type { MarksStore, NoteEditor } from "./marks-store";
 
 /**
  * Marks on the open book's pages and the drawing mode that adds them. While `isOn` the
@@ -16,6 +16,8 @@ export type PageDrawing = {
 	canUndo: boolean;
 	canRedo: boolean;
 	start(): void;
+	/** Starts drawing with this note open; its text tool is for this drawing only. */
+	startNote(note: NoteEditor): void;
 	done(): void;
 	setStyle(patch: Partial<DrawStyle>): void;
 	toggleHidden(): void;

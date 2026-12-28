@@ -2,7 +2,7 @@ import { wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { buildLibraryItems } from "../../pages/library/sort-filter";
 import { pageBookmarkRows } from "../../reader/shell/page-bookmark-rows";
-import { pageSpan } from "../../reader/shell/use-page-bookmarks";
+import { pageSpan } from "../../reader/shell/page-span";
 import { makeBook } from "../../test/book-fixture";
 import type { Bookmark } from "../db/schema";
 import { pageCountOf, pageProgressLabel, sourceFormatOf } from "../page-books";

@@ -1,22 +1,19 @@
 import { TAP_SLOP_PX } from "../page-zones";
-import { unitsAt } from "./mark-coords";
-import { HIT_PX, type HitView, markAt, marksAt } from "./mark-hit";
+import type { DrawSurface } from "./draw-surface";
+import { HIT_PX, markAt, marksAt } from "./mark-hit";
 import {
 	type BoxKind,
 	MAX_STROKE_POINTS,
 	type MarkShape,
-	NOTE_WIDTH,
 	type PageMark,
 	type StrokeKind,
 } from "./mark-model";
+import { editNote, noteAt, placeOf } from "./mark-place";
 import { movedShape } from "./mark-shapes";
 import type { PageDrawing } from "./page-drawing";
 import { simplifyStroke } from "./simplify";
 
 type Point = { x: number; y: number };
-
-/** The drawn page a press began on: its index, where it lies on screen, and its marks layer. */
-export type DrawSurface = { page: number; rect: DOMRect; element: Element };
 
 /** One press of the picked tool, from its start to its end; `show` runs once a frame. */
 export type ToolGesture = {
@@ -26,51 +23,11 @@ export type ToolGesture = {
 	cancel(): void;
 };
 
-/** Where a note's box lies on a marks layer, as its notes are drawn. */
-export const NOTE_ID = "data-note-id";
-
 /** A stroke stops growing here; what it kept is simplified down to `MAX_STROKE_POINTS` as it ends. */
 const MAX_RAW_POINTS = MAX_STROKE_POINTS * 4;
 /** A shape dragged shorter than this is a slip, not a shape. */
 const MIN_SHAPE_PX = 6;
 const NOTHING: ReadonlySet<string> = new Set();
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-
-function placeOf(drawing: PageDrawing, surface: DrawSurface) {
-	const { rect } = surface;
-	const shown = (at: Point) => ({
-		x: (at.x - rect.left) / rect.width,
-		y: (at.y - rect.top) / rect.height,
-	});
-	const units = (at: Point, isClamped = true) => {
-		const fraction = shown(at);
-		const point = unitsAt(
-			isClamped ? { x: clamp01(fraction.x), y: clamp01(fraction.y) } : fraction,
-			drawing.rotation,
-		);
-		return { x: Math.round(point.x), y: Math.round(point.y) };
-	};
-	const px = (at: Point) => ({ x: at.x - rect.left, y: at.y - rect.top });
-	const view: HitView = {
-		width: rect.width,
-		height: rect.height,
-		rotation: drawing.rotation,
-		noteBox(id) {
-			const note = surface.element.querySelector(`[${NOTE_ID}="${CSS.escape(id)}"]`);
-			if (!note) return null;
-			const box = note.getBoundingClientRect();
-			return {
-				left: box.left - rect.left,
-				top: box.top - rect.top,
-				right: box.right - rect.left,
-				bottom: box.bottom - rect.top,
-			};
-		},
-	};
-	const marks = () => (drawing.isHidden ? [] : drawing.marks.marksOn(surface.page));
-	return { units, px, view, marks };
-}
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -129,35 +86,14 @@ function boxGesture(drawing: PageDrawing, surface: DrawSurface, kind: BoxKind, f
 	};
 }
 
-/** Opens a kept note to rewrite. */
-export function editNote(drawing: PageDrawing, note: Extract<PageMark, { kind: "text" }>) {
-	drawing.marks.openNote({
-		page: note.page,
-		markId: note.id,
-		geom: note.geom,
-		text: note.text,
-		style: { color: note.color, width: note.width },
-	});
-}
-
 function textGesture(drawing: PageDrawing, surface: DrawSurface, first: Point) {
-	const place = placeOf(drawing, surface);
 	return {
 		take() {},
 		show() {},
 		end() {
-			const hit = markAt(place.marks(), place.px(first), place.view);
-			if (hit?.kind === "text") return editNote(drawing, hit);
-			const at = place.units(first);
-			const { color, width } = drawing.style;
-			drawing.marks.openNote({
-				page: surface.page,
-				markId: null,
-				geom: { x: at.x, y: at.y, w: NOTE_WIDTH },
-				text: "",
-				style: { color, width },
-			});
-			drawing.reveal();
+			const note = noteAt(drawing, surface, first);
+			drawing.marks.openNote(note);
+			if (!note.markId) drawing.reveal();
 		},
 		cancel() {},
 	};

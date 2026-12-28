@@ -5,6 +5,7 @@ import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
 import type { Spread } from "../pages/layout/spread-plan";
 import { PageDrawingContext } from "../pages/marks/page-drawing";
+import { PageMenuHost } from "../pages/page-menu";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageSearchHitsContext } from "../pages/page-search-hits";
 import type { Direction } from "../pages/page-zoom";
@@ -24,12 +25,13 @@ import { PageHints } from "./page-hints";
 import { pageKeyCommands } from "./page-key-commands";
 import { usePageReaderBack } from "./page-reader-back";
 import { NO_TEXT, type PageSearchSource, usePageSearch } from "./page-search";
+import { type PageSpan, pageSpan } from "./page-span";
 import { PausableView, type ShownPause } from "./pausable-view";
 import { type HeaderProps, ReaderHeader } from "./reader-header";
 import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
-import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
+import { usePageBookmarks } from "./use-page-bookmarks";
 import { usePageDrawing } from "./use-page-drawing";
 import { usePageTurns } from "./use-page-turns";
 import { CLOSED, useSheets } from "./use-sheets";
@@ -49,8 +51,8 @@ type Props = {
 	pageCount: number;
 	/** The pages as shown, for the thumbnails; null until they are open. */
 	pages?: PageRenderer | null;
-	/** Where the shown page's bookmark is found; a page book's page by default. */
-	bookmarkSpan?: PageSpan | null;
+	/** Where a page's bookmark is found; a page book's page by default. */
+	bookmarkSpanOf?: (page: number) => PageSpan | null;
 	zoom: PageZoomStore;
 	direction?: Direction;
 	/** The spread shown, when double page shows two. */
@@ -80,7 +82,7 @@ export function PageChrome({
 	pageOf,
 	pageCount,
 	pages = null,
-	bookmarkSpan = pageSpan(page),
+	bookmarkSpanOf = pageSpan,
 	zoom,
 	direction = "ltr",
 	spread = null,
@@ -103,7 +105,7 @@ export function PageChrome({
 	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
-	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
+	const bookmarks = usePageBookmarks(book.id, bookmarkSpanOf, page, outline.rowsOf);
 	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());
 	const isFree = () => !!view && !sheets.isAnyOpen;
 	useRegisterCommands([
@@ -161,7 +163,7 @@ export function PageChrome({
 				>
 					<PageHints book={book} drawing={drawing} pages={pages} shown={spread ?? [page]} />
 					<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
-						{children}
+						<PageMenuHost bookmarkOf={bookmarks.ofPage}>{children}</PageMenuHost>
 					</PausableView>
 					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} hasText={hasText} />}
 					{status}

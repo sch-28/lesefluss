@@ -112,7 +112,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
 			pages={renderer}
-			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, page)}
+			bookmarkSpanOf={(p) => linkedPageSpan(map ?? null, book.wordCount, p)}
 			zoom={zoom}
 			direction={isScroll ? "ltr" : direction}
 			spread={layout.spread}

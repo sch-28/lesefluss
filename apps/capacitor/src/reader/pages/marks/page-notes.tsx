@@ -14,8 +14,8 @@ import {
 	NOTE_INK,
 	type PageMark,
 } from "./mark-model";
+import { editNote, NOTE_ID } from "./mark-place";
 import { type Bounds, shownBounds } from "./mark-shapes";
-import { editNote, NOTE_ID } from "./mark-tools";
 import { noteBoxStyle } from "./note-box-style";
 import type { PageDrawing } from "./page-drawing";
 

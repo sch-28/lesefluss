@@ -120,7 +120,7 @@ describe("bookmark queries", () => {
 				"INSERT INTO books (id, title, file_format, size, word_position, word_count, is_active, added_at, deleted, position_unit) VALUES ('comic', 'comic', 'cbz', 0, 11400, 200000, 0, 0, 0, 'page')",
 			)
 			.run();
-		const { pageSpan } = await import("../../../reader/shell/use-page-bookmarks");
+		const { pageSpan } = await import("../../../reader/shell/page-span");
 		const { pageBookmarkRows } = await import("../../../reader/shell/page-bookmark-rows");
 		const twelfth = pageSpan(11);
 		await marks.addBookmark({ bookId: "comic", word: wordPos(twelfth.from) }, 10);

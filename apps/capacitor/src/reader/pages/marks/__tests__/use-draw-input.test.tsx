@@ -2,9 +2,9 @@ import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../../../test/render";
 import type { DrawArbiter } from "../draw-arbiter";
+import { MARKS_SURFACE } from "../draw-surface";
 import { createMarksStore } from "../marks-store";
 import { type PageDrawing, PageDrawingContext } from "../page-drawing";
-import { MARKS_SURFACE } from "../page-marks-layer";
 import { useDrawInput } from "../use-draw-input";
 
 let view: Rendered | undefined;

@@ -6,12 +6,12 @@ import { useDrawInput } from "./marks/use-draw-input";
 import type { PageLinkTarget } from "./page-content";
 import { linkLayerOf } from "./page-links";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
-import { anyTapOf, menuDropOf } from "./page-presses";
+import { anyTapOf } from "./page-presses";
 import type { PageRenderer } from "./page-renderer";
 import { usePageSelect } from "./page-selection";
 import type { PageText } from "./page-text";
 import { PageTextLayer } from "./page-text-layer";
-import { useWordPress } from "./use-word-press";
+import { usePagePresses } from "./use-page-presses";
 
 /**
  * What a view lays over its window-mounted pages, bottom to top: highlights and search hits, marks,
@@ -31,8 +31,9 @@ export function usePageLayers(
 	const links = linkLayerOf(renderer, input.onLink, host);
 	const pins = pinLayerOf(input.pins, host);
 	const draw = useDrawInput(host);
-	const select = usePageSelect(text, host, !!input.pins?.onPlace || !!draw);
-	const press = useWordPress(select.input);
+	const isBusy = !!input.pins?.onPlace || !!draw;
+	const select = usePageSelect(text, host, isBusy);
+	const presses = usePagePresses(host, select, text, { isDrawing: !!draw, isMenuOff: isBusy });
 	return {
 		/** A tap the layers act on themselves (a pin placed or opened, a link, a highlight); true when one did. */
 		tapAt: anyTapOf(pins?.tapAt, links?.tapAt, select.highlights?.tapAt),
@@ -48,8 +49,7 @@ export function usePageLayers(
 				{pins?.over(index)}
 			</CropBox>
 		),
-		press,
-		onContextMenu: menuDropOf(!!draw, !!select.input),
+		...presses,
 		bar: select.bar,
 	};
 }

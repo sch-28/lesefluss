@@ -3,7 +3,7 @@ import { lastAtOrBefore } from "@/pages/reader/use-reader-bookmarks";
 import type { Bookmark, Chapter } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
 import { type PageMap, pageLocator } from "@/services/page-maps/build";
-import type { PageSpan } from "./use-page-bookmarks";
+import type { PageSpan } from "./page-span";
 
 /** A text PDF page's bookmark words: from its first word to the next linked page's; null if unlinked. */
 export function linkedPageSpan(

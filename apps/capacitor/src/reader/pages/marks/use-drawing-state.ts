@@ -2,11 +2,9 @@ import type { PageOptions } from "@lesefluss/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/toast";
 import { DB_MARKS } from "./db-marks";
-import { DEFAULT_DRAW_STYLE, type DrawStyle, DrawStyleSchema } from "./mark-model";
 import { createMarksStore, type MarkResult, type MarksIO } from "./marks-store";
 import type { PageDrawing } from "./page-drawing";
-
-const STYLE_KEY = "lesefluss:draw-style";
+import { useDrawStyle } from "./use-draw-style";
 
 const REFUSALS: Record<Exclude<MarkResult, "done">, string> = {
 	"page-full": "This page holds as many drawings as it can. Erase some to add more.",
@@ -14,24 +12,6 @@ const REFUSALS: Record<Exclude<MarkResult, "done">, string> = {
 };
 const refused = (result: Exclude<MarkResult, "done">) =>
 	toast.warning(REFUSALS[result], { id: "page-marks-full" });
-
-/** The last tool, colour and width, kept on this device. */
-function storedStyle(): DrawStyle {
-	try {
-		const parsed = DrawStyleSchema.safeParse(JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null"));
-		return parsed.success ? parsed.data : DEFAULT_DRAW_STYLE;
-	} catch {
-		return DEFAULT_DRAW_STYLE;
-	}
-}
-
-function keepStyle(style: DrawStyle) {
-	try {
-		localStorage.setItem(STYLE_KEY, JSON.stringify(style));
-	} catch {
-		// without storage the next drawing starts from the default
-	}
-}
 
 /** The book's kept page options: their rotation, and whether its marks are hidden. */
 export type BookPageOptions = { options: PageOptions; change(patch: Partial<PageOptions>): void };
@@ -60,7 +40,7 @@ export function useDrawingState(
 		setHidden(next);
 		pageOptions.change({ marksHidden: next });
 	};
-	const [style, setStyleState] = useState(storedStyle);
+	const { style, change, lendText, giveBack } = useDrawStyle();
 	useEffect(() => () => marks.setLive(null), [marks]);
 	const start = () => {
 		onStart?.();
@@ -72,7 +52,8 @@ export function useDrawingState(
 		marks.setLive(null);
 		marks.forgetHistory();
 		setOn(false);
-	}, [marks]);
+		giveBack();
+	}, [marks, giveBack]);
 	return {
 		marks,
 		rotation,
@@ -82,15 +63,19 @@ export function useDrawingState(
 		canUndo: marks.canUndo(),
 		canRedo: marks.canRedo(),
 		start,
+		startNote(note) {
+			start();
+			lendText();
+			marks.openNote(note);
+			hide(false);
+		},
 		done,
 		setStyle(patch) {
-			const next = { ...style, ...patch };
 			if (patch.tool && patch.tool !== style.tool) {
 				marks.closeNote();
 				marks.pick(null);
 			}
-			setStyleState(next);
-			keepStyle(next);
+			change(patch);
 		},
 		toggleHidden() {
 			marks.closeNote();

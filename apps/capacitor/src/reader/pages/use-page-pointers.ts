@@ -17,7 +17,7 @@ import type { ZoomHold } from "./use-laid-zoom";
 import type { PageDragInput } from "./use-page-drag";
 import { usePageFling } from "./use-page-fling";
 import { usePageWheel } from "./use-page-wheel";
-import type { WordPress } from "./use-word-press";
+import type { WordPress } from "./word-press";
 
 /** A release this long after the last move is a hold, not a fling. */
 const FLING_HOLD_MS = 80;

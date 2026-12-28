@@ -1,7 +1,7 @@
 import type { PointerEvent } from "react";
 import { pagePressesOnly } from "./bar-presses";
 import { isOnButton } from "./page-zones";
-import type { WordPress } from "./use-word-press";
+import type { WordPress } from "./word-press";
 
 type Handler = (event: PointerEvent<HTMLElement>) => void;
 type Handlers = {

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { type Rendered, render } from "@/test/render";
 import type { PageSelectInput } from "../page-selection";
-import { useWordPress, type WordPress } from "../use-word-press";
+import type { Point } from "../page-zoom";
+import { useWordPress } from "../use-word-press";
+import type { WordPress } from "../word-press";
 import { withWordPress } from "../word-press-pointers";
 
 function words(isOnWord = true) {
@@ -24,9 +26,9 @@ function words(isOnWord = true) {
 
 let view: Rendered | undefined;
 let press: WordPress;
-async function mount(select: PageSelectInput | null) {
+async function mount(select: PageSelectInput | null, onHold?: (at: Point) => boolean) {
 	function Probe() {
-		press = useWordPress(select);
+		press = useWordPress(select, onHold);
 		return null;
 	}
 	view = await render(<Probe />);
@@ -184,5 +186,122 @@ describe("a press on a page's words", () => {
 		vi.advanceTimersByTime(LONG_PRESS_MS);
 		expect(select.begin).not.toHaveBeenCalled();
 		expect(handlers.onPointerDown).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("a finger held off every word (LESE-433)", () => {
+	const at = { x: 10, y: 10 };
+	const hold = () => vi.advanceTimersByTime(LONG_PRESS_MS);
+
+	it.each([
+		["a page without words", null],
+		["the empty part of a page with words", words(false)],
+	])("opens the menu on %s, and its later moves and release are no pan or tap", async (_, select) => {
+		const onHold = vi.fn(() => true);
+		await mount(select, onHold);
+		press.down(at, "touch");
+		vi.advanceTimersByTime(LONG_PRESS_MS - 1);
+		expect(onHold).not.toHaveBeenCalled();
+		hold();
+		expect(onHold.mock.calls).toEqual([[at]]);
+		expect(press.move({ x: 90, y: 10 })).toBe(true);
+		expect(press.up({ x: 90, y: 10 }, 0)).toBe(true);
+		press.down(at, "touch");
+		expect(press.up(at, 100), "the next quick press is a tap again").toBe(false);
+	});
+
+	it("selects a word under it instead", async () => {
+		const onHold = vi.fn(() => true);
+		await mount(words(), onHold);
+		press.down(at, "touch");
+		hold();
+		expect(onHold).not.toHaveBeenCalled();
+		expect(press.isOpen()).toBe(true);
+	});
+
+	it("opens nothing while a selection is open: the release closes that, as before", async () => {
+		const onHold = vi.fn(() => true);
+		const select = words();
+		await mount(select, onHold);
+		press.down(at, "touch");
+		hold();
+		press.up(at, 0);
+		select.begin.mockReturnValue(false);
+		press.down({ x: 200, y: 200 }, "touch");
+		hold();
+		expect(press.up({ x: 200, y: 200 }, 900)).toBe(true);
+		expect(onHold).not.toHaveBeenCalled();
+		expect(select.close).toHaveBeenCalledOnce();
+	});
+
+	it("opens nothing past the slop, not even when the finger comes back", async () => {
+		const onHold = vi.fn(() => true);
+		await mount(null, onHold);
+		press.down(at, "touch");
+		expect(press.move({ x: 60, y: 10 })).toBe(false);
+		expect(press.move(at)).toBe(false);
+		hold();
+		expect(onHold).not.toHaveBeenCalled();
+		expect(press.up(at, 900)).toBe(false);
+	});
+
+	it("still opens after a tremble inside the slop", async () => {
+		const onHold = vi.fn(() => true);
+		await mount(null, onHold);
+		press.down(at, "touch");
+		press.move({ x: 13, y: 12 });
+		hold();
+		expect(onHold).toHaveBeenCalledOnce();
+	});
+
+	it.each(["cancel", "up"] as const)("opens nothing after %s", async (end) => {
+		const onHold = vi.fn(() => true);
+		await mount(null, onHold);
+		press.down(at, "touch");
+		if (end === "cancel") press.cancel();
+		else press.up(at, 100);
+		hold();
+		expect(onHold).not.toHaveBeenCalled();
+	});
+
+	it("leaves a hold no menu took (off the page) a press like any other", async () => {
+		await mount(null, () => false);
+		press.down(at, "touch");
+		hold();
+		expect(press.move({ x: 60, y: 10 })).toBe(false);
+		expect(press.up({ x: 60, y: 10 }, 900)).toBe(false);
+	});
+
+	it("is a finger's or a pen's only: a held mouse opens nothing", async () => {
+		const onHold = vi.fn(() => true);
+		await mount(null, onHold);
+		press.down(at, "mouse");
+		hold();
+		expect(onHold).not.toHaveBeenCalled();
+		expect(press.isFingerDown()).toBe(false);
+	});
+
+	it("in the strip, a second finger before the time opens nothing", async () => {
+		const onHold = vi.fn(() => true);
+		await mount(null, onHold);
+		const none = () => {};
+		const strip = withWordPress(
+			{ onPointerDown: none, onPointerMove: none, onPointerUp: none, onPointerCancel: none },
+			press,
+		);
+		const event = (isPrimary: boolean) =>
+			({
+				isPrimary,
+				button: 0,
+				clientX: 10,
+				clientY: 10,
+				pointerType: "touch",
+				target: document.body,
+				nativeEvent: {},
+			}) as never;
+		strip.onPointerDown(event(true));
+		strip.onPointerDown(event(false));
+		hold();
+		expect(onHold).not.toHaveBeenCalled();
 	});
 });

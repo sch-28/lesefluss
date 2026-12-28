@@ -1,6 +1,7 @@
 import type { PageRotation } from "@lesefluss/core";
 import { memo, useSyncExternalStore } from "react";
 import type { PageSize } from "../page-renderer";
+import { MARKS_SURFACE } from "./draw-surface";
 import { marksBox, strokePath } from "./mark-coords";
 import {
 	MARK_COLORS,
@@ -12,9 +13,6 @@ import {
 import { arrowPath, ellipseOf, rectPath } from "./mark-shapes";
 import { usePageDrawingContext } from "./page-drawing";
 import { PageNotes } from "./page-notes";
-
-/** Where a press's page is found under a pointer: the marks layer is on every drawn page. */
-export const MARKS_SURFACE = "data-marks-surface";
 
 type Box = ReturnType<typeof marksBox>;
 
@@ -83,7 +81,6 @@ export function PageMarksLayer({
 	});
 	if (!drawing || !size || size.width <= 0 || size.height <= 0) return null;
 	const kept = drawing.isHidden ? NONE : drawing.marks.marksOn(index);
-	if (!drawing.isOn && kept.length === 0) return null;
 	const marks = live?.hides.size ? kept.filter((mark) => !live.hides.has(mark.id)) : kept;
 	const box = marksBox(size.height / size.width, drawing.rotation);
 	return (
