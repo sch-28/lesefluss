@@ -16,6 +16,7 @@ import {
 	Waves,
 	Wind,
 } from "lucide-react";
+import { isMusic } from "@/services/ambience/plan";
 
 type SoundLook = {
 	name: string;
@@ -72,10 +73,30 @@ export const STARTER_MIXES: StarterMix[] = [
 	{ name: "Deep focus", layers: { "brown-noise": 0.6 } },
 ];
 
-export function isSameLayers(a: AmbienceMix["layers"], b: AmbienceMix["layers"]): boolean {
+const isMusicKey = (id: string) => isMusic(id as AmbienceLayerId);
+
+const isEqual = (a: AmbienceMix["layers"], b: AmbienceMix["layers"]) => {
 	const ids = Object.keys(a);
 	return ids.length === Object.keys(b).length && ids.every((id) => a[id] === b[id]);
+};
+
+const pick = (layers: AmbienceMix["layers"], isWanted: (id: string) => boolean) =>
+	Object.fromEntries(Object.entries(layers).filter(([id]) => isWanted(id)));
+
+/** A starter mix keeps the piano as it is, on or off, so it plays no part here. */
+export function isSameLayers(a: AmbienceMix["layers"], b: AmbienceMix["layers"]): boolean {
+	const others = (layers: AmbienceMix["layers"]) => pick(layers, (id) => !isMusicKey(id));
+	return isEqual(others(a), others(b));
 }
+
+export const isSameMix = (a: AmbienceMix, b: AmbienceMix): boolean =>
+	a.master === b.master && isEqual(a.layers, b.layers);
+
+/** The mix a starter mix's tap gives: the volume and the piano stay. */
+export const withStarter = (mix: AmbienceMix, starter: StarterMix): AmbienceMix => ({
+	...mix,
+	layers: { ...pick(mix.layers, isMusicKey), ...starter.layers },
+});
 
 type Layers = readonly { id: AmbienceLayerId; volume: number }[];
 

@@ -15,7 +15,7 @@ import { uniqueName } from "@/utils/unique-name";
 import { ActionSheet } from "../action-sheet";
 import { NameDialog } from "../name-dialog";
 import { toast } from "../toast";
-import { isSameLayers, STARTER_MIXES, suggestedMixName } from "./sounds";
+import { isSameMix, STARTER_MIXES, suggestedMixName } from "./sounds";
 import type { AmbienceMixer } from "./use-ambience-mix";
 
 const LIMIT_MESSAGE = `You have ${SAVED_MIX_LIMIT} saved mixes. Delete one to save another.`;
@@ -154,8 +154,7 @@ export function SavedMixChip({
 	actions: SavedMixActions;
 }) {
 	const [isMenuOpen, setMenuOpen] = useState(false);
-	const isCurrent =
-		saved.mix.master === current.master && isSameLayers(saved.mix.layers, current.layers);
+	const isCurrent = isSameMix(saved.mix, current);
 	return (
 		<div
 			ref={actions.newestId === saved.id ? scrollToChip : undefined}

@@ -24,7 +24,7 @@ const isError = (status: LayerStatus | undefined): status is LoadError =>
 export function useAmbienceMix() {
 	const { updateSetting, replaceAll } = useAutoSaveSettings();
 	const { isRunning, mix: saved } = useSavedAmbience();
-	const { statuses, isVoiceOn } = useAmbienceState();
+	const { statuses, isVoiceOn, piano } = useAmbienceState();
 	const [draft, setDraft] = useState<AmbienceMix | null>(null);
 	const [refused, setRefused] = useState<LoadErrors>({});
 	const [isAskedForSound, setAskedForSound] = useState(false);
@@ -102,8 +102,14 @@ export function useAmbienceMix() {
 		layers,
 		recordedCount: Math.min(recordedCount, MAX_RECORDED_LAYERS),
 		hasNoise: layers.some(({ id }) => isNoise(id)),
+		hasMusic: layers.some(({ id }) => isMusic(id)),
 		isFull,
 		isVoiceOn,
+		/** The piano piece heard now; null under read-aloud, at volume 0 and while it loads. */
+		playingPiece:
+			isRunning && !isVoiceOn && mix.master > 0 && statuses.piano === "playing"
+				? piano.piece
+				: null,
 		/** The sounds tapped so far, last first. */
 		tapped,
 		isLoading: (id: AmbienceLayerId) => statuses[id] === "loading",
@@ -131,6 +137,11 @@ export function useAmbienceMix() {
 			// Piano waits in the mix for its download; no failure takes it out again.
 			if (!isMusic(id)) justAdded.current.add(id);
 			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME), { isStarting: true });
+		},
+		/** What a download's tap does to the mix: piano is in it, and it plays. */
+		startPiano() {
+			const isIn = mix.layers.piano !== undefined;
+			save(isIn ? mix : withAmbienceLayer(mix, "piano", NEW_LAYER_VOLUME), { isStarting: true });
 		},
 		applyMix(next: AmbienceMix) {
 			justAdded.current.clear();

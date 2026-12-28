@@ -90,10 +90,11 @@ Shown to users as **Ambient sound**.
 Looping background sounds under an open book. It plays only while a book is open in the foreground, and keeps silent under [read aloud](#read-aloud), playing or paused, and under a session pause. Started or stopped stays on the device; what plays is the *mix*, which syncs with the settings.
 
 - **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix. Adding a sound or picking a mix while ambience is stopped starts it; an empty mix cannot be started.
-- **Layer**: one sound in a mix, a recorded loop or a generated noise. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
+- **Layer**: one sound in a mix: a recorded loop, a generated noise or the piano. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
 - **Master volume**: shown as "Volume".
-- **Starter mix**: a mix the app ships with. Picking one replaces the layers and keeps the master volume.
-- **Saved mix**: a mix the reader named and kept. Each is its own synced row, so mixes saved on two devices both stay.
+- **Starter mix**: a mix the app ships with. Picking one replaces the other layers and keeps the piano and the master volume; it shows as selected with or without the piano.
+- **Piano**: one layer that plays short classical pieces one after another. The pieces are downloaded on demand and kept on the device; a mix with Piano stays as it is on a device without them, and the other sounds play.
+- **Saved mix**: a mix the reader named and kept. Picking one restores it exactly, with or without the piano. Each is its own synced row, so mixes saved on two devices both stay.
 
 ### Browse mode
 

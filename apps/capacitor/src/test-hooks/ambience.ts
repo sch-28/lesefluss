@@ -1,6 +1,7 @@
 import type { AmbienceLayerId } from "@lesefluss/core";
 import type { CreateEngine, LayerStatus } from "../services/ambience/engine";
 import type { PianoState } from "../services/ambience/piano";
+import type { PianoPiece } from "../services/ambience/pieces";
 import type { AmbiencePlan } from "../services/ambience/plan";
 
 /**
@@ -22,8 +23,13 @@ export type E2EAmbienceDriver = {
 type FakeWindow = {
 	__lesefluss_e2e_fakeAmbience?: boolean;
 	__lesefluss_e2e_ambience?: E2EAmbienceDriver;
+	__lesefluss_e2e_pieces?: PianoPiece[];
 };
 const fakeWindow = () => window as unknown as FakeWindow;
+
+/** The piano pieces a browser test sets before the app loads, in place of the manifest's. */
+export const testPieces = (): PianoPiece[] | null =>
+	(typeof window !== "undefined" && fakeWindow().__lesefluss_e2e_pieces) || null;
 
 export const isFakeAmbienceRequested = () => fakeWindow().__lesefluss_e2e_fakeAmbience === true;
 

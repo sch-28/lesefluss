@@ -1,16 +1,19 @@
-import type { AmbienceLayerId, AmbienceMix } from "@lesefluss/core";
+import { AMBIENCE_MUSIC_IDS, type AmbienceLayerId, type AmbienceMix } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Slider } from "@lesefluss/ui/slider";
 import { cn } from "@lesefluss/ui/utils";
 import { CircleAlert, Loader2, Plus, X } from "lucide-react";
-import { type ReactNode, useId } from "react";
-import { countsToCap, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
+import { useId, useSyncExternalStore } from "react";
+import { getMusicState, isMusicSupported, subscribeMusic } from "@/services/ambience/music";
+import { countsToCap, isMusic, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { formatPercent } from "@/utils/format-percent";
-import { SECTION_TITLE } from "../section-header";
+import { MixerSection } from "./mixer-section";
+import { MusicLine } from "./music-line";
+import { type MusicPresence, musicPresence } from "./music-view";
 import { SavedMixChip, useSavedMixActions } from "./saved-mixes";
-import { isSameLayers, SOUND_GROUPS, SOUND_LOOKS, STARTER_MIXES } from "./sounds";
+import { isSameLayers, SOUND_GROUPS, SOUND_LOOKS, STARTER_MIXES, withStarter } from "./sounds";
 import type { LoadError, AmbienceMixer as Mixer } from "./use-ambience-mix";
 import { useSteadyChips } from "./use-steady-chips";
 
@@ -43,29 +46,6 @@ function VolumeSlider({
 	);
 }
 
-function MixerSection({
-	title,
-	aside,
-	children,
-}: {
-	title: string;
-	aside?: ReactNode;
-	children: ReactNode;
-}) {
-	const titleId = useId();
-	return (
-		<section aria-labelledby={titleId} className="flex flex-col gap-2">
-			<div className="flex items-baseline justify-between gap-3">
-				<h3 id={titleId} className={SECTION_TITLE}>
-					{title}
-				</h3>
-				{aside}
-			</div>
-			{children}
-		</section>
-	);
-}
-
 /** The row goes with its button, so focus moves on first: to a neighbour's, or the sound's chip. */
 function focusAfterRow(button: HTMLElement, id: AmbienceLayerId) {
 	const row = button.closest("li");
@@ -81,15 +61,24 @@ const ROW_ERRORS: Record<LoadError, string> = {
 	failed: "Couldn't load",
 };
 
+/** Why the piano is silent; a state, not a fault, so in the muted colour. */
+const musicNote = (presence: MusicPresence): string | null => {
+	if (presence === "missing") return "Not on this device";
+	if (presence === "downloading") return "Downloading";
+	return presence === null ? "Not available here" : null;
+};
+
 function SoundRow({
 	id,
 	volume,
 	mixer,
+	hint,
 	onRemove,
 }: {
 	id: AmbienceLayerId;
 	volume: number;
 	mixer: Mixer;
+	hint: string | null;
 	onRemove: () => void;
 }) {
 	const { name, icon: Icon } = SOUND_LOOKS[id];
@@ -105,6 +94,7 @@ function SoundRow({
 				<div className="flex items-baseline gap-2 sm:w-28 sm:shrink-0 sm:flex-col sm:gap-0">
 					<span className="shrink-0 text-sm">{name}</span>
 					{error && <span className="truncate text-warning text-xs">{ROW_ERRORS[error]}</span>}
+					{hint && !error && <span className="truncate text-muted-foreground text-xs">{hint}</span>}
 				</div>
 				<div className="flex h-5 flex-1 items-center">
 					<VolumeSlider
@@ -137,11 +127,13 @@ function SoundChip({
 	id,
 	noteId,
 	mixer,
+	className,
 	onTap,
 }: {
 	id: AmbienceLayerId;
 	noteId: string;
 	mixer: Mixer;
+	className?: string;
 	onTap: () => void;
 }) {
 	const { name, chipName, icon: Icon } = SOUND_LOOKS[id];
@@ -156,7 +148,7 @@ function SoundChip({
 			disabled={isCapped}
 			aria-busy={isLoading || undefined}
 			aria-describedby={error || isCapped ? noteId : undefined}
-			className={cn("min-w-0 justify-center gap-1 px-1", error && "text-warning")}
+			className={cn("min-w-0 justify-center gap-1 px-1", error && "text-warning", className)}
 			onClick={onTap}
 		>
 			{isLoading ? <Loader2 className="animate-spin" /> : error ? <CircleAlert /> : <Icon />}
@@ -170,12 +162,15 @@ function errorText(name: string, error: LoadError, isInMix: boolean): string {
 	return isInMix ? `${name} couldn't load.` : `${name} couldn't load. Tap it to try again.`;
 }
 
-function noteOf(mixer: Mixer): string | null {
+function noteOf(mixer: Mixer, hasMusicGroup: boolean): string | null {
 	const notes: string[] = [];
 	if (mixer.isAskedForSound) notes.push("Pick a mix or a sound to start.");
-	if (mixer.isFull)
-		notes.push("Your mix is full. Turn one off to add another; noise can always be added.");
-	for (const id of [...mixer.tapped, ...SOUND_GROUPS.flatMap((group) => group.ids)]) {
+	if (mixer.isFull) {
+		const free = hasMusicGroup ? "noise and piano" : "noise";
+		notes.push(`Your mix is full. Turn one off to add another; ${free} can always be added.`);
+	}
+	const ids = [...SOUND_GROUPS.flatMap((group) => group.ids), ...AMBIENCE_MUSIC_IDS];
+	for (const id of [...mixer.tapped, ...ids]) {
 		const error = mixer.errorOf(id);
 		const isInMix = mixer.mix.layers[id] !== undefined;
 		// Under read-aloud nothing is loaded, so a sound out of the mix cannot be tried again.
@@ -186,18 +181,33 @@ function noteOf(mixer: Mixer): string | null {
 	return notes.join(" ") || null;
 }
 
+/** Not the whole music state: the mixer must not render again for every chunk of a download. */
+const useMusicPresence = () =>
+	useSyncExternalStore(subscribeMusic, () => musicPresence(getMusicState(), isMusicSupported()));
+
 /** Volume, mixes and sounds: the same in the reader's sheet and in Settings. */
 export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	const noteId = useId();
 	const { mix, layers } = mixer;
-	const note = noteOf(mixer);
+	const presence = useMusicPresence();
+	const note = noteOf(mixer, presence !== null);
 	const saved = useSavedMixActions(mixer);
 	const steady = useSteadyChips();
 	const applyMix = (next: AmbienceMix) => {
 		steady.release();
 		mixer.applyMix(next);
 	};
-	const count = `${mixer.recordedCount} of ${MAX_RECORDED_LAYERS}${mixer.hasNoise ? " + noise" : ""}`;
+	const tap = (id: AmbienceLayerId) => {
+		steady.hold();
+		mixer.toggleLayer(id);
+	};
+	const count = [
+		`${mixer.recordedCount} of ${MAX_RECORDED_LAYERS}`,
+		mixer.hasNoise && "noise",
+		mixer.hasMusic && "piano",
+	]
+		.filter(Boolean)
+		.join(" + ");
 	const isPaused = mixer.isRunning && mixer.isVoiceOn;
 	return (
 		<div
@@ -259,7 +269,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 						<FilterChip
 							key={starter.name}
 							selected={isSameLayers(mix.layers, starter.layers)}
-							onClick={() => applyMix({ ...mix, layers: starter.layers })}
+							onClick={() => applyMix(withStarter(mix, starter))}
 						>
 							{starter.name}
 						</FilterChip>
@@ -284,6 +294,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 									id={id}
 									volume={volume}
 									mixer={mixer}
+									hint={isMusic(id) ? musicNote(presence) : null}
 									onRemove={() => {
 										steady.release();
 										mixer.toggleLayer(id);
@@ -299,20 +310,28 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 				</div>
 			</MixerSection>
 
+			<MusicLine
+				playing={mixer.playingPiece}
+				chip={
+					<SoundChip
+						id="piano"
+						noteId={noteId}
+						mixer={mixer}
+						className="shrink-0 px-4"
+						onTap={() => tap("piano")}
+					/>
+				}
+				onDownload={() => {
+					steady.hold();
+					mixer.startPiano();
+				}}
+			/>
+
 			{SOUND_GROUPS.map((group) => (
 				<MixerSection key={group.title} title={group.title}>
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(max(6.75rem,22%),1fr))] gap-2">
 						{group.ids.map((id) => (
-							<SoundChip
-								key={id}
-								id={id}
-								noteId={noteId}
-								mixer={mixer}
-								onTap={() => {
-									steady.hold();
-									mixer.toggleLayer(id);
-								}}
-							/>
+							<SoundChip key={id} id={id} noteId={noteId} mixer={mixer} onTap={() => tap(id)} />
 						))}
 					</div>
 				</MixerSection>

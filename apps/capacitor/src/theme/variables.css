@@ -197,7 +197,7 @@ body.sidebar-collapsed {
 }
 /* Both themes draw --muted in the popover's own colour, so on a sheet these controls had no shape.
  * The chip's edge is an outline: its focus ring is a box-shadow. A chip with its own border keeps that. */
-:is(.theme-sepia, .high-contrast) [data-slot="slider-track"] {
+:is(.theme-sepia, .high-contrast) :is([data-slot="slider-track"], [data-slot="progress"]) {
 	background-color: var(--border);
 }
 :is(.theme-sepia, .high-contrast) .chip:not(.chip-selected, .border) {

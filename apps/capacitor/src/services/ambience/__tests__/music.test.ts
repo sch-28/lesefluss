@@ -22,6 +22,8 @@ vi.mock("../music-store", async (original) => ({
 	readPieceRange: (piece: PianoPiece, offset: number, length: number) =>
 		(fake.store as ReturnType<typeof memoryStore>).readRange(`${piece.hash}.mp3`, offset, length),
 }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("../../../components/toast", () => ({ toast }));
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => fake.free }));
 
 type Music = typeof import("../music");
@@ -88,6 +90,8 @@ beforeEach(async () => {
 		all.map((entry) => [fileOf(entry), () => new Response(entry.bytes as BodyInit)]),
 	);
 	server.requests = [];
+	toast.success.mockClear();
+	toast.error.mockClear();
 	vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
 		const path = new URL(url).pathname;
 		server.requests.push(path);
@@ -552,7 +556,98 @@ describe("removing the pieces", () => {
 		store.remove = async () => {
 			throw new Error("locked");
 		};
-		await music.removeMusic();
-		expect(music.getMusicState()).toMatchObject({ error: "failed", bytesPresent: 600 });
+		expect(await music.removeMusic()).toBe(false);
+		expect(music.getMusicState()).toMatchObject({ error: null, bytesPresent: 600 });
+	});
+
+	it("says that a download needs a connection when the pieces go without one", async () => {
+		await music.startMusicDownload();
+		Object.assign(server, { index: offline });
+		await music.checkMusic();
+		expect(await music.removeMusic()).toBe(true);
+		expect(music.getMusicState()).toMatchObject({ error: "needs-connection", bytesPresent: 0 });
+	});
+
+	it("takes back what an earlier download failed with once all is gone", async () => {
+		server.files.delete(fileOf(c));
+		await music.startMusicDownload();
+		expect(music.getMusicState()).toMatchObject({ error: "failed", bytesPresent: 300 });
+		expect(await music.removeMusic()).toBe(true);
+		expect(music.getMusicState()).toMatchObject({ error: null, bytesPresent: 0 });
+	});
+});
+
+describe("a cancel before the catalog answers", () => {
+	it("keeps the reason of the failed try before it, so it can be tried again", async () => {
+		await music.checkMusic();
+		Object.assign(server, { index: offline });
+		await music.startMusicDownload();
+		expect(music.getMusicState().error).toBe("needs-connection");
+		let fail!: (err: Error) => void;
+		const held = new Promise<Response>((_, reject) => {
+			fail = reject;
+		});
+		Object.assign(server, { index: () => held });
+		const again = music.startMusicDownload();
+		expect(music.getMusicState().error).toBeNull();
+		music.cancelMusicDownload();
+		fail(new TypeError("aborted"));
+		await again;
+		expect(music.getMusicState()).toMatchObject({ run: null, error: "needs-connection" });
+	});
+});
+
+describe("how a download's end is told", () => {
+	it("says it in a toast while no mixer is open", async () => {
+		await music.startMusicDownload();
+		expect(toast.success.mock.calls).toEqual([["Piano pieces are on this device"]]);
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["needs a connection", () => Object.assign(server, { index: offline })],
+		["couldn't download", () => server.files.clear()],
+	])("names the reason: %s", async (reason, breakIt) => {
+		breakIt();
+		await music.startMusicDownload();
+		expect(toast.error.mock.calls).toEqual([[`Piano pieces: ${reason}`]]);
+		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	it("says nothing after a cancel", async () => {
+		server.files.set(fileOf(a), (signal) => openBody(a.bytes.slice(0, 10), signal).response);
+		const done = music.startMusicDownload();
+		await vi.waitFor(() => expect(music.getMusicState().run?.doneBytes).toBe(10));
+		music.cancelMusicDownload();
+		await done;
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it("a listener that is no mixer, like the engine, does not keep the toast away", async () => {
+		music.subscribeMusic(() => {});
+		await music.startMusicDownload();
+		expect(toast.success).toHaveBeenCalledOnce();
+	});
+
+	it("fails when the catalog answers but serves no piece", async () => {
+		server.serve({ files: [] });
+		await music.startMusicDownload();
+		expect(music.getMusicState()).toMatchObject({ error: "failed", run: null });
+	});
+});
+
+describe("what the first check knows", () => {
+	it("counts every piece until the catalog has said what it serves", async () => {
+		expect(music.getMusicState()).toMatchObject({ hasChecked: false, pieceCount: 3 });
+		server.serve({ files: [a.piece.hash, b.piece.hash] });
+		await music.checkMusic();
+		expect(music.getMusicState()).toMatchObject({ hasChecked: true, pieceCount: 2 });
+	});
+
+	it("ends also without an answer", async () => {
+		server.index = offline;
+		await music.checkMusic();
+		expect(music.getMusicState()).toMatchObject({ hasChecked: true, availability: "unavailable" });
 	});
 });

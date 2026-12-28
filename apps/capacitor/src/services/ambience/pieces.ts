@@ -1,4 +1,8 @@
+import { testPieces } from "../../test-hooks/ambience";
 import manifest from "./pieces.json";
+
+/** Off, the app ships without piano music: no Music group, no download. */
+export const IS_PIANO_ON: boolean = true;
 
 /** One piano recording, served by the catalog as `/music/<hash>.mp3`. */
 export interface PianoPiece {
@@ -28,8 +32,13 @@ export interface PianoPiece {
 /** Every piece in the manifest, written by scripts/build-music.mjs. */
 export const PIECE_CANDIDATES: PianoPiece[] = manifest.pieces;
 
-/** What the app offers and credits: nothing while the manifest is a draft. */
-export const PIANO_PIECES = manifest.draft ? [] : PIECE_CANDIDATES;
+/** Nothing while piano is off or the manifest is a draft. */
+export const offeredPieces = (isOn: boolean, isDraft: boolean): PianoPiece[] =>
+	isOn && !isDraft ? PIECE_CANDIDATES : [];
+
+/** What the app offers and credits. */
+export const PIANO_PIECES =
+	(import.meta.env.DEV ? testPieces() : null) ?? offeredPieces(IS_PIANO_ON, manifest.draft);
 
 export function pieceCredit(piece: PianoPiece): string {
 	const published = piece.publisher ? `, published by ${piece.publisher}` : "";

@@ -1,0 +1,91 @@
+import { MUSIC_ERRORS, type MusicState } from "@/services/ambience/music";
+import { PIANO_PIECES, type PianoPiece } from "@/services/ambience/pieces";
+import { formatBytePair } from "@/utils/format-bytes";
+
+/** What the rest of the mixer has to know of the music; `null` hides the Music group. */
+export type MusicPresence = "unknown" | "missing" | "downloading" | "here" | null;
+
+export type MusicAside =
+	| { kind: "run"; amount: string | null; isCancelling: boolean }
+	| { kind: "rest"; bytes: number }
+	| { kind: "retry" };
+
+export type MusicAction =
+	| { kind: "download"; bytes: number; isDisabled: boolean }
+	| { kind: "retry" }
+	| { kind: "skip"; isDisabled: boolean };
+
+export type MusicView = {
+	/** Piano can be turned on and off: a piece is here. */
+	hasChip: boolean;
+	/** The piece heard now, or how many there are. */
+	title: string;
+	reason: string | null;
+	/** Of a running download, in percent. */
+	progress: number | null;
+	aside: MusicAside | null;
+	action: MusicAction | null;
+};
+
+const calmPieces = (count: number) => `${count} calm ${count === 1 ? "piece" : "pieces"}`;
+
+export const pieceTitle = ({ composer, title }: PianoPiece) =>
+	`${composer.split(" ").at(-1)}: ${title}`;
+
+export function musicPresence(music: MusicState, isSupported: boolean): MusicPresence {
+	if (!isSupported) return null;
+	if (music.pieces.length > 0) return "here";
+	if (music.run) return "downloading";
+	// A download that failed offline leaves no index, yet its line has to say so.
+	if (music.error || music.availability !== "unavailable") return "missing";
+	return music.hasChecked ? null : "unknown";
+}
+
+/** The Music group for what is on the device, what a download does and what is heard. */
+export function musicView(
+	music: MusicState,
+	isSupported: boolean,
+	playing: PianoPiece | null,
+): MusicView | null {
+	const presence = musicPresence(music, isSupported);
+	if (!presence) return null;
+	const { pieces, pieceCount, bytesMissing, run } = music;
+	const hasChip = presence === "here";
+	const isPartial = pieces.length < pieceCount;
+	return {
+		hasChip,
+		title: hasChip
+			? playing
+				? pieceTitle(playing)
+				: isPartial
+					? `${pieces.length} of ${pieceCount} pieces`
+					: calmPieces(pieceCount)
+			: calmPieces(pieceCount),
+		reason: !run && music.error ? MUSIC_ERRORS[music.error] : null,
+		progress: run ? (run.doneBytes / Math.max(1, run.totalBytes)) * 100 : null,
+		aside: run
+			? {
+					kind: "run",
+					amount: run.totalBytes > 0 ? formatBytePair(run.doneBytes, run.totalBytes) : null,
+					isCancelling: run.isCancelling,
+				}
+			: hasChip && isPartial && music.hasChecked
+				? bytesMissing > 0
+					? { kind: "rest", bytes: bytesMissing }
+					: { kind: "retry" }
+				: null,
+		action: hasChip
+			? playing && { kind: "skip", isDisabled: pieces.length < 2 }
+			: run
+				? null
+				: music.error
+					? { kind: "retry" }
+					: presence === "unknown"
+						? {
+								kind: "download",
+								bytes: PIANO_PIECES.reduce((sum, piece) => sum + piece.bytes, 0),
+								isDisabled: true,
+							}
+						: { kind: "download", bytes: bytesMissing, isDisabled: false },
+	};
+}

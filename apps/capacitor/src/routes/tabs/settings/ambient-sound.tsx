@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AudioWaveform } from "lucide-react";
 import { AmbienceMixer } from "@/components/ambience/ambience-mixer";
+import { RemovePiecesRow } from "@/components/ambience/remove-pieces-row";
 import { StartStopButton } from "@/components/ambience/start-stop-button";
 import { useAmbienceMix } from "@/components/ambience/use-ambience-mix";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -26,6 +27,7 @@ function AmbientSoundSettings() {
 				<div className="bg-background pt-4">
 					<AmbienceMixer mixer={mixer} />
 				</div>
+				<RemovePiecesRow />
 			</PageBody>
 		</div>
 	);

@@ -89,9 +89,9 @@ describe("sliders and chips on a sheet (LESE-431)", () => {
 	const tokens = read("../../../../../packages/ui/src/styles/tokens.css");
 
 	it("keep a visible shape where the theme's muted fill is the sheet's own colour", () => {
-		expect(block(variables, `${THEMES} [data-slot="slider-track"]`)).toMatch(
-			/background-color:\s*var\(--border\)/,
-		);
+		expect(
+			block(variables, `${THEMES} :is([data-slot="slider-track"], [data-slot="progress"])`),
+		).toMatch(/background-color:\s*var\(--border\)/);
 		expect(block(variables, `${THEMES} .chip:not(.chip-selected, .border)`)).toMatch(
 			/outline:\s*1px solid var\(--border\)/,
 		);

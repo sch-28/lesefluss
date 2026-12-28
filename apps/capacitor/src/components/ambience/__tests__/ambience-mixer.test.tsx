@@ -8,7 +8,7 @@ import { click, render } from "@/test/render";
 const row = vi.hoisted(() => ({
 	listeners: new Set<() => void>(),
 	settings: { ambienceMix: null as string | null, ambienceOn: true },
-	audio: { statuses: {}, isVoiceOn: false } as unknown,
+	audio: { statuses: {}, isVoiceOn: false, piano: { piece: null, failed: [] } } as unknown,
 	writes: [] as [string, unknown][],
 	previews: [] as unknown[],
 	saved: [] as SavedMix[],
@@ -101,7 +101,7 @@ const store = (layers: Record<string, number>) => {
 };
 const report = (statuses: AmbienceState["statuses"], isVoiceOn = false) =>
 	act(async () => {
-		row.audio = { statuses, isVoiceOn };
+		row.audio = { statuses, isVoiceOn, piano: { piece: null, failed: [] } };
 		emit();
 	});
 const sliderOf = (container: HTMLElement, name: string) => {
@@ -113,7 +113,7 @@ const note = (container: HTMLElement) => container.querySelector("[role=status]"
 
 beforeEach(() => {
 	row.settings = { ambienceMix: null, ambienceOn: true };
-	row.audio = { statuses: {}, isVoiceOn: false };
+	row.audio = { statuses: {}, isVoiceOn: false, piano: { piece: null, failed: [] } };
 	row.writes = [];
 	row.previews = [];
 	row.saved = [];
@@ -214,6 +214,51 @@ describe("ambience mixer", () => {
 		await act(async () => mixer.toggleLayer("piano"));
 		await report({ piano: status });
 		expect(stored().layers).toEqual({ piano: 0.5 });
+	});
+
+	it("alone in the mix the piano starts, stops, is saved and leaves the mix empty", async () => {
+		store({ piano: 0.5 });
+		const view = await render(<Mixer />);
+		await click(view.getButton("Stop ambient sound"));
+		expect(row.settings.ambienceOn).toBe(false);
+		await click(view.getButton("Start ambient sound"));
+		expect(row.settings.ambienceOn).toBe(true);
+		await click(view.getButton("Save mix"));
+		expect(field().value).toBe("Piano");
+		await press("Save");
+		expect(row.saved).toMatchObject([{ name: "Piano", mix: { layers: { piano: 0.5 } } }]);
+		await click(view.getButton("Turn off Piano"));
+		expect(view.text()).toContain("Your mix is empty.");
+		expect(row.settings.ambienceOn).toBe(false);
+	});
+
+	it("names the piano's piece only while it is heard, and a retry keeps the piano's volume", async () => {
+		store({ piano: 0.2 });
+		let mixer!: ReturnType<typeof useAmbienceMix>;
+		const Probe = () => {
+			mixer = useAmbienceMix();
+			return null;
+		};
+		await render(<Probe />);
+		const piece = { id: "aria" };
+		const play = (isVoiceOn: boolean) =>
+			act(async () => {
+				row.audio = { statuses: { piano: "playing" }, isVoiceOn, piano: { piece, failed: [] } };
+				emit();
+			});
+		await play(false);
+		expect(mixer.playingPiece).toBe(piece);
+		await play(true);
+		expect(mixer.playingPiece).toBeNull();
+		await play(false);
+		await act(async () => mixer.saveMaster(0));
+		expect(mixer.playingPiece).toBeNull();
+		await act(async () => mixer.saveMaster(0.5));
+		await act(async () => mixer.stop());
+		expect(mixer.playingPiece).toBeNull();
+		await act(async () => mixer.startPiano());
+		expect(mixer.playingPiece).toBe(piece);
+		expect(stored().layers).toEqual({ piano: 0.2 });
 	});
 
 	it("a tapped sound that cannot load is out of the mix again, with the reason", async () => {

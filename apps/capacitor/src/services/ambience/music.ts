@@ -1,3 +1,4 @@
+import { toast } from "../../components/toast";
 import { createRunStore } from "../../pages/library/run-store";
 import { log } from "../../utils/log";
 import { writeOriginal } from "../originals";
@@ -21,13 +22,17 @@ export type MusicState = {
 	 */
 	availability: "unavailable" | "not-downloaded" | "partly" | "downloaded";
 	isChecking: boolean;
+	/** The catalog was asked once, whatever it answered. */
+	hasChecked: boolean;
 	/** The pieces on the device, in manifest order. */
 	pieces: readonly PianoPiece[];
 	bytesPresent: number;
-	/** What a download would fetch now. */
+	/** How many there are with the ones a download would fetch. */
+	pieceCount: number;
+	/** What a download would fetch now; 0 while the catalog has not answered. */
 	bytesMissing: number;
 	run: { doneBytes: number; totalBytes: number; isCancelling: boolean } | null;
-	/** Why the last download or removal ended early; null after a cancel. */
+	/** Why there is no more here: how the last download ended early, or a removal without a connection. */
 	error: MusicErrorKind | null;
 };
 
@@ -35,7 +40,9 @@ const KEY = "piano";
 const runs = createRunStore<MusicState>({
 	availability: "unavailable",
 	isChecking: false,
+	hasChecked: false,
 	pieces: [],
+	pieceCount: PIANO_PIECES.length,
 	bytesPresent: 0,
 	bytesMissing: 0,
 	run: null,
@@ -48,16 +55,30 @@ export const subscribeMusic = runs.subscribe;
 /** The state for a component; counts as watched while it is mounted. */
 export const useMusicState = () => runs.useRun(KEY);
 
+export const isMusicSupported = () => PIANO_PIECES.length > 0 && musicStore() !== null;
+
+export const MUSIC_ERRORS: Record<MusicErrorKind, string> = {
+	"needs-connection": "Needs a connection",
+	"not-enough-space": "Not enough space",
+	failed: "Couldn't download",
+};
+
+/** How a download that was not cancelled ended. */
+export const musicOutcome = (error: MusicErrorKind | null) =>
+	error ? `Piano pieces: ${MUSIC_ERRORS[error].toLowerCase()}` : "Piano pieces are on this device";
+
 const patch = (next: Partial<MusicState>) => runs.set(KEY, { ...runs.get(KEY), ...next });
 
 /** The last check's answer; null when it got none. */
 let index: MusicIndex | null = null;
+/** Why the last check got no answer. */
+let indexError: unknown = null;
 let checking: Promise<void> | null = null;
 let running: Promise<void> | null = null;
 let runSignal: AbortSignal | null = null;
 /** Download was tapped while a cancelled run still ends. */
 let isRestartQueued = false;
-let removing: Promise<void> | null = null;
+let removing: Promise<boolean> | null = null;
 
 const bytesOf = (pieces: readonly PianoPiece[]) =>
 	pieces.reduce((sum, piece) => sum + piece.bytes, 0);
@@ -100,6 +121,7 @@ async function readFiles(): Promise<void> {
 	patch({
 		availability: availabilityOf(pieces, missing),
 		pieces,
+		pieceCount: index ? pieces.length + missing.length : PIANO_PIECES.length,
 		bytesPresent: bytesOf(pieces),
 		bytesMissing: bytesOf(missing),
 	});
@@ -124,10 +146,11 @@ let asks = 0;
 let lastApplied = 0;
 
 /** An answer that arrives after the one to a later question is out of date. */
-function applyIndex(ask: number, next: MusicIndex | null): void {
+function applyIndex(ask: number, next: MusicIndex | null, err: unknown = null): void {
 	if (ask < lastApplied) return;
 	lastApplied = ask;
 	index = next;
+	indexError = err;
 }
 
 /** Asks the catalog what it serves and drops what it took back. */
@@ -136,7 +159,7 @@ async function askCatalog(store: OriginalsBackend, signal?: AbortSignal): Promis
 	try {
 		applyIndex(ask, await fetchMusicIndex(signal));
 	} catch (err) {
-		if (!signal?.aborted) applyIndex(ask, null);
+		if (!signal?.aborted) applyIndex(ask, null, err);
 		throw err;
 	}
 	for (const piece of PIANO_PIECES.filter(isWithdrawn)) await dropFile(store, pieceFileName(piece));
@@ -159,7 +182,7 @@ async function check(): Promise<void> {
 		await askCatalog(store).catch((err) => log.warn("music", "no answer from the catalog:", err));
 		await readFiles();
 	} finally {
-		patch({ isChecking: false });
+		patch({ isChecking: false, hasChecked: true });
 	}
 }
 
@@ -175,6 +198,7 @@ export function startMusicDownload(): Promise<void> {
 	if (!store || PIANO_PIECES.length === 0) return Promise.resolve();
 	const { signal } = runs.begin(KEY);
 	runSignal = signal;
+	const before = getMusicState().error;
 	patch({
 		run: { doneBytes: 0, totalBytes: getMusicState().bytesMissing, isCancelling: false },
 		error: null,
@@ -185,12 +209,25 @@ export function startMusicDownload(): Promise<void> {
 			log.warn("music", "download ended early:", err);
 			return err instanceof MusicError ? err.kind : "failed";
 		})
-		.then(async (error) => {
+		.then(async (ended) => {
 			await readFiles();
 			running = null;
+			// The catalog can answer and yet serve none of the pieces.
+			const isEmpty = !signal.aborted && getMusicState().pieces.length === 0;
+			// Cancelled before the catalog answered, there is still nothing to offer but another try.
+			const cancelled = index ? null : before;
+			const error = signal.aborted ? cancelled : (ended ?? (isEmpty ? "failed" : null));
 			patch({ run: null, error });
+			if (!signal.aborted) announce(error);
 		});
 	return running;
+}
+
+/** The mixer shows how a download ended; while it is closed a toast does. */
+function announce(error: MusicErrorKind | null): void {
+	if (runs.isWatched(KEY)) return;
+	if (error) toast.error(musicOutcome(error));
+	else toast.success(musicOutcome(null));
 }
 
 export function cancelMusicDownload(): void {
@@ -261,8 +298,8 @@ async function isFull(err: unknown, needed: number): Promise<boolean> {
 	return free !== null && free < needed;
 }
 
-/** Ends a download in flight, then deletes every stored file. Never rejects. */
-export function removeMusic(): Promise<void> {
+/** Ends a download in flight, then deletes every stored file; false when some stayed. Never rejects. */
+export function removeMusic(): Promise<boolean> {
 	cancelMusicDownload();
 	removing ??= removeAll().finally(() => {
 		removing = null;
@@ -270,10 +307,10 @@ export function removeMusic(): Promise<void> {
 	return removing;
 }
 
-async function removeAll(): Promise<void> {
+async function removeAll(): Promise<boolean> {
 	await running;
 	const store = musicStore();
-	if (!store) return;
+	if (!store) return true;
 	let isEmpty = false;
 	try {
 		for (const { name } of await store.list()) await dropFile(store, name);
@@ -282,7 +319,9 @@ async function removeAll(): Promise<void> {
 		log.warn("music", "the stored pieces could not be listed:", err);
 	}
 	await readFiles();
-	patch({ error: isEmpty ? null : "failed" });
+	const isOffline = indexError instanceof MusicError && indexError.kind === "needs-connection";
+	if (isEmpty) patch({ error: isOffline ? "needs-connection" : null });
+	return isEmpty;
 }
 
 /** Another tab may be writing a younger part. */
