@@ -179,7 +179,7 @@ const SOUNDS = [
 	},
 ];
 
-const RATE = 44100;
+export const RATE = 44100;
 const KBPS = 96;
 /** The loop goes on for this long before and after itself in the file: decoders differ in how much encoder delay they cut. */
 const MARGIN = 0.25;
@@ -194,7 +194,7 @@ const MAX_SEAM_RMS_DB = 3;
 /** MP3 encoder and decoder delay a browser may leave in (LAME's 576 + 529 samples). */
 const DECODER_SHIFTS = [0, 1105, -1105];
 
-function run(command, args, input) {
+export function run(command, args, input) {
 	const result = spawnSync(command, args, { input, maxBuffer: 1 << 30 });
 	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`${command}: ${result.stderr}`);
@@ -203,10 +203,11 @@ function run(command, args, input) {
 
 const floats = (buffer) =>
 	new Float32Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.length));
-const bytes = (samples) => Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
-const RAW = ["-f", "f32le", "-ar", String(RATE), "-ac", "1"];
+export const bytes = (samples) =>
+	Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
+export const RAW = ["-f", "f32le", "-ar", String(RATE), "-ac", "1"];
 
-const decode = (file) =>
+export const decode = (file) =>
 	floats(run("ffmpeg", ["-v", "error", "-i", file, "-map", "0:a:0", ...RAW, "-"]).stdout);
 
 function loudness(samples) {
@@ -322,12 +323,8 @@ async function fetchSource({ id, download, sha256 }, dir) {
 	return file;
 }
 
-function encode(loop, file) {
-	const margin = Math.round(MARGIN * RATE);
-	const padded = new Float32Array(loop.length + 2 * margin);
-	padded.set(loop.subarray(-margin));
-	padded.set(loop, margin);
-	padded.set(loop.subarray(0, margin), margin + loop.length);
+/** One complete mono MP3. A file, not a pipe: only then ffmpeg can write how much delay to cut. */
+export function encodeMp3(samples, file) {
 	run(
 		"ffmpeg",
 		["-v", "error", "-y", ...RAW, "-i", "-", "-c:a", "libmp3lame", "-b:a", `${KBPS}k`].concat([
@@ -343,8 +340,17 @@ function encode(loop, file) {
 				file,
 			],
 		]),
-		bytes(padded),
+		bytes(samples),
 	);
+}
+
+function encode(loop, file) {
+	const margin = Math.round(MARGIN * RATE);
+	const padded = new Float32Array(loop.length + 2 * margin);
+	padded.set(loop.subarray(-margin));
+	padded.set(loop, margin);
+	padded.set(loop.subarray(0, margin), margin + loop.length);
+	encodeMp3(padded, file);
 }
 
 /** Names the directory after the files in it: a re-encoded sound always gets a new URL. */
