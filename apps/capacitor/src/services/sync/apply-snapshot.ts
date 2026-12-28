@@ -61,12 +61,12 @@ export function shouldAdoptServerSettings(
 }
 
 export async function adoptServerSettings(settings: SyncSettings): Promise<void> {
+	const ambienceMix = isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined;
+	// A mix only this device has makes its row the newer one, so the next push carries it.
+	const keepsOwnMix = !ambienceMix && (await queries.getSettings()).ambienceMix !== null;
 	await queries.saveSettings(
-		{
-			...pick(settings, SYNCED_SETTING_KEYS),
-			ambienceMix: isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined,
-		},
-		settings.updatedAt,
+		{ ...pick(settings, SYNCED_SETTING_KEYS), ambienceMix },
+		keepsOwnMix ? settings.updatedAt + 1 : settings.updatedAt,
 	);
 }
 

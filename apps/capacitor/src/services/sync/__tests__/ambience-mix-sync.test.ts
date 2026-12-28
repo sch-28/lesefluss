@@ -160,4 +160,17 @@ describe("the ambience mix across devices", () => {
 		await pullSync();
 		expect(await getSettings()).toMatchObject({ wpm: 600, ambienceMix: MIX });
 	});
+
+	it("a mix made before signing in, or under an older app's later change, still reaches the other devices", async () => {
+		server.row = { wpm: 550, updatedAt: 3_000 };
+		on.device = phone;
+		await saveSettings({ ambienceMix: MIX }, 2_000);
+		await pullSync();
+		await pushSync(new Set());
+		expect(server.row).toMatchObject({ wpm: 550, ambienceMix: MIX });
+
+		on.device = tablet;
+		await pullSync();
+		expect(await getSettings()).toMatchObject({ wpm: 550, ambienceMix: MIX });
+	});
 });

@@ -108,6 +108,37 @@ describe("ambience controller", () => {
 		controller.holdReader();
 		await settle();
 		expect(() => controller.preview(rain.mix)).not.toThrow();
+		expect(controller.state().statuses).toEqual({ rain: "failed" });
+		vi.restoreAllMocks();
+	});
+
+	it("turned off while the engine loads, no sound keeps loading", async () => {
+		const { controller, mode } = setup();
+		controller.set(rain);
+		controller.holdReader();
+		expect(controller.state().statuses).toEqual({ rain: "loading" });
+		controller.set({ ...rain, isOn: false });
+		await settle();
+		expect(mode()).not.toBe("playing");
+		expect(controller.state().statuses).toEqual({});
+	});
+
+	it("retry starts an engine whose audio was unavailable", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		let isBroken = true;
+		const controller = createAmbienceController(async () => (onStatus) => ({
+			apply: () => {
+				if (isBroken) throw new Error("no audio device");
+				onStatus({ rain: "playing" });
+			},
+			retry: () => {},
+		}));
+		controller.set(rain);
+		controller.holdReader();
+		await settle();
+		isBroken = false;
+		controller.retry();
+		expect(controller.state().statuses).toEqual({ rain: "playing" });
 		vi.restoreAllMocks();
 	});
 });

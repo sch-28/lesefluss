@@ -205,6 +205,10 @@ describe("ambience engine", () => {
 		t.engine.apply(plan({ rain: 0.2 }));
 		await afterFade();
 		expect(t.audio().gains[1].gain.value).toBeCloseTo(0.2);
+		t.engine.apply({ ...plan({ rain: 0.2 }), master: 0.3 });
+		await afterFade();
+		expect(t.audio().gains[0].gain.value).toBeCloseTo(0.3);
+		expect(t.audio().gains[1].gain.value).toBeCloseTo(0.2);
 		expect(t.fetchFile).toHaveBeenCalledTimes(1);
 		expect(t.audio().sources).toHaveLength(1);
 	});

@@ -130,6 +130,14 @@ describe("ambience mixer", () => {
 		expect(row.previews).toEqual([{ master: 0.5, layers: { rain: 0.55 } }]);
 		expect(row.writes).toHaveLength(1);
 		expect(stored().layers).toEqual({ rain: 0.55 });
+
+		await act(async () => {
+			sliderOf(view.container, "Volume").dispatchEvent(
+				new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+			);
+		});
+		expect(row.previews.at(-1)).toEqual({ master: 0.55, layers: { rain: 0.55 } });
+		expect(stored()).toEqual({ master: 0.55, layers: { rain: 0.55 } });
 	});
 
 	it("shows a mix that arrives from another device after a key step", async () => {

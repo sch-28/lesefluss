@@ -1,6 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { CountBadge } from "@lesefluss/ui/count-badge";
-import { FilterChip } from "@lesefluss/ui/filter-chip";
+import { FilterChip, FilterMenuChip } from "@lesefluss/ui/filter-chip";
 import { HeaderAction } from "@lesefluss/ui/header-action";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
@@ -162,6 +162,27 @@ describe("FilterChip", () => {
 		const [full, empty] = view.container.querySelectorAll("button");
 		expect(full?.textContent).toBe("Sci-fi12");
 		expect(empty?.textContent).toBe("Empty");
+	});
+
+	it("gets the themes' edge on every unselected chip, and on none that is selected or has its own border", async () => {
+		const menu = { value: "a", options: [{ value: "a", label: "A" }], onSelect: vi.fn() };
+		view = await render(
+			<>
+				<FilterChip selected={false}>Plain</FilterChip>
+				<FilterMenuChip label="Menu" isActive={false} {...menu} />
+				<FilterChip selected>On</FilterChip>
+				<FilterChip selected action>
+					Remove
+				</FilterChip>
+				<FilterMenuChip label="Menu on" isActive onClear={vi.fn()} {...menu} />
+				<FilterChip selected={false} action className="border border-dashed">
+					Custom
+				</FilterChip>
+			</>,
+		);
+		const edged = view.container.querySelectorAll(".chip:not(.chip-selected, .border)");
+		expect([...edged].map((el) => el.textContent)).toEqual(["Plain", "Menu"]);
+		expect(view.container.querySelectorAll(".chip")).toHaveLength(7);
 	});
 });
 

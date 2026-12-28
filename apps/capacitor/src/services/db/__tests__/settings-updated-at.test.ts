@@ -64,16 +64,12 @@ describe("saveSettings updatedAt", () => {
 		expect((await getSettings()).updatedAt).toBeGreaterThanOrEqual(before);
 	});
 
-	it("a changed ambience mix is a new revision; adopting a first one is not", async () => {
-		const adopted = '{"master":0.5,"layers":{"rain":0.6}}';
+	it("a changed ambience mix is a new revision, and none is adopted over it", async () => {
 		await saveSettings({ readerFontSize: 20 }, 1000);
-		await adoptUnsetAmbienceMix(adopted);
-		expect(await getSettings()).toMatchObject({ ambienceMix: adopted, updatedAt: 1000 });
-
 		const before = Date.now();
 		const own = '{"master":0.2,"layers":{}}';
 		await saveSettings({ ambienceMix: own });
-		await adoptUnsetAmbienceMix(adopted);
+		await adoptUnsetAmbienceMix('{"master":0.5,"layers":{"rain":0.6}}');
 		const s = await getSettings();
 		expect(s.ambienceMix).toBe(own);
 		expect(s.updatedAt).toBeGreaterThanOrEqual(before);

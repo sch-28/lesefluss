@@ -49,12 +49,15 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 			use(engine);
 		} catch (err) {
 			log.warn("ambience", "audio unavailable:", err);
+			publishAll("failed");
 		}
 	}
 
-	/** The wanted layers' status while there is no engine to report one. */
+	/** The wanted layers' status while no engine reports one. */
 	function publishAll(status: LayerStatus) {
-		publish({ statuses: Object.fromEntries(plan().layers.map(({ id }) => [id, status])) });
+		const { mode, layers } = plan();
+		const wanted = mode === "playing" ? layers : [];
+		publish({ statuses: Object.fromEntries(wanted.map(({ id }) => [id, status])) });
 	}
 
 	function update() {
@@ -70,6 +73,8 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 		loading = loadEngine()
 			.then((create) => {
 				engine = create((statuses) => publish({ statuses }));
+				// The engine reports only what it plays, so a sound turned off meanwhile would keep loading.
+				if (plan().mode !== "playing") publish({ statuses: {} });
 				run((e) => e.apply(plan()));
 			})
 			.catch((err) => {
@@ -119,7 +124,14 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 				if (holds.delete(hold)) changed();
 			};
 		},
-		retry: () => (engine ? run((e) => e.retry()) : update()),
+		retry() {
+			if (!engine) return update();
+			// Applied first: an engine whose audio never opened has nothing to retry.
+			run((e) => {
+				e.apply(plan());
+				e.retry();
+			});
+		},
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => void listeners.delete(listener);

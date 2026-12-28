@@ -84,6 +84,28 @@ describe("high contrast switch (LESE-242)", () => {
 	});
 });
 
+describe("sliders and chips on a sheet (LESE-431)", () => {
+	const THEMES = ":is(.theme-sepia, .high-contrast)";
+	const tokens = read("../../../../../packages/ui/src/styles/tokens.css");
+
+	it("keep a visible shape where the theme's muted fill is the sheet's own colour", () => {
+		expect(block(variables, `${THEMES} [data-slot="slider-track"]`)).toMatch(
+			/background-color:\s*var\(--border\)/,
+		);
+		expect(block(variables, `${THEMES} .chip:not(.chip-selected, .border)`)).toMatch(
+			/outline:\s*1px solid var\(--border\)/,
+		);
+		for (const [css, selector] of [
+			[tokens, ".theme-sepia"],
+			[variables, ".dark.high-contrast"],
+		]) {
+			const value = (name: string) =>
+				block(css, selector).match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
+			expect(contrast(value("--border"), value("--popover")), selector).toBeGreaterThan(1.5);
+		}
+	});
+});
+
 describe("the resting progress line (LESE-247)", () => {
 	const css = read("../monochrome.css")
 		.replace(/\s+/g, " ")

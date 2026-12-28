@@ -162,7 +162,7 @@ export function SavedMixChip({
 				className={cn(
 					CHIP_BASE,
 					isCurrent && CHIP_SELECTED,
-					"w-11 justify-center rounded-l-none border-l px-0",
+					"-ml-px w-11 justify-center rounded-l-none border-l px-0",
 					isCurrent ? "border-primary/20" : "border-border",
 				)}
 				onClick={() => setMenuOpen(true)}
