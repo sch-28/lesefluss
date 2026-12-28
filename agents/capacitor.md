@@ -353,6 +353,7 @@ Shows part of speech, up to 3 definitions per part of speech, and examples. Infl
 - **Sounds**: `public/ambience/<version>/*.mp3` with the loop points and credits in `sounds.json`; the noises are generated (`noise.ts`). Changed files need a new version directory, since clients cache them for good.
 - **Settings**: `ambience_mix` syncs, `ambience_on` (Start and Stop in the mixer) is device-local; emptying the mix stops it. A server row without a mix never blanks the local one; `adoptServerSettings` stamps the row so the next push carries it.
 - **Saved mixes**: own rows (`saved_mixes`, `services/sync/saved-mix-sync.ts`) with tombstones.
+- **Piano pieces** (`music.ts`, `music-store.ts`, `music-fetch.ts`): the pieces of `pieces.json` are fetched one by one from the catalog's `/music/<hash>.mp3` into `music/` (its own store, not the originals), checked against their hash. What is on the device is read from the files, never from a flag. `checkMusic()` reads the files and the catalog's index, which also names withdrawn pieces to delete; `startMusicDownload()`, `cancelMusicDownload()` and `removeMusic()` drive the run, and `useMusicState()` shows it from any page. While the manifest is a draft, all of it reads `unavailable` and asks nothing.
 - **Rollout**: web migrations `0105` and `0106` go out before an app that syncs mixes.
 
 ### Library interaction model (`BookCard.tsx`)

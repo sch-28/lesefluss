@@ -2,6 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { type DbScreenState, DbStateScreen } from "../components/db-state-screen";
+import { startMusicMaintenance } from "../services/ambience/music";
 import { startBlobsMaintenance } from "../services/blobs";
 import { startCoverShrink } from "../services/covers/shrink-legacy-covers";
 import { initDb, onDbMoved, resetAppData } from "../services/db";
@@ -136,6 +137,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					startOriginalsMaintenance();
 					startBlobsMaintenance();
 					startDictionaryCleanup();
+					startMusicMaintenance();
 					startTextIndex();
 				})
 				.catch((err) => {

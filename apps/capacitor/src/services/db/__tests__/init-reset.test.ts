@@ -18,12 +18,23 @@ const state = vi.hoisted(() => ({
 	desktop: null as null | object,
 	storedOriginals: [] as string[],
 	removedOriginals: [] as string[],
+	isNative: false,
+	rmdir: vi.fn(async (_options: { path: string }) => {}),
+	removeMusic: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({
-	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+	Capacitor: { isNativePlatform: () => state.isNative, getPlatform: () => "web" },
 }));
-vi.mock("@capacitor/filesystem", () => ({ Directory: {}, Filesystem: {} }));
+vi.mock("@capacitor/filesystem", () => ({
+	Directory: {},
+	Filesystem: { rmdir: state.rmdir },
+}));
+vi.mock("../driver/web/opfs-layout", () => ({
+	MUSIC_DIR: "music",
+	hasOpfsApi: () => true,
+	removeMusicDirectory: state.removeMusic,
+}));
 vi.mock("@capacitor/preferences", () => ({ Preferences: { clear: async () => {} } }));
 vi.mock("../../secure-store", () => ({ getSecretStore: () => ({ clear: state.clearSecrets }) }));
 vi.mock("../../desktop", () => ({
@@ -229,6 +240,30 @@ describe("initDb and resetAppData", () => {
 			state.desktop = null;
 		}
 		expect(state.removedOriginals).toEqual(["a.cbz", "b.epub"]);
+	});
+
+	it("removes the desktop's downloaded music, which its driver does not reach", async () => {
+		state.removeMusic.mockClear();
+		await resetAppData();
+		expect(state.removeMusic).not.toHaveBeenCalled();
+
+		state.desktop = {};
+		try {
+			await resetAppData();
+		} finally {
+			state.desktop = null;
+		}
+		expect(state.removeMusic).toHaveBeenCalledTimes(1);
+	});
+
+	it("removes the downloaded music on Android", async () => {
+		state.isNative = true;
+		try {
+			await resetAppData();
+		} finally {
+			state.isNative = false;
+		}
+		expect(state.rmdir.mock.calls.map(([{ path }]) => path)).toContain("music");
 	});
 
 	it("resets through the open driver when there is one", async () => {

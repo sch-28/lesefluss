@@ -12,6 +12,7 @@ import { getSecretStore } from "../secure-store";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
 import { type TrackedDriver, trackCalls } from "./driver/track-calls";
+import { hasOpfsApi, MUSIC_DIR, removeMusicDirectory } from "./driver/web/opfs-layout";
 import type { Ownership } from "./driver/web/ownership";
 import { runMigrations } from "./migrations";
 import { backfillAddedAt } from "./queries/books";
@@ -201,10 +202,16 @@ export async function resetAppData(): Promise<void> {
 		} catch (err) {
 			log.warn("db", "removing the stored originals failed:", err);
 		}
+		// The desktop driver deletes only the database file, not the browser storage beside it.
+		try {
+			if (hasOpfsApi()) await removeMusicDirectory();
+		} catch (err) {
+			log.warn("db", "removing the stored music failed:", err);
+		}
 	}
 
 	if (Capacitor.isNativePlatform()) {
-		for (const path of ["books", "originals", "dictionaries"]) {
+		for (const path of ["books", "originals", "dictionaries", MUSIC_DIR]) {
 			try {
 				await Filesystem.rmdir({ path, directory: Directory.Data, recursive: true });
 			} catch (err) {

@@ -31,6 +31,9 @@ vi.mock("../../services/db/queries", () => ({
 	},
 }));
 
+const startMusicMaintenance = vi.hoisted(() => vi.fn());
+vi.mock("../../services/ambience/music", () => ({ startMusicMaintenance }));
+
 const mounted = vi.hoisted(() => [] as string[]);
 vi.mock("../ble-context", async () => {
 	const { useEffect } = await import("react");
@@ -106,10 +109,13 @@ const lastStart = () => {
 
 describe("DatabaseProvider", () => {
 	it("shows the app once the library opened", async () => {
+		startMusicMaintenance.mockClear();
 		const { text } = await renderApp();
+		expect(startMusicMaintenance).not.toHaveBeenCalled();
 		await settle(() => lastStart().resolve());
 		await vi.waitFor(() => expect(text()).toContain("Library"));
 		expect(db.deleteOrphanedContentRows).toHaveBeenCalled();
+		expect(startMusicMaintenance).toHaveBeenCalledOnce();
 	});
 
 	it("L19e: the BLE and book-sync providers mount only once the start, reconcile included, resolved", async () => {
