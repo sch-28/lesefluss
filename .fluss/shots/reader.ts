@@ -130,12 +130,18 @@ const ambienceEntry = (page: Page) =>
 		page.getByRole("menuitem", { name: "Ambient sound", exact: true }),
 	);
 
+const START_AMBIENCE = "Start ambient sound";
+const STOP_AMBIENCE = "Stop ambient sound";
+/** Refs up to 3.1.0's e5044ebd have a switch where the Start and Stop button is. */
+const ambienceSwitch = (page: Page) => page.getByRole("switch", { name: "Ambient sound" });
+
 /** The mixer with a mix playing; stays on the open menu where the ref has no mixer. */
 async function playAmbience(page: Page): Promise<void> {
 	if (!(await ambienceEntry(page).isVisible())) await openMore(page);
 	if (!(await ambienceEntry(page).isVisible())) return;
 	await ambienceEntry(page).click();
-	await page.getByRole("switch", { name: "Ambient sound" }).click();
+	await ambienceSwitch(page).or(button(page, START_AMBIENCE)).waitFor({ timeout: TIMEOUT });
+	if (await ambienceSwitch(page).isVisible()) await ambienceSwitch(page).click();
 	await button(page, "Rainy café").click();
 	await page.getByText("2 of 5").waitFor({ timeout: TIMEOUT });
 }
@@ -385,7 +391,18 @@ const SPECS: ReaderSpec[] = [
 		id: "reader-new-ambience",
 		since: AMBIENCE_SINCE,
 		act: playAmbience,
-		probe: (page) => page.getByRole("switch", { name: "Ambient sound" }).isVisible(),
+		probe: (page) => ambienceSwitch(page).or(button(page, STOP_AMBIENCE)).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-stopped",
+		since: AMBIENCE_SINCE,
+		act: async (page) => {
+			await playAmbience(page);
+			if (!(await page.getByText("2 of 5").isVisible())) return;
+			await ambienceSwitch(page).or(button(page, STOP_AMBIENCE)).click();
+			await ambienceSwitch(page).or(button(page, START_AMBIENCE)).waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => ambienceSwitch(page).or(button(page, START_AMBIENCE)).isVisible(),
 	},
 	{
 		id: "reader-new-ambience-save",

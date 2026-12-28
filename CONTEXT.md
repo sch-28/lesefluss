@@ -87,9 +87,9 @@ The phone's own speech engine reading the book out loud, from the current [posit
 
 Shown to users as **Ambient sound**.
 
-Looping background sounds under an open book. It plays only while a book is open in the foreground, and keeps silent under [read aloud](#read-aloud), playing or paused, and under a session pause. On or off stays on the device; what plays is the *mix*, which syncs with the settings.
+Looping background sounds under an open book. It plays only while a book is open in the foreground, and keeps silent under [read aloud](#read-aloud), playing or paused, and under a session pause. Started or stopped stays on the device; what plays is the *mix*, which syncs with the settings.
 
-- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix.
+- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix. Adding a sound or picking a mix while ambience is stopped starts it; an empty mix cannot be started.
 - **Layer**: one sound in a mix, a recorded loop or a generated noise. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
 - **Master volume**: shown as "Volume".
 - **Starter mix**: a mix the app ships with. Picking one replaces the layers and keeps the master volume.

@@ -120,7 +120,7 @@ describe("saved mixes across devices", () => {
 		await sync(phone);
 		for (const device of [phone, tablet]) {
 			on.device = device;
-			expect(await getSavedMixes()).toEqual([NIGHT, TRAIN]);
+			expect(await getSavedMixes()).toEqual([TRAIN, NIGHT]);
 		}
 	});
 
@@ -154,7 +154,7 @@ describe("saved mixes across devices", () => {
 		on.device = phone;
 		await addSavedMix(NIGHT, 1_000);
 		await sync(phone);
-		expect(await namesOn(phone)).toEqual(["Rainy night", "Night train"]);
+		expect(await namesOn(phone)).toEqual(["Night train", "Rainy night"]);
 		expect([...server.mixes.keys()].sort()).toEqual([NIGHT.id, TRAIN.id]);
 	});
 

@@ -113,6 +113,31 @@ describe("the ambience mix across devices", () => {
 		expect(server.row).not.toHaveProperty("ambienceOn");
 	});
 
+	it("emptied elsewhere, it stops here, and the next mix waits for a Start", async () => {
+		on.device = phone;
+		await saveSettings({ ambienceMix: MIX }, 2_000);
+		await saveSettings({ ambienceOn: true });
+		const empty = serializeAmbienceMix({ master: 0.7, layers: {} });
+		server.row = { wpm: 300, ambienceMix: empty, updatedAt: 3_000 };
+		await pullSync();
+		expect(await getSettings()).toMatchObject({ ambienceMix: empty, ambienceOn: false });
+
+		await saveSettings({ ambienceOn: true });
+		server.row = { wpm: 300, ambienceMix: MIX, updatedAt: 4_000 };
+		await pullSync();
+		expect(await getSettings()).toMatchObject({ ambienceMix: MIX, ambienceOn: false });
+	});
+
+	it("changed elsewhere, it keeps playing here", async () => {
+		on.device = phone;
+		await saveSettings({ ambienceMix: MIX }, 2_000);
+		await saveSettings({ ambienceOn: true });
+		const other = serializeAmbienceMix({ master: 0.7, layers: { fire: 0.4 } });
+		server.row = { wpm: 300, ambienceMix: other, updatedAt: 3_000 };
+		await pullSync();
+		expect(await getSettings()).toMatchObject({ ambienceMix: other, ambienceOn: true });
+	});
+
 	it("a device that never set a mix does not blank the account's with another setting", async () => {
 		on.device = phone;
 		await saveSettings({ ambienceMix: MIX }, 2_000);

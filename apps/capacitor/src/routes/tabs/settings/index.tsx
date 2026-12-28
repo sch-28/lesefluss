@@ -113,10 +113,10 @@ function SettingsLanding() {
 		: isTransitioning
 			? "Connecting..."
 			: "No device";
-	const { isOn: isAmbienceOn, mix } = useSavedAmbience();
-	const ambienceSubtitle = isAmbienceOn
-		? mixLabel(ambienceLayers(mix)) || "No sounds chosen"
-		: "Off";
+	const { isRunning: isAmbienceRunning, mix } = useSavedAmbience();
+	const ambienceMixLabel = mixLabel(ambienceLayers(mix));
+	const ambienceSubtitle =
+		ambienceMixLabel && !isAmbienceRunning ? "Stopped" : ambienceMixLabel || "No sounds chosen";
 	const syncSubtitle = isLoggedIn ? (userEmail ?? "Connected") : "Not signed in";
 
 	const showWhatsNew = () => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT));

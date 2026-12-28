@@ -150,7 +150,7 @@ export async function saveSettings(
 export async function adoptUnsetAmbienceMix(ambienceMix: string): Promise<void> {
 	await db
 		.update(settings)
-		.set({ ambienceMix })
+		.set({ ambienceMix, ambienceOn: false })
 		.where(and(eq(settings.id, SETTINGS_ID), isNull(settings.ambienceMix)));
 }
 

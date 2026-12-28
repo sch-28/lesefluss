@@ -1,5 +1,5 @@
 import { type AmbienceMix, parseAmbienceMix, serializeAmbienceMix } from "@lesefluss/core";
-import { asc, eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type SavedMixRow, savedMixes } from "../schema";
@@ -12,13 +12,13 @@ const CHUNK_SIZE = 100;
 /** Always newer than the row's own stamp, which a clock that ran ahead may have set. */
 const nextStamp = (now: number) => sql<number>`max(${now}, ${savedMixes.updatedAt} + 1)`;
 
-/** Without tombstones, oldest first, as they were saved. */
+/** Without tombstones, the one saved last first. */
 export async function getSavedMixes(): Promise<SavedMix[]> {
 	const rows = await db
 		.select()
 		.from(savedMixes)
 		.where(eq(savedMixes.deleted, false))
-		.orderBy(asc(savedMixes.createdAt), asc(savedMixes.id));
+		.orderBy(desc(savedMixes.createdAt), desc(savedMixes.id));
 	return rows.map(({ id, name, mix }) => ({ id, name, mix: parseAmbienceMix(mix) }));
 }
 

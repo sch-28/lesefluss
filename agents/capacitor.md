@@ -351,7 +351,7 @@ Shows part of speech, up to 3 definitions per part of speech, and examples. Infl
 
 - **Rule** (`src/services/ambience/plan.ts`): a pure function from the setting, the open reader and the blocks (voice, session pause, background) to what should sound. `controller.ts` holds that state for the whole app and imports `engine.ts` (Web Audio) only with the first sound, so nothing loads while ambience is off.
 - **Sounds**: `public/ambience/<version>/*.mp3` with the loop points and credits in `sounds.json`; the noises are generated (`noise.ts`). Changed files need a new version directory, since clients cache them for good.
-- **Settings**: `ambience_mix` syncs, `ambience_on` is device-local. A server row without a mix never blanks the local one; `adoptServerSettings` stamps the row so the next push carries it.
+- **Settings**: `ambience_mix` syncs, `ambience_on` (Start and Stop in the mixer) is device-local; emptying the mix stops it. A server row without a mix never blanks the local one; `adoptServerSettings` stamps the row so the next push carries it.
 - **Saved mixes**: own rows (`saved_mixes`, `services/sync/saved-mix-sync.ts`) with tombstones.
 - **Rollout**: web migrations `0105` and `0106` go out before an app that syncs mixes.
 

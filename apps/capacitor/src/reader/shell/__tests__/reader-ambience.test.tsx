@@ -31,6 +31,7 @@ vi.mock("@/hooks/use-auto-save-settings", () => ({
 			row.settings = { ...row.settings, [key]: value };
 			for (const listener of row.listeners) listener();
 		},
+		replaceAll: async () => {},
 	}),
 }));
 vi.mock("@/services/ambience/ambience", () => {
@@ -70,7 +71,8 @@ const command = (id = "reader.ambience") => {
 	if (!found) throw new Error("not registered");
 	return found;
 };
-const mixerSwitch = () => document.querySelector<HTMLElement>("[role=switch]");
+const stopButton = () =>
+	document.querySelector<HTMLElement>('button[aria-label="Stop ambient sound"]');
 const play = (layers: Record<string, number>) => {
 	row.settings = { ambienceMix: JSON.stringify({ master: 0.5, layers }), ambienceOn: true };
 };
@@ -82,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("ambient sound in the reader", () => {
-	it("the cue names the mix and leads to the switch, so off is two taps", async () => {
+	it("the cue names the mix and leads to Stop, so silence is two taps", async () => {
 		play({ rain: 0.5, cafe: 0.3 });
 		const view = await render(
 			<ReaderAmbience>
@@ -92,11 +94,28 @@ describe("ambient sound in the reader", () => {
 		const cue = view.getButton(CUE);
 		expect(cue.textContent).toContain("Rain · Café");
 		await click(cue);
-		const toggle = mixerSwitch();
-		expect(toggle?.getAttribute("aria-checked")).toBe("true");
-		if (toggle) await click(toggle);
+		const stop = stopButton();
+		if (!stop) throw new Error("no Stop");
+		await click(stop);
 		expect(row.settings.ambienceOn).toBe(false);
 		expect(view.queryButton(CUE)).toBeNull();
+	});
+
+	it("asks for a sound again only on the next Start, not on reopening the mixer", async () => {
+		await render(<ReaderAmbience>{null}</ReaderAmbience>);
+		const start = () =>
+			document.querySelector<HTMLElement>('button[aria-label="Start ambient sound"]');
+		const open = () => act(async () => command("reader.ambience-mixer").run());
+		await open();
+		await click(start() as HTMLElement);
+		expect(document.body.textContent).toContain("Pick a mix or a sound to start.");
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await vi.waitFor(() => expect(start()).toBeNull());
+		await open();
+		expect(start()).not.toBeNull();
+		expect(document.body.textContent).not.toContain("Pick a mix or a sound to start.");
 	});
 
 	it("has a room of its own in the frame, under the bars, and keeps it while a voice reads", async () => {
@@ -228,7 +247,7 @@ describe("ambient sound in the reader", () => {
 		expect(row.settings.ambienceOn).toBe(true);
 	});
 
-	it("the palette turns it on, and opens the mixer when there is nothing to play", async () => {
+	it("the palette starts and stops a mix, and opens the mixer when there is nothing to play", async () => {
 		const Probe = () => <i>{String(useContext(AmbienceContext)?.isMixerOpen)}</i>;
 		const view = await render(
 			<ReaderAmbience>
@@ -236,8 +255,17 @@ describe("ambient sound in the reader", () => {
 			</ReaderAmbience>,
 		);
 		await act(async () => command().run());
-		expect(row.settings.ambienceOn).toBe(true);
+		expect(row.settings.ambienceOn).toBe(false);
 		expect(view.text()).toContain("true");
-		expect(command().title).toBe("Turn off ambient sound");
+		await act(async () => {
+			play({ rain: 0.5 });
+			for (const listener of row.listeners) listener();
+		});
+		expect(command().title).toBe("Stop ambient sound");
+		await act(async () => command().run());
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(command().title).toBe("Start ambient sound");
+		await act(async () => command().run());
+		expect(row.settings.ambienceOn).toBe(true);
 	});
 });

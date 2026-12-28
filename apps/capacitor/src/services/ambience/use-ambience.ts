@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, parseAmbienceMix } from "@lesefluss/core";
+import { ambienceLayers, DEFAULT_SETTINGS, parseAmbienceMix } from "@lesefluss/core";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useIsForeground } from "@/hooks/use-is-foreground";
 import { queryHooks } from "@/services/db/hooks";
@@ -10,7 +10,10 @@ export function useSavedAmbience() {
 	const { data: settings } = queryHooks.useSettings();
 	const stored = settings?.ambienceMix;
 	const mix = useMemo(() => parseAmbienceMix(stored), [stored]);
-	return { isOn: settings?.ambienceOn ?? DEFAULT_SETTINGS.AMBIENCE_ON, mix };
+	const isOn = settings?.ambienceOn ?? DEFAULT_SETTINGS.AMBIENCE_ON;
+	/** Started, with something to play; read-aloud or a closed book may still keep it silent. */
+	const isRunning = isOn && ambienceLayers(mix).length > 0;
+	return { isOn, isRunning, mix };
 }
 
 /** Keeps ambience silent for `reason` while `isBlocked`. */
