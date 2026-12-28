@@ -341,6 +341,19 @@ describe("Settings root", () => {
 		);
 	});
 
+	it("names the ambient mix, or says it is off", async () => {
+		const shown = async (settings: object) => {
+			Object.assign(state.settings, settings);
+			view?.unmount();
+			view = await renderPage(settingsRoot);
+			return link("/tabs/settings/ambient-sound")?.textContent;
+		};
+		expect(await shown({})).toBe("Ambient soundOff");
+		expect(await shown({ ambienceOn: true })).toBe("Ambient soundNo sounds chosen");
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.5,"cafe":0.3}}';
+		expect(await shown({ ambienceMix })).toBe("Ambient soundRain · Café");
+	});
+
 	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {
 		platform.readAloud = true;
 		view = await renderPage(settingsRoot);

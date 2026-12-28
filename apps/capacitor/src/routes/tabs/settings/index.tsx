@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
+import { ambienceLayers, DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
 	AudioWaveform,
@@ -31,6 +31,7 @@ import {
 	Zap,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { mixLabel } from "@/components/ambience/sounds";
 import { TabHeader } from "@/components/app-shell/tab-header";
 import BLEIndicator from "@/components/ble-indicator";
 import { PageBody } from "@/components/page-body";
@@ -43,6 +44,7 @@ import { useBLE } from "@/contexts/ble-context";
 import { useSyncContext } from "@/contexts/sync-context";
 import { APPEARANCE_MODE_LABELS, useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import { BLEConnectionState } from "@/services/ble";
 import { queryHooks } from "@/services/db/hooks";
 import { lookupSummary } from "@/services/dictionaries/order";
@@ -111,6 +113,10 @@ function SettingsLanding() {
 		: isTransitioning
 			? "Connecting..."
 			: "No device";
+	const { isOn: isAmbienceOn, mix } = useSavedAmbience();
+	const ambienceSubtitle = isAmbienceOn
+		? mixLabel(ambienceLayers(mix)) || "No sounds chosen"
+		: "Off";
 	const syncSubtitle = isLoggedIn ? (userEmail ?? "Connected") : "Not signed in";
 
 	const showWhatsNew = () => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT));
@@ -173,7 +179,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={AudioWaveform}
 						title="Ambient sound"
-						subtitle="Rain, waves, noise and more while you read"
+						subtitle={ambienceSubtitle}
 						to="/tabs/settings/ambient-sound"
 					/>
 					<NavRow

@@ -1,5 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { Input, InputHitArea } from "@lesefluss/ui/input";
+import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
 import { useEffect, useId, useState } from "react";
 import { EntryDialog } from "./entry-dialog";
@@ -16,6 +17,8 @@ type Props = {
 	maxLength: number;
 	/** Why a name cannot be used, shown under the field; without it the field just stops at `maxLength`. */
 	problemOf?: (name: string) => string | null;
+	/** What will happen with a name that can be used, shown in the same place. */
+	hintOf?: (name: string) => string | null;
 };
 
 /** Names or renames one thing. */
@@ -29,6 +32,7 @@ export const NameDialog: React.FC<Props> = ({
 	fieldLabel,
 	maxLength,
 	problemOf,
+	hintOf,
 }) => {
 	const problemId = useId();
 	const [name, setName] = useState(initialName);
@@ -39,6 +43,7 @@ export const NameDialog: React.FC<Props> = ({
 
 	const trimmed = name.trim();
 	const problem = problemOf?.(name) ?? null;
+	const hint = problem === null ? (hintOf?.(name) ?? null) : null;
 	const canSubmit = trimmed !== "" && problem === null;
 
 	// A form, so the keyboard's action key submits through the browser's own implicit submission.
@@ -72,8 +77,15 @@ export const NameDialog: React.FC<Props> = ({
 					/>
 				</InputHitArea>
 				{problemOf && (
-					<p id={problemId} role="alert" className="m-0 -mt-2 min-h-4 text-destructive text-xs">
-						{problem}
+					<p
+						id={problemId}
+						role="alert"
+						className={cn(
+							"m-0 -mt-2 min-h-4 break-words text-xs",
+							problem ? "text-destructive" : "text-muted-foreground",
+						)}
+					>
+						{problem ?? hint}
 					</p>
 				)}
 				<div className="flex gap-2 md:justify-end">

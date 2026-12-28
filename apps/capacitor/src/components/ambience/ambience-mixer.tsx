@@ -1,4 +1,4 @@
-import type { AmbienceLayerId } from "@lesefluss/core";
+import type { AmbienceLayerId, AmbienceMix } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
 import { IconButton } from "@lesefluss/ui/icon-button";
@@ -12,6 +12,7 @@ import { SECTION_TITLE } from "../section-header";
 import { SavedMixChip, useSavedMixActions } from "./saved-mixes";
 import { isSameLayers, SOUND_GROUPS, SOUND_LOOKS, STARTER_MIXES } from "./sounds";
 import type { LoadError, AmbienceMixer as Mixer } from "./use-ambience-mix";
+import { useSteadyChips } from "./use-steady-chips";
 
 const VOLUME_STEP = 5;
 const OFF = "opacity-50";
@@ -82,18 +83,45 @@ function focusAfterRow(button: HTMLElement, id: AmbienceLayerId) {
 	next?.focus({ preventScroll: true });
 }
 
-function PlayingRow({ id, volume, mixer }: { id: AmbienceLayerId; volume: number; mixer: Mixer }) {
+const ROW_ERRORS: Record<LoadError, string> = {
+	"needs-connection": "Needs a connection",
+	failed: "Couldn't load",
+};
+
+function SoundRow({
+	id,
+	volume,
+	mixer,
+	onRemove,
+}: {
+	id: AmbienceLayerId;
+	volume: number;
+	mixer: Mixer;
+	onRemove: () => void;
+}) {
 	const { name, icon: Icon } = SOUND_LOOKS[id];
+	const error = mixer.errorOf(id);
 	return (
 		<li className="flex min-h-11 items-center gap-3">
-			<Icon className="size-5 shrink-0 text-muted-foreground" />
-			<span className="w-24 shrink-0 truncate text-sm sm:w-28">{name}</span>
-			<VolumeSlider
-				label={`${name} volume`}
-				volume={volume}
-				onDrag={(next) => mixer.previewLayer(id, next)}
-				onRelease={(next) => mixer.saveLayer(id, next)}
-			/>
+			{error ? (
+				<CircleAlert className="size-5 shrink-0 text-warning" />
+			) : (
+				<Icon className="size-5 shrink-0 text-muted-foreground" />
+			)}
+			<div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+				<div className="flex items-baseline gap-2 sm:w-28 sm:shrink-0 sm:flex-col sm:gap-0">
+					<span className="shrink-0 text-sm">{name}</span>
+					{error && <span className="truncate text-warning text-xs">{ROW_ERRORS[error]}</span>}
+				</div>
+				<div className="flex h-5 flex-1 items-center">
+					<VolumeSlider
+						label={`${name} volume`}
+						volume={volume}
+						onDrag={(next) => mixer.previewLayer(id, next)}
+						onRelease={(next) => mixer.saveLayer(id, next)}
+					/>
+				</div>
+			</div>
 			<span className="w-10 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
 				{formatPercent(volume * 100)}
 			</span>
@@ -103,7 +131,7 @@ function PlayingRow({ id, volume, mixer }: { id: AmbienceLayerId; volume: number
 				title={`Turn off ${name}`}
 				onClick={(e) => {
 					focusAfterRow(e.currentTarget, id);
-					mixer.toggleLayer(id);
+					onRemove();
 				}}
 			>
 				<X />
@@ -112,7 +140,17 @@ function PlayingRow({ id, volume, mixer }: { id: AmbienceLayerId; volume: number
 	);
 }
 
-function SoundChip({ id, noteId, mixer }: { id: AmbienceLayerId; noteId: string; mixer: Mixer }) {
+function SoundChip({
+	id,
+	noteId,
+	mixer,
+	onTap,
+}: {
+	id: AmbienceLayerId;
+	noteId: string;
+	mixer: Mixer;
+	onTap: () => void;
+}) {
 	const { name, chipName, icon: Icon } = SOUND_LOOKS[id];
 	const isSelected = mixer.mix.layers[id] !== undefined;
 	const isLoading = mixer.isLoading(id);
@@ -126,7 +164,7 @@ function SoundChip({ id, noteId, mixer }: { id: AmbienceLayerId; noteId: string;
 			aria-busy={isLoading || undefined}
 			aria-describedby={error || isCapped ? noteId : undefined}
 			className={cn("min-w-0 justify-center gap-1 px-1", error && "text-warning")}
-			onClick={() => mixer.toggleLayer(id)}
+			onClick={onTap}
 		>
 			{isLoading ? <Loader2 className="animate-spin" /> : error ? <CircleAlert /> : <Icon />}
 			<span className="truncate">{chipName ?? name}</span>
@@ -141,16 +179,15 @@ function errorText(name: string, error: LoadError, isInMix: boolean): string {
 
 function noteOf(mixer: Mixer): string | null {
 	if (!mixer.isOn) return null;
-	if (mixer.isVoiceOn) return "Silent while the book is read aloud.";
 	const notes: string[] = [];
 	if (mixer.isFull)
-		notes.push(
-			`${MAX_RECORDED_LAYERS} of ${MAX_RECORDED_LAYERS} sounds playing. Turn one off to add another; noise can always be added.`,
-		);
-	for (const id of SOUND_GROUPS.flatMap((group) => group.ids)) {
+		notes.push("Your mix is full. Turn one off to add another; noise can always be added.");
+	for (const id of [...mixer.tapped, ...SOUND_GROUPS.flatMap((group) => group.ids)]) {
 		const error = mixer.errorOf(id);
-		if (!error) continue;
-		notes.push(errorText(SOUND_LOOKS[id].name, error, mixer.mix.layers[id] !== undefined));
+		const isInMix = mixer.mix.layers[id] !== undefined;
+		// Under read-aloud nothing is loaded, so a sound out of the mix cannot be tried again.
+		if (!error || (mixer.isVoiceOn && !isInMix)) continue;
+		notes.push(errorText(SOUND_LOOKS[id].name, error, isInMix));
 		break;
 	}
 	return notes.join(" ") || null;
@@ -163,11 +200,20 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	const note = noteOf(mixer);
 	const isOff = !mixer.isOn;
 	const saved = useSavedMixActions(mixer);
+	const steady = useSteadyChips();
+	const applyMix = (next: AmbienceMix) => {
+		steady.release();
+		mixer.applyMix(next);
+	};
+	const count = `${mixer.recordedCount} of ${MAX_RECORDED_LAYERS}${mixer.hasNoise ? " + noise" : ""}`;
+	const isPaused = mixer.isOn && mixer.isVoiceOn && layers.length > 0;
 	return (
 		<div
+			ref={steady.mixerRef}
 			data-mixer
 			className={cn(
-				"relative flex flex-col gap-6 bg-inherit px-4 pb-2",
+				// The browser's own scroll anchoring would move what useSteadyChips holds.
+				"relative flex flex-col gap-6 bg-inherit px-4 pb-2 [overflow-anchor:none]",
 				// Saved mixes add rows to the wrapping row, which would move everything below it.
 				saved.isPending && "invisible",
 			)}
@@ -219,48 +265,73 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 						<FilterChip
 							key={starter.name}
 							selected={isSameLayers(mix.layers, starter.layers)}
-							onClick={() => mixer.applyMix({ ...mix, layers: starter.layers })}
+							onClick={() => applyMix({ ...mix, layers: starter.layers })}
 						>
 							{starter.name}
 						</FilterChip>
 					))}
 					{saved.savedMixes.map((own) => (
-						<SavedMixChip key={own.id} saved={own} mixer={mixer} actions={saved} />
+						<SavedMixChip
+							key={own.id}
+							saved={own}
+							current={mix}
+							onApply={() => applyMix(own.mix)}
+							actions={saved}
+						/>
 					))}
 				</div>
 			</MixerSection>
 
 			<MixerSection
-				title="Playing"
+				title="In your mix"
 				// Its line about turning sound on stays readable.
 				isOff={isOff && layers.length > 0}
 				aside={
 					<span className="text-muted-foreground text-xs tabular-nums">
-						{mixer.recordedCount} of {MAX_RECORDED_LAYERS}
-						{mixer.hasNoise && " + noise"}
+						{isPaused ? `${count} · Paused for read-aloud` : count}
 					</span>
 				}
 			>
-				{layers.length > 0 ? (
-					<ul className="m-0 flex list-none flex-col p-0">
-						{layers.map(({ id, volume }) => (
-							<PlayingRow key={id} id={id} volume={volume} mixer={mixer} />
-						))}
-					</ul>
-				) : (
-					<p className="m-0 flex min-h-11 items-center text-muted-foreground text-sm">
-						{isOff
-							? "Turn on ambient sound to pick a mix or a sound."
-							: "Nothing playing. Pick a mix or a sound below."}
-					</p>
-				)}
+				<div ref={steady.listRef}>
+					{layers.length > 0 ? (
+						<ul className="m-0 flex list-none flex-col p-0">
+							{layers.map(({ id, volume }) => (
+								<SoundRow
+									key={id}
+									id={id}
+									volume={volume}
+									mixer={mixer}
+									onRemove={() => {
+										steady.release();
+										mixer.toggleLayer(id);
+									}}
+								/>
+							))}
+						</ul>
+					) : (
+						<p className="m-0 flex min-h-11 items-center text-muted-foreground text-sm">
+							{isOff
+								? "Turn on ambient sound to pick a mix or a sound."
+								: "Your mix is empty. Pick a mix or a sound below."}
+						</p>
+					)}
+				</div>
 			</MixerSection>
 
 			{SOUND_GROUPS.map((group) => (
 				<MixerSection key={group.title} title={group.title} isOff={isOff}>
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(max(6.75rem,22%),1fr))] gap-2">
 						{group.ids.map((id) => (
-							<SoundChip key={id} id={id} noteId={noteId} mixer={mixer} />
+							<SoundChip
+								key={id}
+								id={id}
+								noteId={noteId}
+								mixer={mixer}
+								onTap={() => {
+									steady.hold();
+									mixer.toggleLayer(id);
+								}}
+							/>
 						))}
 					</div>
 				</MixerSection>
@@ -272,7 +343,8 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 				className={cn(
 					"-mx-4 my-0 min-h-12 bg-inherit px-4 py-2 text-muted-foreground text-xs",
 					// In sight beside the chip it is about, however far the list is scrolled.
-					note && "sticky bottom-0 border-border border-t",
+					// It may come up over the chip just tapped, whose next tap must still reach it.
+					note && "pointer-events-none sticky bottom-0 border-border border-t",
 				)}
 			>
 				{note}

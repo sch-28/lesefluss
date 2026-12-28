@@ -65,8 +65,8 @@ const Header = ({ isDrawing = false }: { isDrawing?: boolean }) => (
 		drawing={isDrawing ? ({ isOn: true } as PageDrawing) : null}
 	/>
 );
-const command = () => {
-	const found = activeCommands().find((c) => c.id === "reader.ambience");
+const command = (id = "reader.ambience") => {
+	const found = activeCommands().find((c) => c.id === id);
 	if (!found) throw new Error("not registered");
 	return found;
 };
@@ -172,6 +172,60 @@ describe("ambient sound in the reader", () => {
 		expect(room()).not.toBeNull();
 		await view.rerender(ui(true));
 		expect(room()).not.toBeNull();
+	});
+
+	it("the button says on only while something is heard, the cue only what is", async () => {
+		const ui = () => (
+			<ReaderAmbience>
+				<Header />
+			</ReaderAmbience>
+		);
+		play({ rain: 0.5, cafe: 0.3 });
+		const view = await render(ui());
+		const isMarked = () => view.queryButton("Ambient sound, on") !== null;
+		expect(isMarked()).toBe(true);
+		row.audio = { statuses: {}, isVoiceOn: true };
+		await view.rerender(ui());
+		expect(isMarked()).toBe(false);
+		expect(view.getButton("Ambient sound").className).not.toContain("text-primary");
+		row.audio = { statuses: { rain: "failed", cafe: "needs-connection" }, isVoiceOn: false };
+		await view.rerender(ui());
+		expect(isMarked()).toBe(false);
+		play({});
+		row.audio = { statuses: {}, isVoiceOn: false };
+		await view.rerender(ui());
+		expect(isMarked()).toBe(false);
+
+		row.headerPx = 390;
+		play({ rain: 0.5, cafe: 0.3 });
+		row.audio = { statuses: { rain: "failed", cafe: "playing" }, isVoiceOn: false };
+		const narrow = await render(
+			<ReaderAmbience>
+				<AmbienceCue />
+			</ReaderAmbience>,
+		);
+		expect(narrow.getButton(CUE).textContent).toMatch(/: Café$/);
+		play({ rain: 0.2, wind: 0, cafe: 0.9 });
+		row.audio = { statuses: {}, isVoiceOn: false };
+		const quiet = await render(
+			<ReaderAmbience>
+				<AmbienceCue />
+			</ReaderAmbience>,
+		);
+		expect(quiet.getButton(CUE).textContent).toMatch(/: Café · Rain$/);
+	});
+
+	it("the palette opens the mixer, on or off", async () => {
+		const Probe = () => <i>{String(useContext(AmbienceContext)?.isMixerOpen)}</i>;
+		play({ rain: 0.5 });
+		const view = await render(
+			<ReaderAmbience>
+				<Probe />
+			</ReaderAmbience>,
+		);
+		await act(async () => command("reader.ambience-mixer").run());
+		expect(view.text()).toContain("true");
+		expect(row.settings.ambienceOn).toBe(true);
 	});
 
 	it("the palette turns it on, and opens the mixer when there is nothing to play", async () => {

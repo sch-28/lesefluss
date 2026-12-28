@@ -111,7 +111,7 @@ beforeEach(() => {
 describe("ambience mixer", () => {
 	it("adds a sound at half volume and takes it out from its row", async () => {
 		const view = await render(<Mixer />);
-		expect(view.text()).toContain("Nothing playing.");
+		expect(view.text()).toContain("Your mix is empty.");
 		await click(view.getButton("Rain"));
 		expect(stored().layers).toEqual({ rain: 0.5 });
 		expect(view.getButton("Rain").getAttribute("aria-pressed")).toBe("true");
@@ -180,7 +180,7 @@ describe("ambience mixer", () => {
 		row.settings.ambienceOn = false;
 		const view = await render(<Mixer />);
 		expect(view.text()).toContain("Turn on ambient sound to pick a mix or a sound.");
-		expect(view.text()).not.toContain("Nothing playing.");
+		expect(view.text()).not.toContain("Your mix is empty.");
 	});
 
 	it("a tapped sound that cannot load is out of the mix again, with the reason", async () => {
@@ -218,10 +218,56 @@ describe("ambience mixer", () => {
 		expect(note(view.container)).toBe("Train couldn't load.");
 	});
 
-	it("says why it is silent under read-aloud, and takes no input while off", async () => {
+	it("claims nothing plays: with a book closed it is the mix, and a failed sound says so on its row", async () => {
+		store({ rain: 0.5, wind: 0.5, waves: 0.5, birds: 0.5, cafe: 0.5 });
 		const view = await render(<Mixer />);
+		expect(view.text()).toContain("In your mix5 of 5");
+		expect(view.text()).not.toMatch(/playing/i);
+		await report({
+			rain: "failed",
+			wind: "needs-connection",
+			waves: "failed",
+			birds: "failed",
+			cafe: "playing",
+		});
+		expect(view.text()).not.toMatch(/playing/i);
+		const rowOf = (name: string) => view.getButton(`Turn off ${name}`).closest("li")?.textContent;
+		expect(rowOf("Rain")).toContain("Couldn't load");
+		expect(rowOf("Wind")).toContain("Needs a connection");
+		expect(rowOf("Café")).toBe("Café50%");
+	});
+
+	it("names the failing sound tapped last, also one out of the mix again", async () => {
+		store({ rain: 0.5, wind: 0.5 });
+		const view = await render(<Mixer />);
+		await report({ rain: "failed", wind: "failed" });
+		expect(note(view.container)).toBe("Rain couldn't load.");
+		await click(view.getButton("Train"));
+		await report({ rain: "failed", wind: "failed", train: "failed" });
+		await report({ rain: "failed", wind: "failed" });
+		expect(note(view.container)).toBe("Train couldn't load. Tap it to try again.");
+		await click(view.getButton("Café"));
+		await report({ rain: "failed", wind: "failed", cafe: "playing" });
+		expect(note(view.container)).toBe("Train couldn't load. Tap it to try again.");
+	});
+
+	it("names a noise that cannot load while the mix is full of recordings", async () => {
+		store({ rain: 0.5, wind: 0.5, waves: 0.5, birds: 0.5, cafe: 0.5 });
+		const view = await render(<Mixer />);
+		await click(view.getButton("Pink"));
+		await report({ "pink-noise": "failed" });
+		await report({});
+		expect(note(view.container)).toContain("Pink noise couldn't load. Tap it to try again.");
+	});
+
+	it("says beside the count that read-aloud pauses it, and takes no input while off", async () => {
+		store({ rain: 0.5 });
+		const view = await render(<Mixer />);
+		expect(view.text()).not.toContain("Paused");
 		await report({}, true);
-		expect(note(view.container)).toBe("Silent while the book is read aloud.");
+		expect(view.text()).toContain("1 of 5 · Paused for read-aloud");
+		await report({ train: "failed" }, true);
+		expect(note(view.container)).toBe("");
 		row.settings = { ...row.settings, ambienceOn: false };
 		await act(async () => emit());
 		expect(view.queryButton("Rain")).toBeNull();
@@ -260,6 +306,9 @@ describe("saved mixes", () => {
 		await click(view.getButton("Save mix"));
 		expect(field().value).toBe("Café · Rain");
 		await typeName("Deep focus");
+		expect(document.querySelector("form [role=alert]")?.textContent).toBe(
+			"This name is taken, so a number is added.",
+		);
 		await press("Save");
 		expect(row.saved).toMatchObject([
 			{
@@ -302,7 +351,12 @@ describe("saved mixes", () => {
 		const view = await render(<Mixer />);
 		await click(view.getButton("More for Night train"));
 		await press("Rename");
+		const hint = () => document.querySelector("form [role=alert]")?.textContent;
+		expect(hint()).toBe("");
+		await typeName("campfire");
+		expect(hint()).toContain("a number is added");
 		await typeName("Sleeper");
+		expect(hint()).toBe("");
 		await act(async () => field().form?.requestSubmit());
 		expect(view.queryButton("Night train")).toBeNull();
 		await click(view.getButton("More for Sleeper"));
@@ -336,9 +390,105 @@ describe("saved mixes", () => {
 		expect(toast.mock.lastCall?.[0]).toContain("Delete one to save another.");
 	});
 
+	it("the hidden name in a mix's menu button is clipped by the row, not laid out on the page", async () => {
+		row.saved = [saved("Night train")];
+		const view = await render(<Mixer />);
+		const menu = view.getButton("More for Night train");
+		expect(menu.querySelector(".sr-only")?.parentElement).toBe(menu);
+		expect(menu.classList).toContain("relative");
+	});
+
 	it("offers no saving while nothing plays", async () => {
 		const view = await render(<Mixer />);
 		expect(view.getButton("Save mix").disabled).toBe(true);
+	});
+});
+
+describe("a chip stays under the pointer", () => {
+	const ROW = 44;
+	const VIEW = 300;
+	/** Chips below the list and, outside `max`, nothing to scroll: the geometry happy-dom has none of. */
+	async function mount(other: number) {
+		const view = await render(
+			<div style={{ overflowY: "auto" }}>
+				<Mixer />
+			</div>,
+		);
+		const scroller = view.container.firstElementChild as HTMLElement;
+		const mixer = scroller.querySelector<HTMLElement>("[data-mixer]");
+		const list = scroller.querySelector("ul, p")?.parentElement;
+		if (!mixer || !list) throw new Error("no list");
+		const rows = () => Math.max(1, list.querySelectorAll("li").length) * ROW;
+		const listHeight = () => Math.max(rows(), Number.parseFloat(list.style.minHeight) || 0);
+		const room = () => Number(/(\d+)px/.exec(mixer.style.paddingBottom)?.[1] ?? 0);
+		const max = () => Math.max(0, listHeight() + other + room() - VIEW);
+		let top = 0;
+		Object.defineProperties(scroller, {
+			clientHeight: { get: () => VIEW },
+			scrollHeight: { get: () => max() + VIEW },
+			scrollTop: {
+				get: () => Math.min(top, max()),
+				set: (next: number) => {
+					top = Math.max(0, Math.min(next, max()));
+				},
+			},
+		});
+		return { view, scroller, chipTop: () => listHeight() - scroller.scrollTop };
+	}
+	beforeEach(() => {
+		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+			this: HTMLElement,
+		) {
+			return Math.max(1, this.querySelectorAll("li").length) * ROW;
+		});
+		return () => void vi.restoreAllMocks();
+	});
+
+	for (const [content, other] of [
+		["long", 900],
+		["shorter than the window", 100],
+	] as const) {
+		it(`with ${content} content, while sounds are added, removed and refused`, async () => {
+			store({ rain: 0.5, wind: 0.5, waves: 0.5 });
+			const { view, scroller, chipTop } = await mount(other);
+			for (const scrolled of [0, 20, 200]) {
+				scroller.scrollTop = scrolled;
+				const before = chipTop();
+				for (const name of ["Rain", "Rain", "Train", "Train", "Wind", "Waves", "Wind", "Waves"]) {
+					await click(view.getButton(name));
+					expect(chipTop(), `${name} at ${scrolled}`).toBe(before);
+				}
+				await click(view.getButton("Café"));
+				await report({ cafe: "failed" });
+				await report({});
+				expect(chipTop()).toBe(before);
+			}
+		});
+	}
+
+	it("a mix gives back the height the list kept", async () => {
+		store({ rain: 0.5, wind: 0.5, waves: 0.5 });
+		const { view, chipTop } = await mount(900);
+		await click(view.getButton("Rain"));
+		expect(chipTop()).toBe(3 * ROW);
+		await click(view.getButton("Rainy café"));
+		expect(chipTop()).toBe(2 * ROW);
+		await click(view.getButton("Deep focus"));
+		expect(chipTop()).toBe(ROW);
+	});
+
+	it.each([
+		["a mix as tall as the shown rows", "Deep focus"],
+		["the last row's own button", "Turn off Waves"],
+	])("%s closes the gap and drops the room below", async (_, button) => {
+		store({ rain: 0.5, wind: 0.5, waves: 0.5 });
+		const { view, chipTop } = await mount(100);
+		await click(view.getButton("Rain"));
+		await click(view.getButton("Wind"));
+		expect(chipTop()).toBe(3 * ROW);
+		await click(view.getButton(button));
+		expect(chipTop()).toBe(ROW);
+		expect(view.container.querySelector<HTMLElement>("[data-mixer]")?.style.paddingBottom).toBe("");
 	});
 });
 

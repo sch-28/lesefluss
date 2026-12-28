@@ -27,6 +27,7 @@ export function useAmbienceMix() {
 	const { statuses, isVoiceOn } = useAmbienceState();
 	const [draft, setDraft] = useState<AmbienceMix | null>(null);
 	const [refused, setRefused] = useState<LoadErrors>({});
+	const [tapped, setTapped] = useState<AmbienceLayerId[]>([]);
 	const written = useRef<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: any new saved mix replaces the one written here
 	useEffect(() => {
@@ -89,12 +90,15 @@ export function useAmbienceMix() {
 		hasNoise: layers.some(({ id }) => isNoise(id)),
 		isFull,
 		isVoiceOn,
+		/** The sounds tapped so far, last first. */
+		tapped,
 		isLoading: (id: AmbienceLayerId) => statuses[id] === "loading",
 		/** Why a sound is silent: a stored one keeps its place in the mix, one just tapped is out of it again. */
 		errorOf(id: AmbienceLayerId): LoadError | null {
 			const status = statuses[id];
 			if (isError(status)) return status;
-			return isFull ? null : (refused[id] ?? null);
+			// With the mix full, that is the reason a recording cannot be tapped.
+			return isFull && !isNoise(id) ? null : (refused[id] ?? null);
 		},
 		dropPreview,
 		previewMaster: (master: number) => preview({ ...mix, master }),
@@ -104,6 +108,7 @@ export function useAmbienceMix() {
 		saveLayer: (id: AmbienceLayerId, volume: number) => save(withAmbienceLayer(mix, id, volume)),
 		toggleLayer(id: AmbienceLayerId) {
 			setRefused(({ [id]: _, ...rest }) => rest);
+			setTapped((before) => [id, ...before.filter((other) => other !== id)]);
 			if (mix.layers[id] !== undefined) {
 				justAdded.current.delete(id);
 				return save(withAmbienceLayer(mix, id, null));

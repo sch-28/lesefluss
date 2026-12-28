@@ -18,7 +18,7 @@ function AmbientSoundSettings() {
 			<PageBody width="text">
 				<ToggleRow
 					title="Ambient sound"
-					subtitle="Plays while you read and stops when you leave the book"
+					subtitle="Plays only while a book is open"
 					checked={mixer.isOn}
 					onCheckedChange={mixer.setOn}
 				/>

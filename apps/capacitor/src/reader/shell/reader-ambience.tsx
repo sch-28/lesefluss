@@ -6,7 +6,7 @@ import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import { AmbienceContext } from "./ambience-context";
 
-/** The mixer and its palette command, for every kind of book. */
+/** The mixer and its palette commands, for every kind of book. */
 export function ReaderAmbience({ children }: { children: ReactNode }) {
 	const [isMixerOpen, setMixerOpen] = useState(false);
 	const [hasHeaderButton, setHasHeaderButton] = useState(false);
@@ -24,6 +24,13 @@ export function ReaderAmbience({ children }: { children: ReactNode }) {
 				// With nothing in the mix, on alone would play nothing.
 				if (!isOn && ambienceLayers(mix).length === 0) setMixerOpen(true);
 			},
+		},
+		{
+			id: "reader.ambience-mixer",
+			title: "Open ambient sound mixer",
+			keywords: ["background", "noise", "rain", "music", "mix", "volume"],
+			scope: "reader",
+			run: () => setMixerOpen(true),
 		},
 	]);
 	const value = useMemo(

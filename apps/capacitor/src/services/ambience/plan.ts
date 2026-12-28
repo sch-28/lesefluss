@@ -31,7 +31,8 @@ export type AmbiencePlan = {
 const noiseIds: ReadonlySet<string> = new Set(AMBIENCE_NOISE_IDS);
 export const isNoise = (id: AmbienceLayerId): id is AmbienceNoiseId => noiseIds.has(id);
 
-function audibleLayers(mix: AmbienceMix): LayerTarget[] {
+/** What of a mix can be heard: the sounds above zero, within the cap. */
+export function audibleLayers(mix: AmbienceMix): LayerTarget[] {
 	const layers = ambienceLayers(mix).filter(({ volume }) => volume > 0);
 	const recorded = layers.filter(({ id }) => !isNoise(id));
 	const loudest = recorded.sort((a, b) => b.volume - a.volume).slice(0, MAX_RECORDED_LAYERS);
