@@ -1,6 +1,6 @@
 // Builds the piano pieces (LESE-435.2): `node scripts/build-music.mjs`
 // reads the pinned originals from tmp/piano-originals/ (a missing one is downloaded once), and
-// writes the served files and a plain preview of each to tmp/piano-encoded/ and the signed-off
+// writes the served files and a plain preview of each to tmp/piano-encoded/ and the cleared
 // candidates to src/services/ambience/pieces.json. Needs ffmpeg with libmp3lame; the same ffmpeg
 // version gives the same bytes. No audio goes into git from here: apps/catalog/music/README.md.
 import { createHash } from "node:crypto";

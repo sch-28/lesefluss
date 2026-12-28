@@ -1,7 +1,7 @@
 import { toast } from "../../components/toast";
 import { createRunStore } from "../../pages/library/run-store";
 import { log } from "../../utils/log";
-import { writeOriginal } from "../originals";
+import { sha256OfRanges, writeOriginal } from "../originals";
 import { serialized } from "../originals/locks";
 import { isPartName, type OriginalsBackend } from "../originals/paths";
 import { freeBytes } from "../originals/stream";
@@ -181,6 +181,7 @@ async function check(): Promise<void> {
 		await readFiles();
 		await askCatalog(store).catch((err) => log.warn("music", "no answer from the catalog:", err));
 		await readFiles();
+		if (getMusicState().availability === "downloaded") patch({ error: null });
 	} finally {
 		patch({ isChecking: false, hasChecked: true });
 	}
@@ -322,6 +323,25 @@ async function removeAll(): Promise<boolean> {
 	const isOffline = indexError instanceof MusicError && indexError.kind === "needs-connection";
 	if (isEmpty) patch({ error: isOffline ? "needs-connection" : null });
 	return isEmpty;
+}
+
+/** For a piece that did not play: a damaged file is deleted, so the piece can be downloaded again. */
+export async function recheckPiece(piece: PianoPiece): Promise<void> {
+	const store = musicStore();
+	if (!store) return;
+	const name = pieceFileName(piece);
+	try {
+		await serialized(name, async () => {
+			if (!(await store.has(name, piece.bytes))) return;
+			const read = (offset: number, length: number) => store.readRange(name, offset, length);
+			if ((await sha256OfRanges(piece.bytes, read)) !== piece.hash) await store.remove(name);
+		});
+	} catch (err) {
+		log.warn("music", `${piece.id} could not be checked:`, err);
+	}
+	await readFiles();
+	const { pieces, run } = getMusicState();
+	if (!run && !pieces.includes(piece) && !isWithdrawn(piece)) patch({ error: "failed" });
 }
 
 /** Another tab may be writing a younger part. */

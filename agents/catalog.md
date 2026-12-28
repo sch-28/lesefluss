@@ -35,6 +35,8 @@ pnpm dev
 | `GET /covers/:source/:rest{.+}` | Cover proxy for all sources, served from a server-side cache (see Cover Images). Strips `Referer`. Wildcard segment carries the source-specific id (SE ids contain `/`). |
 | `GET /dictionary?w=&lang=` | Word lookup. `w` is the word with its original casing, unnormalised — the server owns the lookup-key rule. `lang` is the book's own language, passed through unvalidated. An unknown word is **200 with `entry: null`**, never 404, so the client's error state keeps meaning "network or server broke". Own 240/min rate-limit bucket. |
 | `GET /dictionary/languages` | Loaded editions, entry counts, and the CC BY-SA statement. Counts cached 60s — the underlying `GROUP BY` scans millions of rows. |
+| `GET /music/<sha256>.mp3` | A piano piece of the ambient sounds, by its hash, from `apps/catalog/music/` in the image. Immutable; anything but a listed hash is 404. Any origin (own CORS, not `CATALOG_ALLOWED_ORIGINS`), own 30/min rate-limit bucket. |
+| `GET /music/index.json` | `{ files, withdrawn }`: the hashes served and the ids of withdrawn pieces, which clients delete. Not cached. Adding and withdrawing a piece: `apps/catalog/music/README.md`. |
 | `GET /health` | Simple health check — returns 200 immediately, does not wait for sync. |
 
 All covers (Gutenberg and SE) are served via the proxy for consistency. Client never hotlinks.

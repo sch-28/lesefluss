@@ -29,6 +29,7 @@ function setup(onDevice: PianoPiece[], random: () => number = () => 0.5) {
 	const listeners = new Set<() => void>();
 	const contexts: ReturnType<typeof fakeContext>[] = [];
 	const read = vi.fn<MusicSource["read"]>(async () => new Uint8Array(10));
+	const onUnplayable = vi.fn<MusicSource["onUnplayable"]>();
 	const fetchFile = vi.fn(async () => new ArrayBuffer(8));
 	let statuses: LayerStatuses = {};
 	let piano: PianoState = { piece: null, failed: [] };
@@ -51,6 +52,7 @@ function setup(onDevice: PianoPiece[], random: () => number = () => 0.5) {
 				return () => void listeners.delete(listener);
 			},
 			read,
+			onUnplayable,
 		},
 		random,
 	});
@@ -69,6 +71,7 @@ function setup(onDevice: PianoPiece[], random: () => number = () => 0.5) {
 	return {
 		engine,
 		read,
+		onUnplayable,
 		fetchFile,
 		contexts,
 		audio,
@@ -256,6 +259,7 @@ describe("piano layer (LESE-435.4)", () => {
 			}
 			await t.wait(SEGMENT_SECONDS - 19);
 			expect(t.piano().failed).toEqual([first]);
+			expect(t.onUnplayable.mock.calls).toEqual([[first]]);
 			expect(t.piece()).not.toBe(first);
 			await t.wait(AFTER_PIANO_FADE_MS / 1000 + 0.1);
 			expect(t.starts()[1].source.stop).toHaveBeenCalled();

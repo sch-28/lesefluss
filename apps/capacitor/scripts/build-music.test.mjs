@@ -183,6 +183,7 @@ describe("the manifest (LESE-435.2)", () => {
 			const entry = manifest.pieces.find(({ id }) => id === source.id);
 			const { composer, title, performer, licence, licenceUrl, page } = source;
 			expect(entry).toMatchObject({ composer, title, performer, licence, licenceUrl, page });
+			expect(entry.publisher).toBe(source.publisher);
 			expect(entry.original).toEqual({ download: source.download, sha256: source.sha256 });
 			expect(() => checkEvidence(source, EVIDENCE)).not.toThrow();
 		}

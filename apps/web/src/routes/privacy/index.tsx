@@ -402,11 +402,12 @@ function PrivacyPage() {
 					The app runs fully offline by default. Books, settings, and highlights live in a local
 					SQLite database on your device. Your books, highlights and reading progress leave the
 					device only if you sign in to sync. Without signing in, the app contacts our server when
-					it starts, to ask whether a newer version is available, for the online features you use,
-					such as browsing the catalog, looking up a word or downloading the piano pieces, and for
-					the anonymized error diagnostics described above (off unless you turn them on under
-					Settings &rarr; Diagnostics). Bluetooth is used only to talk to the optional ESP32 device
-					and transmits nothing to us.
+					it starts, to ask whether a newer version is available (and, with piano pieces on your
+					device, which pieces are still offered), for the online features you use, such as browsing
+					the catalog, looking up a word or downloading the piano pieces, and for the anonymized
+					error diagnostics described above (off unless you turn them on under Settings &rarr;
+					Diagnostics). Bluetooth is used only to talk to the optional ESP32 device and transmits
+					nothing to us.
 				</p>
 			</section>
 
@@ -500,7 +501,9 @@ function PrivacyPage() {
 						<span>
 							<strong className="text-foreground">Piano music</strong> - piano pieces for the
 							ambient sounds are downloaded from our own server after you tap Download, not from a
-							third party. The request names only the piece; no account or identifier is sent.
+							third party. When you open the ambient sounds, and when the app starts with pieces on
+							your device, it asks the same server which pieces are available or withdrawn. The
+							requests name at most the piece; no account or identifier is sent.
 						</span>
 					</li>
 				</ul>

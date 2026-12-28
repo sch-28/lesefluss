@@ -1,6 +1,6 @@
 import type { AmbienceLayerId } from "@lesefluss/core";
 import { log } from "@/utils/log";
-import { getMusicState, subscribeMusic } from "./music";
+import { getMusicState, recheckPiece, subscribeMusic } from "./music";
 import { readPieceRange } from "./music-store";
 import { NOISE_SECONDS, noiseLoop } from "./noise";
 import { AFTER_PIANO_FADE_MS, createPiano, type MusicSource, type PianoState } from "./piano";
@@ -310,5 +310,6 @@ export const createBrowserEngine: CreateEngine = (onStatus) =>
 			pieces: () => getMusicState().pieces,
 			subscribe: subscribeMusic,
 			read: readPieceRange,
+			onUnplayable: (piece) => void recheckPiece(piece),
 		},
 	});

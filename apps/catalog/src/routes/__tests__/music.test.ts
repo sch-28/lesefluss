@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HttpBindings } from "@hono/node-server";
@@ -35,6 +35,23 @@ async function service(logError = vi.fn()) {
 		app.request(path, { headers }, { incoming: { socket: { remoteAddress: socket } } });
 	return { get, logError };
 }
+
+describe("the deployed service", () => {
+	// index.ts starts the server and its database on import, so its text is all a unit test has.
+	it("mounts the route before the app-wide CORS and limit, and ships its files", async () => {
+		const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
+		const index = await read("../../index.ts");
+		const mount = index.indexOf('app.route("/music", createMusicRoute(');
+		const shared = [...index.matchAll(/app\.use\(\s*"\*"/g)].map((match) => match.index);
+		expect(mount).toBeGreaterThan(0);
+		expect(shared).toHaveLength(2);
+		expect(Math.min(...shared)).toBeGreaterThan(mount);
+		expect(index).toContain('new URL("../music/", import.meta.url)');
+		expect(await read("../../../Dockerfile")).toContain(
+			"COPY --from=build /app/apps/catalog/music ./apps/catalog/music",
+		);
+	});
+});
 
 describe("GET /music/:file", () => {
 	it("serves a piece to any origin, to be kept forever", async () => {

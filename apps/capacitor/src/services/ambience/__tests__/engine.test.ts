@@ -39,7 +39,7 @@ function setup({
 		onStatus: (next) => {
 			statuses = next;
 		},
-		music: { pieces: () => [], subscribe: () => () => {}, read: vi.fn() },
+		music: { pieces: () => [], subscribe: () => () => {}, read: vi.fn(), onUnplayable: vi.fn() },
 	});
 	return {
 		engine,

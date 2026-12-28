@@ -14,6 +14,8 @@ export type MusicSource = {
 	pieces: () => readonly PianoPiece[];
 	subscribe: (listener: () => void) => () => void;
 	read: (piece: PianoPiece, offset: number, length: number) => Promise<Uint8Array>;
+	/** A stored piece could not be read or decoded. */
+	onUnplayable: (piece: PianoPiece) => void;
 };
 
 export type PianoState = {
@@ -116,6 +118,7 @@ export function createPiano({ music, random, onChange }: PianoDeps) {
 				onFail(err) {
 					log.warn("ambience", `${piece.id} did not play:`, err);
 					broken.add(piece);
+					music.onUnplayable(piece);
 					if (!isOutgoing && silenced !== "leaving") moveOn();
 					onChange();
 				},

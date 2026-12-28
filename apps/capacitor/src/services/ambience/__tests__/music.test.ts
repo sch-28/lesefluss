@@ -129,6 +129,46 @@ describe("the engine on the stored pieces", () => {
 		const [read] = audio.context.decodeAudioData.mock.calls[0];
 		expect(new Uint8Array(read)).toEqual(a.bytes);
 	});
+
+	it("drops a stored piece whose file is damaged, says so, and Download brings it back", async () => {
+		const segments = [{ offset: 0, bytes: a.piece.bytes }];
+		fake.pieces = [{ ...a.piece, seconds: 10, segments } as PianoPiece];
+		await music.startMusicDownload();
+		store.files.set(fileOf(a), new Uint8Array(a.piece.bytes));
+		const audio = fakeContext();
+		audio.context.decodeAudioData.mockRejectedValueOnce(new Error("bad"));
+		vi.stubGlobal("AudioContext", function AudioContext() {
+			return audio.context;
+		});
+		const { createBrowserEngine } = await import("../engine");
+		const onStatus = vi.fn();
+		const layers = [{ id: "piano" as const, volume: 0.5 }];
+		createBrowserEngine(onStatus).apply({ mode: "playing", master: 0.5, layers });
+		await vi.waitFor(() =>
+			expect(music.getMusicState()).toMatchObject({
+				availability: "not-downloaded",
+				error: "failed",
+				bytesMissing: a.piece.bytes,
+			}),
+		);
+		expect(store.files.size).toBe(0);
+
+		await music.startMusicDownload();
+		expect(store.files.get(fileOf(a))).toEqual(a.bytes);
+		expect(music.getMusicState().error).toBeNull();
+		await vi.waitFor(() => expect(onStatus.mock.lastCall?.[0]).toEqual({ piano: "playing" }));
+	});
+
+	it("keeps an intact piece that did not play, and one it cannot read", async () => {
+		await music.startMusicDownload();
+		await music.recheckPiece(a.piece);
+		store.readRange = async () => {
+			throw new DOMException("no access", "SecurityError");
+		};
+		await music.recheckPiece(b.piece);
+		expect(ids()).toEqual(["aria", "ballade", "clair"]);
+		expect(music.getMusicState().error).toBeNull();
+	});
 });
 
 describe("the piano download", () => {
@@ -452,6 +492,15 @@ describe("the catalog's index", () => {
 		await music.checkMusic();
 		expect(music.getMusicState()).toMatchObject({ availability: "unavailable", bytesMissing: 0 });
 		expect(ids()).toEqual(["aria"]);
+	});
+
+	it("takes back a failed piece's reason once that piece is withdrawn", async () => {
+		server.files.delete(fileOf(c));
+		await music.startMusicDownload();
+		expect(music.getMusicState().error).toBe("failed");
+		server.serve({ files: [a.piece.hash, b.piece.hash], withdrawn: ["clair"] });
+		await music.checkMusic();
+		expect(music.getMusicState()).toMatchObject({ availability: "downloaded", error: null });
 	});
 
 	it("keeps the newer answer when an older question fails late", async () => {
