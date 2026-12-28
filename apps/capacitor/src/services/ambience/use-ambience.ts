@@ -4,7 +4,7 @@ import { useIsForeground } from "@/hooks/use-is-foreground";
 import { queryHooks } from "@/services/db/hooks";
 import { ambience } from "./ambience";
 import type { AmbienceState } from "./controller";
-import type { AmbienceBlock } from "./plan";
+import { type AmbienceBlock, audibleLayers, type LayerTarget } from "./plan";
 
 export function useSavedAmbience() {
 	const { data: settings } = queryHooks.useSettings();
@@ -34,4 +34,15 @@ export function useAmbienceInReader() {
 
 export function useAmbienceState(): AmbienceState {
 	return useSyncExternalStore(ambience.subscribe, ambience.state);
+}
+
+/** The sounds an open book is heard with now; none while off, under read-aloud, or when they failed to load. */
+export function useHeardLayers(): LayerTarget[] {
+	const { isOn, mix } = useSavedAmbience();
+	const { statuses, isVoiceOn } = useAmbienceState();
+	if (!isOn || isVoiceOn || mix.master === 0) return [];
+	return audibleLayers(mix).filter(({ id }) => {
+		const status = statuses[id];
+		return status !== "failed" && status !== "needs-connection";
+	});
 }

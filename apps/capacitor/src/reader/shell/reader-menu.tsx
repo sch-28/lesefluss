@@ -66,7 +66,7 @@ export function ReaderMenu(props: HeaderProps) {
 		...when(!!ambience, {
 			label: "Ambient sound",
 			icon: AudioWaveform,
-			commandId: "reader.ambience",
+			commandId: "reader.ambience-mixer",
 			onSelect: () => ambience?.openMixer(),
 		}),
 		...when(!!sourceUrl, {

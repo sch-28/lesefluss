@@ -1,4 +1,9 @@
-import { cleanMixName, SAVED_MIX_LIMIT, SAVED_MIX_NAME_MAX } from "@lesefluss/core";
+import {
+	type AmbienceMix,
+	cleanMixName,
+	SAVED_MIX_LIMIT,
+	SAVED_MIX_NAME_MAX,
+} from "@lesefluss/core";
 import { CHIP_BASE, CHIP_SELECTED, FilterChip } from "@lesefluss/ui/filter-chip";
 import { cn } from "@lesefluss/ui/utils";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
@@ -45,6 +50,11 @@ export function useSavedMixActions(mixer: AmbienceMixer) {
 		const others = savedMixes.filter(({ id }) => id !== exceptId);
 		const taken = [...STARTER_MIXES, ...others].map((mix) => mix.name);
 		return uniqueName(cleanMixName(name), taken, SAVED_MIX_NAME_MAX);
+	};
+	const nameHint = (raw: string) => {
+		const name = cleanMixName(raw);
+		const isFree = freeName(name, naming?.renamed?.id) === name;
+		return isFree ? null : "This name is taken, so a number is added.";
 	};
 	const askName = (next: Naming) => {
 		setNaming(next);
@@ -119,6 +129,7 @@ export function useSavedMixActions(mixer: AmbienceMixer) {
 				fieldLabel="Mix name"
 				maxLength={SAVED_MIX_NAME_MAX}
 				problemOf={nameProblem}
+				hintOf={nameHint}
 				onSubmit={(name) => void submitName(name)}
 			/>
 		),
@@ -133,16 +144,18 @@ const scrollToChip = (el: HTMLElement | null) =>
 /** A saved mix's chip: its name applies it, sounds and volume; ⋯ renames or deletes it. */
 export function SavedMixChip({
 	saved,
-	mixer,
+	current,
+	onApply,
 	actions,
 }: {
 	saved: SavedMix;
-	mixer: AmbienceMixer;
+	current: AmbienceMix;
+	onApply: () => void;
 	actions: SavedMixActions;
 }) {
 	const [isMenuOpen, setMenuOpen] = useState(false);
 	const isCurrent =
-		saved.mix.master === mixer.mix.master && isSameLayers(saved.mix.layers, mixer.mix.layers);
+		saved.mix.master === current.master && isSameLayers(saved.mix.layers, current.layers);
 	return (
 		<div
 			ref={actions.newestId === saved.id ? scrollToChip : undefined}
@@ -152,7 +165,7 @@ export function SavedMixChip({
 				selected={isCurrent}
 				title={saved.name}
 				className="max-w-56 rounded-r-none pr-2"
-				onClick={() => mixer.applyMix(saved.mix)}
+				onClick={onApply}
 			>
 				<span className="truncate">{saved.name}</span>
 			</FilterChip>
@@ -162,7 +175,8 @@ export function SavedMixChip({
 				className={cn(
 					CHIP_BASE,
 					isCurrent && CHIP_SELECTED,
-					"-ml-px w-11 justify-center rounded-l-none border-l px-0",
+					// Positioned, or the row could not clip the hidden name and the page would scroll sideways.
+					"relative -ml-px w-11 justify-center rounded-l-none border-l px-0",
 					isCurrent ? "border-primary/20" : "border-border",
 				)}
 				onClick={() => setMenuOpen(true)}

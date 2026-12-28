@@ -29,7 +29,8 @@ export function AmbienceSheet({ isOpen, onClose }: { isOpen: boolean; onClose: (
 			}
 			snapPoints={SNAP_POINTS}
 		>
-			<div className="min-h-0 flex-1 overflow-y-auto bg-popover pt-2">
+			{/* The basis is the dialog's height, which must not follow the mix; the sheet fills its own. */}
+			<div className="min-h-0 flex-1 basis-[44rem] overflow-y-auto bg-popover pt-2">
 				<AmbienceMixer mixer={mixer} />
 			</div>
 		</SheetOrDialog>

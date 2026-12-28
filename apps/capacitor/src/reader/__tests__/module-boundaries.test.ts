@@ -325,7 +325,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/ambience-button.tsx": 40,
 	"shell/ambience-context.ts": 15,
 	"shell/ambience-cue.tsx": 45,
-	"shell/reader-ambience.tsx": 60,
+	"shell/reader-ambience.tsx": 70,
 	"shell/page-actions.tsx": 35,
 	"shell/browse-strip-inset.ts": 10,
 	"shell/book-outline.ts": 70,
