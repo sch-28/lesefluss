@@ -1,12 +1,10 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
-import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import { usePageLayout } from "@/services/page-layout";
 import { CropRow } from "./crop-row";
-import { DrawStartButton } from "./draw-header-actions";
 import { FitRow } from "./fit-row";
-import { PageCommentButton } from "./page-comment-button";
+import { PageActions } from "./page-actions";
 import { usePageLookEntry } from "./page-look-rows";
 import { DirectionRow, directionLabel, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
@@ -21,12 +19,10 @@ export function ReaderHeaderActions({
 	book,
 	isReady,
 	words,
-	pageBookmark,
-	pageComment,
-	drawing,
 	appearance,
 	fold,
 	isWide = false,
+	...page
 }: HeaderProps) {
 	const router = useRouter();
 	const viewRow = useViewRow(book);
@@ -93,15 +89,10 @@ export function ReaderHeaderActions({
 					</IconButton>
 				}
 			/>
-			{words && <WordActions words={words} isReady={isReady} fold={fold} />}
-			{!words && pageComment && <PageCommentButton control={pageComment} disabled={!isReady} />}
-			{!words && drawing && <DrawStartButton drawing={drawing} disabled={!isReady} />}
-			{!words && pageBookmark && (
-				<BookmarkRibbon
-					isOnScreen={pageBookmark.isOnScreen}
-					disabled={!isReady || !pageBookmark.toggle}
-					onToggle={() => pageBookmark.toggle?.()}
-				/>
+			{words ? (
+				<WordActions words={words} isReady={isReady} fold={fold} />
+			) : (
+				<PageActions {...page} isReady={isReady} fold={fold} />
 			)}
 		</>
 	);

@@ -332,6 +332,15 @@ describe("Settings root", () => {
 		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
 	});
 
+	it("lists Ambient sound right after Listen", async () => {
+		platform.readAloud = true;
+		view = await renderPage(settingsRoot);
+		const pages = [...view.container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+		expect(pages[pages.indexOf("/tabs/settings/read-aloud") + 1]).toBe(
+			"/tabs/settings/ambient-sound",
+		);
+	});
+
 	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {
 		platform.readAloud = true;
 		view = await renderPage(settingsRoot);

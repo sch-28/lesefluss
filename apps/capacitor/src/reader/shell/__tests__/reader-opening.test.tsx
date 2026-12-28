@@ -73,6 +73,7 @@ describe("the reader's first paint (LESE-370)", () => {
 			"Back",
 			"Appearance",
 			"Listen",
+			"Ambient sound",
 			"Switch to RSVP reader",
 			"Bookmark",
 			"More",
@@ -83,6 +84,18 @@ describe("the reader's first paint (LESE-370)", () => {
 		view = await render(<ReaderOpening book={pageBook} />);
 		expect(buttons().map((b) => b.name)).toEqual(["Back", "Appearance", "Bookmark", "More"]);
 		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
+	});
+
+	it("holds a page book's ambient sound at a wide row", async () => {
+		headerWidth = 1200;
+		view = await render(<ReaderOpening book={pageBook} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Appearance",
+			"Ambient sound",
+			"Bookmark",
+			"More",
+		]);
 	});
 
 	it("has the full row before the book row is known", async () => {

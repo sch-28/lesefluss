@@ -140,7 +140,7 @@ const SOUNDS = [
 	},
 	{
 		id: "fire",
-		group: "places",
+		group: "nature",
 		download: `${AMBIE}/fireplace.wav`,
 		sha256: "e3c10a5a1c328edbf261a87f66ce150234cabfb88a169ec3f0de70fabc561b20",
 		start: 0.05,

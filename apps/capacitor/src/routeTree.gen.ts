@@ -27,6 +27,7 @@ import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stat
 import { Route as TabsLibraryStorageRouteImport } from './routes/tabs/library/storage'
 import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
 import { Route as TabsSettingsIndexRouteImport } from './routes/tabs/settings/index'
+import { Route as TabsSettingsAmbientSoundRouteImport } from './routes/tabs/settings/ambient-sound'
 import { Route as TabsSettingsAppearanceRouteImport } from './routes/tabs/settings/appearance'
 import { Route as TabsSettingsDesktopRouteImport } from './routes/tabs/settings/desktop'
 import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
@@ -157,6 +158,12 @@ const TabsSettingsIndexRoute = TabsSettingsIndexRouteImport.update({
   path: '/tabs/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsAmbientSoundRoute =
+  TabsSettingsAmbientSoundRouteImport.update({
+    id: '/tabs/settings/ambient-sound',
+    path: '/tabs/settings/ambient-sound',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const TabsSettingsAppearanceRoute = TabsSettingsAppearanceRouteImport.update({
   id: '/tabs/settings/appearance',
   path: '/tabs/settings/appearance',
@@ -373,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
   '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
@@ -431,6 +439,7 @@ export interface FileRoutesByTo {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
   '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
@@ -490,6 +499,7 @@ export interface FileRoutesById {
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
   '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
@@ -550,6 +560,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
     | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
@@ -608,6 +619,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
     | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
@@ -666,6 +678,7 @@ export interface FileRouteTypes {
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
     | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
@@ -725,6 +738,7 @@ export interface RootRouteChildren {
   TabsLibraryStatsRoute: typeof TabsLibraryStatsRoute
   TabsLibraryStorageRoute: typeof TabsLibraryStorageRoute
   TabsReaderIdRoute: typeof TabsReaderIdRoute
+  TabsSettingsAmbientSoundRoute: typeof TabsSettingsAmbientSoundRoute
   TabsSettingsAppearanceRoute: typeof TabsSettingsAppearanceRoute
   TabsSettingsDesktopRoute: typeof TabsSettingsDesktopRoute
   TabsSettingsDeviceRoute: typeof TabsSettingsDeviceRoute
@@ -894,6 +908,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/settings'
       fullPath: '/tabs/settings/'
       preLoaderRoute: typeof TabsSettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/ambient-sound': {
+      id: '/tabs/settings/ambient-sound'
+      path: '/tabs/settings/ambient-sound'
+      fullPath: '/tabs/settings/ambient-sound'
+      preLoaderRoute: typeof TabsSettingsAmbientSoundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/settings/appearance': {
@@ -1181,6 +1202,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryStatsRoute: TabsLibraryStatsRoute,
   TabsLibraryStorageRoute: TabsLibraryStorageRoute,
   TabsReaderIdRoute: TabsReaderIdRoute,
+  TabsSettingsAmbientSoundRoute: TabsSettingsAmbientSoundRoute,
   TabsSettingsAppearanceRoute: TabsSettingsAppearanceRoute,
   TabsSettingsDesktopRoute: TabsSettingsDesktopRoute,
   TabsSettingsDeviceRoute: TabsSettingsDeviceRoute,
