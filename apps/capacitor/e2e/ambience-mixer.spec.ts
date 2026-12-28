@@ -119,6 +119,7 @@ test.describe("on a phone", () => {
 
 	for (const [place, open] of PLACES) {
 		test(`saved mixes scroll in their own row in ${place}, never the mixer`, async ({ page }) => {
+			await stubPiano(page);
 			await open(page);
 			// A coarse pointer's base styles position every button; the row must clip without them.
 			const menu = "button[aria-haspopup=menu]";
@@ -140,6 +141,7 @@ test.describe("on a phone", () => {
 	}
 
 	test("reopened, the row of mixes starts at its left", async ({ page }) => {
+		await stubPiano(page);
 		await openInReader(page);
 		const row = mixer(page).getByRole("button", { name: "Rainy café" }).locator("..");
 		const scrolled = () => row.evaluate((el) => el.scrollLeft);
@@ -157,9 +159,13 @@ test.describe("on a phone", () => {
 test("starts with the first sound, stops and starts with one tap, and stays stopped after a reload", async ({
 	page,
 }) => {
+	await stubPiano(page);
 	await openInSettings(page);
+	await expect(line(page).getByRole("button", DOWNLOAD)).toBeEnabled();
 	await page.getByRole("button", START).click();
-	await expect(mixer(page).getByRole("status")).toHaveText("Pick a mix or a sound to start.");
+	await expect(
+		mixer(page).getByRole("status").filter({ hasText: "Pick a mix or a sound to start." }),
+	).toBeVisible();
 	await sound(page, "rain").click();
 	await page.getByRole("button", STOP).click();
 	await expect(page.getByRole("button", START)).toBeVisible();
@@ -181,7 +187,9 @@ for (const [size, use] of [
 		test.use(use);
 		for (const [place, open] of PLACES) {
 			test(`a second tap on a chip's spot undoes the first in ${place}`, async ({ page }) => {
+				await stubPiano(page);
 				await open(page);
+				await expect(line(page).getByRole("button", DOWNLOAD)).toBeEnabled();
 				await sound(page, "rain").click();
 				await sound(page, "wind").click();
 				for (const edge of ["start", "end"] as const) {
