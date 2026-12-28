@@ -23,10 +23,10 @@ describe("saved mix queries", () => {
 		raw.exec("DELETE FROM saved_mixes");
 	});
 
-	it("lists mixes oldest first, with sounds this version does not know", async () => {
+	it("lists the mix saved last first, with sounds this version does not know", async () => {
 		await queries.addSavedMix(saved("b", "Second"), 20);
 		await queries.addSavedMix(saved("a", "First"), 10);
-		expect(await queries.getSavedMixes()).toEqual([saved("a", "First"), saved("b", "Second")]);
+		expect(await queries.getSavedMixes()).toEqual([saved("b", "Second"), saved("a", "First")]);
 	});
 
 	it("renames, hides a deleted mix and brings it back on undo", async () => {

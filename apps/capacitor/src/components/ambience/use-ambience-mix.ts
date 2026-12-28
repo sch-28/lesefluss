@@ -22,11 +22,12 @@ const isError = (status: LayerStatus | undefined): status is LoadError =>
 
 /** The mixer's state: the saved mix, or the one under a dragged slider until it is let go. */
 export function useAmbienceMix() {
-	const { updateSetting } = useAutoSaveSettings();
-	const { isOn, mix: saved } = useSavedAmbience();
+	const { updateSetting, replaceAll } = useAutoSaveSettings();
+	const { isRunning, mix: saved } = useSavedAmbience();
 	const { statuses, isVoiceOn } = useAmbienceState();
 	const [draft, setDraft] = useState<AmbienceMix | null>(null);
 	const [refused, setRefused] = useState<LoadErrors>({});
+	const [isAskedForSound, setAskedForSound] = useState(false);
 	const [tapped, setTapped] = useState<AmbienceLayerId[]>([]);
 	const written = useRef<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: any new saved mix replaces the one written here
@@ -39,10 +40,17 @@ export function useAmbienceMix() {
 	const recordedCount = layers.filter(({ id }) => !isNoise(id)).length;
 	const isFull = recordedCount >= MAX_RECORDED_LAYERS;
 
-	const save = (next: AmbienceMix) => {
+	const save = (next: AmbienceMix, { isStarting = false } = {}) => {
 		setDraft(null);
+		setAskedForSound(false);
 		written.current = serializeAmbienceMix(next);
-		updateSetting("ambienceMix", written.current);
+		// Emptied, it stops: a mix synced later must not start on its own.
+		const isEmpty = ambienceLayers(next).length === 0;
+		// One write: the refetch after a first one could bring the old on/off state back.
+		replaceAll({
+			ambienceMix: written.current,
+			...((isEmpty || isStarting) && { ambienceOn: !isEmpty }),
+		}).catch(() => {});
 	};
 	const preview = (next: AmbienceMix) => {
 		// The slider reports a key step's change after its commit: a draft then would never end.
@@ -82,8 +90,14 @@ export function useAmbienceMix() {
 	useEffect(() => settleRef.current(statuses), [statuses]);
 
 	return {
-		isOn,
-		setOn: (next: boolean) => updateSetting("ambienceOn", next),
+		isRunning,
+		start() {
+			if (layers.length === 0) return setAskedForSound(true);
+			updateSetting("ambienceOn", true);
+		},
+		stop: () => updateSetting("ambienceOn", false),
+		/** Start was tapped with nothing in the mix. */
+		isAskedForSound: isAskedForSound && layers.length === 0,
 		mix,
 		layers,
 		recordedCount: Math.min(recordedCount, MAX_RECORDED_LAYERS),
@@ -101,6 +115,7 @@ export function useAmbienceMix() {
 			return isFull && !isNoise(id) ? null : (refused[id] ?? null);
 		},
 		dropPreview,
+		dropRequest: () => setAskedForSound(false),
 		previewMaster: (master: number) => preview({ ...mix, master }),
 		saveMaster: (master: number) => save({ ...mix, master }),
 		previewLayer: (id: AmbienceLayerId, volume: number) =>
@@ -114,12 +129,12 @@ export function useAmbienceMix() {
 				return save(withAmbienceLayer(mix, id, null));
 			}
 			justAdded.current.add(id);
-			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME));
+			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME), { isStarting: true });
 		},
 		applyMix(next: AmbienceMix) {
 			justAdded.current.clear();
 			setRefused({});
-			save(next);
+			save(next, { isStarting: true });
 		},
 	};
 }

@@ -39,7 +39,7 @@ vi.mock("@/services/db/hooks", () => ({
 				emit();
 			};
 			return {
-				add: { mutateAsync: async (mix: SavedMix) => write([...row.saved, mix]) },
+				add: { mutateAsync: async (mix: SavedMix) => write([mix, ...row.saved]) },
 				rename: {
 					mutateAsync: async ({ id, name }: { id: string; name: string }) =>
 						write(row.saved.map((mix) => (mix.id === id ? { ...mix, name } : mix))),
@@ -63,6 +63,11 @@ vi.mock("@/hooks/use-auto-save-settings", () => ({
 			row.settings = { ...row.settings, [key]: value };
 			emit();
 		},
+		replaceAll: async (patch: object) => {
+			row.writes.push(...Object.entries(patch));
+			row.settings = { ...row.settings, ...patch };
+			emit();
+		},
 	}),
 }));
 vi.mock("@/services/ambience/ambience", () => ({
@@ -79,7 +84,16 @@ vi.mock("../../toast", () => ({ toast: { success: toast, error: toast } }));
 
 const { AmbienceMixer } = await import("../ambience-mixer");
 const { useAmbienceMix } = await import("../use-ambience-mix");
-const Mixer = () => <AmbienceMixer mixer={useAmbienceMix()} />;
+const { StartStopButton } = await import("../start-stop-button");
+const Mixer = () => {
+	const mixer = useAmbienceMix();
+	return (
+		<>
+			<StartStopButton mixer={mixer} />
+			<AmbienceMixer mixer={mixer} />
+		</>
+	);
+};
 
 const stored = () => parseAmbienceMix(row.settings.ambienceMix);
 const store = (layers: Record<string, number>) => {
@@ -176,13 +190,6 @@ describe("ambience mixer", () => {
 		expect(note(view.container)).toMatch(/Turn one off to add another.*Rain couldn't load\.$/);
 	});
 
-	it("while off, says to turn it on rather than to pick a sound it would not take", async () => {
-		row.settings.ambienceOn = false;
-		const view = await render(<Mixer />);
-		expect(view.text()).toContain("Turn on ambient sound to pick a mix or a sound.");
-		expect(view.text()).not.toContain("Your mix is empty.");
-	});
-
 	it("a tapped sound that cannot load is out of the mix again, with the reason", async () => {
 		const view = await render(<Mixer />);
 		await click(view.getButton("Train"));
@@ -260,7 +267,7 @@ describe("ambience mixer", () => {
 		expect(note(view.container)).toContain("Pink noise couldn't load. Tap it to try again.");
 	});
 
-	it("says beside the count that read-aloud pauses it, and takes no input while off", async () => {
+	it("says beside the count that read-aloud pauses it, not once it is stopped", async () => {
 		store({ rain: 0.5 });
 		const view = await render(<Mixer />);
 		expect(view.text()).not.toContain("Paused");
@@ -268,9 +275,8 @@ describe("ambience mixer", () => {
 		expect(view.text()).toContain("1 of 5 · Paused for read-aloud");
 		await report({ train: "failed" }, true);
 		expect(note(view.container)).toBe("");
-		row.settings = { ...row.settings, ambienceOn: false };
-		await act(async () => emit());
-		expect(view.queryButton("Rain")).toBeNull();
+		await click(view.getButton("Stop ambient sound"));
+		expect(view.text()).not.toContain("Paused");
 	});
 });
 
@@ -300,7 +306,7 @@ const press = (label: string) => {
 };
 
 describe("saved mixes", () => {
-	it("saves the current mix under a name, after the starter mixes", async () => {
+	it("saves the current mix under a name, before the starter mixes", async () => {
 		row.settings.ambienceMix = '{"master":0.8,"layers":{"rain":0.3,"cafe":0.6,"whales":0.2}}';
 		const view = await render(<Mixer />);
 		await click(view.getButton("Save mix"));
@@ -318,7 +324,7 @@ describe("saved mixes", () => {
 		]);
 		const chip = view.getButton("Deep focus (2)");
 		expect(pressed(chip)).toBe("true");
-		expect(view.getButton("Deep focus").compareDocumentPosition(chip)).toBe(4);
+		expect(chip.compareDocumentPosition(view.getButton("Rainy café"))).toBe(4);
 	});
 
 	it("stays hidden behind a spinner until the saved mixes are known, so no row moves in", async () => {
@@ -507,14 +513,82 @@ describe("mixer details", () => {
 		const view = await render(<Mixer />);
 		expect(view.text()).toContain("1 of 5 + noise");
 	});
+});
 
-	it("while off, only the line about turning it on is not dimmed", async () => {
+describe("start and stop", () => {
+	const START = "Start ambient sound";
+	const STOP = "Stop ambient sound";
+	const stopWith = (layers: Record<string, number>) => {
+		store(layers);
 		row.settings.ambienceOn = false;
+	};
+
+	it("one button starts and stops, names the tap and the state, and leaves the mix alone", async () => {
+		stopWith({ rain: 0.5, cafe: 0.3 });
+		const { ambienceMix } = row.settings;
 		const view = await render(<Mixer />);
-		const line = [...view.container.querySelectorAll("p")].find((p) =>
-			p.textContent?.startsWith("Turn on ambient sound"),
-		);
-		expect(line?.closest(".opacity-50, [inert]")).toBeNull();
-		expect(view.container.querySelectorAll("[inert]")).toHaveLength(5);
+		expect(view.container.querySelector("[role=switch]")).toBeNull();
+		expect(view.getButton(START).getAttribute("aria-description")).toBe("Stopped");
+		await click(view.getButton(START));
+		expect(row.settings).toEqual({ ambienceMix, ambienceOn: true });
+		expect(view.queryButton(START)).toBeNull();
+		expect(view.getButton(STOP).getAttribute("aria-description")).toBe("Started");
+		await click(view.getButton(STOP));
+		expect(row.settings).toEqual({ ambienceMix, ambienceOn: false });
+		expect(view.queryButton(START)).not.toBeNull();
+	});
+
+	it.each([
+		["a sound", "Train", { rain: 0.5, train: 0.5 }],
+		["a starter mix", "Rainy café", { rain: 0.55, cafe: 0.35 }],
+		["a saved mix", "Night train", { train: 0.4, whales: 0.1 }],
+	])("while stopped, a tap on %s takes it and starts", async (_, name, layers) => {
+		stopWith({ rain: 0.5 });
+		row.saved = [saved("Night train")];
+		const view = await render(<Mixer />);
+		await click(view.getButton(name));
+		expect(stored().layers).toEqual(layers);
+		expect(row.settings.ambienceOn).toBe(true);
+		expect(view.queryButton(STOP)).not.toBeNull();
+	});
+
+	it("while stopped, a volume and a sound taken out change the mix without starting it", async () => {
+		stopWith({ rain: 0.5, cafe: 0.3 });
+		const view = await render(<Mixer />);
+		expect(view.container.querySelector("[inert]")).toBeNull();
+		await act(async () => {
+			sliderOf(view.container, "Rain volume").dispatchEvent(
+				new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+			);
+		});
+		await click(view.getButton("Turn off Café"));
+		expect(stored().layers).toEqual({ rain: 0.55 });
+		expect(row.settings.ambienceOn).toBe(false);
+	});
+
+	it("with nothing in the mix, Start asks for a sound, which then starts", async () => {
+		stopWith({});
+		const view = await render(<Mixer />);
+		expect(note(view.container)).toBe("");
+		await click(view.getButton(START));
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(note(view.container)).toBe("Pick a mix or a sound to start.");
+		await click(view.getButton("Rain"));
+		expect(note(view.container)).toBe("");
+		expect(view.queryButton(STOP)).not.toBeNull();
+	});
+
+	it("stops with its last sound, so a mix synced later does not start on its own", async () => {
+		store({ rain: 0.5 });
+		const view = await render(<Mixer />);
+		await click(view.getButton("Turn off Rain"));
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(view.queryButton(START)).not.toBeNull();
+	});
+
+	it("an empty mix never counts as started, whatever is stored", async () => {
+		const view = await render(<Mixer />);
+		expect(view.queryButton(START)).not.toBeNull();
+		expect(view.queryButton(STOP)).toBeNull();
 	});
 });

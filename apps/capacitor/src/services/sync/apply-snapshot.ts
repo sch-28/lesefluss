@@ -1,7 +1,9 @@
 import {
+	ambienceLayers,
 	DeletedSessionIdsSchema,
 	FIRST_CONTENT_REV,
 	isAmbienceMixJson,
+	parseAmbienceMix,
 	pick,
 	revisionContentHash,
 	SYNCED_SETTING_KEYS,
@@ -60,12 +62,22 @@ export function shouldAdoptServerSettings(
 	return isFirstPull || server.updatedAt > local.updatedAt;
 }
 
+const hasSounds = (mix: string | null | undefined) =>
+	ambienceLayers(parseAmbienceMix(mix)).length > 0;
+
 export async function adoptServerSettings(settings: SyncSettings): Promise<void> {
 	const ambienceMix = isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined;
 	// A mix only this device has makes its row the newer one, so the next push carries it.
-	const keepsOwnMix = !ambienceMix && (await queries.getSettings()).ambienceMix !== null;
+	const own = (await queries.getSettings()).ambienceMix;
+	const keepsOwnMix = !ambienceMix && own !== null;
+	// An empty mix shows as stopped, so one with sounds arriving after it must not start on its own.
+	const isStopped = ambienceMix !== undefined && !(hasSounds(own) && hasSounds(ambienceMix));
 	await queries.saveSettings(
-		{ ...pick(settings, SYNCED_SETTING_KEYS), ambienceMix },
+		{
+			...pick(settings, SYNCED_SETTING_KEYS),
+			ambienceMix,
+			...(isStopped && { ambienceOn: false }),
+		},
 		keepsOwnMix ? settings.updatedAt + 1 : settings.updatedAt,
 	);
 }

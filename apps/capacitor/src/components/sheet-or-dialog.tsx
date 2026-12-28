@@ -10,7 +10,7 @@ type Props = {
 	title: React.ReactNode;
 	/** Beside the title, e.g. what the flow is for. */
 	aside?: React.ReactNode;
-	/** A control at the end of the title row, e.g. the switch of what the flow sets. */
+	/** A control at the end of the title row, e.g. the button that starts what it sets. */
 	action?: React.ReactNode;
 	/** When false, neither a swipe, the backdrop nor Escape closes it. Default true. */
 	dismissible?: boolean;

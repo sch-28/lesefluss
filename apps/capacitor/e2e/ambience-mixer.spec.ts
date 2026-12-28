@@ -16,26 +16,27 @@ async function openInReader(page: Page) {
 	await seedFixture(page, plainBookFixture(), "plain.epub");
 	await openBookFromLibrary(page, PLAIN_BOOK_TITLE);
 	await reader.expectLoaded(page);
+	await openMixer(page);
+}
+
+async function openMixer(page: Page) {
 	await page.getByRole("button", { name: "More actions" }).click();
 	await page
 		.getByRole("menuitem", { name: "Ambient sound", exact: true })
 		.or(page.getByRole("dialog").getByRole("button", { name: "Ambient sound", exact: true }))
 		.click();
-	await page.getByRole("switch", { name: "Ambient sound" }).click();
 	await settled(page);
 }
 
 async function openInSettings(page: Page) {
 	await resetStorage(page);
 	await page.goto("/tabs/settings/ambient-sound");
-	await page.getByRole("switch", { name: "Ambient sound" }).click();
 	await settled(page);
 }
 
 /** The sheet has slid in and the mixer takes taps. */
 async function settled(page: Page) {
 	await expect(sound(page, "rain")).toBeEnabled();
-	await expect(mixer(page).locator("[inert]")).toHaveCount(0);
 	let before = -1;
 	await expect
 		.poll(async () => {
@@ -97,6 +98,9 @@ async function clickTwice(page: Page, id: string) {
 const scrollMixer = (page: Page, to: "start" | "end") =>
 	mixer(page).evaluate((el, to) => el.scrollIntoView({ block: to }), to);
 
+const START = { name: "Start ambient sound" };
+const STOP = { name: "Stop ambient sound" };
+
 const PLACES = [
 	["the reader", openInReader],
 	["Settings", openInSettings],
@@ -121,8 +125,43 @@ test.describe("on a phone", () => {
 			expect(await sideways(page)).toBeLessThanOrEqual(0);
 			const row = mixer(page).getByRole("button", { name: "Rainy café" }).locator("..");
 			expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+			const names = () => row.locator("button[aria-pressed]").allTextContents();
+			expect((await names()).slice(0, 2)).toEqual([`${LONG_NAME} 8`, `${LONG_NAME} 7`]);
+			expect((await names()).at(8)).toBe("Rainy café");
 		});
 	}
+
+	test("reopened, the row of mixes starts at its left", async ({ page }) => {
+		await openInReader(page);
+		const row = mixer(page).getByRole("button", { name: "Rainy café" }).locator("..");
+		const scrolled = () => row.evaluate((el) => el.scrollLeft);
+		await row.evaluate((el) => {
+			el.scrollLeft = 80;
+		});
+		expect(await scrolled()).toBeGreaterThan(0);
+		await page.keyboard.press("Escape");
+		await expect(mixer(page)).toHaveCount(0);
+		await openMixer(page);
+		expect(await scrolled()).toBe(0);
+	});
+});
+
+test("starts with the first sound, stops and starts with one tap, and stays stopped after a reload", async ({
+	page,
+}) => {
+	await openInSettings(page);
+	await page.getByRole("button", START).click();
+	await expect(mixer(page).getByRole("status")).toHaveText("Pick a mix or a sound to start.");
+	await sound(page, "rain").click();
+	await page.getByRole("button", STOP).click();
+	await expect(page.getByRole("button", START)).toBeVisible();
+	await page.reload();
+	await settled(page);
+	expect(await isOn(sound(page, "rain"))).toBe("true");
+	await page.getByRole("button", START).click();
+	await page.getByRole("button", STOP).waitFor();
+	await page.reload();
+	await page.getByRole("button", STOP).waitFor();
 });
 
 for (const [size, use] of [

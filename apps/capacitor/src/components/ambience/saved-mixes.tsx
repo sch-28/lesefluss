@@ -159,7 +159,7 @@ export function SavedMixChip({
 	return (
 		<div
 			ref={actions.newestId === saved.id ? scrollToChip : undefined}
-			className="flex shrink-0 items-center"
+			className="flex shrink-0 scroll-mx-4 items-center"
 		>
 			<FilterChip
 				selected={isCurrent}

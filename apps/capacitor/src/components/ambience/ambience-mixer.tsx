@@ -15,7 +15,6 @@ import type { LoadError, AmbienceMixer as Mixer } from "./use-ambience-mix";
 import { useSteadyChips } from "./use-steady-chips";
 
 const VOLUME_STEP = 5;
-const OFF = "opacity-50";
 
 function VolumeSlider({
 	label,
@@ -47,21 +46,15 @@ function VolumeSlider({
 function MixerSection({
 	title,
 	aside,
-	isOff,
 	children,
 }: {
 	title: string;
 	aside?: ReactNode;
-	isOff: boolean;
 	children: ReactNode;
 }) {
 	const titleId = useId();
 	return (
-		<section
-			aria-labelledby={titleId}
-			inert={isOff}
-			className={cn("flex flex-col gap-2 transition-opacity", isOff && OFF)}
-		>
+		<section aria-labelledby={titleId} className="flex flex-col gap-2">
 			<div className="flex items-baseline justify-between gap-3">
 				<h3 id={titleId} className={SECTION_TITLE}>
 					{title}
@@ -178,8 +171,8 @@ function errorText(name: string, error: LoadError, isInMix: boolean): string {
 }
 
 function noteOf(mixer: Mixer): string | null {
-	if (!mixer.isOn) return null;
 	const notes: string[] = [];
+	if (mixer.isAskedForSound) notes.push("Pick a mix or a sound to start.");
 	if (mixer.isFull)
 		notes.push("Your mix is full. Turn one off to add another; noise can always be added.");
 	for (const id of [...mixer.tapped, ...SOUND_GROUPS.flatMap((group) => group.ids)]) {
@@ -198,7 +191,6 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	const noteId = useId();
 	const { mix, layers } = mixer;
 	const note = noteOf(mixer);
-	const isOff = !mixer.isOn;
 	const saved = useSavedMixActions(mixer);
 	const steady = useSteadyChips();
 	const applyMix = (next: AmbienceMix) => {
@@ -206,7 +198,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 		mixer.applyMix(next);
 	};
 	const count = `${mixer.recordedCount} of ${MAX_RECORDED_LAYERS}${mixer.hasNoise ? " + noise" : ""}`;
-	const isPaused = mixer.isOn && mixer.isVoiceOn && layers.length > 0;
+	const isPaused = mixer.isRunning && mixer.isVoiceOn;
 	return (
 		<div
 			ref={steady.mixerRef}
@@ -225,13 +217,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 					className="visible absolute inset-x-0 top-16 mx-auto size-6 animate-spin text-muted-foreground"
 				/>
 			)}
-			<div
-				inert={isOff}
-				className={cn(
-					"flex min-h-11 items-center gap-3 border-border border-b pb-3 transition-opacity",
-					isOff && OFF,
-				)}
-			>
+			<div className="flex min-h-11 items-center gap-3 border-border border-b pb-3">
 				<span className="shrink-0 text-sm">Volume</span>
 				<VolumeSlider
 					label="Volume"
@@ -246,7 +232,6 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 
 			<MixerSection
 				title="Mixes"
-				isOff={isOff}
 				aside={
 					<Button
 						variant="ghost"
@@ -261,15 +246,6 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 				}
 			>
 				<div className="-mx-4 flex pointer-fine:flex-wrap gap-2 overflow-x-auto px-4">
-					{STARTER_MIXES.map((starter) => (
-						<FilterChip
-							key={starter.name}
-							selected={isSameLayers(mix.layers, starter.layers)}
-							onClick={() => applyMix({ ...mix, layers: starter.layers })}
-						>
-							{starter.name}
-						</FilterChip>
-					))}
 					{saved.savedMixes.map((own) => (
 						<SavedMixChip
 							key={own.id}
@@ -279,13 +255,20 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 							actions={saved}
 						/>
 					))}
+					{STARTER_MIXES.map((starter) => (
+						<FilterChip
+							key={starter.name}
+							selected={isSameLayers(mix.layers, starter.layers)}
+							onClick={() => applyMix({ ...mix, layers: starter.layers })}
+						>
+							{starter.name}
+						</FilterChip>
+					))}
 				</div>
 			</MixerSection>
 
 			<MixerSection
 				title="In your mix"
-				// Its line about turning sound on stays readable.
-				isOff={isOff && layers.length > 0}
 				aside={
 					<span className="text-muted-foreground text-xs tabular-nums">
 						{isPaused ? `${count} · Paused for read-aloud` : count}
@@ -310,16 +293,14 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 						</ul>
 					) : (
 						<p className="m-0 flex min-h-11 items-center text-muted-foreground text-sm">
-							{isOff
-								? "Turn on ambient sound to pick a mix or a sound."
-								: "Your mix is empty. Pick a mix or a sound below."}
+							Your mix is empty. Pick a mix or a sound below.
 						</p>
 					)}
 				</div>
 			</MixerSection>
 
 			{SOUND_GROUPS.map((group) => (
-				<MixerSection key={group.title} title={group.title} isOff={isOff}>
+				<MixerSection key={group.title} title={group.title}>
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(max(6.75rem,22%),1fr))] gap-2">
 						{group.ids.map((id) => (
 							<SoundChip

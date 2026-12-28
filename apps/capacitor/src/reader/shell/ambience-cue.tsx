@@ -1,4 +1,3 @@
-import { ambienceLayers } from "@lesefluss/core";
 import { AudioWaveform } from "lucide-react";
 import { useContext } from "react";
 import { mixLabel } from "@/components/ambience/sounds";
@@ -7,16 +6,16 @@ import { usePageDrawingContext } from "../pages/marks/page-drawing";
 import { AmbienceContext } from "./ambience-context";
 
 /**
- * Says that ambient sound is on where the header has no button for it, one tap from the mixer's switch.
+ * Says that ambient sound is on where the header has no button for it, one tap from the mixer's Stop button.
  * `.reader-nav-room` grows by its row, so it covers no text; silent, it keeps the row and nothing moves.
  */
 export function AmbienceCue() {
 	const context = useContext(AmbienceContext);
 	const isDrawing = usePageDrawingContext()?.isOn ?? false;
-	const { isOn, mix } = useSavedAmbience();
+	const { isRunning } = useSavedAmbience();
 	const heard = useHeardLayers();
 	if (!context || context.hasHeaderButton) return null;
-	if (!isOn || ambienceLayers(mix).length === 0) return null;
+	if (!isRunning) return null;
 	return (
 		<div className="reader-ambience-room">
 			{heard.length > 0 && !isDrawing && (
