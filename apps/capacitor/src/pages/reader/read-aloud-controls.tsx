@@ -82,7 +82,8 @@ export function ReadAloudControls({
 					size="icon"
 					onClick={onOpenSleepTimer}
 					aria-label={sleepLabel ? `Sleep timer, ${sleepLabel}` : "Sleep timer"}
-					className={cn(sleepLabel && "w-auto gap-1 px-2 text-primary")}
+					// ui-rules-allow: off-grid-spacing -- fixed px, as grown padding pushes the row out of the dock on a 320px phone
+					className={cn(sleepLabel && "w-auto gap-[4px] px-[8px] text-primary")}
 				>
 					<Moon />
 					{sleepLabel && <span className="text-xs tabular-nums">{sleepLabel}</span>}

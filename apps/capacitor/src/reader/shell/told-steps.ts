@@ -1,5 +1,6 @@
 import { toast } from "@/components/toast";
 import { MARKS_SURFACE } from "../pages/marks/draw-surface";
+import { STEP_TOAST } from "../pages/marks/mark-notices";
 import type { MarksStore } from "../pages/marks/marks-store";
 
 /** Whether at least a quarter of a page, or of the window, shows it: a mere edge hides what changed. */
@@ -20,7 +21,7 @@ export function toldSteps(
 	const telling = (step: () => number | null, what: string) => () => {
 		const page = step();
 		if (page !== null && !isInView(page))
-			toast.info(`${what} on page ${page + 1}`, { id: "draw-step-page" });
+			toast.info(`${what} on page ${page + 1}`, { id: STEP_TOAST });
 	};
 	return { undo: telling(undo, "Undone"), redo: telling(redo, "Redone") };
 }

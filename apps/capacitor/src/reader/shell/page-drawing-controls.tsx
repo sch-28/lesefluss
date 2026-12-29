@@ -60,8 +60,9 @@ function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool })
 
 /** Too low for the rail's whole list of tools under the header: they would scroll with no sign of it. */
 const LOW_WINDOW = "(max-height: 600px)";
-/** Closer together in a low window, so a laptop's short one still shows every tool. */
-const RAIL_PART = "flex flex-col items-center gap-1 p-1 [@media(max-height:640px)]:gap-0";
+/** Closer together in a low window, and no taller than a touch target there: large text would push the colour button out. */
+const RAIL_PART =
+	"flex flex-col items-center gap-1 p-1 [@media(max-height:640px)]:gap-0 [@media(max-height:640px)]:[&_button]:size-[44px]";
 
 /**
  * A wide window's tools, down the pages' left side; a low one has the phone's tool sheet in their

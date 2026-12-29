@@ -98,8 +98,10 @@ function GoalRow({ entry }: { entry: { goal: ReadingGoal; plan: ReadingGoalPlan 
 	const reminder = entry.goal.reminderTime;
 	return (
 		<div className={cn(LIST_ROW, "border-border border-b last:border-b-0")} data-testid="goal-row">
-			<div className="min-w-0 flex-1">
-				<div className={cn("min-h-[1lh] truncate", LIST_ROW_LABEL)}>{book?.title}</div>
+			<div className="@container min-w-0 flex-1">
+				<div className={cn("wrap-anywhere min-h-[1lh] @min-[11rem]:truncate", LIST_ROW_LABEL)}>
+					{book?.title}
+				</div>
 				<div className="text-muted-foreground text-xs tabular-nums">
 					{goalAmountLabel(entry.goal, entry.plan)}
 				</div>

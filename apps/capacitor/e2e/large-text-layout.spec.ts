@@ -1,7 +1,10 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
+import type { OwnSocialProfile, ProfileView } from "../../../packages/core/src/social";
 import { buildStardict, filesOf } from "../src/services/dictionaries/__tests__/stardict-fixture";
+import { MOCK_EMAIL, mockPasswordSignIn, mockSessionAndSync } from "./helpers/auth-mock";
 import { BIG_BOOK_TITLE, seedBigBook } from "./helpers/big-book";
 import { textLayoutProblems, textLayoutProblemsWhileScrolling } from "./helpers/layout-check";
+import { stubPiano } from "./helpers/piano";
 import { openBookFromLibrary, resetStorage } from "./helpers/seed";
 import { emulateTextZoom, zoomedSizes } from "./helpers/text-zoom";
 import { reader } from "./page-objects/reader";
@@ -30,7 +33,51 @@ const SETTINGS_PAGES = [
 	"social",
 	"device",
 	"licenses",
+	"ambient-sound",
+	"speed",
+	"storage",
+	"search",
+	"goals",
+	"diagnostics",
+	"social/visibility",
 ];
+
+const OWN_PROFILE: OwnSocialProfile = {
+	userId: "user-1",
+	handle: "mock_reader",
+	handleChangedAt: null,
+	name: "Mock Reader",
+	bio: null,
+	avatarUrl: null,
+	hasAccountPicture: false,
+	visibility: "friends",
+	showCurrentlyReading: true,
+	showFinished: true,
+	showStats: true,
+	showHighlights: true,
+	showMilestones: true,
+	feedEnabled: true,
+	shareLiveReading: true,
+	timeZone: "Europe/Berlin",
+};
+
+const OWN_PROFILE_VIEW: ProfileView = {
+	header: {
+		identity: { userId: "user-1", handle: "mock_reader", name: "Mock Reader", avatarUrl: null },
+		relation: "friend",
+		friendsSince: null,
+	},
+	sections: {
+		selectedStats: {
+			period: "year",
+			booksFinished: 12,
+			wordsRead: 1_234_567,
+			readingTimeMs: 200_000_000,
+			readingSpeedWpm: 310,
+			currentStreakDays: 21,
+		},
+	},
+};
 
 const SCALES = [
 	{ name: "200 % on a 390 px phone", factor: 2, viewport: { width: 390, height: 844 } },
@@ -195,6 +242,7 @@ for (const scale of SCALES) {
 		});
 
 		test("the library, stats, explore and every settings page fit", async ({ page }) => {
+			test.setTimeout(120_000);
 			await mockCatalog(page);
 			await seedBigBook(page);
 			for (const route of ["/tabs/library", "/tabs/stats"]) {
@@ -236,9 +284,97 @@ for (const scale of SCALES) {
 					await expect(page.locator("header h1").first()).toBeVisible();
 				}
 				await expectFits(page, route, undefined);
+				if (sub === "ambient-sound") {
+					const status = page.locator("[data-mixer-status]");
+					expect(
+						await status.evaluate((el) => el.scrollWidth - el.clientWidth),
+						"the whole status shows",
+					).toBeLessThanOrEqual(0);
+				}
 				if (sub === "reader") expect(await fontCardProblems(page), "font cards").toEqual([]);
 				if (["dictionaries", "appearance", "reader"].includes(sub))
 					expect(await midWordBreaks(page), `${route} words split mid-word`).toEqual([]);
+			}
+		});
+
+		test("the ambient sound page fits with a mix on, its sliders wide enough to drag", async ({
+			page,
+		}) => {
+			await stubPiano(page);
+			await page.goto("/tabs/settings/ambient-sound");
+			await expect(page.locator("[data-music]")).toHaveText(/Piano3 calm pieces.*Download 9 MB/);
+			await page.locator("[data-sound=rain]").click();
+			const sliders = page.locator("[data-mixer] [data-slot=slider]");
+			await expect(sliders).toHaveCount(2);
+			await expectFits(page, "ambient sound with rain on", undefined);
+			for (const slider of await sliders.all())
+				expect((await slider.boundingBox())?.width).toBeGreaterThan(96);
+			const pianoName = page.locator("[data-music]").getByText("Piano", { exact: true });
+			expect(
+				await pianoName.evaluate((el) => el.scrollWidth - el.clientWidth),
+				"the piano's name is clear of its Download button",
+			).toBeLessThanOrEqual(0);
+		});
+
+		test("the settings rows that name a book fit", async ({ page }) => {
+			await seedBigBook(page);
+			await openBookFromLibrary(page, BIG_BOOK_TITLE);
+			await reader.expectLoaded(page);
+			await reader.waitOpenSettled(page);
+			const saved = reader.waitForNextSave(page);
+			await reader.wheel(page, 200);
+			await saved;
+			await page.getByRole("button", { name: "More actions" }).click();
+			await page.getByRole("menuitem", { name: "Book details", exact: true }).click();
+			await page.getByTestId("goal-entry").getByRole("button", { name: "Set goal" }).click();
+			await page.getByRole("dialog").getByRole("button", { name: "Start goal" }).click();
+			await expect(page.getByRole("dialog")).toHaveCount(0);
+			for (const { sub, row } of [
+				{ sub: "speed", row: "speed-preview" },
+				{ sub: "goals", row: "goal-row" },
+			]) {
+				await page.goto(`/tabs/settings/${sub}`);
+				const title = page.getByTestId(row).getByText(/^(Big Book|The Hound of the Baskervilles)$/);
+				await expect(title).toBeVisible();
+				await title.evaluate((el) => {
+					el.textContent = "The Hound of the Baskervilles";
+				});
+				await expectFits(page, `/tabs/settings/${sub} with a book`, undefined);
+				if (scale.factor === 2)
+					expect(
+						await title.evaluate((el) => el.scrollWidth - el.clientWidth),
+						"the whole title shows",
+					).toBeLessThanOrEqual(0);
+			}
+		});
+
+		test("signed in, the account and profile settings pages fit", async ({ page }) => {
+			await seedBigBook(page);
+			await mockSessionAndSync(page);
+			await mockPasswordSignIn(page);
+			await page.route("**/api/social/profile", (route) => route.fulfill({ json: OWN_PROFILE }));
+			await page.route("**/api/social/profile-view?*", (route) =>
+				route.fulfill({ json: OWN_PROFILE_VIEW }),
+			);
+			await page.goto("/tabs/settings/sync");
+			await page.getByRole("button", { name: "Sign in with email and password" }).click();
+			await page.getByLabel("Email", { exact: true }).fill(MOCK_EMAIL);
+			await page.getByLabel("Password", { exact: true }).fill("hunter22");
+			await page.getByRole("button", { name: "Sign in", exact: true }).click();
+			await expect(page.getByText(`Signed in as ${MOCK_EMAIL}`)).toBeVisible();
+			// The sign-in's toast would read as an overlap.
+			await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+			for (const { sub, shown } of [
+				{ sub: "sync", shown: page.getByText("Sign out") },
+				{ sub: "social", shown: page.getByLabel("Handle") },
+				{ sub: "social/visibility", shown: page.getByText("1,234,567").or(page.getByText("1.2M")) },
+				{ sub: "", shown: page.locator("header h1").first() },
+			]) {
+				// A page load would drop the session, which a browser holds in memory only.
+				await page.evaluate((to) => history.pushState({}, "", to), `/tabs/settings/${sub}`);
+				await expect(page).toHaveURL(new RegExp(`/tabs/settings/${sub}$`));
+				await expect(shown, sub).toBeVisible();
+				await expectFits(page, `/tabs/settings/${sub} signed in`, undefined);
 			}
 		});
 
@@ -325,6 +461,7 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 			<button style="width:20px;white-space:nowrap"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Screen reader only</span></button>
 			<div style="width:30px;height:20px;overflow:hidden;white-space:nowrap">Clipped but seen</div>
 			<div style="margin-left:280px;white-space:nowrap">Runs off screen</div>
+			<button style="margin-left:240px;padding:0 60px 0 0;white-space:nowrap">Wide</button>
 			<div style="width:30px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Mostly hidden behind an ellipsis</div>
 			<div style="width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Mostly shown</div>
 			<div style="width:100px;overflow-x:auto;overflow-y:hidden;white-space:nowrap">A horizontal strip that scrolls sideways past the screen edge on purpose</div>
@@ -332,8 +469,18 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 			<button style="width:40px;overflow-wrap:anywhere">Unfitting</button>
 		</div>
 		<header style="position:fixed;top:0;left:0;right:0;height:30px;background:#fff">Bar</header>
-		<div style="position:fixed;top:4px;left:0">Covered</div>`);
-	await page.setViewportSize({ width: 320, height: 400 });
+		<div style="position:fixed;top:4px;left:0">Covered</div>
+		<div style="position:fixed;top:450px;left:0;height:60px;width:300px;overflow:auto">
+			<div class="sticky" style="position:sticky;top:0;height:20px;background:#fff">Resting</div>
+			<div style="margin-top:-18px">Beneath</div>
+		</div>
+		<div class="sticky" style="position:fixed;top:550px;left:0;height:20px;width:200px;background:#fff">Stuck</div>
+		<div style="position:fixed;top:552px;left:0">Passing</div>
+		<div style="position:sticky;top:0;height:120px"><div data-toast-clear>Controls</div></div>
+		<div style="position:relative;top:-120px;height:0">Progress</div>
+		<div data-toast-clear style="position:fixed;top:575px;left:0;height:20px;width:200px">Add book</div>
+		<div style="position:fixed;top:577px;left:0">Last row</div>`);
+	await page.setViewportSize({ width: 320, height: 600 });
 	const problems = await textLayoutProblems(page);
 	const has = (prefix: string, text: string) =>
 		problems.some((p) => p.startsWith(prefix) && p.includes(text));
@@ -348,11 +495,19 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 	expect(problems.some((p) => p.includes("Screen reader only"))).toBe(false);
 	expect(has("clipped", "Clipped but seen")).toBe(true);
 	expect(has("off screen", "Runs off screen")).toBe(true);
+	expect(has("off screen", "Wide"), "a button whose label is still on screen").toBe(true);
 	expect(has("truncated", "Mostly hidden")).toBe(true);
 	expect(has("truncated", "Mostly shown")).toBe(false);
 	expect(problems.some((p) => p.includes("horizontal strip"))).toBe(false);
 	// Under the fixed header: not on screen, so no collision with its text.
 	expect(problems.some((p) => p.includes("Covered"))).toBe(false);
+	expect(problems.some((p) => p.includes("Passing"))).toBe(false);
+	expect(has("overlap", "Progress"), "controls in a larger sticky box").toBe(true);
+	expect(problems.some((p) => p.includes("Last row"))).toBe(false);
+	const atEnd = await textLayoutProblems(page, "body", true);
+	expect(atEnd.some((p) => p.startsWith("overlap") && p.includes("Last row"))).toBe(true);
+	// A sticky row at rest hides nothing by scrolling: text under it is laid out wrong.
+	expect(has("overlap", "Resting")).toBe(true);
 	const splits = await midWordBreaks(page);
 	expect(splits, "a word split in a row with room for it").toContain("Squeezed");
 	expect(splits, "a word wider than its whole row").not.toContain("Unfitting");

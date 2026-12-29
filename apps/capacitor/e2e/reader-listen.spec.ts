@@ -154,7 +154,12 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 			await page.getByRole("menuitem", { name: "60 minutes" }).click();
 			await expect(controls.getByRole("button", { name: /^Sleep timer, / })).toBeVisible();
 
-			const dock = await box(controls);
+			const dock = await controls.evaluate((el) => {
+				const { left, right } = el.getBoundingClientRect();
+				const { paddingLeft, paddingRight } = getComputedStyle(el);
+				const x = left + Number.parseFloat(paddingLeft);
+				return { x, width: right - Number.parseFloat(paddingRight) - x };
+			});
 			const rows = new Set<number>();
 			for (const button of await controls.getByRole("button").all()) {
 				const b = await box(button);

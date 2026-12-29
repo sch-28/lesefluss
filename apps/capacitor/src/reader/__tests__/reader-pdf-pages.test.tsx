@@ -1525,6 +1525,15 @@ describe("the reader's keys and palette commands on pages (LESE-440.1)", () => {
 		nothingSaved();
 	});
 
+	it("the page is not free while the ambient sound mixer is open over it (LESE-441)", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-mixer");
+		expect(command("reader.pause")).toBeDefined();
+		await act(async () => command("reader.ambience-mixer")?.run());
+		await settled();
+		expect(command("reader.pause")).toBeUndefined();
+	});
+
 	it("f enters and leaves fullscreen, and Escape leaves it", async () => {
 		await withFullscreen(async (isOn) => {
 			pdf.open.mockResolvedValue(fakePdf(5));

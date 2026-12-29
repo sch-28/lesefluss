@@ -10,15 +10,14 @@ import type { PositionController } from "../position/types";
 import type { PageNav } from "./layout-views/pages";
 import { SearchHitBar } from "./search-hit-bar";
 import { wordHolding } from "./search-hits";
+import type { PageSheets } from "./use-page-sheets";
 import { type SearchHitNav, useSearchHits } from "./use-search-hits";
-import { CLOSED, type useSheets } from "./use-sheets";
 
 export const NO_TEXT = "This book has no searchable text";
 const NOT_LINKED = "Search finds words here once the pages are linked to the book's text";
 const LOADING = "Loading the book's text…";
 const NONE: Highlight[] = [];
 
-type Sheets = ReturnType<typeof useSheets>;
 type Searchable = { text: string; wordChars: Int32Array };
 
 /** What a PDF shown as pages searches: the book's words once a page links to them, or why not yet. */
@@ -59,7 +58,7 @@ export function usePageSearch(
 		view: PageNav | null;
 		page: number;
 		pageOf: (word: number) => number;
-		sheets: Sheets;
+		sheets: PageSheets;
 	},
 	controller: PositionController,
 ) {
@@ -98,12 +97,11 @@ export function usePageSearch(
 	);
 	const isOn = !!source && !!view;
 	const open = () => sheets.open("search");
-	const isFree = () => !!view && !sheets.isAnyOpen;
 	return {
 		nav,
 		hits,
 		onSearch: isOn ? open : null,
-		commands: isOn ? searchCommands(nav, open, isFree) : [],
+		commands: isOn ? searchCommands(nav, open, () => sheets.isFree) : [],
 		bar: <SearchHitBar nav={nav} />,
 		sheet: source && view && (
 			<PageSearchSheet
@@ -112,7 +110,7 @@ export function usePageSearch(
 				status={source.status}
 				isOpen={sheets.sheets.search}
 				initialQuery={sheets.sheets.query}
-				onClose={() => sheets.setSheets(CLOSED)}
+				onClose={sheets.close}
 				onJump={nav.start}
 				onJumpWord={nav.jumpToWord}
 				placeOf={placeOf}

@@ -380,7 +380,7 @@ function ImportRow({
 		<div className={LIST_ROW} role="status" data-testid="dictionary-importing">
 			{hasGrip && <GripSpace />}
 			<span className="flex min-w-0 flex-1 flex-col gap-2">
-				<span className={`${LIST_ROW_LABEL} truncate`}>{state.label}</span>
+				<span className={`${LIST_ROW_LABEL} wrap-anywhere`}>{state.label}</span>
 				<span className={LIST_ROW_SUB}>
 					{state.cancelling ? "Cancelling…" : `${phase}… ${percent}%`}
 				</span>

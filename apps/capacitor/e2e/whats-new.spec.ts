@@ -42,7 +42,19 @@ for (const viewport of [
 			document.documentElement.style.setProperty("--safe-area-inset-bottom", "48px"),
 		);
 		await expect.poll(() => scrollOverflow(page)).toBeLessThanOrEqual(0);
-		await expect(page.getByRole("button", { name: /^Also new/ })).toBeInViewport({ ratio: 1 });
+		const alsoNew = page.getByRole("button", { name: /^Also new/ });
+		await expect(alsoNew).toBeInViewport({ ratio: 1 });
+
+		await alsoNew.click();
+		const header = page
+			.getByTestId("whats-new-also-new")
+			.getByText(/header and ⋯ menu.*Stop button.*voice sheet/);
+		await header.scrollIntoViewIfNeeded();
+		await expect(header).toBeInViewport({ ratio: 1 });
+		expect(
+			await page.getByTestId("whats-new-scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+			"nothing runs off sideways",
+		).toBeLessThanOrEqual(0);
 	});
 }
 

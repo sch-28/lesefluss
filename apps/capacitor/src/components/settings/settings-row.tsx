@@ -69,8 +69,7 @@ export function NavRow(props: NavRowProps) {
 			{Icon && <Icon className={iconClassName ?? "size-5 text-muted-foreground"} />}
 			<div className="min-w-0 flex-1">
 				<div className={LIST_ROW_LABEL}>{title}</div>
-				{/* A summary gets two lines, as a large font scale would leave one a few words; an action's description is read whole. */}
-				<div className={cn(!inPlace && "line-clamp-2", LIST_ROW_SUB)}>{subtitle}</div>
+				<div className={cn("wrap-anywhere", LIST_ROW_SUB)}>{subtitle}</div>
 			</div>
 			{!inPlace && <ChevronRight className="size-4 text-muted-foreground" />}
 		</>

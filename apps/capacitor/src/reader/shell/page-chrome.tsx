@@ -32,8 +32,8 @@ import { useBrowsing } from "./use-browsing";
 import { usePageBookmarks } from "./use-page-bookmarks";
 import { usePageCommands } from "./use-page-commands";
 import { usePageDrawing } from "./use-page-drawing";
+import { usePageSheets } from "./use-page-sheets";
 import { usePageTurns } from "./use-page-turns";
-import { CLOSED, useSheets } from "./use-sheets";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
 
@@ -93,7 +93,7 @@ export function PageChrome({
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
-	const sheets = useSheets(outline.chapters.length > 0);
+	const sheets = usePageSheets(!!view, outline.chapters.length > 0);
 	const fullscreen = useReaderFullscreen(NO_PLAYBACK, view);
 	const browsing = useBrowsing(controller);
 	const { column, isWindowWide, headerColumn } = usePageColumns(appearance, spreadWidthPx);
@@ -167,7 +167,7 @@ export function PageChrome({
 					}
 				>
 					<PageHints book={book} drawing={drawing} pages={pages} shown={pagesShown.shown} />
-					<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
+					<PausableView pause={pause} isFree={sheets.isFree && !drawing.isOn}>
 						<PageMenuHost bookmarkOf={bookmarks.ofPage}>{children}</PageMenuHost>
 					</PausableView>
 					{drawing.isOn && isWindowWide && (
@@ -189,7 +189,7 @@ export function PageChrome({
 						chapters={outline.chapters}
 						bookmarks={bookmarks}
 						isOpen={sheets.sheets.annotations}
-						onClose={() => sheets.setSheets(CLOSED)}
+						onClose={sheets.close}
 						position={position}
 						pageOf={pageOf}
 						view={view}

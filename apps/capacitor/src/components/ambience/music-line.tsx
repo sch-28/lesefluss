@@ -74,6 +74,7 @@ function Aside({ aside, onLeave }: { aside: MusicAside; onLeave: () => void }) {
 		<LineButton
 			key="rest"
 			variant="ghost"
+			wrapLabel
 			className={cn(place, "tabular-nums")}
 			aria-label={aside.kind === "retry" ? RETRY_NAME : undefined}
 			onLeave={onLeave}
@@ -120,7 +121,8 @@ function Action({
 		<LineButton
 			key="download"
 			variant="outline"
-			className="tabular-nums"
+			wrapLabel
+			className="max-w-full tabular-nums"
 			aria-label={isRetry ? RETRY_NAME : `Download piano pieces, ${formatBytes(action.bytes)}`}
 			disabled={!isRetry && action.isDisabled}
 			onLeave={onLeave}
@@ -153,7 +155,7 @@ function useAnnouncement({ run, error, pieces }: MusicState): string {
 	return text;
 }
 
-/** The Music group: piano's download, chip and piece in one line of fixed height. */
+/** The Music group: piano's download, chip and piece in one line of fixed height; large text wraps it. */
 export function MusicLine({
 	chip,
 	playing,
@@ -177,14 +179,14 @@ export function MusicLine({
 		<MixerSection
 			ref={focus.box}
 			title="Music"
-			className="h-6 items-center"
+			className="min-h-6 items-center"
 			aside={aside && <Aside aside={aside} onLeave={focus.arm} />}
 		>
-			<div data-music className="flex h-11 items-center gap-3">
+			<div data-music className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
 				{view.hasChip ? chip : <Icon className="size-5 shrink-0 text-muted-foreground" />}
 				<div
 					className={cn(
-						"flex min-w-0 flex-1 flex-col justify-center",
+						"flex min-w-[min(100%,5rem)] flex-1 flex-col justify-center",
 						progress !== null && "gap-1",
 					)}
 				>

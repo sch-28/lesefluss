@@ -323,10 +323,10 @@ function DeviceSettings() {
 								>
 									<Bluetooth className="size-5 text-primary" />
 									<div className="min-w-0 flex-1">
-										<div className="truncate font-medium text-foreground text-sm">
+										<div className="wrap-anywhere font-medium text-foreground text-sm">
 											{d.name || "Lesefluss"}
 										</div>
-										<div className="truncate text-muted-foreground text-xs">
+										<div className="wrap-anywhere text-muted-foreground text-xs">
 											{d.device.deviceId} · {d.rssi} dBm
 										</div>
 									</div>

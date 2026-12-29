@@ -70,6 +70,14 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
+		date: "2026-12-26",
+		title: "A tidier reader header",
+		tags: ["App"],
+		changes: [
+			"The reader's header and ⋯ menu are in a new order, Listen has a Stop button, and its settings open from the voice sheet",
+		],
+	},
+	{
 		date: "2026-12-09",
 		title: "Profiles you can find your way around",
 		tags: ["App"],

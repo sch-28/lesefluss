@@ -9,7 +9,7 @@ import { type PageActions, pageActionCommands } from "./page-action-commands";
 import { pageBookmarkCommand } from "./page-bookmark-command";
 import { pageKeyCommands } from "./page-key-commands";
 import type { PageBookmarks } from "./use-page-bookmarks";
-import type { useSheets } from "./use-sheets";
+import type { PageSheets } from "./use-page-sheets";
 
 /** The keys and palette actions of a page view. */
 export function usePageCommands(
@@ -18,7 +18,7 @@ export function usePageCommands(
 		/** Null until the pages opened. */
 		view: PageNav | null;
 		outline: BookOutline;
-		sheets: Pick<ReturnType<typeof useSheets>, "open" | "isAnyOpen">;
+		sheets: Pick<PageSheets, "open" | "isFree">;
 		bookmarks: PageBookmarks;
 		search: { commands: Command[] };
 		drawing: { isOn: boolean };
@@ -30,13 +30,12 @@ export function usePageCommands(
 ) {
 	const router = useRouter();
 	const { book, view, sheets, bookmarks, drawing } = on;
-	const isFree = () => !!view && !sheets.isAnyOpen;
 	useRegisterCommands([
-		pageBookmarkCommand(bookmarks, isFree),
+		pageBookmarkCommand(bookmarks, () => sheets.isFree),
 		// Before the actions: Escape closes the search before it leaves fullscreen.
 		...on.search.commands,
 		...pageActionCommands({
-			isFree: () => isFree() && !drawing.isOn,
+			isFree: () => sheets.isFree && !drawing.isOn,
 			open: sheets.open,
 			hasContents: on.hasSheet,
 			chapters: on.outline.chapters,

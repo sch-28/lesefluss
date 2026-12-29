@@ -29,7 +29,13 @@ function AmbientSoundSettings() {
 			<PageHeader width="text" title="Ambient sound" icon={AudioWaveform} />
 			{/* The bar is the toast that offers Undo: the last sounds scroll clear of it. */}
 			<PageBody width="text" fixedBar>
-				<div className={cn(LIST_ROW, STICKY_BELOW_HEADER, "border-border border-b bg-background")}>
+				<div
+					className={cn(
+						LIST_ROW,
+						STICKY_BELOW_HEADER,
+						"flex-wrap border-border border-b bg-background",
+					)}
+				>
 					<MixerStatus mixer={mixer} />
 					<StartStopButton mixer={mixer} />
 				</div>

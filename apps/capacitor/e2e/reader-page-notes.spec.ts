@@ -306,6 +306,25 @@ test("while drawing the page turns stay in reach, and a phone's tools leave the 
 		.toBeGreaterThanOrEqual(7);
 });
 
+test("on a phone on its side at 22 px text every drawing tool shows whole (LESE-441)", async ({
+	page,
+}) => {
+	await emulateTextZoom(page, 22 / 16);
+	await openPages(page, { cropMargins: false, pageCount: 3 });
+	await page.getByTestId("draw-start").tap();
+	await page.setViewportSize({ width: 800, height: 360 });
+	const rail = page.getByTestId("draw-rail");
+	await expect(rail.getByTestId("draw-style")).toBeVisible();
+	for (const id of ["draw-tool", "draw-style", "draw-prev-page", "draw-next-page"]) {
+		const button = rail.getByTestId(id);
+		await expect(button).toBeInViewport({ ratio: 1 });
+		const box = await button.boundingBox();
+		expect([box?.width, box?.height], `${id} is a touch target`).toEqual([44, 44]);
+	}
+	const tools = rail.locator("> div").first();
+	expect(await tools.evaluate((el) => el.scrollHeight - el.clientHeight), "none scrolls").toBe(0);
+});
+
 test("the rail still shows every tool on a low laptop window deep in a two-page book (LESE-439)", async ({
 	page,
 }) => {

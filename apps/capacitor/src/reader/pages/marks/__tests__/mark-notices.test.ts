@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastNotices } from "../mark-notices";
+import { STEP_TOAST, toastNotices } from "../mark-notices";
 
 const toasts = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() }));
 vi.mock("@/components/toast", () => ({ toast: toasts }));
@@ -53,6 +53,19 @@ describe("what the reader is told of a drawing (LESE-439.3)", () => {
 		expect(errors()[1][0]).toBe("Couldn't save your last changes.");
 		errors()[1][1].action?.onClick();
 		expect(again).toHaveBeenCalledOnce();
+	});
+
+	it("takes back what an undo or redo said when it is not saved, and only then (LESE-441)", () => {
+		const notices = toastNotices();
+		notices.unsaved("drawing", () => {});
+		expect(toasts.dismiss).not.toHaveBeenCalled();
+		notices.unsaved("step", null);
+		expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith(STEP_TOAST);
+	});
+
+	it("takes back what an undo or redo said when the drawing is gone elsewhere (LESE-441)", () => {
+		toastNotices().gone("drawing", () => {});
+		expect(toasts.dismiss).toHaveBeenCalledExactlyOnceWith(STEP_TOAST);
 	});
 
 	it("offers to add a drawing deleted elsewhere back, and to read drawings again", () => {

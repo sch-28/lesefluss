@@ -97,13 +97,13 @@ function SoundRow({
 	const { name, icon: Icon } = SOUND_LOOKS[id];
 	const error = mixer.errorOf(id);
 	return (
-		<li className="flex min-h-11 items-center gap-3">
+		<li className="flex min-h-11 flex-wrap items-center gap-x-3">
 			{error ? (
 				<CircleAlert className="size-5 shrink-0 text-warning" />
 			) : (
 				<Icon className="size-5 shrink-0 text-muted-foreground" />
 			)}
-			<div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+			<div className="flex min-w-[min(100%,6rem)] flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
 				<div className="flex items-baseline gap-2 sm:w-28 sm:shrink-0 sm:flex-col sm:gap-0">
 					<span className="shrink-0 text-sm">{name}</span>
 					{error && <span className="truncate text-warning text-xs">{ROW_ERRORS[error]}</span>}
@@ -118,7 +118,7 @@ function SoundRow({
 					/>
 				</div>
 			</div>
-			<span className="w-10 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
+			<span className="ml-auto w-10 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
 				{formatPercent(volume * 100)}
 			</span>
 			<IconButton
@@ -258,15 +258,17 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 					className="visible absolute inset-x-0 top-16 mx-auto size-6 animate-spin text-muted-foreground"
 				/>
 			)}
-			<div className="flex min-h-11 items-center gap-3 border-border border-b pb-3">
+			<div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 border-border border-b pb-3">
 				<span className="shrink-0 text-sm">Volume</span>
-				<VolumeSlider
-					label="Volume"
-					volume={mix.master}
-					onDrag={mixer.previewMaster}
-					onRelease={mixer.saveMaster}
-				/>
-				<span className="w-10 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
+				<div className="min-w-[min(100%,6rem)] flex-1">
+					<VolumeSlider
+						label="Volume"
+						volume={mix.master}
+						onDrag={mixer.previewMaster}
+						onRelease={mixer.saveMaster}
+					/>
+				</div>
+				<span className="ml-auto w-10 shrink-0 text-right text-muted-foreground text-xs tabular-nums">
 					{formatPercent(mix.master * 100)}
 				</span>
 			</div>

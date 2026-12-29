@@ -29,6 +29,7 @@ export const SILENT: MarkNotices = {
 	unreadOver() {},
 };
 
+export const STEP_TOAST = "draw-step-page";
 const REFUSALS: Record<Refusal, string> = {
 	"page-full": "This page holds as many drawings as it can. Erase some to add more.",
 	"book-full": "This book holds as many drawings as it can. Erase some to add more.",
@@ -57,6 +58,7 @@ export function toastNotices(): MarkNotices {
 	return {
 		refused: (result) => toast.warning(REFUSALS[result], { id: "page-marks-full" }),
 		unsaved(what, again) {
+			if (what === "step") toast.dismiss(STEP_TOAST);
 			const now = Date.now();
 			if (now - shownAt > UNSAVED_MS) {
 				waiting = [];
@@ -82,11 +84,13 @@ export function toastNotices(): MarkNotices {
 				}),
 			});
 		},
-		gone: (what, addBack) =>
+		gone(what, addBack) {
+			toast.dismiss(STEP_TOAST);
 			toast.warning(`This ${what} was deleted on another device.`, {
 				duration: UNSAVED_MS,
 				action: { label: "Add it back", onClick: addBack },
-			}),
+			});
+		},
 		unread(again) {
 			isUnread = true;
 			toast.error("Couldn't load this book's drawings.", {

@@ -5,15 +5,19 @@ import type { PageMarkRow } from "@/services/db/schema";
 import { makeBook } from "@/test/book-fixture";
 import { flush, render } from "@/test/render";
 import { MARKS_SURFACE } from "../../pages/marks/draw-surface";
+import { STEP_TOAST } from "../../pages/marks/mark-notices";
 import type { PageDrawing } from "../../pages/marks/page-drawing";
 import { usePageDrawing } from "../use-page-drawing";
 
-const db = vi.hoisted(() => ({ add: vi.fn(async (_rows: readonly PageMarkRow[]) => {}) }));
+const db = vi.hoisted(() => ({
+	add: vi.fn(async (_rows: readonly PageMarkRow[]) => {}),
+	setDeleted: vi.fn(async () => {}),
+}));
 vi.mock("@/services/db/queries/page-marks", async (actual) => ({
 	...(await actual<object>()),
 	getPageMarksByBook: async () => [],
 	addPageMarks: db.add,
-	setPageMarksDeleted: async () => {},
+	setPageMarksDeleted: db.setDeleted,
 }));
 vi.mock("@/hooks/use-back-handler", () => ({ useBackHandler: () => {} }));
 vi.mock("../use-page-options", () => ({
@@ -116,5 +120,32 @@ it("in Scroll the pages on screen count, not the one drawing began on (LESE-439)
 	expect(said, "page 2 is on screen").not.toHaveBeenCalled();
 	act(() => drawing.undo());
 	expect(said.mock.calls.map(([text]) => text)).toEqual(["Undone on page 1"]);
+	view.unmount();
+});
+
+it("an undo that is not saved no longer says it was undone (LESE-441)", async () => {
+	const said = vi.spyOn(toast, "info").mockImplementation(() => "");
+	said.mockClear();
+	const dismissed = vi.spyOn(toast, "dismiss").mockImplementation(() => "");
+	const failed = vi.spyOn(toast, "error").mockImplementation(() => "");
+	const view = await render(<Probe shown={[2]} />);
+	await flush();
+	act(() => {
+		drawing.marks.add(1, {
+			kind: "pen",
+			color: "blue",
+			width: "medium",
+			geom: { pts: [100, 100, 900, 900] },
+			text: null,
+		});
+	});
+	await flush();
+	db.setDeleted.mockRejectedValueOnce(new Error("disk full"));
+	act(() => drawing.undo());
+	expect(said).toHaveBeenCalledExactlyOnceWith("Undone on page 2", { id: STEP_TOAST });
+	expect(dismissed).not.toHaveBeenCalled();
+	await flush();
+	expect(dismissed).toHaveBeenCalledExactlyOnceWith(STEP_TOAST);
+	expect(failed.mock.calls[0][0]).toBe("Couldn't undo or redo that.");
 	view.unmount();
 });

@@ -96,12 +96,12 @@ function SpeedPreview() {
 			height={lastReadId.data ? PREVIEW_HEIGHT_WITH_BOOK : PREVIEW_HEIGHT}
 		>
 			{data && (
-				<div className={cn(CARD, "flex flex-col gap-2")} data-testid="speed-preview">
+				<div className={cn(CARD, "@container flex flex-col gap-2")} data-testid="speed-preview">
 					<div className="text-muted-foreground text-sm">Preview with this window</div>
 					<div className="font-semibold text-2xl tabular-nums">{data.reading.wpm} wpm</div>
 					{book && minutesLeft !== null && (
-						<div className="flex justify-between gap-3 text-sm">
-							<span className="min-w-0 truncate">{book.title}</span>
+						<div className="flex @max-[16rem]:flex-col justify-between gap-x-3 text-sm">
+							<span className="wrap-anywhere min-w-0 @min-[16rem]:truncate">{book.title}</span>
 							<b className="shrink-0 font-medium tabular-nums">
 								{formatReadingTime(minutesLeft)} left
 							</b>

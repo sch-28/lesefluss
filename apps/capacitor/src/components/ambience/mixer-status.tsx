@@ -52,12 +52,17 @@ export function statusLine(mixer: Playback): StatusLine {
 	};
 }
 
-/** Always one line of the same height, so nothing moves when its words change. */
+/** One line of the same height, so nothing moves when its words change; at large text the words wrap instead. */
 export function MixerStatus({ mixer }: { mixer: AmbienceMixer }) {
 	const { text, canRetry } = statusLine(mixer);
 	return (
-		<div className="flex h-5 min-w-0 flex-1 items-center gap-2 text-muted-foreground text-xs">
-			<p data-mixer-status role="status" title={text} className="m-0 truncate">
+		<div className="@container flex min-h-5 min-w-[min(100%,8rem)] flex-1 items-center gap-2 text-muted-foreground text-xs">
+			<p
+				data-mixer-status
+				role="status"
+				title={text}
+				className="wrap-anywhere m-0 min-w-0 @min-[10rem]:truncate"
+			>
 				{text}
 			</p>
 			{canRetry && (

@@ -25,6 +25,10 @@ import { selectedStatTiles } from "../social/selected-stat-tiles";
 
 const PERIOD_LABELS: Record<ProfileStatPeriod, string> = { year: "This year", all: "All time" };
 
+// Two columns, or one once large text needs more than half the card for a figure.
+const TILE_GRID =
+	"grid grid-cols-[repeat(auto-fill,minmax(max(7rem,calc(50%_-_0.375rem)),1fr))] gap-3";
+
 /** Which stats friends see, under the Reading stats toggle; saves on each change like the switches. */
 export function SocialProfileStats({
 	profile,
@@ -129,7 +133,7 @@ export function SocialProfileStats({
 					<p className="mt-0 mb-2 font-medium text-muted-foreground text-xs">What friends see</p>
 					{example.isPending ? (
 						// One tile per chosen stat while loading, so the list below does not shift.
-						<div className="grid grid-cols-2 gap-3" aria-busy="true">
+						<div className={TILE_GRID} aria-busy="true">
 							{stats.map((key) => (
 								<StatTile
 									key={key}
@@ -140,7 +144,7 @@ export function SocialProfileStats({
 							))}
 						</div>
 					) : tiles.length > 0 ? (
-						<div className="grid grid-cols-2 gap-3">
+						<div className={TILE_GRID}>
 							{tiles.map((tile) => (
 								<StatTile
 									key={tile.label}
