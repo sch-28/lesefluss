@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { AMBIENCE_SOUNDS } from "@/services/ambience/sounds";
 import {
-	isSameLayers,
 	isSameMix,
+	isStarter,
 	mixLabel,
 	SOUND_GROUPS,
 	STARTER_MIXES,
@@ -27,14 +27,14 @@ describe("ambience sounds", () => {
 			expect(Object.keys(layers).length).toBeLessThanOrEqual(MAX_RECORDED_LAYERS);
 	});
 
-	it("a starter mix keeps the piano and matches with and without it", () => {
+	it("a starter mix keeps the piano and the volume, and matches only while nothing plays on top", () => {
 		const [starter] = STARTER_MIXES;
 		const before = { master: 0.8, layers: { train: 0.4, piano: 0.3 } };
 		const after = withStarter(before, starter);
 		expect(after).toEqual({ master: 0.8, layers: { ...starter.layers, piano: 0.3 } });
-		expect(isSameLayers(starter.layers, after.layers)).toBe(true);
-		expect(isSameLayers(starter.layers, { ...starter.layers })).toBe(true);
-		expect(isSameLayers(starter.layers, before.layers)).toBe(false);
+		expect(isStarter(after, starter)).toBe(false);
+		expect(isStarter({ master: 0.8, layers: { ...starter.layers } }, starter)).toBe(true);
+		expect(isStarter(before, starter)).toBe(false);
 		expect(withStarter({ master: 0.8, layers: { train: 0.4 } }, starter).layers).toEqual(
 			starter.layers,
 		);

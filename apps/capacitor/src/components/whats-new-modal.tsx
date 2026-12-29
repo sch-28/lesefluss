@@ -21,6 +21,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { useRouter } from "@tanstack/react-router";
 import {
 	ArchiveRestore,
+	AudioWaveform,
 	Bookmark,
 	Check,
 	ChevronDown,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { allCommands } from "../commands/registry";
 import { useDesktopOverlay } from "../hooks/use-media-query";
 import { queryHooks } from "../services/db/hooks";
 import { formatDayKey } from "../utils/date-utils";
@@ -59,6 +61,7 @@ const ICONS: Record<ChangelogIcon, LucideIcon> = {
 	"refresh-cw": RefreshCw,
 	"hard-drive": HardDrive,
 	users: Users,
+	"audio-waveform": AudioWaveform,
 };
 
 function entriesNewerThan(date: string): ChangelogEntry[] {
@@ -241,6 +244,12 @@ const WhatsNewModal: React.FC = () => {
 				toast.info("No book to open yet. Start one from your library.");
 				void router.navigate({ to: "/tabs/library" });
 			}
+			return;
+		}
+		if (link === "ambient-sound") {
+			const openMixer = allCommands().find(({ id }) => id === "reader.ambience-mixer");
+			if (openMixer) openMixer.run();
+			else void router.navigate({ to: "/tabs/settings/ambient-sound" });
 			return;
 		}
 		void router.navigate({ href: link });

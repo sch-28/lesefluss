@@ -37,6 +37,9 @@ async function openMixer(page: Page) {
 }
 
 async function openInSettings(page: Page) {
+	await page.addInitScript(() => {
+		(window as { __lesefluss_e2e_fakeAmbience?: boolean }).__lesefluss_e2e_fakeAmbience = true;
+	});
 	await resetStorage(page);
 	await page.goto("/tabs/settings/ambient-sound");
 	await settled(page);
@@ -109,6 +112,8 @@ const scrollMixer = (page: Page, to: "start" | "end") =>
 const START = { name: "Start ambient sound" };
 const STOP = { name: "Stop ambient sound" };
 
+const status = (page: Page) => page.locator("[data-mixer-status]");
+
 const PLACES = [
 	["the reader", openInReader],
 	["Settings", openInSettings],
@@ -116,6 +121,21 @@ const PLACES = [
 
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+	test("a finger has 44 px for Try again, clear of the volume slider's own", async ({ page }) => {
+		await switchPianoOff(page);
+		await openInReader(page);
+		await sound(page, "rain").click();
+		await page.evaluate(() =>
+			(window as FakeWindow).__lesefluss_e2e_ambience?.setStatuses({ rain: "failed" }),
+		);
+		const room = await page.getByRole("button", { name: "Try again" }).evaluate((el) => {
+			const { x, y, width } = el.getBoundingClientRect();
+			const at = Array.from({ length: 100 }, (_, i) => y - 50 + i);
+			return at.filter((py) => el.contains(document.elementFromPoint(x + width / 2, py))).length;
+		});
+		expect(room).toBeGreaterThanOrEqual(44);
+	});
 
 	for (const [place, open] of PLACES) {
 		test(`saved mixes scroll in their own row in ${place}, never the mixer`, async ({ page }) => {
@@ -156,7 +176,7 @@ test.describe("on a phone", () => {
 	});
 });
 
-test("starts with the first sound, stops and starts with one tap, and stays stopped after a reload", async ({
+test("starts with the first sound, stops and starts with one tap, and is silent after a reload", async ({
 	page,
 }) => {
 	await stubPiano(page);
@@ -175,7 +195,106 @@ test("starts with the first sound, stops and starts with one tap, and stays stop
 	await page.getByRole("button", START).click();
 	await page.getByRole("button", STOP).waitFor();
 	await page.reload();
-	await page.getByRole("button", STOP).waitFor();
+	await settled(page);
+	await expect(page.getByRole("button", START)).toBeVisible();
+	await expect(status(page)).toHaveText("Starts with your next book");
+});
+
+test("Settings plays a mix from a tap and stops when the page is left", async ({ page }) => {
+	await switchPianoOff(page);
+	await openInSettings(page);
+	const top = async () => (await mixer(page).boundingBox())?.y;
+	const before = await top();
+	await expect(status(page)).toHaveText("Stopped");
+	await sound(page, "rain").click();
+	await expect(status(page)).toHaveText("Playing here, then with your next book");
+	expect(await inPlan(page)).toEqual(["rain"]);
+	expect(await top()).toBe(before);
+	await page.getByRole("button", { name: "Back" }).first().click();
+	await expect(mixer(page)).toHaveCount(0);
+	await expect.poll(() => inPlan(page)).toEqual([]);
+});
+
+test("the mixer says why a started mix is silent, in one line that moves nothing", async ({
+	page,
+}) => {
+	await switchPianoOff(page);
+	await openInReader(page);
+	await sound(page, "rain").click();
+	await expect(status(page)).toHaveText("Playing");
+	const top = async () => (await mixer(page).boundingBox())?.y;
+	const before = await top();
+	const drive = (name: "setWaitingForTap" | "setStatuses", value: unknown) =>
+		page.evaluate(
+			([name, value]) => {
+				const driver = (window as FakeWindow).__lesefluss_e2e_ambience;
+				(driver?.[name as "setStatuses"] as (value: unknown) => void)(value);
+			},
+			[name, value] as const,
+		);
+	const onHeader = page.getByRole("button", { name: "Ambient sound, on" });
+	await drive("setWaitingForTap", true);
+	await expect(status(page)).toHaveText("Silent until you tap anywhere");
+	await expect(onHeader).toHaveCount(0);
+	expect(await top()).toBe(before);
+	await drive("setWaitingForTap", false);
+	await drive("setStatuses", { rain: "needs-connection" });
+	await expect(status(page)).toHaveText("Silent: needs a connection");
+	expect(await top()).toBe(before);
+	await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+	await drive("setStatuses", {});
+	await expect(status(page)).toHaveText("Playing");
+	await mixer(page).getByRole("slider", { name: "Volume", exact: true }).press("Home");
+	await expect(status(page)).toHaveText("Silent: the volume is at 0");
+	expect(await top()).toBe(before);
+});
+
+test("with the start switch off a book opens silent, and Start plays the kept mix", async ({
+	page,
+}) => {
+	await switchPianoOff(page);
+	await openInReader(page);
+	await sound(page, "rain").click();
+	await expect.poll(() => inPlan(page)).toEqual(["rain"]);
+	const book = page.url();
+	await page.goto("/tabs/settings/ambient-sound");
+	await settled(page);
+	const autoStart = page.getByRole("switch", { name: /Start when I open a book/ });
+	await expect(autoStart).toBeChecked();
+	await autoStart.click();
+	await expect(autoStart).not.toBeChecked();
+	await expect(status(page)).toHaveText("Stopped");
+
+	await page.goto(book);
+	await reader.expectLoaded(page);
+	await openMixer(page);
+	await expect(status(page)).toHaveText("Stopped");
+	expect(await isOn(sound(page, "rain"))).toBe("true");
+	expect(await inPlan(page)).toEqual([]);
+	await page.getByRole("button", START).click();
+	await expect.poll(() => inPlan(page)).toEqual(["rain"]);
+});
+
+test("a saved mix takes the current sounds, and an unsaved mix replaced by one comes back", async ({
+	page,
+}) => {
+	await switchPianoOff(page);
+	await openInReader(page);
+	await sound(page, "rain").click();
+	await saveMix(page, "Mine");
+	const mine = mixer(page).getByRole("button", { name: "Mine", exact: true });
+	await sound(page, "fire").click();
+	await expect(mine).toHaveAttribute("aria-pressed", "false");
+	await mixer(page).getByRole("button", { name: "More for Mine" }).click();
+	await page.getByText("Update with current sounds").click();
+	await expect(mine).toHaveAttribute("aria-pressed", "true");
+
+	await sound(page, "wind").click();
+	await mine.click();
+	await expect.poll(async () => (await inPlan(page)).sort()).toEqual(["fire", "rain"]);
+	const replaced = page.getByText("Your unsaved mix was replaced").locator("xpath=ancestor::li");
+	await replaced.getByRole("button", { name: "Undo" }).click();
+	await expect.poll(async () => (await inPlan(page)).sort()).toEqual(["fire", "rain", "wind"]);
 });
 
 for (const [size, use] of [
@@ -386,6 +505,9 @@ test.describe("the piano pieces", () => {
 		catalog.set({ pieces: ["serve", "serve", "serve"] });
 		await line(page).getByRole("button", RETRY).click();
 		await expect(sound(page, "piano")).toBeVisible();
+		await expect(page.getByRole("button", START)).toBeVisible();
+		expect(await inPlan(page)).toEqual([]);
+		await page.getByRole("button", START).click();
 		await expect.poll(() => inPlan(page)).toEqual(["piano"]);
 		await mixer(page).getByRole("button", { name: "Turn off Piano" }).click();
 		await expect.poll(() => inPlan(page)).toEqual([]);
@@ -515,7 +637,7 @@ test.describe("the piano pieces", () => {
 		await expect(sound(page, "piano")).toBeVisible();
 		const cafe = mixer(page).getByRole("button", { name: "Rainy café", exact: true });
 		await cafe.click();
-		expect(await isOn(cafe)).toBe("true");
+		expect(await isOn(cafe)).toBe("false");
 		await expect.poll(async () => (await inPlan(page)).sort()).toEqual(["cafe", "piano", "rain"]);
 		await saveMix(page, "With piano");
 		const saved = mixer(page).getByRole("button", { name: "With piano", exact: true });

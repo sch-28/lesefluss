@@ -8,7 +8,8 @@ const LAST_SEEN = "2026-11-01";
 const { tiles } = whatsNewLayout(
 	changelog.filter((e) => e.date > LAST_SEEN && e.tags.some((t) => t === "App" || t === "ESP32")),
 );
-const linkedTile = tiles.find((e) => e.link);
+const linkedTile = tiles.find((e) => e.link?.startsWith("/"));
+const ambienceTile = tiles.find((e) => e.link === "ambient-sound");
 
 /** Marks the changelog unseen, as an update does, and reloads so the popup opens on its own. */
 async function openAfterUpdate(page: Page) {
@@ -56,3 +57,29 @@ test("Show me over the open book closes the popup and opens that page", async ({
 	await expect(page.getByTestId("whats-new")).toBeHidden();
 	await expect(page).toHaveURL(new RegExp(`${linkedTile.link}$`));
 });
+
+for (const viewport of [
+	{ width: 390, height: 844 },
+	{ width: 1280, height: 800 },
+]) {
+	test(`Show me on ambient sound opens the mixer over the open book at ${viewport.width}, else its settings page`, async ({
+		page,
+	}) => {
+		await page.setViewportSize(viewport);
+		const title = await seedStrayAnchorBook(page);
+		if (!ambienceTile) throw new Error("The newest release has no ambient sound tile");
+		const showMe = page.getByRole("button", { name: `Show me: ${ambienceTile.title}` });
+
+		await openAfterUpdate(page);
+		await showMe.click();
+		await expect(page).toHaveURL(/\/tabs\/settings\/ambient-sound$/);
+
+		await page.goto("/tabs/library");
+		await openBookFromLibrary(page, title);
+		await openAfterUpdate(page);
+		await showMe.click();
+		await expect(page.getByTestId("whats-new")).toBeHidden();
+		await expect(page.getByRole("dialog").locator("[data-mixer]")).toBeVisible();
+		await expect(page).toHaveURL(/\/tabs\/reader\//);
+	});
+}

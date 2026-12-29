@@ -460,6 +460,19 @@ const SPECS: ReaderSpec[] = [
 		probe: (page) => button(page, "More for Night train home").isVisible(),
 	},
 	{
+		id: "reader-new-ambience-update",
+		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
+		act: async (page) => {
+			await saveMix(page);
+			if (!(await button(page, "More for Night train home").isVisible())) return;
+			await button(page, "Deep focus").click();
+			await button(page, "More for Night train home").click();
+			await page.getByText("Rename").waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => page.getByText("Rename").isVisible(),
+	},
+	{
 		id: "reader-new-ambience-cue",
 		since: AMBIENCE_SINCE,
 		prepare: stubMusic,

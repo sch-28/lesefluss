@@ -35,6 +35,14 @@ export async function renameSavedMix(id: string, name: string, now = serverNow()
 		.where(eq(savedMixes.id, id));
 }
 
+/** New sounds under the same name; `createdAt` stays, and with it the mix's place in the list. */
+export async function updateSavedMix(id: string, mix: AmbienceMix, now = serverNow()) {
+	await db
+		.update(savedMixes)
+		.set({ mix: serializeAmbienceMix(mix), updatedAt: nextStamp(now) })
+		.where(eq(savedMixes.id, id));
+}
+
 /** Delete tombstones a mix; its Undo lifts the tombstone. */
 export async function setSavedMixDeleted(id: string, deleted: boolean, now = serverNow()) {
 	await db

@@ -38,6 +38,19 @@ describe("saved mix queries", () => {
 		expect(await queries.getSavedMixes()).toEqual([saved("a", "Night")]);
 	});
 
+	it("updates a mix's sounds and volume, and keeps its name and place", async () => {
+		await queries.addSavedMix(saved("a", "First"), 10);
+		await queries.addSavedMix(saved("b", "Second"), 20);
+		const mix = { master: 0.9, layers: { fire: 0.3, whales: 0.2 } };
+		await queries.updateSavedMix("a", mix, 30);
+		expect(await queries.getSavedMixes()).toEqual([
+			saved("b", "Second"),
+			{ id: "a", name: "First", mix },
+		]);
+		const rows = await queries.getAllSavedMixesForSync();
+		expect(rows.find(({ id }) => id === "a")).toMatchObject({ createdAt: 10, updatedAt: 30 });
+	});
+
 	it("stamps a change after the row's own stamp, even one made ahead of the clock", async () => {
 		await queries.addSavedMix(saved("a", "First"), 9000);
 		await queries.renameSavedMix("a", "Night", 5000);

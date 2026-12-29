@@ -11,6 +11,7 @@ import { ambience } from "@/services/ambience/ambience";
 import type { LayerStatus, LayerStatuses } from "@/services/ambience/engine";
 import { countsToCap, isMusic, isNoise, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { useAmbienceState, useSavedAmbience } from "@/services/ambience/use-ambience";
+import { useStartStop } from "./use-start-stop";
 
 const NEW_LAYER_VOLUME = 0.5;
 
@@ -22,9 +23,13 @@ const isError = (status: LayerStatus | undefined): status is LoadError =>
 
 /** The mixer's state: the saved mix, or the one under a dragged slider until it is let go. */
 export function useAmbienceMix() {
-	const { updateSetting, replaceAll } = useAutoSaveSettings();
-	const { isRunning, mix: saved } = useSavedAmbience();
-	const { statuses, isVoiceOn, isSessionPaused, piano } = useAmbienceState();
+	const { replaceAll } = useAutoSaveSettings();
+	const { start, stop } = useStartStop();
+	const { isOn, isRunning, isAutoStart, startsWithBook, mix: saved } = useSavedAmbience();
+	const { statuses, isVoiceOn, isSessionPaused, isWaitingForTap, isPreview, piano } =
+		useAmbienceState();
+	const now = useRef({ isOn, isRunning });
+	now.current = { isOn, isRunning };
 	const [draft, setDraft] = useState<AmbienceMix | null>(null);
 	const [refused, setRefused] = useState<LoadErrors>({});
 	const [isAskedForSound, setAskedForSound] = useState(false);
@@ -40,17 +45,20 @@ export function useAmbienceMix() {
 	const recordedCount = layers.filter(({ id }) => countsToCap(id)).length;
 	const isFull = recordedCount >= MAX_RECORDED_LAYERS;
 
-	const save = (next: AmbienceMix, { isStarting = false } = {}) => {
+	const write = (next: AmbienceMix, ambienceOn: boolean) => {
 		setDraft(null);
 		setAskedForSound(false);
 		written.current = serializeAmbienceMix(next);
+		// One write: the refetch after a first one could bring the old on/off state back.
+		replaceAll({ ambienceMix: written.current, ambienceOn }).catch(() => {});
+	};
+	const save = (next: AmbienceMix, { isStarting = false } = {}) => {
 		// Emptied, it stops: a mix synced later must not start on its own.
 		const isEmpty = ambienceLayers(next).length === 0;
-		// One write: the refetch after a first one could bring the old on/off state back.
-		replaceAll({
-			ambienceMix: written.current,
-			...((isEmpty || isStarting) && { ambienceOn: !isEmpty }),
-		}).catch(() => {});
+		const isPlaying = !isEmpty && (isStarting || isRunning);
+		write(next, isPlaying || (isOn && !isEmpty));
+		if (isPlaying) ambience.start();
+		if (isEmpty) ambience.stop();
 	};
 	const preview = (next: AmbienceMix) => {
 		// The slider reports a key step's change after its commit: a draft then would never end.
@@ -93,9 +101,17 @@ export function useAmbienceMix() {
 		isRunning,
 		start() {
 			if (layers.length === 0) return setAskedForSound(true);
-			updateSetting("ambienceOn", true);
+			start();
 		},
-		stop: () => updateSetting("ambienceOn", false),
+		stop,
+		/** Silent here, and the next book starts it. */
+		startsWithBook,
+		isAutoStart,
+		/** Heard on the settings page only while that is open. */
+		isPreview,
+		isWaitingForTap,
+		statuses,
+		retry: ambience.retry,
 		/** Start was tapped with nothing in the mix. */
 		isAskedForSound: isAskedForSound && layers.length === 0,
 		mix,
@@ -106,9 +122,9 @@ export function useAmbienceMix() {
 		isFull,
 		isVoiceOn,
 		isSessionPaused,
-		/** The piano piece heard now; null under read-aloud, at volume 0 and while it loads. */
+		/** The piano piece heard now; null under read-aloud, at volume 0, before the browser's first tap and while it loads. */
 		playingPiece:
-			isRunning && !isVoiceOn && mix.master > 0 && statuses.piano === "playing"
+			isRunning && !isVoiceOn && !isWaitingForTap && mix.master > 0 && statuses.piano === "playing"
 				? piano.piece
 				: null,
 		/** The sounds tapped so far, last first. */
@@ -139,15 +155,25 @@ export function useAmbienceMix() {
 			if (!isMusic(id)) justAdded.current.add(id);
 			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME), { isStarting: true });
 		},
-		/** What a download's tap does to the mix: piano is in it, and it plays. */
-		startPiano() {
+		/** What a download's tap does to the mix: piano is in it. A mix that was stopped stays so. */
+		addPiano() {
 			const isIn = mix.layers.piano !== undefined;
-			save(isIn ? mix : withAmbienceLayer(mix, "piano", NEW_LAYER_VOLUME), { isStarting: true });
+			save(isIn ? mix : withAmbienceLayer(mix, "piano", NEW_LAYER_VOLUME), {
+				isStarting: layers.length === 0,
+			});
 		},
-		applyMix(next: AmbienceMix) {
+		/** Returns its undo, which brings the replaced mix back as it was, playing or not. */
+		applyMix(next: AmbienceMix): () => void {
 			justAdded.current.clear();
 			setRefused({});
 			save(next, { isStarting: true });
+			return () => {
+				justAdded.current.clear();
+				setRefused({});
+				write(mix, isRunning ? now.current.isOn : isOn);
+				if (!isRunning) ambience.stop();
+				else if (now.current.isRunning) ambience.start();
+			};
 		},
 	};
 }

@@ -109,6 +109,7 @@ export async function getSettings(): Promise<Settings> {
 		rsvpAudio: DEFAULT_SETTINGS.RSVP_AUDIO,
 		ambienceMix: null,
 		ambienceOn: DEFAULT_SETTINGS.AMBIENCE_ON,
+		ambienceAutoStart: DEFAULT_SETTINGS.AMBIENCE_AUTO_START,
 		dictionaryOrder: "",
 		wiktionaryEnabled: true,
 		wikipediaEnabled: true,

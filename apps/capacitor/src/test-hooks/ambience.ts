@@ -16,6 +16,8 @@ export type E2EAmbienceDriver = {
 	setStatuses: (statuses: Partial<Record<AmbienceLayerId, LayerStatus>>) => void;
 	/** The piano piece reported from now on, and the ones that did not play. */
 	setPiano: (state: Partial<PianoState>) => void;
+	/** Whether the browser holds the sound back until a tap. */
+	setWaitingForTap: (isWaiting: boolean) => void;
 	/** How often Skip was asked for. */
 	skips: () => number;
 };
@@ -38,9 +40,14 @@ export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
 	let forced: Partial<Record<AmbienceLayerId, LayerStatus>> = {};
 	let piano: PianoState = { piece: null, failed: [] };
 	let skips = 0;
+	let isWaitingForTap = false;
 	const report = () => {
 		const layers = plan?.mode === "released" ? [] : (plan?.layers ?? []);
-		onStatus(Object.fromEntries(layers.map(({ id }) => [id, forced[id] ?? "playing"])), piano);
+		onStatus(
+			Object.fromEntries(layers.map(({ id }) => [id, forced[id] ?? "playing"])),
+			piano,
+			isWaitingForTap && plan?.mode === "playing",
+		);
 	};
 	fakeWindow().__lesefluss_e2e_ambience = {
 		plan: () => plan,
@@ -50,6 +57,10 @@ export const createFakeAmbienceEngine: CreateEngine = (onStatus) => {
 		},
 		setPiano: (state) => {
 			piano = { ...piano, ...state };
+			report();
+		},
+		setWaitingForTap: (isWaiting) => {
+			isWaitingForTap = isWaiting;
 			report();
 		},
 		skips: () => skips,

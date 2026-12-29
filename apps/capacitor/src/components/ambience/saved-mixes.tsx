@@ -1,12 +1,13 @@
 import {
 	type AmbienceMix,
+	ambienceLayers,
 	cleanMixName,
 	SAVED_MIX_LIMIT,
 	SAVED_MIX_NAME_MAX,
 } from "@lesefluss/core";
 import { CHIP_BASE, CHIP_SELECTED, FilterChip } from "@lesefluss/ui/filter-chip";
 import { cn } from "@lesefluss/ui/utils";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { queryHooks } from "@/services/db/hooks";
 import type { SavedMix } from "@/services/db/queries/saved-mixes";
@@ -35,10 +36,10 @@ type Naming = {
 	renamed: SavedMix | null;
 };
 
-/** The user's own mixes, and saving, renaming and deleting them. */
+/** The user's own mixes, and saving, renaming, updating and deleting them. */
 export function useSavedMixActions(mixer: AmbienceMixer) {
 	const { data: savedMixes = [], isPending, isSuccess } = queryHooks.useSavedMixes();
-	const { add, rename, setDeleted } = queryHooks.useSavedMixMutations();
+	const { add, rename, update, setDeleted } = queryHooks.useSavedMixMutations();
 	const [naming, setNaming] = useState<Naming | null>(null);
 	const [isNaming, setIsNaming] = useState(false);
 	const [newestId, setNewestId] = useState<string | null>(null);
@@ -90,6 +91,23 @@ export function useSavedMixActions(mixer: AmbienceMixer) {
 		}
 	};
 
+	const replaceSounds = async (id: string, mix: AmbienceMix) => {
+		try {
+			await update.mutateAsync({ id, mix });
+			return true;
+		} catch (err) {
+			log.warn("ambience", "updating a mix failed:", err);
+			toast.error("The mix could not be updated.");
+			return false;
+		}
+	};
+	const updateSounds = async (saved: SavedMix) => {
+		if (!(await replaceSounds(saved.id, mixer.mix))) return;
+		toast.success(`Updated "${saved.name}"`, {
+			action: { label: "Undo", onClick: () => void replaceSounds(saved.id, saved.mix) },
+		});
+	};
+
 	const restore = async (id: string) => {
 		if (isFullRef.current) return toast.error(LIMIT_MESSAGE);
 		try {
@@ -118,6 +136,7 @@ export function useSavedMixActions(mixer: AmbienceMixer) {
 		canSave: isSuccess && mixer.layers.length > 0,
 		startSaving,
 		startRenaming,
+		updateSounds,
 		remove,
 		dialog: naming && (
 			<NameDialog
@@ -141,7 +160,7 @@ type SavedMixActions = ReturnType<typeof useSavedMixActions>;
 const scrollToChip = (el: HTMLElement | null) =>
 	el?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
-/** A saved mix's chip: its name applies it, sounds and volume; ⋯ renames or deletes it. */
+/** A saved mix's chip: its name applies it, sounds and volume; ⋯ renames, updates or deletes it. */
 export function SavedMixChip({
 	saved,
 	current,
@@ -155,6 +174,7 @@ export function SavedMixChip({
 }) {
 	const [isMenuOpen, setMenuOpen] = useState(false);
 	const isCurrent = isSameMix(saved.mix, current);
+	const canUpdate = !isCurrent && ambienceLayers(current).length > 0;
 	return (
 		<div
 			ref={actions.newestId === saved.id ? scrollToChip : undefined}
@@ -190,6 +210,15 @@ export function SavedMixChip({
 				title={saved.name}
 				items={[
 					{ label: "Rename", icon: Pencil, onSelect: () => actions.startRenaming(saved) },
+					...(canUpdate
+						? [
+								{
+									label: "Update with current sounds",
+									icon: RefreshCw,
+									onSelect: () => void actions.updateSounds(saved),
+								},
+							]
+						: []),
 					{
 						label: "Delete",
 						icon: Trash2,

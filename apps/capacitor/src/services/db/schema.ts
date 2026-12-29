@@ -154,6 +154,8 @@ export const settings = sqliteTable("settings", {
 	ambienceMix: text("ambience_mix"),
 	// Device-only: whether the mix plays here.
 	ambienceOn: integer("ambience_on", { mode: "boolean" }).notNull().default(false),
+	// Device-only: whether a mix left on starts with the next book.
+	ambienceAutoStart: integer("ambience_auto_start", { mode: "boolean" }).notNull().default(true),
 	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
 	dictionaryOrder: text("dictionary_order").notNull().default(""),
 	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),

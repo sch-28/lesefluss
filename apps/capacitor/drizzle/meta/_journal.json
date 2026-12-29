@@ -785,6 +785,13 @@
       "when": 1790123200000,
       "tag": "0126_replaced_storage_file",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "6",
+      "when": 1790209600000,
+      "tag": "0127_ambience_auto_start",
+      "breakpoints": true
     }
   ]
 }

@@ -9,11 +9,19 @@ import { useId, useSyncExternalStore } from "react";
 import { getMusicState, isMusicSupported, subscribeMusic } from "@/services/ambience/music";
 import { countsToCap, isMusic, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { formatPercent } from "@/utils/format-percent";
+import { toast } from "../toast";
 import { MixerSection } from "./mixer-section";
 import { MusicLine } from "./music-line";
 import { type MusicPresence, musicPresence } from "./music-view";
 import { SavedMixChip, useSavedMixActions } from "./saved-mixes";
-import { isSameLayers, SOUND_GROUPS, SOUND_LOOKS, STARTER_MIXES, withStarter } from "./sounds";
+import {
+	isSameMix,
+	isStarter,
+	SOUND_GROUPS,
+	SOUND_LOOKS,
+	STARTER_MIXES,
+	withStarter,
+} from "./sounds";
 import type { LoadError, AmbienceMixer as Mixer } from "./use-ambience-mix";
 import { useSteadyChips } from "./use-steady-chips";
 
@@ -195,7 +203,17 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	const steady = useSteadyChips();
 	const applyMix = (next: AmbienceMix) => {
 		steady.release();
-		mixer.applyMix(next);
+		const isKept =
+			layers.length === 0 ||
+			isSameMix(mix, next) ||
+			saved.savedMixes.some((own) => isSameMix(own.mix, mix)) ||
+			STARTER_MIXES.some((starter) => isStarter(mix, starter));
+		const undo = mixer.applyMix(next);
+		if (isKept) return;
+		toast.info("Your unsaved mix was replaced", {
+			id: "ambience-replaced",
+			action: { label: "Undo", onClick: undo },
+		});
 	};
 	const tap = (id: AmbienceLayerId) => {
 		steady.hold();
@@ -208,7 +226,6 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	]
 		.filter(Boolean)
 		.join(" + ");
-	const isPaused = mixer.isRunning && mixer.isVoiceOn;
 	return (
 		<div
 			ref={steady.mixerRef}
@@ -268,22 +285,23 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 					{STARTER_MIXES.map((starter) => (
 						<FilterChip
 							key={starter.name}
-							selected={isSameLayers(mix.layers, starter.layers)}
+							selected={isStarter(mix, starter)}
 							onClick={() => applyMix(withStarter(mix, starter))}
 						>
 							{starter.name}
 						</FilterChip>
 					))}
 				</div>
+				{saved.savedMixes.length > 0 && (
+					<p className="m-0 text-muted-foreground text-xs">
+						Your own mixes bring their volume. The others keep the volume and piano as they are.
+					</p>
+				)}
 			</MixerSection>
 
 			<MixerSection
 				title="In your mix"
-				aside={
-					<span className="text-muted-foreground text-xs tabular-nums">
-						{isPaused ? `${count} · Paused for read-aloud` : count}
-					</span>
-				}
+				aside={<span className="text-muted-foreground text-xs tabular-nums">{count}</span>}
 			>
 				<div ref={steady.listRef}>
 					{layers.length > 0 ? (
@@ -324,7 +342,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 				}
 				onDownload={() => {
 					steady.hold();
-					mixer.startPiano();
+					mixer.addPiano();
 				}}
 			/>
 

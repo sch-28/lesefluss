@@ -69,6 +69,9 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 	},
 }));
 
+const keepPlaying = vi.hoisted(() => vi.fn());
+vi.mock("../../ambience/ambience", () => ({ ambience: { keepPlaying } }));
+
 const { pullSync, pushSync } = await import("../index");
 const { getSettings, saveSettings } = await import("../../db/queries/settings");
 const { recordServerTime } = await import("../server-clock");
@@ -136,6 +139,24 @@ describe("the ambience mix across devices", () => {
 		server.row = { wpm: 300, ambienceMix: other, updatedAt: 3_000 };
 		await pullSync();
 		expect(await getSettings()).toMatchObject({ ambienceMix: other, ambienceOn: true });
+	});
+
+	it("tells the player before another mix is stored, and only about another mix", async () => {
+		on.device = phone;
+		await saveSettings({ ambienceMix: MIX }, 2_000);
+		keepPlaying.mockClear();
+		server.row = { wpm: 500, ambienceMix: MIX, updatedAt: 3_000 };
+		await pullSync();
+		expect(keepPlaying).not.toHaveBeenCalled();
+		const other = serializeAmbienceMix({ master: 0.7, layers: { fire: 0.4 } });
+		let storedThen: Promise<unknown> | null = null;
+		keepPlaying.mockImplementationOnce(() => {
+			storedThen = getSettings().then(({ ambienceMix }) => ambienceMix);
+		});
+		server.row = { wpm: 500, ambienceMix: other, updatedAt: 4_000 };
+		await pullSync();
+		expect(keepPlaying.mock.calls).toEqual([[other]]);
+		expect(await storedThen).toBe(MIX);
 	});
 
 	it("a device that never set a mix does not blank the account's with another setting", async () => {

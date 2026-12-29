@@ -18,7 +18,8 @@ export type AmbienceBlock = "background" | "session-paused" | "voice";
 export type AmbienceConditions = {
 	isOn: boolean;
 	mix: AmbienceMix;
-	isReaderOpen: boolean;
+	/** A book, or the settings page that plays the mix for a try. */
+	isOpen: boolean;
 	blocks: ReadonlySet<AmbienceBlock>;
 };
 
@@ -29,6 +30,8 @@ export type AmbiencePlan = {
 	mode: "playing" | "held" | "released";
 	master: number;
 	layers: readonly LayerTarget[];
+	/** It started with the book, not by a tap, so its sounds come up slowly. */
+	isGentle?: boolean;
 };
 
 const noiseIds: ReadonlySet<string> = new Set(AMBIENCE_NOISE_IDS);
@@ -47,14 +50,9 @@ export function audibleLayers(mix: AmbienceMix): LayerTarget[] {
 	return [...loudest, ...layers.filter(({ id }) => !countsToCap(id))];
 }
 
-export function ambiencePlan({
-	isOn,
-	mix,
-	isReaderOpen,
-	blocks,
-}: AmbienceConditions): AmbiencePlan {
+export function ambiencePlan({ isOn, mix, isOpen, blocks }: AmbienceConditions): AmbiencePlan {
 	const layers = audibleLayers(mix);
-	const isWanted = isOn && isReaderOpen && layers.length > 0;
+	const isWanted = isOn && isOpen && layers.length > 0;
 	// Muted by the master volume, a piano piece must not run on unheard.
 	const isSilent = blocks.size > 0 || mix.master === 0;
 	const mode = !isWanted ? "released" : isSilent ? "held" : "playing";

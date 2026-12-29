@@ -2,6 +2,7 @@ import { drawerSnapPoints } from "@lesefluss/ui/drawer";
 import { useEffect, useRef } from "react";
 import { SheetOrDialog } from "../sheet-or-dialog";
 import { AmbienceMixer } from "./ambience-mixer";
+import { MixerStatus } from "./mixer-status";
 import { StartStopButton } from "./start-stop-button";
 import { useAmbienceMix } from "./use-ambience-mix";
 
@@ -24,6 +25,9 @@ export function AmbienceSheet({ isOpen, onClose }: { isOpen: boolean; onClose: (
 			action={<StartStopButton mixer={mixer} />}
 			snapPoints={SNAP_POINTS}
 		>
+			<div className="flex shrink-0 px-4">
+				<MixerStatus mixer={mixer} />
+			</div>
 			{/* The basis is the dialog's height, which must not follow the mix; the sheet fills its own. */}
 			<div className="min-h-0 flex-1 basis-[44rem] overflow-y-auto bg-popover pt-2">
 				<AmbienceMixer mixer={mixer} />

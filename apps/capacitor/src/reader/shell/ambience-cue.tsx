@@ -6,15 +6,15 @@ import { usePageDrawingContext } from "../pages/marks/page-drawing";
 import { AmbienceContext } from "./ambience-context";
 
 /**
- * Says that ambient sound is on where the header has no button for it, one tap from the mixer's Stop button.
+ * Says that ambient sound is on where no header button shows it, one tap from the mixer's Stop button.
  * `.reader-nav-room` grows by its row, so it covers no text; silent, it keeps the row and nothing moves.
  */
-export function AmbienceCue() {
+export function AmbienceCue({ isHeaderHidden }: { isHeaderHidden: boolean }) {
 	const context = useContext(AmbienceContext);
 	const isDrawing = usePageDrawingContext()?.isOn ?? false;
 	const { isRunning } = useSavedAmbience();
 	const heard = useHeardLayers();
-	if (!context || context.hasHeaderButton) return null;
+	if (!context || (context.hasHeaderButton && !isHeaderHidden)) return null;
 	if (!isRunning) return null;
 	return (
 		<div className="reader-ambience-room">

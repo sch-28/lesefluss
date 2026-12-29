@@ -2,7 +2,7 @@ import { ambienceLayers } from "@lesefluss/core";
 import { type ReactNode, useMemo, useState } from "react";
 import { useRegisterCommands } from "@/commands/registry";
 import { AmbienceSheet } from "@/components/ambience/ambience-sheet";
-import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
+import { useStartStop } from "@/components/ambience/use-start-stop";
 import { PIANO_PIECES } from "@/services/ambience/pieces";
 import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import { AmbienceContext } from "./ambience-context";
@@ -20,7 +20,7 @@ export function ReaderAmbience({ children }: { children: ReactNode }) {
 	const [isMixerOpen, setMixerOpen] = useState(false);
 	const [hasHeaderButton, setHasHeaderButton] = useState(false);
 	const { isRunning, mix } = useSavedAmbience();
-	const { updateSetting } = useAutoSaveSettings();
+	const { start, stop } = useStartStop();
 	useRegisterCommands([
 		{
 			id: "reader.ambience",
@@ -30,7 +30,8 @@ export function ReaderAmbience({ children }: { children: ReactNode }) {
 			scope: "reader",
 			run() {
 				if (ambienceLayers(mix).length === 0) return setMixerOpen(true);
-				updateSetting("ambienceOn", !isRunning);
+				if (isRunning) stop();
+				else start();
 			},
 		},
 		{

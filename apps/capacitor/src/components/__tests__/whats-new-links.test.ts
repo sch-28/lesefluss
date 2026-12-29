@@ -14,7 +14,7 @@ const isRoute = (path: string) =>
 
 describe("changelog Show me links", () => {
 	it("every link is a route of the app", () => {
-		const links = changelog.flatMap((e) => (e.link && e.link !== "rsvp" ? [e.link] : []));
+		const links = changelog.flatMap((e) => (e.link?.startsWith("/") ? [e.link] : []));
 		expect(links.length).toBeGreaterThan(0);
 		for (const link of links) {
 			expect(isRoute(link.split("?")[0] ?? link), link).toBe(true);

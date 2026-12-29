@@ -33,7 +33,7 @@ export function ChromeFrame({
 				className={canRest ? "reader-nav-room relative flex min-h-0 flex-1 flex-col" : "contents"}
 			>
 				{children}
-				<AmbienceCue />
+				<AmbienceCue isHeaderHidden={!!fullscreen?.hidesHeader} />
 				<div className={canRest ? "absolute inset-x-0 bottom-0" : "relative"} style={barsColumn}>
 					{bars}
 				</div>

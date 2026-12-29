@@ -12,10 +12,12 @@ export type ChangelogIcon =
 	| "archive-restore"
 	| "refresh-cw"
 	| "hard-drive"
-	| "users";
+	| "users"
+	| "audio-waveform";
 
-/** Show me target: an app route with its search, or `rsvp` for RSVP in the last book read. */
-export type ChangelogLink = `/${string}` | "rsvp";
+/** Show me target: an app route with its search, `rsvp` for RSVP in the last book read, or
+ *  `ambient-sound` for the mixer: over an open book, else its settings page. */
+export type ChangelogLink = `/${string}` | "rsvp" | "ambient-sound";
 
 export type ChangelogEntry = {
 	date: string;
@@ -34,6 +36,22 @@ export type ChangelogEntry = {
 export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${entry.title}`;
 
 export const changelog: ChangelogEntry[] = [
+	{
+		date: "2026-12-26",
+		title: "Ambient sound and piano pieces",
+		tags: ["App"],
+		highlight: true,
+		icon: "audio-waveform",
+		summary: "Mix rain, a fire, a café or piano to play while you read.",
+		link: "ambient-sound",
+		changes: [
+			"Mix up to five recorded sounds with noise and piano, each at its own volume, and save the mixes you like",
+			"Once it is on, it plays while you read and starts with your book; a switch in Settings turns that off",
+			"In a book, open it from the menu at the top right; it keeps silent while you listen",
+			"Piano pieces download when you ask for them and then play offline",
+			"Your mixes sync; whether sound plays stays with each device",
+		],
+	},
 	{
 		date: "2026-12-09",
 		title: "Profiles you can find your way around",

@@ -18,6 +18,7 @@ import {
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { redactLocator } from "../../utils/redact";
+import { ambience } from "../ambience/ambience";
 import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
@@ -72,6 +73,7 @@ export async function adoptServerSettings(settings: SyncSettings): Promise<void>
 	const keepsOwnMix = !ambienceMix && own !== null;
 	// An empty mix shows as stopped, so one with sounds arriving after it must not start on its own.
 	const isStopped = ambienceMix !== undefined && !(hasSounds(own) && hasSounds(ambienceMix));
+	if (ambienceMix !== undefined && ambienceMix !== own) ambience.keepPlaying(ambienceMix);
 	await queries.saveSettings(
 		{
 			...pick(settings, SYNCED_SETTING_KEYS),

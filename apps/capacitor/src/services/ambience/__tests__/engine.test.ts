@@ -5,7 +5,9 @@ import {
 	ConnectionError,
 	createAmbienceEngine,
 	FADE_SECONDS,
+	GENTLE_FADE_SECONDS,
 	type LayerStatuses,
+	TAP_WAIT_MS,
 } from "../engine";
 import type { AmbiencePlan } from "../plan";
 import { AMBIENCE_SOUNDS } from "../sounds";
@@ -22,6 +24,7 @@ function setup({
 } = {}) {
 	const contexts: ReturnType<typeof fakeContext>[] = [];
 	let statuses: LayerStatuses = {};
+	let saysItWaits = false;
 	let gesture: (() => void) | null = null;
 	const engine = createAmbienceEngine({
 		createContext: () => {
@@ -36,8 +39,9 @@ function setup({
 				gesture = null;
 			};
 		},
-		onStatus: (next) => {
+		onStatus: (next, _piano, isWaiting = false) => {
 			statuses = next;
+			saysItWaits = isWaiting;
 		},
 		music: { pieces: () => [], subscribe: () => () => {}, read: vi.fn(), onUnplayable: vi.fn() },
 	});
@@ -48,7 +52,8 @@ function setup({
 		audio: () => contexts[contexts.length - 1],
 		statuses: () => statuses,
 		tap: () => gesture?.(),
-		isWaitingForTap: () => gesture !== null,
+		listensForTap: () => gesture !== null,
+		saysItWaits: () => saysItWaits,
 	};
 }
 
@@ -257,15 +262,56 @@ describe("ambience engine", () => {
 		await settle();
 		t.tap();
 		await settle();
-		expect(t.isWaitingForTap(), "a key that is no gesture").toBe(true);
+		expect(t.listensForTap(), "a key that is no gesture").toBe(true);
 		t.audio().allow();
 		t.tap();
 		await settle();
 		expect(t.audio().context.state).toBe("running");
-		expect(t.isWaitingForTap()).toBe(false);
+		expect(t.listensForTap()).toBe(false);
 		const held = setup({ state: "suspended", isAllowed: false });
 		held.engine.apply(plan({ rain: 0.6 }));
 		held.engine.apply(plan({ rain: 0.6 }, { mode: "held" }));
-		expect(held.isWaitingForTap()).toBe(false);
+		expect(held.listensForTap()).toBe(false);
+	});
+
+	it("says that it waits for a tap once the browser held it back, until the tap or a stop", async () => {
+		const t = setup({ state: "suspended", isAllowed: false });
+		t.engine.apply(plan({ rain: 0.6 }));
+		await vi.advanceTimersByTimeAsync(TAP_WAIT_MS - 1);
+		expect(t.saysItWaits()).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(t.saysItWaits()).toBe(true);
+		t.audio().allow();
+		t.tap();
+		await settle();
+		expect(t.saysItWaits()).toBe(false);
+
+		const stopped = setup({ state: "suspended", isAllowed: false });
+		stopped.engine.apply(plan({ rain: 0.6 }));
+		await vi.advanceTimersByTimeAsync(TAP_WAIT_MS);
+		stopped.engine.apply(plan({ rain: 0.6 }, { mode: "held" }));
+		expect(stopped.saysItWaits()).toBe(false);
+	});
+
+	it("an allowed start never says that it waits", async () => {
+		const t = setup({ state: "suspended" });
+		t.engine.apply(plan({ rain: 0.6 }));
+		await vi.advanceTimersByTimeAsync(2 * TAP_WAIT_MS);
+		expect(t.audio().context.state).toBe("running");
+		expect(t.saysItWaits()).toBe(false);
+	});
+
+	it("a gentle start rises over two seconds, and a sound tapped later as fast as ever", async () => {
+		const t = setup();
+		t.engine.apply(plan({ rain: 0.6 }, { isGentle: true }));
+		await settle();
+		await vi.advanceTimersByTimeAsync((GENTLE_FADE_SECONDS * 1000) / 2);
+		expect(t.audio().gains[1].gain.value).toBeCloseTo(0.3, 1);
+		await vi.advanceTimersByTimeAsync((GENTLE_FADE_SECONDS * 1000) / 2);
+		expect(t.audio().gains[1].gain.value).toBeCloseTo(0.6);
+		t.engine.apply(plan({ rain: 0.6, cafe: 0.4 }));
+		await settle();
+		await afterFade();
+		expect(t.audio().gains[2].gain.value).toBeCloseTo(0.4);
 	});
 });

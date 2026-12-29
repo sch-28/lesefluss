@@ -83,11 +83,9 @@ const isEqual = (a: AmbienceMix["layers"], b: AmbienceMix["layers"]) => {
 const pick = (layers: AmbienceMix["layers"], isWanted: (id: string) => boolean) =>
 	Object.fromEntries(Object.entries(layers).filter(([id]) => isWanted(id)));
 
-/** A starter mix keeps the piano as it is, on or off, so it plays no part here. */
-export function isSameLayers(a: AmbienceMix["layers"], b: AmbienceMix["layers"]): boolean {
-	const others = (layers: AmbienceMix["layers"]) => pick(layers, (id) => !isMusicKey(id));
-	return isEqual(others(a), others(b));
-}
+/** Whether exactly these sounds play, at any volume: a starter mix has none of its own. */
+export const isStarter = (mix: AmbienceMix, starter: StarterMix): boolean =>
+	isEqual(mix.layers, starter.layers);
 
 export const isSameMix = (a: AmbienceMix, b: AmbienceMix): boolean =>
 	a.master === b.master && isEqual(a.layers, b.layers);

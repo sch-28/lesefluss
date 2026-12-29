@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS = {
 	TTS_FOLLOW: true, // keep the spoken word in view
 	RSVP_AUDIO: false, // RSVP plays with the voice instead of the timer
 	AMBIENCE_ON: false, // ambient sound while reading; device-local (the mix itself syncs)
+	AMBIENCE_AUTO_START: true, // a mix left on starts with the next book; device-local
 } as const;
 
 /**

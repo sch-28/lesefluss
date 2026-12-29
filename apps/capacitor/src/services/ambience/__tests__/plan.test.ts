@@ -4,7 +4,7 @@ import { type AmbienceBlock, ambiencePlan } from "../plan";
 
 const mix: AmbienceMix = { master: 0.4, layers: { rain: 0.5, cafe: 0.2 } };
 const plan = (over: Partial<Parameters<typeof ambiencePlan>[0]> = {}) =>
-	ambiencePlan({ isOn: true, mix, isReaderOpen: true, blocks: new Set(), ...over });
+	ambiencePlan({ isOn: true, mix, isOpen: true, blocks: new Set(), ...over });
 
 describe("ambiencePlan", () => {
 	it("plays the mix while on, in an open book, with nothing in the way", () => {
@@ -29,7 +29,7 @@ describe("ambiencePlan", () => {
 
 	it("is released when off, with no book open, or with nothing audible in the mix", () => {
 		expect(plan({ isOn: false }).mode).toBe("released");
-		expect(plan({ isReaderOpen: false }).mode).toBe("released");
+		expect(plan({ isOpen: false }).mode).toBe("released");
 		expect(plan({ mix: { master: 1, layers: {} } }).mode).toBe("released");
 		expect(plan({ mix: { master: 1, layers: { rain: 0, "from-the-future": 1 } } }).mode).toBe(
 			"released",

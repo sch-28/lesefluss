@@ -31,7 +31,7 @@ export type EngineDeps = {
 	fetchFile: (url: string, signal: AbortSignal) => Promise<ArrayBuffer>;
 	/** Runs `resume` on every tap or key until cancelled; a page may not start sound before one. */
 	onGesture: (resume: () => void) => () => void;
-	onStatus: (statuses: LayerStatuses, piano: PianoState) => void;
+	onStatus: (statuses: LayerStatuses, piano: PianoState, isWaitingForTap?: boolean) => void;
 	music: MusicSource;
 	random?: () => number;
 };
@@ -39,6 +39,10 @@ export type EngineDeps = {
 export type CreateEngine = (onStatus: EngineDeps["onStatus"]) => AmbienceEngine;
 
 export const FADE_SECONDS = 0.25;
+/** For a mix that starts with its book, not by a tap. */
+export const GENTLE_FADE_SECONDS = 2;
+/** A start that a tap allowed is running well before this; one still pending waits for a tap. */
+export const TAP_WAIT_MS = 500;
 /** Past the end of a fade, so nothing is cut while still audible. */
 export const AFTER_FADE_MS = 300;
 export const LIMITER_DB = -3;
@@ -49,6 +53,8 @@ export class ConnectionError extends Error {}
 type Layer = {
 	status: LayerStatus;
 	volume: number;
+	/** Seconds its first fade takes, whenever its sound has loaded. */
+	fadeIn: number;
 	gain: GainNode;
 	source: AudioBufferSourceNode | null;
 	abort: AbortController;
@@ -65,6 +71,8 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 	let current: AmbiencePlan = { mode: "released", master: 0, layers: [] };
 	let settling: ReturnType<typeof setTimeout> | null = null;
 	let cancelGesture: (() => void) | null = null;
+	let tapWait: ReturnType<typeof setTimeout> | null = null;
+	let isWaitingForTap = false;
 	const layers = new Map<AmbienceLayerId, Layer>();
 	const piano = createPiano({
 		music: deps.music,
@@ -83,10 +91,11 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 				[...layers].filter(([, l]) => l.leaving === null).map(([id, l]) => [id, l.status]),
 			),
 			piano.state(),
+			isWaitingForTap,
 		);
 
-	const fade = (gain: GainNode, value: number, context: AudioContext) =>
-		ramp(gain.gain, value, context, FADE_SECONDS);
+	const fade = (gain: GainNode, value: number, context: AudioContext, seconds = FADE_SECONDS) =>
+		ramp(gain.gain, value, context, seconds);
 
 	function openGraph() {
 		const context = deps.createContext();
@@ -102,18 +111,20 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		return { context, master };
 	}
 
-	function resume(context: AudioContext) {
+	function stopWaiting() {
 		cancelGesture?.();
 		cancelGesture = null;
+		if (tapWait !== null) clearTimeout(tapWait);
+		tapWait = null;
+		if (!isWaitingForTap) return;
+		isWaitingForTap = false;
+		publish();
+	}
+
+	function resume(context: AudioContext) {
+		stopWaiting();
 		const isRunning = context.state === "running";
-		const attempt = () =>
-			context.resume().then(
-				() => {
-					cancelGesture?.();
-					cancelGesture = null;
-				},
-				() => {},
-			);
+		const attempt = () => context.resume().then(stopWaiting, () => {});
 		// Also while "running": a suspend may still be under way.
 		void attempt();
 		if (isRunning) return;
@@ -121,6 +132,11 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		cancelGesture = deps.onGesture(() => {
 			if (current.mode === "playing") void attempt();
 		});
+		tapWait = setTimeout(() => {
+			tapWait = null;
+			isWaitingForTap = true;
+			publish();
+		}, TAP_WAIT_MS);
 	}
 
 	async function loadLoop(id: AmbienceLayerId, context: AudioContext, signal: AbortSignal) {
@@ -147,18 +163,30 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		source.start(0, start);
 		layer.source = source;
 		layer.status = "playing";
-		if (layer.leaving === null) fade(layer.gain, layer.volume, context);
+		if (layer.leaving === null) fade(layer.gain, layer.volume, context, layer.fadeIn);
 	}
 
-	function add({ id, volume }: LayerTarget, { context, master }: NonNullable<typeof graph>) {
+	function add(
+		{ id, volume }: LayerTarget,
+		{ context, master }: NonNullable<typeof graph>,
+		fadeIn: number,
+	) {
 		const gain = context.createGain();
 		gain.gain.value = 0;
 		gain.connect(master);
 		const abort = new AbortController();
-		const layer: Layer = { status: "loading", volume, gain, source: null, abort, leaving: null };
+		const layer: Layer = {
+			status: "loading",
+			volume,
+			fadeIn,
+			gain,
+			source: null,
+			abort,
+			leaving: null,
+		};
 		layers.set(id, layer);
 		if (isMusic(id)) {
-			fade(gain, volume, context);
+			fade(gain, volume, context, fadeIn);
 			piano.open(context, gain);
 			return;
 		}
@@ -210,13 +238,13 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		if (layer.status === "playing" || isMusic(id)) fade(layer.gain, volume, context);
 	}
 
-	function reconcile(targets: readonly LayerTarget[], open: NonNullable<typeof graph>) {
+	function reconcile({ layers: targets, isGentle }: AmbiencePlan, open: NonNullable<typeof graph>) {
 		const wanted = new Set(targets.map((t) => t.id));
 		for (const [id, layer] of [...layers]) if (!wanted.has(id)) leave(id, layer, open.context);
 		for (const target of targets) {
 			const layer = layers.get(target.id);
 			if (layer) keep(target.id, layer, target.volume, open.context);
-			else add(target, open);
+			else add(target, open, isGentle ? GENTLE_FADE_SECONDS : FADE_SECONDS);
 		}
 	}
 
@@ -242,14 +270,13 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 			if (layers.get("piano")?.leaving === null) piano.stay();
 		}
 		if (isStart || plan.master !== current.master) fade(graph.master, plan.master, graph.context);
-		reconcile(plan.layers, graph);
+		reconcile(plan, graph);
 		publish();
 	}
 
 	function silence(mode: "held" | "released") {
 		if (!graph || mode === current.mode) return;
-		cancelGesture?.();
-		cancelGesture = null;
+		stopWaiting();
 		if (settling !== null) clearTimeout(settling);
 		const { context, master } = graph;
 		const isStop = mode === "released" && current.mode === "playing";
@@ -280,7 +307,7 @@ export function createAmbienceEngine(deps: EngineDeps): AmbienceEngine {
 		retry() {
 			if (current.mode !== "playing" || !graph) return;
 			dropFailed();
-			reconcile(current.layers, graph);
+			reconcile(current, graph);
 			publish();
 		},
 	};
