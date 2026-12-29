@@ -183,16 +183,17 @@ export function SelectionHeader({
 }) {
 	const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
 	return (
-		<div className={cn("flex items-center gap-1", className)}>
+		<div className={cn("flex flex-wrap items-center gap-1", className)}>
 			<Button variant="ghost" size="icon" aria-label="Done" onClick={onDone}>
 				<X />
 			</Button>
-			<span className="min-w-0 flex-1 truncate font-semibold text-sm">
+			<span className="flex-auto whitespace-nowrap font-semibold text-sm">
 				{selected.size} selected
 			</span>
 			<Button
 				variant="ghost"
 				size="sm"
+				className="ml-auto"
 				disabled={rows.length === 0}
 				onClick={() => onSelect(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
 			>
@@ -332,8 +333,8 @@ function SessionItem({
 					</span>
 				)}
 				<span className="min-w-0 flex-1">
-					<span className="block truncate text-sm">{title}</span>
-					<span className="mt-0.5 block truncate text-muted-foreground text-xs">
+					<span className={cn("block text-sm", range ? "break-words" : "truncate")}>{title}</span>
+					<span className="mt-0.5 block break-words text-muted-foreground text-xs">
 						{formatClock(session.startedAt)} · {MODE_BADGE_LABELS[session.mode]}
 					</span>
 				</span>

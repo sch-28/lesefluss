@@ -118,7 +118,7 @@ export function StreakWeekStrip() {
 							{WEEKDAY_INITIALS[i]}
 						</span>
 						<span
-							className={`flex h-6 w-9 items-center justify-center rounded-full ${
+							className={`flex h-6 w-full max-w-9 items-center justify-center rounded-full ${
 								isToday
 									? "bg-[color-mix(in_oklab,var(--goal-pending)_18%,transparent)] high-contrast:bg-primary/20"
 									: ""

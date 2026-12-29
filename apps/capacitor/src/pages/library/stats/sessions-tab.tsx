@@ -111,8 +111,9 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 					className="px-2 py-2"
 				/>
 			) : (
-				<div className="px-4 pb-3">
-					<div className="flex flex-wrap items-center gap-2">
+				<div className="@container px-4 pb-3">
+					{/* On a 320 px phone the row gives up its slack, so Select stays beside a readable book name. */}
+					<div className="flex flex-wrap items-center gap-2 @max-[19rem]:gap-x-1">
 						<FilterMenuChip
 							label={bookId ? titleOf(bookId) : "All books"}
 							isActive={bookId !== undefined}
@@ -120,7 +121,7 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 							options={bookOptions}
 							onSelect={(id) => onBookChange(id || undefined)}
 							onClear={() => onBookChange(undefined)}
-							className="min-w-0 max-w-max flex-[1_1_4.5rem]"
+							className="min-w-0 max-w-max flex-[1_1_4.5rem] @max-[19rem]:basis-[6.5rem]"
 						/>
 						<FilterMenuChip<ModeFilter>
 							label={mode === "all" ? "All modes" : MODE_BADGE_LABELS[mode]}
@@ -136,7 +137,7 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 						<Button
 							variant="ghost"
 							size="sm"
-							className="ml-auto"
+							className="@max-[19rem]:-mr-3 ml-auto @max-[19rem]:[&>svg]:hidden"
 							disabled={rows.length === 0}
 							onClick={() => selection.setSelected(new Set())}
 						>

@@ -785,3 +785,182 @@ for (const { factor, ...viewport } of [
 		}
 	});
 }
+
+const sidewaysScroll = (el: HTMLElement) => el.scrollWidth - el.clientWidth;
+
+test.describe("rating, goal sheet and stats at 390 px, 200 % (LESE-444)", () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+	test.beforeEach(async ({ page }) => {
+		await emulateTextZoom(page, 2);
+	});
+
+	test("the rating at the end of a book fits and the reader scrolls only up and down", async ({
+		page,
+	}) => {
+		await seedBigBook(page);
+		await page.evaluate(() =>
+			window.__lesefluss_e2e_db?.execute(
+				"UPDATE books SET word_position = word_count - 1, first_sitting_at = 1, last_read = 1, rating = 9, updated_at = updated_at + 1",
+			),
+		);
+		await page.reload();
+		await openBookFromLibrary(page, BIG_BOOK_TITLE);
+		await reader.expectLoaded(page);
+		await reader.waitOpenSettled(page);
+		const rating = page.getByTestId("book-end-rating");
+		await rating.scrollIntoViewIfNeeded();
+		await expect(rating.getByText("4.5", { exact: true })).toBeInViewport({ ratio: 1 });
+		for (const star of await rating.getByRole("button", { name: /^Rate / }).all())
+			await expect(star).toBeInViewport({ ratio: 1 });
+		expect(await page.locator("lf-scroll, .lf-scroll").first().evaluate(sidewaysScroll)).toBe(0);
+	});
+
+	test("the reading-goal sheet scrolls only up and down and shows its whole title", async ({
+		page,
+	}) => {
+		await seedBigBook(page);
+		const id = await page.evaluate(async () => {
+			const [book] = (await window.__lesefluss_e2e_db?.query("SELECT id FROM books")) ?? [];
+			return String(book.id);
+		});
+		await page.goto(`/tabs/library/book/${id}`);
+		await page.getByTestId("goal-entry").getByRole("button", { name: "Set goal" }).click();
+		const sheet = page.getByRole("dialog");
+		const title = sheet.getByRole("heading", { name: "Reading goal" });
+		await expect(title).toBeVisible();
+		expect(await title.evaluate(sidewaysScroll), "the title is whole").toBeLessThanOrEqual(0);
+		const scroller = sheet.locator(".overflow-y-auto");
+		for (const unit of ["% a day", "Min a day"]) {
+			await sheet.getByRole("button", { name: unit, exact: true }).click();
+			expect(await scroller.evaluate(sidewaysScroll), unit).toBeLessThanOrEqual(0);
+			for (const card of await sheet.getByRole("button", { name: /Keep (daily|finish)/ }).all())
+				expect(await card.evaluate(sidewaysScroll), `a value card, ${unit}`).toBeLessThanOrEqual(0);
+		}
+	});
+
+	test("the week strip's days keep to their columns, session rows and Select are whole", async ({
+		page,
+	}) => {
+		await seedBigBook(page);
+		await addReadingHistory(page);
+		const id = await page.evaluate(async () => {
+			const [book] = (await window.__lesefluss_e2e_db?.query("SELECT id FROM books")) ?? [];
+			return String(book.id);
+		});
+		await page.goto("/tabs/stats");
+		const days = page.getByTestId("streak-week").locator("> div");
+		await expect(days).toHaveCount(7);
+		expect(
+			await days.evaluateAll((cells) =>
+				cells.map((cell) => (cell.lastElementChild?.clientWidth ?? 0) <= cell.clientWidth),
+			),
+			"a day's pill stays in its column",
+		).toEqual(Array(7).fill(true));
+
+		await page.goto(`/tabs/stats?tab=sessions&book=${encodeURIComponent(JSON.stringify(id))}`);
+		const cutLines = () =>
+			page
+				.locator("li button span.block")
+				.evaluateAll((lines) =>
+					lines.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent),
+				);
+		await page.getByRole("button", { name: "Select", exact: true }).click();
+		const count = page.getByText("0 selected", { exact: true });
+		await expect(count).toBeVisible();
+		expect(await count.evaluate(sidewaysScroll), "the count is whole").toBeLessThanOrEqual(0);
+		expect(await cutLines(), "rows while selecting").toEqual([]);
+		await page.getByRole("button", { name: "Done", exact: true }).click();
+		await expect(page.getByRole("button", { name: "Session actions" }).first()).toBeVisible();
+		expect(await cutLines(), "rows").toEqual([]);
+	});
+});
+
+test.describe("stats Sessions at 320 px, 100 % (LESE-444)", () => {
+	test.use({ viewport: { width: 320, height: 640 } });
+
+	test("Select stays beside the filters, with a book chosen and without", async ({ page }) => {
+		await seedBigBook(page);
+		await addReadingHistory(page);
+		const id = await page.evaluate(async () => {
+			const [book] = (await window.__lesefluss_e2e_db?.query("SELECT id FROM books")) ?? [];
+			return String(book.id);
+		});
+		for (const { search, name } of [
+			{ search: "", name: "All books" },
+			{ search: `&book=${encodeURIComponent(JSON.stringify(id))}`, name: BIG_BOOK_TITLE },
+		]) {
+			await page.goto(`/tabs/stats?tab=sessions${search}`);
+			const chip = page.getByRole("button", { name, exact: true });
+			const select = page.getByRole("button", { name: "Select", exact: true });
+			await expect(select).toBeInViewport({ ratio: 1 });
+			const [chipBox, selectBox] = [await chip.boundingBox(), await select.boundingBox()];
+			if (!chipBox || !selectBox) throw new Error("no filter row");
+			expect(selectBox.y, `${name}: one line`).toBeLessThan(chipBox.y + chipBox.height);
+			expect(await chip.evaluate(sidewaysScroll), `${name}: the chip holds its arrow`).toBe(0);
+			expect(
+				await chip.locator("span").evaluate((el) => el.clientWidth),
+				`${name}: some of the name shows`,
+			).toBeGreaterThan(16);
+		}
+	});
+});
+
+for (const factor of [1, 1.3, 1.5, 2]) {
+	for (const hasFinished of [false, true]) {
+		test(`the stats totals keep their height as they load at ${factor * 100} %, ${hasFinished ? "with" : "without"} a finished book (LESE-444)`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await emulateTextZoom(page, factor);
+			await seedBigBook(page);
+			await addReadingHistory(page);
+			// 28 sessions of 95 minutes: "44h 20m", wider than half the card at 150 %.
+			await page.evaluate(() =>
+				window.__lesefluss_e2e_db?.execute("UPDATE reading_sessions SET duration_ms = 5700000"),
+			);
+			if (hasFinished)
+				await page.evaluate(
+					(at) =>
+						window.__lesefluss_e2e_db?.execute(
+							`UPDATE books SET finished_at = ${at}, updated_at = updated_at + 1`,
+						),
+					Date.now() - 60_000,
+				);
+			await page.addInitScript(() => {
+				const { postMessage } = Worker.prototype;
+				Worker.prototype.postMessage = function (this: Worker, ...args: [unknown]) {
+					const isTotals = /sum\([^)]*words_read/i.test(JSON.stringify(args[0]) ?? "");
+					setTimeout(() => postMessage.apply(this, args), isTotals ? 500 : 0);
+				} as Worker["postMessage"];
+				const heights: Record<string, number[]> = { loading: [], loaded: [] };
+				Object.assign(window, { __totalsHeights: heights });
+				const read = () => {
+					const card = document.querySelector("[data-testid=stats-totals] .grid");
+					if (card) {
+						const state = card.querySelector("[aria-label=Loading]") ? "loading" : "loaded";
+						heights[state].push(card.getBoundingClientRect().height);
+					}
+					requestAnimationFrame(read);
+				};
+				read();
+			});
+			await page.goto("/tabs/stats");
+			const card = page.getByTestId("stats-totals").locator(".grid");
+			const readHeights = () =>
+				page.evaluate(
+					() =>
+						(window as unknown as { __totalsHeights: Record<"loading" | "loaded", number[]> })
+							.__totalsHeights,
+				);
+			await expect.poll(async () => (await readHeights()).loaded.length).toBeGreaterThan(20);
+			await expect(card).toContainText("44h 20m");
+			const heights = await readHeights();
+			expect(heights.loading.length, "the loading card was on screen").toBeGreaterThan(0);
+			const all = [...heights.loading, ...heights.loaded];
+			expect(Math.max(...all) - Math.min(...all), "height change in px").toBeLessThan(0.5);
+			const finished = card.getByText("Finished", { exact: true });
+			if (hasFinished) await expect(finished).toBeVisible();
+			else if (factor === 1) await expect(finished).toBeHidden();
+		});
+	}
+}

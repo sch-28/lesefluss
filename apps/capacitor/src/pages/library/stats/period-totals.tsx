@@ -75,41 +75,46 @@ export function PeriodTotals({ now, period, range: win, onPeriodChange, aside }:
 		<StatsSection title="Totals" aside={aside} data-testid="stats-totals">
 			<PeriodTabs period={period} onPeriodChange={onPeriodChange} className="mb-3" />
 
-			<AnimatePresence mode="wait">
-				<motion.div
-					key={period}
-					initial={{ opacity: 0, y: 8 }}
-					animate={{ opacity: 1, y: 0 }}
-					exit={{ opacity: 0, y: -8 }}
-					transition={{ duration: 0.25 }}
-					className={cn(CARD, "grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-3")}
-				>
-					<Stat
-						label="Time"
-						value={data.minutes}
-						format={(v) => formatDuration(v * 60_000)}
-						delta={deltas.minutes}
-						period={period}
-						isPending={isPending}
-					/>
-					<Stat
-						label="Words"
-						value={data.words}
-						delta={deltas.words}
-						period={period}
-						isPending={isPending}
-					/>
-					{showFinished && (
+			<div className="@container">
+				<AnimatePresence mode="wait">
+					<motion.div
+						key={period}
+						initial={{ opacity: 0, y: 8 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0, y: -8 }}
+						transition={{ duration: 0.25 }}
+						className={cn(
+							CARD,
+							"grid @max-[16rem]:grid-cols-1 grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-3 @max-[calc(17rem+2px)]:whitespace-nowrap",
+						)}
+					>
+						<Stat
+							label="Time"
+							value={data.minutes}
+							format={(v) => formatDuration(v * 60_000)}
+							delta={deltas.minutes}
+							period={period}
+							isPending={isPending}
+						/>
+						<Stat
+							label="Words"
+							value={data.words}
+							delta={deltas.words}
+							period={period}
+							isPending={isPending}
+						/>
+						{/* Below 17rem the stats take several rows, and dropping a 0 would drop its row: the card would shrink as loading ends. */}
 						<Stat
 							label="Finished"
 							value={data.booksFinished}
 							delta={deltas.booksFinished}
 							period={period}
 							isPending={isPending}
+							className={showFinished ? undefined : "@max-[calc(17rem+2px)]:block hidden"}
 						/>
-					)}
-				</motion.div>
-			</AnimatePresence>
+					</motion.div>
+				</AnimatePresence>
+			</div>
 		</StatsSection>
 	);
 }
@@ -121,6 +126,7 @@ function Stat({
 	delta,
 	period,
 	isPending,
+	className,
 }: {
 	label: string;
 	value: number;
@@ -128,9 +134,10 @@ function Stat({
 	delta: number | null;
 	period: Period;
 	isPending: boolean;
+	className?: string;
 }) {
 	return (
-		<div className="text-center">
+		<div className={cn("text-center", className)}>
 			<div className="flex min-h-7 items-center justify-center font-semibold text-2xl tabular-nums leading-7">
 				{isPending ? (
 					<Loader2 aria-label="Loading" className="size-5 animate-spin text-muted-foreground" />
