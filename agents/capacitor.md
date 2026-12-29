@@ -291,7 +291,7 @@ One reader opens every book: the route `/tabs/reader/$id` renders `reader/shell/
 - `reader/position/`: the position controller, its owners and the save writer. The rules and the case matrix are `docs/reader-position-design/` (part 3 is the matrix, pinned by `position/__tests__/case-matrix.cases.ts`).
 - `reader/decorations/`, `reader/overlays/`, `reader/input/`: highlights, search hits and the spoken word through the CSS Custom Highlight API; badges, the goal line and the reading ruler as overlays; taps, selection and swipes.
 - `reader/pages/`: page books (comics, scanned PDFs, fixed-layout EPUB); `reader/pages/marks/` the [drawings](../CONTEXT.md#drawing) on their pages (stored as `page_marks`).
-- `reader/shell/`: the React chrome (header, scrub bar, sheets, browse strip, RSVP and read-aloud bridges).
+- `reader/shell/`: the React chrome (header, scrub bar, sheets, browse strip, RSVP and read-aloud bridges). The header's actions are entries of `action-list.ts`, most important first; `readerHeaderFold()` (`pages/reader/header-width.ts`) says how many the header holds, and ⋯ (`reader-menu.tsx`) takes the rest above its own rows. Ambient sound that is on is pinned to the header, outside that count. The opening header (`reader-opening.tsx`) uses the same list and fold, so nothing shifts when the book loads.
 
 `src/pages/reader/` keeps the pieces the shell shares: RSVP (`rsvp-view.tsx`, `use-rsvp-engine.ts`), read aloud (`use-read-aloud.ts`), sessions, the selection toolbar, the dictionary, glossary, search and the appearance popover.
 

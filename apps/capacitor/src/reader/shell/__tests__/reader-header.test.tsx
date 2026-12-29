@@ -30,7 +30,7 @@ vi.mock("@/services/db/hooks", async (importOriginal) => {
 	};
 });
 vi.mock("@/services/ambience/ambience", () => {
-	const heard = { statuses: {}, isVoiceOn: false };
+	const heard = { statuses: { rain: "playing", cafe: "playing" }, isVoiceOn: false };
 	const silent = { statuses: {}, isVoiceOn: true };
 	return {
 		ambience: { subscribe: () => () => {}, state: () => (row.isVoiceOn ? silent : heard) },
@@ -338,8 +338,14 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 		]);
 		const held = view?.getButton("Bookmark").previousElementSibling;
 		expect(held?.tagName).toBe("SPAN");
-		await show({ ...text, words: wordControls({}) }, 360);
-		expect(await menuRows()).not.toContain("Listen");
+		const list = [AA, "Switch to standard reader", CONTENTS, "Bookmark", SEARCH, AMBIENCE];
+		for (const px of WIDTHS) {
+			await show({ ...text, words: wordControls({}) }, px);
+			const inHeader = icons();
+			const rows = (await menuRows()).map((row) => (row === "Bookmark here" ? "Bookmark" : row));
+			expect([...inHeader, ...rows.slice(0, list.length - inHeader.length)], `${px}`).toEqual(list);
+			expect(rows).not.toContain("Listen");
+		}
 	});
 
 	it("arms and disarms a comment's spot, and waits for the pages", async () => {
@@ -362,6 +368,7 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 			if (px === WIDTHS[0] && view) playRain();
 			await show(props, px);
 			const loaded = names().slice(0, -1);
+			const hadTitle = isTitleShown();
 			view?.unmount();
 			view = await render(
 				<LoadingHeader
@@ -373,6 +380,7 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 			expect(names().slice(0, -1), `${px}`).toEqual(
 				loaded.map((name) => (name.startsWith(AMBIENCE) ? AMBIENCE : name)),
 			);
+			expect(isTitleShown(), `title at ${px}`).toBe(hadTitle);
 		}
 	});
 });

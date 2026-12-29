@@ -169,7 +169,8 @@ html.eink [data-slot="select-content"] {
 }
 
 /* With one ink colour, "selected" cannot be a tint. */
-html.eink button[aria-pressed="true"] {
+html.eink button[aria-pressed="true"],
+html.eink [data-reader-action][data-active="true"] {
 	outline: 3px solid var(--foreground);
 	outline-offset: -3px;
 }

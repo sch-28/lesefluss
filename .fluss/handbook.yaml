@@ -53,7 +53,7 @@ solutions:
         its own on the screen (ambient sound) keeps its icon in the header at every width.
       - A ⋯ menu shows its items in groups with a rule between them, the same on touch and with a
         mouse: folded header actions, what the screen does, what it is about, managing it. A group
-        without items has no rule, and a menu never holds a single item.
+        without items has no rule.
       - Destructive actions (Delete, Reset progress, Delete all sessions) sit in a separate danger
         group, never last in a reading menu or a list.
       - The default Library card shows title, author and progress (percent, or Finished); series,

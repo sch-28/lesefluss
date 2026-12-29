@@ -56,13 +56,10 @@ export function useAmbienceState(): AmbienceState {
 	return useSyncExternalStore(ambience.subscribe, ambience.state);
 }
 
-/** The sounds heard now: none while something keeps the mix silent, and none that failed to load or are not on the device. */
+/** The sounds heard now: none while something keeps the mix silent, and none that still load or cannot. */
 export function useHeardLayers(): LayerTarget[] {
 	const { isRunning, mix } = useSavedAmbience();
 	const { statuses, isVoiceOn, isSessionPaused, isWaitingForTap } = useAmbienceState();
 	if (!isRunning || isVoiceOn || isSessionPaused || isWaitingForTap || mix.master === 0) return [];
-	return audibleLayers(mix).filter(({ id }) => {
-		const status = statuses[id];
-		return status !== "failed" && status !== "needs-connection" && status !== "not-downloaded";
-	});
+	return audibleLayers(mix).filter(({ id }) => statuses[id] === "playing");
 }

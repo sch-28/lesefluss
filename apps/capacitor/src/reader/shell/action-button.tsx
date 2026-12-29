@@ -31,6 +31,7 @@ export function ActionButton({
 			onClick={action.onSelect}
 			data-testid={action.testId}
 			data-reader-action={action.id}
+			data-active={action.isActive || undefined}
 		>
 			{Icon ? (
 				<Icon className={isPressed && action.isActive ? "fill-current" : undefined} />

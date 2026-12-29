@@ -117,11 +117,15 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 		await expect(page.getByRole("heading", { name: "Listen", exact: true })).toBeVisible();
 	});
 
-	for (const zoom of [1, 1.5]) {
-		test(`at 360 px and ${zoom * 100} % text the dock keeps two rows with every control whole (LESE-440.2)`, async ({
+	for (const [width, zoom] of [
+		[360, 1],
+		[360, 1.5],
+		[320, 1.5],
+	]) {
+		test(`at ${width} px and ${zoom * 100} % text the dock keeps two rows with every control whole (LESE-440.2)`, async ({
 			page,
 		}) => {
-			await page.setViewportSize({ width: 360, height: 780 });
+			await page.setViewportSize({ width, height: 780 });
 			await emulateTextZoom(page, zoom);
 			await openOnNewReader(page);
 			await reader.startListening(page);
@@ -163,7 +167,7 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 			}
 			expect(rows.size, "the play row and the speed row").toBe(2);
 			expect(dock.x).toBeGreaterThanOrEqual(0);
-			expect(dock.x + dock.width).toBeLessThanOrEqual(360);
+			expect(dock.x + dock.width).toBeLessThanOrEqual(width);
 
 			await speak(page, 3);
 			await reader.wheel(page, 1500);
@@ -171,7 +175,7 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 			await expect(detached).toBeVisible();
 			const wide = await box(controls);
 			expect(wide.x).toBeGreaterThanOrEqual(0);
-			expect(wide.x + wide.width).toBeLessThanOrEqual(360);
+			expect(wide.x + wide.width).toBeLessThanOrEqual(width);
 			for (const name of ["Back to voice", "Listen from here"]) {
 				const b = await box(detached.getByRole("button", { name }));
 				expect(b.x, `${name} starts inside the dock`).toBeGreaterThanOrEqual(wide.x);

@@ -768,7 +768,13 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 
 /* 44px between the 2rem buttons' centres, so no touch area covers its neighbour's; large text needs less. */
 .read-aloud-controls .rsvp-controls-row {
-	gap: max(4px, calc(44px - 2rem));
+	gap: max(0px, calc(44px - 2rem));
+}
+
+/* Buttons grown past a touch target would push a running timer's row out of the card on a 320px phone. */
+.read-aloud-controls .rsvp-controls-row > button:not(:first-child) {
+	max-width: 44px;
+	margin: 0;
 }
 
 .read-aloud-detached {

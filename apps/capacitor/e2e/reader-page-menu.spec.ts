@@ -363,6 +363,10 @@ test.describe("by touch", () => {
 		await longPress(page, cdp, await spot(page, 0.42, 0.4));
 		await expect(selection, "with the menu open too").toBeVisible();
 		await expect(menu(page)).toHaveCount(0);
+
+		await page.keyboard.press("a");
+		await expect(page.getByRole("dialog")).toBeVisible();
+		await expect(selection, "an open sheet takes the bar away").toHaveCount(0);
 	});
 });
 

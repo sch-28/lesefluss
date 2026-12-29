@@ -1,5 +1,6 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { openPages } from "./helpers/pdf-pages";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
 import { emulateTextZoom } from "./helpers/text-zoom";
 import { reader } from "./page-objects/reader";
@@ -60,6 +61,61 @@ test.describe("a low window on a phone", () => {
 		await expect(last).toBeInViewport({ ratio: 1 });
 	});
 });
+
+/** The visible header buttons from left to right, with what does not fit. */
+const headerRow = (page: Page) =>
+	page.locator("header").evaluate((header) => {
+		const buttons = [...header.querySelectorAll("button")].filter((button) => button.offsetWidth);
+		const boxes = buttons.map((button) => button.getBoundingClientRect());
+		return {
+			icons: buttons.flatMap(({ dataset }) => dataset.readerAction ?? []),
+			small: boxes.filter(({ width, height }) => Math.min(width, height) < 43.5).length,
+			overlaps: boxes.filter((box, i) => i > 0 && box.left < boxes[i - 1].right - 0.6).length,
+			isInside: boxes.every(({ left, right }) => left >= 0 && right <= innerWidth + 0.5),
+			isScrolled: header.scrollWidth > header.clientWidth,
+		};
+	});
+
+for (const zoom of [1, 1.5]) {
+	test.describe(`the header row at ${zoom * 100} % text`, () => {
+		test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+		test.beforeEach(async ({ page }) => {
+			await page.addInitScript(() => {
+				(window as { __lesefluss_e2e_fakeAmbience?: boolean }).__lesefluss_e2e_fakeAmbience = true;
+			});
+			await emulateTextZoom(page, zoom);
+		});
+
+		const books = {
+			"a text book": openOnNewReader,
+			"PDF pages": (page: Page) => openPages(page, { cropMargins: false }),
+		};
+		for (const [name, open] of Object.entries(books))
+			test(`${name} fits at every width, with ambient sound off and on (LESE-440 ac-2)`, async ({
+				page,
+			}) => {
+				await open(page);
+				const expectFits = async (isSoundOn: boolean) => {
+					for (const width of [320, 360, 390, 448, 600, 1280]) {
+						await page.setViewportSize({ width, height: 800 });
+						const at = `${width} px, sound ${isSoundOn ? "on" : "off"}`;
+						await expect
+							.poll(() => headerRow(page), at)
+							.toMatchObject({ small: 0, overlaps: 0, isInside: true, isScrolled: false });
+						const { icons } = await headerRow(page);
+						expect(icons.at(-1), at).toBe("appearance");
+						if (isSoundOn) expect(icons[0], at).toBe("ambience");
+					}
+				};
+				await expectFits(false);
+				await reader.openAmbience(page);
+				await page.locator('[data-sound="rain"]').click();
+				await page.keyboard.press("Escape");
+				await expect(page.getByRole("dialog")).toHaveCount(0);
+				await expectFits(true);
+			});
+	});
+}
 
 /** The pills keep a gap to the row's top border as below them, not touching it (LESE-350). */
 async function expectPillsClear(strip: Locator) {

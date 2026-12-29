@@ -337,6 +337,17 @@ test("in fullscreen without the header a cue says sound is on (LESE-440.4)", asy
 	await expect(cue).toHaveCount(0);
 });
 
+test("on e-ink the header icon is outlined while sound is heard", async ({ page }) => {
+	await openInReader(page);
+	await page.evaluate(() => document.documentElement.classList.add("eink"));
+	const icon = page.locator('header [data-reader-action="ambience"]');
+	await expect(icon).toHaveCSS("outline-style", "none");
+	await sound(page, "rain").click();
+	await expect(icon).toHaveCSS("outline-style", "solid");
+	await page.getByRole("button", STOP).click();
+	await expect(icon).toHaveCSS("outline-style", "none");
+});
+
 test("with the start switch off a book opens silent, and Start plays the kept mix", async ({
 	page,
 }) => {

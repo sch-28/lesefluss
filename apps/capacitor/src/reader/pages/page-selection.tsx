@@ -1,10 +1,11 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { usePageHighlights } from "./page-highlights";
 import { PageSelectionBar } from "./page-selection-bar";
 import type { PageText } from "./page-text";
 import { type PageSelection, wordAt, wordNear } from "./page-text-layer";
 import type { Point } from "./page-zoom";
+import { PagesFreeContext } from "./pages-free";
 
 /** What the page's pointers do with its words: begin a selection on one, drag its end, let go, close it. */
 export type PageSelectInput = {
@@ -18,15 +19,16 @@ export type PageSelectInput = {
 };
 
 /**
- * A view's selection of a page's words, there only for a book with page text and while no comment
- * is being placed. `bar` is its toolbar and handles; a tapped highlight opens as one.
+ * A view's selection of a page's words, there only for a book with page text and while the pages
+ * are free. `bar` is its toolbar and handles; a tapped highlight opens as one.
  */
 export function usePageSelect(
 	text: PageText | null,
 	host: RefObject<HTMLElement | null>,
 	/** A pin being placed or the pages drawn on: the words select nothing. */
-	isOff: boolean,
+	isBusy: boolean,
 ) {
+	const isOff = !useContext(PagesFreeContext) || isBusy;
 	const [selection, setSelection] = useState<PageSelection | null>(null);
 	const current = useRef(selection);
 	// Each new selection gets a new bar: what the last one saved is not this one's.
@@ -61,7 +63,7 @@ export function usePageSelect(
 			close: () => select(null),
 		};
 	}, [text, isOff, host]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: new page text (the book's words loaded) a pin to place or drawing ends the selection
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new page text (the book's words loaded) a pin to place, drawing or an open sheet ends the selection
 	useEffect(() => () => setRef.current(null), [input]);
 	useBackHandler(selection !== null, () => setRef.current(null));
 	const bar =

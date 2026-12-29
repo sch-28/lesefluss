@@ -41,7 +41,7 @@ function snippetFromText(text: string | null): string {
 
 interface AnnotationsSheetProps {
 	isOpen: boolean;
-	/** Opens on Contents (the ⋮ entry) instead of the default tab, when the book has one. */
+	/** Opens on Contents instead of the default tab, when the book has one. */
 	opensOnContents?: boolean;
 	onClose: () => void;
 	chapters: Chapter[];

@@ -149,6 +149,8 @@ const STOP_AMBIENCE = "Stop ambient sound";
 /** Refs up to 3.1.0's e5044ebd have a switch where the Start and Stop button is. */
 const ambienceSwitch = (page: Page) => page.getByRole("switch", { name: "Ambient sound" });
 
+const ambienceOn = (page: Page) => page.getByRole("button", { name: /^Ambient sound( is|,) on/ });
+
 /** The mixer with a mix playing; stays on the open menu where the ref has no mixer. */
 async function playAmbience(page: Page): Promise<void> {
 	if (!(await ambienceEntry(page).isVisible())) await openMore(page);
@@ -524,8 +526,10 @@ const SPECS: ReaderSpec[] = [
 			await playAmbience(page);
 			await page.keyboard.press("Escape");
 			await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
+			// The recordings load first.
+			await ambienceOn(page).waitFor({ timeout: TIMEOUT });
 		},
-		probe: (page) => page.getByRole("button", { name: /^Ambient sound( is|,) on/ }).isVisible(),
+		probe: (page) => ambienceOn(page).isVisible(),
 	},
 	{
 		id: "reader-new-ambience-piano",

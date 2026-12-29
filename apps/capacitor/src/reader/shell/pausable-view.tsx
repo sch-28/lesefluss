@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { useRegisterCommands } from "@/commands/registry";
 import { createTwoFingerTapDetector } from "@/pages/reader/two-finger-tap";
+import { PagesFreeContext } from "../pages/pages-free";
 import { type SessionPause, sessionPauseCommand } from "./session-pause-command";
 
 export type ShownPause = SessionPause & { overlay: ReactNode };
@@ -44,7 +45,7 @@ export function PausableView({
 	return (
 		<>
 			<div ref={ref} className="contents">
-				{children}
+				<PagesFreeContext.Provider value={isFree}>{children}</PagesFreeContext.Provider>
 			</div>
 			{pause.overlay}
 		</>

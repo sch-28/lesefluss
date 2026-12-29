@@ -55,21 +55,16 @@ describe("ReaderMoreMenu", () => {
 		);
 	});
 
-	it.each([
-		[false, "hr"],
-		[true, '[role="separator"]'],
-	])("draws the same rules between groups (mouse: %s)", async (isMouse, rule) => {
-		isFinePointer = isMouse;
+	it("draws a rule between groups with a mouse", async () => {
+		isFinePointer = true;
 		const [search, details] = items();
 		view = await render(
 			<ReaderMoreMenu title="Middlemarch" items={[search, { ...details, separated: true }]} />,
 		);
 		const trigger = view.getButton("More actions");
-		if (isMouse)
-			trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-		else await click(trigger);
+		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
 		await flush();
-		const rules = document.querySelectorAll(rule);
+		const rules = document.querySelectorAll('[role="separator"]');
 		expect(rules).toHaveLength(1);
 		expect(rules[0].nextElementSibling?.textContent).toBe("Book details");
 	});

@@ -65,7 +65,7 @@ it("a reader closed in the background starts no sound on its way out", async () 
 	expect(plans.slice(before).map((plan) => plan.mode)).not.toContain("playing");
 });
 
-it("a piano without a piece on the device is not among the sounds heard", async () => {
+it("a sound that still loads or is not on the device is not among the sounds heard", async () => {
 	const Heard = () =>
 		useHeardLayers()
 			.map(({ id }) => id)
@@ -77,6 +77,8 @@ it("a piano without a piece on the device is not among the sounds heard", async 
 	});
 	const state = vi.spyOn(ambience, "state");
 	state.mockReturnValue(stateWith("not-downloaded"));
+	expect((await render(<Heard />)).text()).toBe("rain");
+	state.mockReturnValue(stateWith("loading"));
 	expect((await render(<Heard />)).text()).toBe("rain");
 	state.mockReturnValue(stateWith("playing"));
 	expect((await render(<Heard />)).text()).toBe("rain,piano");

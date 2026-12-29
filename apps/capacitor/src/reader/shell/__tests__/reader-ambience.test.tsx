@@ -98,6 +98,8 @@ const stopButton = () =>
 	document.querySelector<HTMLElement>('button[aria-label="Stop ambient sound"]');
 const play = (layers: Record<string, number>, master = 0.5) => {
 	row.settings = { ambienceMix: JSON.stringify({ master, layers }), ambienceOn: true };
+	const statuses = Object.fromEntries(Object.keys(layers).map((id) => [id, "playing"]));
+	row.audio = { statuses, isVoiceOn: false };
 };
 
 beforeEach(() => {
@@ -244,6 +246,7 @@ describe("ambient sound in the reader", () => {
 		[{ isWaitingForTap: true }, "Silent until you tap anywhere"],
 		[{ statuses: { rain: "needs-connection" } }, "Silent: needs a connection"],
 		[{ master: 0 }, "Silent: the volume is at 0"],
+		[{ statuses: { rain: "loading" } }, "Loading"],
 	])("the button says why a started mix is silent (LESE-438 ac-2): %o", async (given, reason) => {
 		const { master, ...state } = { master: 0.5, ...given };
 		play({ rain: 0.5 }, master);
@@ -312,7 +315,7 @@ describe("ambient sound in the reader", () => {
 		);
 		expect(narrow.getButton(CUE).textContent).toMatch(/: Café$/);
 		play({ rain: 0.2, wind: 0, cafe: 0.9 });
-		row.audio = { statuses: {}, isVoiceOn: false };
+		row.audio = { statuses: { rain: "playing", cafe: "playing" }, isVoiceOn: false };
 		const quiet = await render(
 			<ReaderAmbience>
 				<AmbienceCue isHeaderHidden />

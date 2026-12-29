@@ -282,6 +282,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/drop-held-tap.ts": 30,
 	"pages/word-press.ts": 40,
 	"pages/page-selection.tsx": 85,
+	"pages/pages-free.ts": 10,
 	"pages/page-selection-bar.tsx": 155,
 	"pages/marks/cropped-away.ts": 25,
 	"pages/marks/db-marks.ts": 30,
