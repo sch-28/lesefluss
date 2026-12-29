@@ -78,6 +78,72 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
+		date: "2026-12-26",
+		title: "Search your whole library",
+		tags: ["App"],
+		highlight: true,
+		icon: "library-big",
+		summary: "One search across your books, their text, highlights, bookmarks and glossary.",
+		link: "/tabs/library",
+		changes: [
+			"Library search finds books, highlights, bookmarks and glossary entries, and text inside your books",
+			"Search inside a PDF's pages, with hits marked on the page",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Themes",
+		tags: ["App"],
+		highlight: true,
+		icon: "type",
+		summary: "Six new themes, your own from four colours, and a night schedule.",
+		link: "/tabs/settings/appearance",
+		changes: [
+			"Six new themes, and one pick for light and one for dark",
+			"Make your own theme from four colours, and share or import one",
+			"A night schedule switches for you; on Android, Material You follows your wallpaper",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "PDFs as pages, with text",
+		tags: ["App"],
+		changes: [
+			"Select, copy, highlight and look up words on a PDF page",
+			"Pages stay sharp when zoomed far in, and white margins can be cropped per book",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "More formats and offline dictionaries",
+		tags: ["App"],
+		changes: [
+			"Import FB2, DOCX and DRM-free MOBI, AZW3 and PRC books",
+			"Add StarDict dictionaries to look up words offline; the lookup also shows a Wikipedia summary",
+			"Translate or search a selection from the selection bar",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Reader options",
+		tags: ["App"],
+		changes: [
+			"Tap-zone presets, auto-scroll, and back and forward through your jumps",
+			"Your own reader fonts, larger text and a hyphenation switch",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Library and friends",
+		tags: ["App"],
+		changes: [
+			"Share a highlight or your reading stats with friends or as an image card, and add a friend by handle",
+			"Move a book's file into your own storage or back, from Book details",
+			"Import a reading order into a collection from text, a link or a .cbl file",
+			"Change a book's cover",
+		],
+	},
+	{
 		date: "2026-12-09",
 		title: "Profiles you can find your way around",
 		tags: ["App"],
