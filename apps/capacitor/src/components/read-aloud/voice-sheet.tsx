@@ -1,6 +1,6 @@
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { cn } from "@lesefluss/ui/utils";
-import { Check, Download, Settings2, Volume2 } from "lucide-react";
+import { Check, Download, Headphones, Settings2, Volume2 } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { HAS_SYSTEM_VOICE_SETTINGS, type ReadAloudSpeech, ttsEngine } from "../../services/tts";
@@ -14,6 +14,8 @@ const SAMPLE_TEXT: Record<string, string> = {
 	es: "Así suena esta voz cuando te lee.",
 };
 
+const FOOTER_ROW = "flex h-12 items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-muted";
+
 interface Props {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
@@ -24,6 +26,8 @@ interface Props {
 	selected: string | null;
 	speech: ReadAloudSpeech;
 	onSelect: (voice: string | null) => void;
+	/** Left out on the Listen settings page itself. */
+	onOpenSettings?: () => void;
 }
 
 export const VoiceSheet: React.FC<Props> = ({
@@ -34,6 +38,7 @@ export const VoiceSheet: React.FC<Props> = ({
 	selected,
 	speech,
 	onSelect,
+	onOpenSettings,
 }) => {
 	const { data: voices = [], isPending } = useTtsVoices(open);
 	const [isShowingOnline, setIsShowingOnline] = useState(false);
@@ -114,24 +119,34 @@ export const VoiceSheet: React.FC<Props> = ({
 						</p>
 					)}
 				</div>
-				{HAS_SYSTEM_VOICE_SETTINGS && (
+				{(HAS_SYSTEM_VOICE_SETTINGS || onOpenSettings) && (
 					<div className="flex flex-col p-2">
-						<button
-							type="button"
-							onClick={() => void ttsEngine.installVoiceData()}
-							className="flex h-12 items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-muted"
-						>
-							<Download className="size-5 shrink-0" />
-							Download voices
-						</button>
-						<button
-							type="button"
-							onClick={() => void ttsEngine.openSystemSettings()}
-							className="flex h-12 items-center gap-3 rounded-md px-3 text-left text-sm hover:bg-muted"
-						>
-							<Settings2 className="size-5 shrink-0" />
-							System speech settings
-						</button>
+						{HAS_SYSTEM_VOICE_SETTINGS && (
+							<>
+								<button
+									type="button"
+									onClick={() => void ttsEngine.installVoiceData()}
+									className={FOOTER_ROW}
+								>
+									<Download className="size-5 shrink-0" />
+									Download voices
+								</button>
+								<button
+									type="button"
+									onClick={() => void ttsEngine.openSystemSettings()}
+									className={FOOTER_ROW}
+								>
+									<Settings2 className="size-5 shrink-0" />
+									System speech settings
+								</button>
+							</>
+						)}
+						{onOpenSettings && (
+							<button type="button" onClick={onOpenSettings} className={FOOTER_ROW}>
+								<Headphones className="size-5 shrink-0" />
+								Listen settings
+							</button>
+						)}
 					</div>
 				)}
 			</DrawerContent>

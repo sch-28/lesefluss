@@ -755,6 +755,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	align-items: center;
 	gap: 4px;
 	padding: 8px 12px;
+	/* From left: 50% it would shrink into half the screen. */
+	width: max-content;
 	max-width: calc(100% - 32px);
 	background: var(--background);
 	border: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
@@ -762,6 +764,11 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
 	color: var(--reading-text);
 	z-index: 10;
+}
+
+/* 44px between the 2rem buttons' centres, so no touch area covers its neighbour's; large text needs less. */
+.read-aloud-controls .rsvp-controls-row {
+	gap: max(4px, calc(44px - 2rem));
 }
 
 .read-aloud-detached {
@@ -773,7 +780,6 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	border: 0;
 	border-bottom: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
 	font-size: 0.85rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
-	white-space: nowrap;
 }
 
 /* Its box is the reader's nav, so it sits on the bar's top edge, resting or shown. */
@@ -1786,6 +1792,7 @@ html.eink .reading-ruler-band {
 .read-aloud-detached svg {
 	width: 16px;
 	height: 16px;
+	flex-shrink: 0;
 }
 
 .reader-browse-bar-divider {

@@ -3,6 +3,7 @@ import type React from "react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchCommandKey } from "@/commands/dispatcher";
+import { activeCommands } from "@/commands/registry";
 import { SETTLE_MS } from "@/pages/reader/drag-turn";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { click, flush, type Rendered, render } from "../../test/render";
@@ -1470,5 +1471,120 @@ describe("searching a PDF's text in Page view (LESE-289.2)", () => {
 		const results = await openSearch("needle");
 		expect(results).toHaveLength(0);
 		expect(document.body.textContent).toContain("This book has no searchable text");
+	});
+});
+
+describe("the reader's keys and palette commands on pages (LESE-440.1)", () => {
+	const command = (id: string) => activeCommands().find((c) => c.id === id);
+	const press = (key: string, mods: KeyboardEventInit = {}) =>
+		act(async () => {
+			dispatchCommandKey(new KeyboardEvent("keydown", { key, cancelable: true, ...mods }));
+		});
+	const CHAPTERS = [
+		{ title: "Foreword", startWord: 0 },
+		{ title: "Findings", startWord: 3 * WORDS_PER_PAGE },
+	];
+	const isContentsOpen = () => !!buttonWith("Findings");
+	const isAaOpen = (r: Rendered) =>
+		r.getButton("Appearance").getAttribute("aria-expanded") === "true";
+	const settled = async () => {
+		for (let i = 0; i < 10; i++) await flush();
+	};
+	async function withFullscreen(run: (isOn: () => boolean) => Promise<void>) {
+		let element: Element | null = null;
+		const change = async (next: Element | null) => {
+			element = next;
+			document.dispatchEvent(new Event("fullscreenchange"));
+		};
+		const api = {
+			fullscreenEnabled: { value: true },
+			fullscreenElement: { get: () => element },
+			exitFullscreen: { value: () => change(null) },
+		};
+		for (const [key, descriptor] of Object.entries(api))
+			Object.defineProperty(document, key, { configurable: true, ...descriptor });
+		Object.defineProperty(document.documentElement, "requestFullscreen", {
+			configurable: true,
+			value: () => change(document.documentElement),
+		});
+		try {
+			await run(() => element !== null);
+		} finally {
+			for (const key of Object.keys(api)) Reflect.deleteProperty(document, key);
+			Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+		}
+	}
+
+	it("a opens Aa and c opens Contents, each only while no sheet holds the keys", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		db.getBookChapters.mockResolvedValue(CHAPTERS);
+		view = await openPdf("pdf-keys");
+		await press("a");
+		expect(isAaOpen(view)).toBe(true);
+		for (const id of ["reader.appearance", "reader.annotations", "reader.book-details"])
+			expect(command(id), id).toBeUndefined();
+		await press("c");
+		expect(isContentsOpen()).toBe(false);
+		await click(view.getButton("Appearance"));
+		await press("c");
+		expect(isContentsOpen()).toBe(true);
+		await press("a");
+		expect(isAaOpen(view)).toBe(false);
+		nothingSaved();
+	});
+
+	it("f enters and leaves fullscreen, and Escape leaves it", async () => {
+		await withFullscreen(async (isOn) => {
+			pdf.open.mockResolvedValue(fakePdf(5));
+			view = await openPdf("pdf-fullscreen");
+			await press("f");
+			expect(isOn()).toBe(true);
+			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
+			await press("f");
+			expect(isOn()).toBe(false);
+			await press("f");
+			await press("Escape");
+			expect(isOn()).toBe(false);
+			nothingSaved();
+		});
+	});
+
+	it("the palette offers Book details and the jumps, which browse and save nothing", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		db.getBookChapters.mockResolvedValue(CHAPTERS);
+		view = await openPdf("pdf-palette");
+		const titles = activeCommands().map((c) => c.title);
+		for (const title of [
+			"Appearance",
+			"Contents and annotations",
+			"Search in book",
+			"Bookmark here",
+			"Book details",
+			"Go to: Findings",
+		])
+			expect(titles).toContain(title);
+		await act(async () => command("reader.chapter.1")?.run());
+		await settled();
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		nothingSaved();
+		await act(async () => command("reader.book-details")?.run());
+		expect(router.navigate).toHaveBeenCalledWith({ href: "/tabs/library/book/pdf-palette" });
+	});
+
+	it("while drawing none of them is on", async () => {
+		await withFullscreen(async (isOn) => {
+			pdf.open.mockResolvedValue(fakePdf(5));
+			db.getBookChapters.mockResolvedValue(CHAPTERS);
+			view = await openPdf("pdf-draw-keys");
+			await click(view.getButton("Draw on pages"));
+			await settled();
+			for (const key of ["a", "c", "f"]) await press(key);
+			expect(isOn()).toBe(false);
+			expect(isContentsOpen()).toBe(false);
+			expect(view.queryButton("Done"), "still drawing").not.toBeNull();
+			await press("Escape");
+			await pressKey("Escape");
+			expect(view.queryButton("Done"), "Escape still ends the drawing").toBeNull();
+		});
 	});
 });

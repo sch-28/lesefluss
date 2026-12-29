@@ -312,16 +312,10 @@ export const reader = {
 		await expect(page.getByRole("menu")).toBeHidden();
 	},
 
-	/** The header's Stop listening, or its ⋯ item on a narrow header. */
 	stopListening: async (page: Page) => {
-		const stop = page.getByRole("button", { name: "Stop listening", exact: true });
-		if (await stop.isVisible()) {
-			await stop.click();
-			return;
-		}
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("menuitem", { name: "Stop listening", exact: true }).click();
-		await expect(page.getByRole("menu")).toBeHidden();
+		const controls = page.locator(".read-aloud-controls");
+		await controls.getByRole("button", { name: "Stop listening", exact: true }).click();
+		await expect(controls).toBeHidden();
 	},
 
 	tocJumpToChapter: async (page: Page, label: string) => {

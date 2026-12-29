@@ -322,6 +322,14 @@ async function startDrawing(page: Page): Promise<void> {
 	await page.getByRole("button", { name: /^Colour and width/ }).waitFor({ timeout: TIMEOUT });
 }
 
+async function startListening(page: Page): Promise<void> {
+	const listen = button(page, "Listen");
+	if (await listen.isVisible()) await listen.click();
+	else await openMore(page, "Listen");
+	await button(page, "Pause listening").first().waitFor({ timeout: TIMEOUT });
+	await moreMenu(page).waitFor({ state: "detached", timeout: TIMEOUT });
+}
+
 const drawingsList = (page: Page) => page.getByTestId("drawings-page").first();
 
 async function openDrawings(page: Page): Promise<void> {
@@ -443,12 +451,15 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-listen",
 		prepare: installFakeSpeech,
+		act: startListening,
+	},
+	{
+		id: "reader-new-listen-voice",
+		prepare: installFakeSpeech,
 		act: async (page) => {
-			const listen = button(page, "Listen");
-			if (await listen.isVisible()) await listen.click();
-			else await openMore(page, "Listen");
-			await button(page, "Pause listening").first().waitFor({ timeout: TIMEOUT });
-			await moreMenu(page).waitFor({ state: "detached", timeout: TIMEOUT });
+			await startListening(page);
+			await button(page, "Voice").click();
+			await button(page, "Speech engine default").waitFor({ timeout: TIMEOUT });
 		},
 	},
 	{

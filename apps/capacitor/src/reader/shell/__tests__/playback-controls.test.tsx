@@ -13,9 +13,12 @@ const sheets = vi.hoisted(() => ({
 		open: boolean;
 		language: string | null;
 		onSelect(v: string | null): void;
+		onOpenSettings(): void;
 	},
 }));
 
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate }) }));
 vi.mock("@/hooks/use-auto-save-settings", () => ({
 	useAutoSaveSettings: () => ({
 		settings: { ttsFollow: settings.ttsFollow },
@@ -86,7 +89,7 @@ const mount = (
 };
 
 describe("the reader's listen controls (LESE-253)", () => {
-	it("have no close: sentence skips and pause reach the voice (LESE-275)", async () => {
+	it("send sentence skips and pause to the voice", async () => {
 		const v = voice();
 		({ r: view } = await mount(v));
 		await click(view.getButton("Previous sentence"));
@@ -95,10 +98,27 @@ describe("the reader's listen controls (LESE-253)", () => {
 		expect(v.skip).toHaveBeenNthCalledWith(2, 1);
 		await click(view.getButton("Pause listening"));
 		expect(v.toggle).toHaveBeenCalledOnce();
-		expect(view.queryButton("Stop listening"), "the header's Listen closes read-aloud").toBeNull();
 		expect(
 			view.container.querySelector(".read-aloud-controls")?.hasAttribute("data-toast-clear"),
 		).toBe(true);
+	});
+
+	it.each([
+		"playing",
+		"paused",
+	] as const)("stop the voice while it is %s (LESE-440.2)", async (status) => {
+		const v = voice({ status });
+		({ r: view } = await mount(v));
+		await click(view.getButton("Stop listening"));
+		expect(v.stop).toHaveBeenCalledOnce();
+	});
+
+	it("link the voice picker to the Listen settings, closing it (LESE-440.2)", async () => {
+		({ r: view } = await mount(voice()));
+		await click(view.getButton("Voice"));
+		act(() => sheets.voice?.onOpenSettings());
+		expect(sheets.voice?.open).toBe(false);
+		expect(navigate).toHaveBeenCalledWith({ href: "/tabs/settings/read-aloud" });
 	});
 
 	it("step the voice speed and save it as the voice's wpm", async () => {

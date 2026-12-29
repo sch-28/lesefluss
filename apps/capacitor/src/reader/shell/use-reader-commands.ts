@@ -4,7 +4,7 @@ import { useRegisterCommands } from "@/commands/registry";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
-import { readerActionCommands } from "@/pages/reader/commands";
+import { bookDetailsHref, bookmarkTargets, readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
 import { readerKeyCommandsFor } from "./key-commands";
 import { readAloudCommand } from "./read-aloud-command";
@@ -80,19 +80,9 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			goToWord: input.goToWord,
 			bookmarks: {
 				...input.bookmarks,
-				list: input.bookmarkRows.map((row) => ({
-					id: row.id,
-					word: row.word,
-					name: row.label ?? row.firstLine,
-				})),
+				list: bookmarkTargets(input.bookmarkRows),
 			},
-			openBookDetails: () =>
-				router.navigate({
-					href:
-						book.seriesId != null
-							? `/tabs/library/series/${book.seriesId}`
-							: `/tabs/library/book/${book.id}`,
-				}),
+			openBookDetails: () => void router.navigate({ href: bookDetailsHref(book) }),
 			fullscreen: input.fullscreen,
 			openMini: null,
 		}),

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useRegisterCommands } from "@/commands/registry";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
@@ -17,13 +16,11 @@ import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PageNav } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
 import { PageBars } from "./page-bars";
-import { pageBookmarkCommand } from "./page-bookmark-command";
 import { usePageColumns } from "./page-columns";
 import { PageContents } from "./page-contents";
 import { DrawRail } from "./page-drawing-controls";
 import { useHasPageSheet } from "./page-highlights-tab";
 import { PageHints } from "./page-hints";
-import { pageKeyCommands } from "./page-key-commands";
 import { usePageReaderBack } from "./page-reader-back";
 import { NO_TEXT, type PageSearchSource, usePageSearch } from "./page-search";
 import { type PageSpan, pageSpan } from "./page-span";
@@ -33,6 +30,7 @@ import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
 import { usePageBookmarks } from "./use-page-bookmarks";
+import { usePageCommands } from "./use-page-commands";
 import { usePageDrawing } from "./use-page-drawing";
 import { usePageTurns } from "./use-page-turns";
 import { CLOSED, useSheets } from "./use-sheets";
@@ -111,12 +109,14 @@ export function PageChrome({
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpanOf, page, outline.rowsOf);
 	const drawnPages = drawing.marks.drawnPages(pageCount);
 	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawnPages);
-	const isFree = () => !!view && !sheets.isAnyOpen;
-	useRegisterCommands([
-		pageBookmarkCommand(bookmarks, isFree),
-		...search.commands,
-		...pageKeyCommands({ isOpen: !!view, isDrawing: drawing.isOn, isScroll, direction }),
-	]);
+	usePageCommands(
+		{ book, view, outline, sheets, bookmarks, search, drawing, fullscreen, hasSheet },
+		{
+			isScroll,
+			direction,
+			shownEnd: bookmarkSpanOf(Math.max(...pagesShown.shown))?.to ?? position,
+		},
+	);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	const hasText = !!searchSource && searchSource.status !== NO_TEXT;
 	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });

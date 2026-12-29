@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from "@lesefluss/core";
+import { useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActionSheet } from "../../components/action-sheet";
 import { VoiceSheet } from "../../components/read-aloud/voice-sheet";
@@ -19,6 +20,7 @@ type Options = {
 
 /** The sleep timer and voice picker the listen controls open, in both readers. */
 export function useReadAloudSheets({ setSleepTimer, hasChapters, language, speech }: Options) {
+	const router = useRouter();
 	const { updateSetting } = useAutoSaveSettings();
 	const { data: settings } = queryHooks.useSettings();
 	const ttsVoices = settings?.ttsVoices ?? DEFAULT_SETTINGS.TTS_VOICES;
@@ -65,6 +67,10 @@ export function useReadAloudSheets({ setSleepTimer, hasChapters, language, speec
 				selected={speech.voice}
 				speech={speech}
 				onSelect={selectVoice}
+				onOpenSettings={() => {
+					setIsVoiceSheetOpen(false);
+					void router.navigate({ href: "/tabs/settings/read-aloud" });
+				}}
 			/>
 		</>
 	);

@@ -80,9 +80,15 @@ describe("the reader's first paint (LESE-370)", () => {
 		]);
 	});
 
-	it("holds a page book's bookmark slot and leaves the loader to its pages", async () => {
+	it("holds a page book's Draw and Bookmark slots and leaves the loader to its pages", async () => {
 		view = await render(<ReaderOpening book={pageBook} />);
-		expect(buttons().map((b) => b.name)).toEqual(["Back", "Appearance", "Bookmark", "More"]);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Appearance",
+			"Draw on pages",
+			"Bookmark",
+			"More",
+		]);
 		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
 	});
 
@@ -92,10 +98,46 @@ describe("the reader's first paint (LESE-370)", () => {
 		expect(buttons().map((b) => b.name)).toEqual([
 			"Back",
 			"Appearance",
+			"Draw on pages",
 			"Ambient sound",
 			"Bookmark",
 			"More",
 		]);
+	});
+
+	it("holds a PDF opening as pages like a page book, its row known or not (LESE-440.1)", async () => {
+		for (const book of [textBook, undefined]) {
+			view = await render(<ReaderOpening book={book} isPdfPages />);
+			expect(buttons().map((b) => b.name)).toEqual([
+				"Back",
+				"Appearance",
+				"Draw on pages",
+				"Bookmark",
+				"More",
+			]);
+			expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
+			view.unmount();
+			view = undefined;
+		}
+	});
+
+	it("holds a serial's chapter arrows and folds for them, as the loaded header does (LESE-440.1)", async () => {
+		const serial = { ...textBook, seriesId: "s" } as Book;
+		// Wide enough for every icon, but not with the two arrows.
+		headerWidth = 480;
+		view = await render(<ReaderOpening book={serial} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Previous chapter",
+			"Next chapter",
+			"Appearance",
+			"Switch to RSVP reader",
+			"More",
+		]);
+		expect(buttons().every((b) => b.disabled || b.name === "Back")).toBe(true);
+		view.unmount();
+		view = await render(<ReaderOpening book={textBook} />);
+		expect(buttons().map((b) => b.name)).toContain("Listen");
 	});
 
 	it("has the full row before the book row is known", async () => {

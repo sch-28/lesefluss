@@ -1,7 +1,8 @@
 import type { PaginationStyle } from "@lesefluss/core";
 import type React from "react";
 import type { Command } from "../../commands/registry";
-import type { Chapter } from "../../services/db/schema";
+import type { Book, Chapter } from "../../services/db/schema";
+import type { BookmarkRow } from "./bookmark-list";
 import type { RsvpViewHandle } from "./rsvp-view";
 import { isFullscreenEscape } from "./use-fullscreen";
 import type { ReaderViewHandle } from "./view-types";
@@ -180,6 +181,128 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 	];
 }
 
+type When = () => boolean;
+type FullscreenControl = { isOn: boolean; toggle: () => void; exit: () => void };
+/** `name` is the label or the first words. */
+type BookmarkTarget = { id: string; word: number; name: string };
+
+export function bookmarkTargets(rows: readonly BookmarkRow[]): BookmarkTarget[] {
+	return rows.map((row) => ({ id: row.id, word: row.word, name: row.label ?? row.firstLine }));
+}
+
+/** A serial's chapter opens its serial's page. */
+export function bookDetailsHref(book: Pick<Book, "id" | "seriesId">): string {
+	return book.seriesId != null
+		? `/tabs/library/series/${book.seriesId}`
+		: `/tabs/library/book/${book.id}`;
+}
+
+export function appearanceCommand(run: () => void, when?: When): Command {
+	return {
+		id: "reader.appearance",
+		title: "Appearance",
+		keywords: ["font", "theme", "size", "margins"],
+		scope: "reader",
+		keys: ["a"],
+		when,
+		run,
+	};
+}
+
+export function contentsCommand(run: () => void, when: When): Command {
+	return {
+		id: "reader.annotations",
+		title: "Contents and annotations",
+		keywords: ["annotations", "toc", "chapters", "bookmarks", "glossary", "notes"],
+		scope: "reader",
+		keys: ["c"],
+		when,
+		run,
+	};
+}
+
+export function nextBookmarkCommand(run: () => void, when: When): Command {
+	return {
+		id: "reader.bookmark.next",
+		title: "Next bookmark",
+		keywords: ["bookmarks", "jump"],
+		scope: "reader",
+		keys: ["Shift+B"],
+		when,
+		run,
+	};
+}
+
+export function bookDetailsCommand(run: () => void, when?: When): Command {
+	return {
+		id: "reader.book-details",
+		title: "Book details",
+		keywords: ["info", "series"],
+		scope: "reader",
+		when,
+		run,
+	};
+}
+
+/** None where the platform has no fullscreen. */
+export function fullscreenCommands(
+	fullscreen: FullscreenControl | null,
+	{ when, canEscape = when }: { when?: When; canEscape?: When } = {},
+): Command[] {
+	if (!fullscreen) return [];
+	return [
+		{
+			id: "reader.fullscreen",
+			title: fullscreen.isOn ? "Leave fullscreen" : "Fullscreen",
+			keywords: ["full screen", "distraction", "focus"],
+			scope: "reader",
+			keys: ["f"],
+			when,
+			run: fullscreen.toggle,
+		},
+		{
+			// Where the browser hands the page its Escape instead of leaving fullscreen itself.
+			id: "reader.fullscreen-exit",
+			title: "Leave fullscreen",
+			scope: "reader",
+			keys: ["Escape"],
+			when: () => fullscreen.isOn && (canEscape?.() ?? true),
+			inControls: true,
+			isHiddenInPalette: true,
+			run: fullscreen.exit,
+		},
+	];
+}
+
+/** The palette's jumps, found only by searching. */
+export function goToCommands(
+	chapters: readonly Pick<Chapter, "title" | "startWord">[],
+	bookmarks: readonly BookmarkTarget[],
+	goToWord: (word: number) => void,
+	when: When,
+): Command[] {
+	return [
+		...chapters.map((chapter, index) => ({
+			id: `reader.chapter.${index}`,
+			title: `Go to: ${chapter.title}`,
+			keywords: ["chapter"],
+			scope: "reader" as const,
+			isSearchOnly: true,
+			when,
+			run: () => goToWord(chapter.startWord),
+		})),
+		...bookmarks.map((bookmark) => ({
+			id: `reader.bookmark.go.${bookmark.id}`,
+			title: `Go to bookmark: ${bookmark.name}`,
+			keywords: ["bookmark"],
+			scope: "reader" as const,
+			isSearchOnly: true,
+			when,
+			run: () => goToWord(bookmark.word),
+		})),
+	];
+}
+
 export type ReaderActionInput = {
 	hasContent: boolean;
 	readerMode: "standard" | "rsvp";
@@ -205,12 +328,12 @@ export type ReaderActionInput = {
 		isOnScreen: boolean;
 		toggle: () => void;
 		goToNext: () => void;
-		/** In reading order; `name` is the label or the first words. */
-		list: readonly { id: string; word: number; name: string }[];
+		/** In reading order. */
+		list: readonly BookmarkTarget[];
 	};
 	openBookDetails: () => void;
 	/** Null where the platform has no fullscreen. */
-	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
+	fullscreen: FullscreenControl | null;
 	/** Null in the Android app and where no window can open. */
 	openMini: (() => void) | null;
 };
@@ -241,14 +364,7 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			when: hasContent,
 			run: input.openSearch,
 		},
-		{
-			id: "reader.appearance",
-			title: "Appearance",
-			keywords: ["font", "theme", "size", "margins"],
-			scope: "reader",
-			keys: ["a"],
-			run: input.openAppearance,
-		},
+		appearanceCommand(input.openAppearance),
 		{
 			id: "reader.font-bigger",
 			title: "Larger text",
@@ -265,15 +381,7 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			keys: ["-"],
 			run: () => input.stepFontSize(-1),
 		},
-		{
-			id: "reader.annotations",
-			title: "Contents and annotations",
-			keywords: ["annotations", "toc", "chapters", "bookmarks", "glossary", "notes"],
-			scope: "reader",
-			keys: ["c"],
-			when: hasContent,
-			run: input.openAnnotations,
-		},
+		contentsCommand(input.openAnnotations, hasContent),
 		{
 			id: "reader.bookmark",
 			title: input.bookmarks.isOnScreen ? "Remove bookmark here" : "Bookmark here",
@@ -284,15 +392,10 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			when: hasContent,
 			run: input.bookmarks.toggle,
 		},
-		{
-			id: "reader.bookmark.next",
-			title: "Next bookmark",
-			keywords: ["bookmarks", "jump"],
-			scope: "reader",
-			keys: ["Shift+B"],
-			when: () => hasContent() && input.bookmarks.list.length > 0,
-			run: input.bookmarks.goToNext,
-		},
+		nextBookmarkCommand(
+			input.bookmarks.goToNext,
+			() => hasContent() && input.bookmarks.list.length > 0,
+		),
 		{
 			id: "reader.layout",
 			title: input.paginationStyle === "page" ? "Layout: Scroll" : "Layout: Page",
@@ -301,38 +404,9 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			when: () => isStandard() && input.canChangeLayout,
 			run: () => input.setPaginationStyle(input.paginationStyle === "page" ? "scroll" : "page"),
 		},
-		{
-			id: "reader.book-details",
-			title: "Book details",
-			keywords: ["info", "series"],
-			scope: "reader",
-			run: input.openBookDetails,
-		},
+		bookDetailsCommand(input.openBookDetails),
+		...fullscreenCommands(input.fullscreen),
 	];
-	const fullscreen = input.fullscreen;
-	if (fullscreen) {
-		commands.push(
-			{
-				id: "reader.fullscreen",
-				title: fullscreen.isOn ? "Leave fullscreen" : "Fullscreen",
-				keywords: ["full screen", "distraction", "focus"],
-				scope: "reader",
-				keys: ["f"],
-				run: fullscreen.toggle,
-			},
-			{
-				// Where the browser hands the page its Escape instead of leaving fullscreen itself.
-				id: "reader.fullscreen-exit",
-				title: "Leave fullscreen",
-				scope: "reader",
-				keys: ["Escape"],
-				when: () => fullscreen.isOn,
-				inControls: true,
-				isHiddenInPalette: true,
-				run: fullscreen.exit,
-			},
-		);
-	}
 	if (input.openMini) commands.push(miniCommand(input.openMini, hasContent));
 	const readAloud = input.readAloud;
 	if (readAloud) {
@@ -358,27 +432,6 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			},
 		);
 	}
-	input.chapters.forEach((chapter, index) => {
-		commands.push({
-			id: `reader.chapter.${index}`,
-			title: `Go to: ${chapter.title}`,
-			keywords: ["chapter"],
-			scope: "reader",
-			isSearchOnly: true,
-			when: hasContent,
-			run: () => input.goToWord(chapter.startWord),
-		});
-	});
-	for (const bookmark of input.bookmarks.list) {
-		commands.push({
-			id: `reader.bookmark.go.${bookmark.id}`,
-			title: `Go to bookmark: ${bookmark.name}`,
-			keywords: ["bookmark"],
-			scope: "reader",
-			isSearchOnly: true,
-			when: hasContent,
-			run: () => input.goToWord(bookmark.word),
-		});
-	}
+	commands.push(...goToCommands(input.chapters, input.bookmarks.list, input.goToWord, hasContent));
 	return commands;
 }

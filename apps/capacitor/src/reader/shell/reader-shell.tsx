@@ -42,11 +42,8 @@ export default function ReaderShell({
 	const jumpRequest = useJumpRequest(at, query);
 	const view = useReaderView(id);
 	// RSVP and a jump to a word run on the text only, so either turns a PDF shown as pages to text for good.
-	const isTextWanted =
-		(rsvpRequest.isPending || jumpRequest.word !== null) &&
-		view === "pages" &&
-		!!book &&
-		!isPageBook(book);
+	const isWordAsked = rsvpRequest.isPending || jumpRequest.word !== null;
+	const isTextWanted = isWordAsked && view === "pages" && !!book && !isPageBook(book);
 	useEffect(() => {
 		if (isTextWanted) setReaderView(id, "text");
 	}, [isTextWanted, id]);
@@ -83,7 +80,10 @@ export default function ReaderShell({
 						/>
 					) : !book || (pdf && isOnDevice === undefined) ? (
 						<>
-							<ReaderOpening book={book} />
+							<ReaderOpening
+								book={book}
+								isPdfPages={book ? !!pdf : view === "pages" && !isWordAsked}
+							/>
 							<ReaderAnnouncer />
 						</>
 					) : pdf && isOnDevice ? (

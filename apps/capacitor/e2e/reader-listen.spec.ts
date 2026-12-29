@@ -2,6 +2,7 @@ import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { installFakeSpeech, speak, spokenText, utterances } from "./helpers/fake-speech";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { emulateTextZoom } from "./helpers/text-zoom";
 import { reader } from "./page-objects/reader";
 
 const TITLE = "Listening Harbour";
@@ -91,4 +92,93 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 				.getByRole("button", { name: "Speech engine default", exact: true }),
 		).toBeVisible();
 	});
+
+	test("the dock's Stop ends Listen, playing or paused, and the voice sheet leads to the Listen settings (LESE-440.2)", async ({
+		page,
+	}) => {
+		await openOnNewReader(page);
+		const listen = page.getByRole("button", { name: "Listen", exact: true });
+		const controls = page.locator(".read-aloud-controls");
+		await listen.click();
+		await expect(controls).toBeVisible();
+		await reader.stopListening(page);
+
+		await listen.click();
+		await controls.getByRole("button", { name: "Pause listening" }).click();
+		await reader.stopListening(page);
+
+		await listen.click();
+		await controls.getByRole("button", { name: "Voice", exact: true }).click();
+		await page
+			.getByRole("dialog", { name: "Voice · English" })
+			.getByRole("button", { name: "Listen settings" })
+			.click();
+		await expect(page).toHaveURL(/\/tabs\/settings\/read-aloud$/);
+		await expect(page.getByRole("heading", { name: "Listen", exact: true })).toBeVisible();
+	});
+
+	for (const zoom of [1, 1.5]) {
+		test(`at 360 px and ${zoom * 100} % text the dock keeps two rows with every control whole (LESE-440.2)`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width: 360, height: 780 });
+			await emulateTextZoom(page, zoom);
+			await openOnNewReader(page);
+			await reader.startListening(page);
+			const controls = page.locator(".read-aloud-controls");
+			await expect(controls.getByRole("button", { name: "Stop listening" })).toBeVisible();
+			const play = [
+				"Sleep timer",
+				"Previous sentence",
+				"Pause listening",
+				"Next sentence",
+				"Stop listening",
+			];
+			const centres = [];
+			for (const name of play) {
+				const b = await box(controls.getByRole("button", { name }));
+				centres.push(b.x + b.width / 2);
+			}
+			for (const [i, x] of centres.slice(1).entries())
+				expect(
+					x - centres[i],
+					`${play[i]} and ${play[i + 1]} share no touch area`,
+				).toBeGreaterThanOrEqual(43.5);
+
+			// A running timer writes its minutes beside the moon: the widest the row gets.
+			await controls.getByRole("button", { name: "Sleep timer" }).click();
+			await page.getByRole("menuitem", { name: "60 minutes" }).click();
+			await expect(controls.getByRole("button", { name: /^Sleep timer, / })).toBeVisible();
+
+			const dock = await box(controls);
+			const rows = new Set<number>();
+			for (const button of await controls.getByRole("button").all()) {
+				const b = await box(button);
+				const name = await button.getAttribute("aria-label");
+				expect(b.x, `${name} starts inside the dock`).toBeGreaterThanOrEqual(dock.x);
+				expect(b.x + b.width, `${name} ends inside the dock`).toBeLessThanOrEqual(
+					dock.x + dock.width,
+				);
+				rows.add(Math.round((b.y + b.height / 2) / 10));
+			}
+			expect(rows.size, "the play row and the speed row").toBe(2);
+			expect(dock.x).toBeGreaterThanOrEqual(0);
+			expect(dock.x + dock.width).toBeLessThanOrEqual(360);
+
+			await speak(page, 3);
+			await reader.wheel(page, 1500);
+			const detached = controls.getByRole("group", { name: "Not following the voice" });
+			await expect(detached).toBeVisible();
+			const wide = await box(controls);
+			expect(wide.x).toBeGreaterThanOrEqual(0);
+			expect(wide.x + wide.width).toBeLessThanOrEqual(360);
+			for (const name of ["Back to voice", "Listen from here"]) {
+				const b = await box(detached.getByRole("button", { name }));
+				expect(b.x, `${name} starts inside the dock`).toBeGreaterThanOrEqual(wide.x);
+				expect(b.x + b.width, `${name} ends inside the dock`).toBeLessThanOrEqual(
+					wide.x + wide.width,
+				);
+			}
+		});
+	}
 });

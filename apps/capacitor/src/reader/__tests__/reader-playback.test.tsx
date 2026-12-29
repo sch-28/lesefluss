@@ -823,10 +823,18 @@ describe("read aloud on the reader", () => {
 	it("the header's Listen only opens and closes read-aloud; pausing is the controls' (LESE-275)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
-		expect(view.container.querySelectorAll("[aria-label='Stop listening']")).toHaveLength(1);
+		const stops = () => [
+			...(view?.container.querySelectorAll<HTMLButtonElement>("[aria-label='Stop listening']") ??
+				[]),
+		];
+		expect(stops(), "the header's and the controls'").toHaveLength(2);
 		await click(view.getButton("Pause listening"));
-		await click(view.getButton("Stop listening"));
+		await click(stops()[0]);
 		expect(controller()?.playback()).toBeNull();
+		await click(view.getButton("Listen"));
+		await click(stops()[1]);
+		expect(controller()?.playback()).toBeNull();
+		expect(view.container.querySelector(".read-aloud-controls")).toBeNull();
 		expect(view.getButton("Listen")).toBeTruthy();
 	});
 
