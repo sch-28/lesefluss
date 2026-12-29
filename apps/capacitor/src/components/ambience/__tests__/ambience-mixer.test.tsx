@@ -16,6 +16,9 @@ const row = vi.hoisted(() => ({
 	trash: [] as SavedMix[],
 	isBroken: false,
 	isPending: false,
+	areSettingsPending: false,
+	isPianoAwaited: false,
+	hasPieces: false,
 	retries: 0,
 }));
 const emit = () => {
@@ -64,6 +67,7 @@ vi.mock("@/services/db/hooks", () => ({
 }));
 vi.mock("@/hooks/use-auto-save-settings", () => ({
 	useAutoSaveSettings: () => ({
+		isPending: useSyncExternalStore(subscribe, () => row.areSettingsPending),
 		updateSetting: (key: string, value: unknown) => {
 			row.writes.push([key, value]);
 			row.settings = { ...row.settings, [key]: value };
@@ -76,6 +80,24 @@ vi.mock("@/hooks/use-auto-save-settings", () => ({
 		},
 	}),
 }));
+vi.mock("@/services/ambience/music", async (original) => {
+	const music = await original<typeof import("@/services/ambience/music")>();
+	return {
+		...music,
+		subscribeMusic: (listener: () => void) => {
+			const ends = [subscribe(listener), music.subscribeMusic(listener)];
+			return () => {
+				for (const end of ends) end();
+			};
+		},
+		isAwaitingPiece: () => row.isPianoAwaited,
+		hasAwaitedPiece: () => row.isPianoAwaited && row.hasPieces,
+		stopAwaitingPiece: () => {
+			row.isPianoAwaited = false;
+			emit();
+		},
+	};
+});
 vi.mock("@/services/ambience/ambience", () => {
 	const setStarted = (isStarted: boolean) => {
 		row.audio = { ...row.audio, isStarted, kept: null };
@@ -139,6 +161,20 @@ const sliderOf = (container: HTMLElement, name: string) => {
 const note = (container: HTMLElement) => container.querySelector("[role=status]")?.textContent;
 const status = (container: HTMLElement) =>
 	container.querySelector("[data-mixer-status][role=status]")?.textContent;
+const askForPiano = () =>
+	act(async () => {
+		row.isPianoAwaited = true;
+		emit();
+	});
+const pieceStored = () =>
+	act(async () => {
+		row.hasPieces = true;
+		emit();
+	});
+const pianoArrives = async () => {
+	await askForPiano();
+	await pieceStored();
+};
 const heard = (over: Partial<AmbienceState>) =>
 	act(async () => {
 		row.audio = { ...SILENT, ...over };
@@ -153,6 +189,8 @@ beforeEach(() => {
 	row.saved = [];
 	row.isBroken = false;
 	row.isPending = false;
+	row.isPianoAwaited = false;
+	row.hasPieces = false;
 	toast.mockClear();
 });
 
@@ -295,7 +333,7 @@ describe("ambience mixer", () => {
 		await act(async () => mixer.saveMaster(0.5));
 		await act(async () => mixer.stop());
 		expect(mixer.playingPiece).toBeNull();
-		await act(async () => mixer.addPiano());
+		await pianoArrives();
 		expect(mixer.isRunning).toBe(false);
 		await act(async () => mixer.start());
 		expect(mixer.playingPiece).toBe(piece);
@@ -529,7 +567,7 @@ describe("a chip stays under the pointer", () => {
 		);
 		const scroller = view.container.firstElementChild as HTMLElement;
 		const mixer = scroller.querySelector<HTMLElement>("[data-mixer]");
-		const list = scroller.querySelector("ul, p")?.parentElement;
+		const list = scroller.querySelector("ul")?.parentElement;
 		if (!mixer || !list) throw new Error("no list");
 		const rows = () => Math.max(1, list.querySelectorAll("li").length) * ROW;
 		const listHeight = () => Math.max(rows(), Number.parseFloat(list.style.minHeight) || 0);
@@ -705,9 +743,8 @@ describe("the status line", () => {
 
 	it.each<[string, Partial<AmbienceState>]>([
 		["Playing", playing],
-		["Playing here, then with your next book", { ...playing, isPreview: true }],
 		["Silent until you close Listen", { ...playing, isVoiceOn: true }],
-		["Silent while your session is paused", { ...playing, isSessionPaused: true }],
+		["Silent while reading is paused", { ...playing, isSessionPaused: true }],
 		["Silent until you tap anywhere", { ...playing, isWaitingForTap: true }],
 		["Loading", { isStarted: true, statuses: { rain: "loading" } }],
 		["Silent: needs a connection", { isStarted: true, statuses: { rain: "needs-connection" } }],
@@ -735,7 +772,7 @@ describe("the status line", () => {
 			emit();
 		});
 		await heard({ isStarted: true, statuses: { piano: "not-downloaded" } });
-		expect(status(view.container)).toMatch(/^Silent.*pi/);
+		expect(status(view.container)).toBe("Silent: piano isn't available here");
 	});
 
 	it("says nothing is wrong while one of two sounds is heard, and offers a retry when none is", async () => {
@@ -771,16 +808,6 @@ describe("the status line", () => {
 		await heard({ ...row.audio, statuses: { rain: "playing" } });
 		expect(status(view.container)).toBe("Playing until you leave this page");
 	});
-
-	it("with the start switch off a book shows the mix stopped until Start", async () => {
-		store({ rain: 0.5 });
-		row.settings.ambienceAutoStart = false;
-		const view = await render(<Mixer />);
-		expect(status(view.container)).toBe("Stopped");
-		await click(view.getButton("Start ambient sound"));
-		expect(view.queryButton("Stop ambient sound")).not.toBeNull();
-		expect(stored().layers).toEqual({ rain: 0.5 });
-	});
 });
 
 describe("what a mix's tap and update do", () => {
@@ -788,14 +815,6 @@ describe("what a mix's tap and update do", () => {
 		act(async () => {
 			toast.mock.lastCall?.[1]?.action?.onClick();
 		});
-
-	it("a starter with piano on top is not shown as the current mix", async () => {
-		store({ rain: 0.55, cafe: 0.35, piano: 0.5 });
-		const view = await render(<Mixer />);
-		expect(pressed(view.getButton("Rainy café"))).toBe("false");
-		await click(view.getButton("Turn off Piano"));
-		expect(pressed(view.getButton("Rainy café"))).toBe("true");
-	});
 
 	it("Undo brings an unsaved mix back exactly, still playing or still stopped", async () => {
 		const before = '{"master":0.35,"layers":{"rain":0.15,"whales":0.2}}';
@@ -858,10 +877,78 @@ describe("what a mix's tap and update do", () => {
 			return null;
 		};
 		await render(<Probe />);
-		await act(async () => mixer.addPiano());
+		await pianoArrives();
 		expect(stored().layers).toEqual({ rain: 0.8, piano: 0.5 });
 		expect(row.settings.ambienceOn).toBe(false);
 		expect(mixer.isRunning).toBe(false);
+	});
+
+	it("piano added by its download starts an empty mix", async () => {
+		row.settings = { ...row.settings, ambienceOn: false };
+		const view = await render(<Mixer />);
+		await pianoArrives();
+		expect(stored().layers).toEqual({ piano: 0.5 });
+		expect(row.isPianoAwaited).toBe(false);
+		view.getButton("Stop ambient sound");
+	});
+
+	it("piano asked for on a page left since joins without starting any sound", async () => {
+		row.settings = { ...row.settings, ambienceOn: false };
+		const asked = await render(<Mixer />);
+		await askForPiano();
+		await asked.unmount();
+		await render(<Mixer />);
+		await pieceStored();
+		expect(stored().layers).toEqual({ piano: 0.5 });
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(row.audio.isStarted).toBe(false);
+	});
+
+	it("a piece that arrived with no page open starts no sound on the next one", async () => {
+		row.settings = { ...row.settings, ambienceOn: false };
+		row.isPianoAwaited = true;
+		row.hasPieces = true;
+		await render(<Mixer />);
+		expect(stored().layers).toEqual({ piano: 0.5 });
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(row.audio.isStarted).toBe(false);
+	});
+
+	it("piano turned off while its first piece loads stays off", async () => {
+		store({ rain: 0.8, piano: 0.5 });
+		const view = await render(<Mixer />);
+		await askForPiano();
+		await click(view.getButton("Turn off Piano"));
+		await pieceStored();
+		expect(stored().layers).toEqual({ rain: 0.8 });
+	});
+
+	it("a saved mix picked while the first piece loads stays exact, a starter takes the piano", async () => {
+		row.saved = [saved("Night train")];
+		const view = await render(<Mixer />);
+		await askForPiano();
+		await click(view.getButton("Night train"));
+		await pieceStored();
+		expect(stored().layers.piano).toBeUndefined();
+
+		row.hasPieces = false;
+		await askForPiano();
+		await click(view.getButton("Rainy café"));
+		await pieceStored();
+		expect(stored().layers.piano).toBe(0.5);
+	});
+
+	it("piano added by its download waits for the settings, whose mix it must not replace", async () => {
+		store({ rain: 0.8 });
+		row.areSettingsPending = true;
+		await render(<Mixer />);
+		await pianoArrives();
+		expect(row.writes).toEqual([]);
+		await act(async () => {
+			row.areSettingsPending = false;
+			emit();
+		});
+		expect(stored().layers).toEqual({ rain: 0.8, piano: 0.5 });
 	});
 
 	it("replacing a saved mix, a starter or an empty mix offers no Undo", async () => {
@@ -871,6 +958,17 @@ describe("what a mix's tap and update do", () => {
 		await click(view.getButton("Rainy café"));
 		await click(view.getButton("Night train"));
 		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("a starter with piano on top is no tuned mix, until a saved mix takes the piano", async () => {
+		row.saved = [saved("Night train")];
+		store({ rain: 0.55, cafe: 0.35, piano: 0.5 });
+		const view = await render(<Mixer />);
+		await click(view.getButton("Campfire"));
+		expect(stored().layers.piano).toBe(0.5);
+		expect(toast).not.toHaveBeenCalled();
+		await click(view.getButton("Night train"));
+		expect(toast.mock.lastCall?.[0]).toBe("Your unsaved mix was replaced");
 	});
 
 	it("Update takes the current sounds under the same name and place, and can be undone", async () => {

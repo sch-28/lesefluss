@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 function scrollerOf(el: HTMLElement): Element {
 	for (let at = el.parentElement; at; at = at.parentElement) {
@@ -50,9 +50,9 @@ export function useSteadyChips() {
 		mixerRef,
 		listRef,
 		/** From a chip's tap on, also while its sound loads and may be taken out again. */
-		hold: () => {
+		hold: useCallback(() => {
 			isHeld.current = true;
-		},
+		}, []),
 		release: () => {
 			isHeld.current = false;
 		},

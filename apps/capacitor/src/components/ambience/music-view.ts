@@ -47,7 +47,7 @@ export function musicPresence(music: MusicState, isSupported: boolean): MusicPre
 function whyNoMore(music: MusicState, presence: MusicPresence): string | null {
 	if (music.error) return MUSIC_ERRORS[music.error];
 	if (presence !== "missing" || music.availability !== "unavailable") return null;
-	return music.isOffline ? MUSIC_ERRORS["needs-connection"] : "Not available right now";
+	return music.isOffline ? MUSIC_ERRORS["needs-connection"] : MUSIC_ERRORS.unavailable;
 }
 
 /** The Music group for what is on the device, what a download does and what is heard. */

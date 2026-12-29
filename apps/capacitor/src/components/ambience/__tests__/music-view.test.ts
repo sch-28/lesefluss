@@ -15,6 +15,7 @@ vi.mock("@/services/ambience/pieces", () => ({ PIANO_PIECES: all }));
 vi.mock("@/services/ambience/music", () => ({
 	MUSIC_ERRORS: {
 		"needs-connection": "Needs a connection",
+		unavailable: "Not available right now",
 		"not-enough-space": "Not enough space",
 		failed: "Couldn't download",
 	},
@@ -44,6 +45,7 @@ beforeEach(() => {
 		run: null,
 		error: null,
 		isOffline: false,
+		isAwaited: false,
 	};
 });
 

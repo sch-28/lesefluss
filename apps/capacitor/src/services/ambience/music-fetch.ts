@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { isOnlineNow } from "../../utils/reconnect";
 import { anySignal, withDeadline } from "../authed-fetch";
 import { CATALOG_URL } from "../catalog/client";
 import type { PianoPiece } from "./pieces";
 
-export type MusicErrorKind = "needs-connection" | "not-enough-space" | "failed";
+export type MusicErrorKind = "needs-connection" | "unavailable" | "not-enough-space" | "failed";
 
 export class MusicError extends Error {
 	constructor(readonly kind: MusicErrorKind) {
@@ -11,6 +12,9 @@ export class MusicError extends Error {
 		this.name = "MusicError";
 	}
 }
+
+/** To fetch a server that is down looks like a lost connection; the device knows whether it has one. */
+const noAnswer = () => new MusicError(isOnlineNow() ? "unavailable" : "needs-connection");
 
 const INDEX_TIMEOUT_MS = 10_000;
 /** A body that sends no byte for this long counts as a lost connection. */
@@ -34,7 +38,7 @@ async function request(path: string, signal: AbortSignal): Promise<Response> {
 			credentials: "omit",
 		});
 	} catch {
-		throw new MusicError("needs-connection");
+		throw noAnswer();
 	}
 	if (res.ok) return res;
 	await res.body?.cancel().catch(() => {});
@@ -48,7 +52,7 @@ export async function fetchMusicIndex(signal?: AbortSignal): Promise<MusicIndex>
 	try {
 		text = await res.text();
 	} catch {
-		throw new MusicError("needs-connection");
+		throw noAnswer();
 	}
 	try {
 		const { files, withdrawn } = indexAnswer.parse(JSON.parse(text));
@@ -84,9 +88,9 @@ export async function* fetchPiece(
 	try {
 		for (;;) {
 			const { done, value } = await orStall(reader.read()).catch(() => {
-				throw new MusicError("needs-connection");
+				throw noAnswer();
 			});
-			if (signal.aborted) throw new MusicError("needs-connection");
+			if (signal.aborted) throw noAnswer();
 			if (done) break;
 			received += value.byteLength;
 			if (received > piece.bytes) throw new MusicError("failed");
@@ -96,5 +100,5 @@ export async function* fetchPiece(
 	} finally {
 		await reader.cancel().catch(() => {});
 	}
-	if (received < piece.bytes) throw new MusicError("needs-connection");
+	if (received < piece.bytes) throw noAnswer();
 }

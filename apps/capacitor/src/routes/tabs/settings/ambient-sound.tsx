@@ -1,3 +1,4 @@
+import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
 import { AudioWaveform, BookOpen } from "lucide-react";
 import { AmbienceMixer } from "@/components/ambience/ambience-mixer";
@@ -9,7 +10,7 @@ import { useStopWhenUnplugged } from "@/components/ambience/use-stop-when-unplug
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { LIST_ROW } from "@/components/list-row";
-import { PageBody } from "@/components/page-body";
+import { PageBody, STICKY_BELOW_HEADER } from "@/components/page-body";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import { useAmbiencePreview, useSavedAmbience } from "@/services/ambience/use-ambience";
 
@@ -26,8 +27,9 @@ function AmbientSoundSettings() {
 	return (
 		<div className="bg-background">
 			<PageHeader width="text" title="Ambient sound" icon={AudioWaveform} />
-			<PageBody width="text">
-				<div className={LIST_ROW}>
+			{/* The bar is the toast that offers Undo: the last sounds scroll clear of it. */}
+			<PageBody width="text" fixedBar>
+				<div className={cn(LIST_ROW, STICKY_BELOW_HEADER, "border-border border-b bg-background")}>
 					<MixerStatus mixer={mixer} />
 					<StartStopButton mixer={mixer} />
 				</div>

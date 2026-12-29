@@ -36,6 +36,8 @@ export type MusicState = {
 	run: { doneBytes: number; totalBytes: number; isCancelling: boolean } | null;
 	/** Why there is no more here: how the last download ended early, or a removal without a connection. */
 	error: MusicErrorKind | null;
+	/** A first download was asked for: piano goes into the mix with its first piece, so one that brings none leaves no silent row. */
+	isAwaited: boolean;
 };
 
 const KEY = "piano";
@@ -50,6 +52,7 @@ const runs = createRunStore<MusicState>({
 	bytesMissing: 0,
 	run: null,
 	error: null,
+	isAwaited: false,
 });
 
 export const getMusicState = () => runs.get(KEY);
@@ -62,6 +65,7 @@ export const isMusicSupported = () => PIANO_PIECES.length > 0 && musicStore() !=
 
 export const MUSIC_ERRORS: Record<MusicErrorKind, string> = {
 	"needs-connection": "Needs a connection",
+	unavailable: "Not available right now",
 	"not-enough-space": "Not enough space",
 	failed: "Couldn't download",
 };
@@ -192,6 +196,13 @@ async function check(): Promise<void> {
 	}
 }
 
+export const isAwaitingPiece = () => getMusicState().isAwaited;
+
+export const hasAwaitedPiece = () => isAwaitingPiece() && getMusicState().pieces.length > 0;
+
+/** The mix has taken the piano, or its user has decided on it since. */
+export const stopAwaitingPiece = () => patch({ isAwaited: false });
+
 /** One download at a time; it goes on when the page that started it is left. Never rejects. */
 export function startMusicDownload(): Promise<void> {
 	if (running) {
@@ -208,6 +219,7 @@ export function startMusicDownload(): Promise<void> {
 	patch({
 		run: { doneBytes: 0, totalBytes: getMusicState().bytesMissing, isCancelling: false },
 		error: null,
+		isAwaited: getMusicState().pieces.length === 0,
 	});
 	running = download(store, signal)
 		.catch((err): MusicErrorKind | null => {
@@ -223,7 +235,8 @@ export function startMusicDownload(): Promise<void> {
 			// Cancelled before the catalog answered, there is still nothing to offer but another try.
 			const cancelled = index ? null : before;
 			const error = signal.aborted ? cancelled : (ended ?? (isEmpty ? "failed" : null));
-			patch({ run: null, error });
+			const { pieces, isAwaited } = getMusicState();
+			patch({ run: null, error, isAwaited: isAwaited && pieces.length > 0 });
 			if (!signal.aborted) announce(error);
 		});
 	return running;

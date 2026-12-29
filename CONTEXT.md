@@ -89,11 +89,11 @@ Shown to users as **Ambient sound**.
 
 Background sounds under an open book: looping sounds and piano pieces. It plays while a book is open in the foreground, or, from a tap, while its settings page is, and keeps silent under [read aloud](#read-aloud), playing or paused, under a session pause and at master volume 0. On Android, unplugged headphones or a lost Bluetooth output stop it as Stop does. Started or stopped stays on the device, and so does whether a mix left on starts by itself with a book (it fades in then) or waits for a tap; what plays is the *mix*, which syncs with the settings. A mix that arrives from another device while one plays waits for the next book or Start.
 
-- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix. Adding a sound or picking a mix while ambience is stopped starts it; an empty mix cannot be started.
+- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix. Adding a sound or picking a mix while ambience is stopped starts it (piano that joins by its download starts only an empty mix, and only on the page it was asked for); an empty mix cannot be started.
 - **Layer**: one sound in a mix: a recorded loop, a generated noise or the piano. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
 - **Master volume**: shown as "Volume".
 - **Starter mix**: a mix the app ships with. Picking one replaces the other layers and keeps the piano and the master volume; it shows as selected only while the mix holds exactly its sounds, at any master volume.
-- **Piano**: one layer that plays short classical pieces one after another. The pieces are downloaded on demand and kept on the device; a mix with Piano stays as it is on a device without them, and the other sounds play.
+- **Piano**: one layer that plays short classical pieces one after another. The pieces are downloaded on demand and kept on the device, and Piano joins the mix with the first one; a mix with Piano stays as it is on a device without them, and the other sounds play.
 - **Withdrawn piece**: a piano piece the catalog no longer offers; the app deletes it from the device the next time it asks.
 - **Saved mix**: a mix the reader named and kept. Picking one restores it exactly, with or without the piano and with its master volume; it can be updated with the current sounds. Each is its own synced row, so mixes saved on two devices both stay.
 

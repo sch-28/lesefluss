@@ -9,6 +9,7 @@ const fake = vi.hoisted(() => ({
 	pieces: [] as unknown[],
 	store: null as unknown,
 	free: null as number | null,
+	isOnline: true,
 }));
 vi.mock("../../db/index", () => ({ db: {} }));
 vi.mock("../pieces", () => ({
@@ -24,6 +25,7 @@ vi.mock("../music-store", async (original) => ({
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("../../../components/toast", () => ({ toast }));
+vi.mock("../../../utils/reconnect", () => ({ isOnlineNow: () => fake.isOnline }));
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => fake.free }));
 
 type Music = typeof import("../music");
@@ -68,6 +70,7 @@ function openBody(first: Uint8Array, signal: AbortSignal) {
 }
 
 const offline = async () => {
+	fake.isOnline = false;
 	throw new TypeError("Failed to fetch");
 };
 
@@ -84,6 +87,7 @@ beforeEach(async () => {
 		(await has(name)) && (size === undefined || store.files.get(name)?.byteLength === size);
 	fake.store = store;
 	fake.free = null;
+	fake.isOnline = true;
 	fake.pieces = all.map(({ piece }) => piece);
 	server.serve();
 	server.files = new Map(
@@ -289,6 +293,7 @@ describe("the piano download", () => {
 	});
 
 	it("ends as needs-connection when the connection breaks inside a piece", async () => {
+		fake.isOnline = false;
 		server.files.set(fileOf(b), (signal) => {
 			const { response, control } = openBody(b.bytes.slice(0, 50), signal);
 			queueMicrotask(() => control.error(new TypeError("network error")));
@@ -300,6 +305,7 @@ describe("the piano download", () => {
 	});
 
 	it("ends as needs-connection when a body closes early or stalls", async () => {
+		fake.isOnline = false;
 		server.files.set(fileOf(a), () => new Response(a.bytes.slice(0, 40) as BodyInit));
 		await music.startMusicDownload();
 		expect(music.getMusicState().error).toBe("needs-connection");
@@ -313,6 +319,50 @@ describe("the piano download", () => {
 		await done;
 		expect(music.getMusicState().error).toBe("needs-connection");
 		expect(store.files.size).toBe(0);
+	});
+
+	it("blames the catalog, not the connection, when the device is online", async () => {
+		server.index = async () => {
+			throw new TypeError("Failed to fetch");
+		};
+		await music.checkMusic();
+		expect(music.getMusicState()).toMatchObject({ availability: "unavailable", isOffline: false });
+		await music.startMusicDownload();
+		expect(music.getMusicState()).toMatchObject({ error: "unavailable", run: null });
+	});
+
+	it("wants piano in the mix from the first piece on, not after a download without one", async () => {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		server.files.set(fileOf(b), async () => {
+			await held;
+			return new Response(b.bytes as BodyInit);
+		});
+		const done = music.startMusicDownload();
+		expect(music.hasAwaitedPiece()).toBe(false);
+		await vi.waitFor(() => expect(music.hasAwaitedPiece()).toBe(true));
+		expect(ids()).toEqual(["aria"]);
+		music.stopAwaitingPiece();
+		release();
+		await done;
+		expect(ids()).toHaveLength(3);
+		expect(music.hasAwaitedPiece()).toBe(false);
+
+		store.files.delete(fileOf(c));
+		await music.checkMusic();
+		await music.startMusicDownload();
+		expect(ids()).toHaveLength(3);
+		expect(music.hasAwaitedPiece(), "the rest brings no piano back").toBe(false);
+	});
+
+	it.each(["failed", "cancelled"])("a %s first download asks for no piano later", async (how) => {
+		if (how === "failed") server.index = offline;
+		const done = music.startMusicDownload();
+		if (how === "cancelled") music.cancelMusicDownload();
+		await done;
+		expect(music.getMusicState().isAwaited).toBe(false);
 	});
 
 	it("never keeps a piece whose bytes do not match, and still fetches the others", async () => {

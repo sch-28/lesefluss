@@ -5,8 +5,13 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { Slider } from "@lesefluss/ui/slider";
 import { cn } from "@lesefluss/ui/utils";
 import { CircleAlert, Loader2, Plus, X } from "lucide-react";
-import { useId, useSyncExternalStore } from "react";
-import { getMusicState, isMusicSupported, subscribeMusic } from "@/services/ambience/music";
+import { useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import {
+	getMusicState,
+	isMusicSupported,
+	stopAwaitingPiece,
+	subscribeMusic,
+} from "@/services/ambience/music";
 import { countsToCap, isMusic, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { formatPercent } from "@/utils/format-percent";
 import { toast } from "../toast";
@@ -201,13 +206,22 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 	const note = noteOf(mixer, presence !== null);
 	const saved = useSavedMixActions(mixer);
 	const steady = useSteadyChips();
+	const { hold } = steady;
+	// A downloaded piano comes into the list on its own, whatever was tapped last.
+	const presenceBefore = useRef(presence);
+	useLayoutEffect(() => {
+		if (presenceBefore.current === "downloading" && presence === "here") hold();
+		presenceBefore.current = presence;
+	}, [presence, hold]);
 	const applyMix = (next: AmbienceMix) => {
 		steady.release();
+		const { piano } = mix.layers;
+		const losesPiano = piano !== undefined && next.layers.piano !== piano;
 		const isKept =
 			layers.length === 0 ||
 			isSameMix(mix, next) ||
 			saved.savedMixes.some((own) => isSameMix(own.mix, mix)) ||
-			STARTER_MIXES.some((starter) => isStarter(mix, starter));
+			(!losesPiano && STARTER_MIXES.some((starter) => isSameMix(mix, withStarter(mix, starter))));
 		const undo = mixer.applyMix(next);
 		if (isKept) return;
 		toast.info("Your unsaved mix was replaced", {
@@ -278,7 +292,10 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 							key={own.id}
 							saved={own}
 							current={mix}
-							onApply={() => applyMix(own.mix)}
+							onApply={() => {
+								stopAwaitingPiece();
+								applyMix(own.mix);
+							}}
 							actions={saved}
 						/>
 					))}
@@ -292,11 +309,10 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 						</FilterChip>
 					))}
 				</div>
-				{saved.savedMixes.length > 0 && (
-					<p className="m-0 text-muted-foreground text-xs">
-						Your own mixes bring their volume. The others keep the volume and piano as they are.
-					</p>
-				)}
+				<p className="m-0 text-muted-foreground text-xs">
+					Mixes you save bring their volume. The others keep the volume
+					{presence === null ? " as it is." : " and piano as they are."}
+				</p>
 			</MixerSection>
 
 			<MixerSection
@@ -340,10 +356,6 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 						onTap={() => tap("piano")}
 					/>
 				}
-				onDownload={() => {
-					steady.hold();
-					mixer.addPiano();
-				}}
 			/>
 
 			{SOUND_GROUPS.map((group) => (

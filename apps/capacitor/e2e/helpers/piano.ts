@@ -31,7 +31,7 @@ const inApp = ({ body: _, ...piece }: (typeof PIECES)[number]) => ({
 });
 export const PIANO = PIECES.map(inApp);
 
-type Answer = "serve" | "hold" | "missing" | "offline";
+type Answer = "serve" | "hold" | "missing" | "unreachable";
 const CORS = { "access-control-allow-origin": "*" };
 
 /** Gives the app three pieces and stands in for the catalog that serves them. Before the first goto. */
@@ -47,7 +47,7 @@ export async function stubPiano(page: Page) {
 		while (how() === "hold") await new Promise<void>((resolve) => held.add(resolve));
 		const now = how();
 		// The app may have cancelled the request meanwhile.
-		if (now === "offline") await route.abort("internetdisconnected").catch(() => {});
+		if (now === "unreachable") await route.abort("internetdisconnected").catch(() => {});
 		else if (now === "missing") await route.fulfill({ status: 404, headers: CORS }).catch(() => {});
 		else await route.fulfill({ body, headers: CORS }).catch(() => {});
 	};
@@ -77,6 +77,13 @@ export async function stubPiano(page: Page) {
 		},
 	};
 }
+
+/** The device loses its connection, not only the way to the catalog. */
+export const goOffline = (page: Page) =>
+	page.evaluate(() => {
+		Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+		window.dispatchEvent(new Event("offline"));
+	});
 
 const { pieces } = manifest;
 

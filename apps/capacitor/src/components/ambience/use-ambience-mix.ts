@@ -5,10 +5,16 @@ import {
 	serializeAmbienceMix,
 	withAmbienceLayer,
 } from "@lesefluss/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import { ambience } from "@/services/ambience/ambience";
 import type { LayerStatus, LayerStatuses } from "@/services/ambience/engine";
+import {
+	hasAwaitedPiece,
+	isAwaitingPiece,
+	stopAwaitingPiece,
+	subscribeMusic,
+} from "@/services/ambience/music";
 import { countsToCap, isMusic, isNoise, MAX_RECORDED_LAYERS } from "@/services/ambience/plan";
 import { useAmbienceState, useSavedAmbience } from "@/services/ambience/use-ambience";
 import { useStartStop } from "./use-start-stop";
@@ -23,7 +29,7 @@ const isError = (status: LayerStatus | undefined): status is LoadError =>
 
 /** The mixer's state: the saved mix, or the one under a dragged slider until it is let go. */
 export function useAmbienceMix() {
-	const { replaceAll } = useAutoSaveSettings();
+	const { replaceAll, isPending } = useAutoSaveSettings();
 	const { start, stop } = useStartStop();
 	const { isOn, isRunning, isAutoStart, startsWithBook, mix: saved } = useSavedAmbience();
 	const { statuses, isVoiceOn, isSessionPaused, isWaitingForTap, isPreview, piano } =
@@ -97,6 +103,28 @@ export function useAmbienceMix() {
 	settleRef.current = settle;
 	useEffect(() => settleRef.current(statuses), [statuses]);
 
+	// A piece asked for on a page left since must not start sound on this one untapped.
+	const isWaitFromBefore = useRef(isAwaitingPiece());
+	const isAwaiting = useSyncExternalStore(subscribeMusic, isAwaitingPiece);
+	useEffect(() => {
+		if (!isAwaiting) isWaitFromBefore.current = false;
+	}, [isAwaiting]);
+
+	/** A mix that was stopped stays so. */
+	const addPiano = () => {
+		if (!hasAwaitedPiece()) return;
+		const isStarting = layers.length === 0 && !isWaitFromBefore.current;
+		stopAwaitingPiece();
+		if (mix.layers.piano !== undefined) return;
+		save(withAmbienceLayer(mix, "piano", NEW_LAYER_VOLUME), { isStarting });
+	};
+	const addPianoRef = useRef(addPiano);
+	addPianoRef.current = addPiano;
+	const isPianoArriving = useSyncExternalStore(subscribeMusic, hasAwaitedPiece) && !isPending;
+	useEffect(() => {
+		if (isPianoArriving) addPianoRef.current();
+	}, [isPianoArriving]);
+
 	return {
 		isRunning,
 		start() {
@@ -145,22 +173,16 @@ export function useAmbienceMix() {
 			preview(withAmbienceLayer(mix, id, volume)),
 		saveLayer: (id: AmbienceLayerId, volume: number) => save(withAmbienceLayer(mix, id, volume)),
 		toggleLayer(id: AmbienceLayerId) {
+			if (isMusic(id)) stopAwaitingPiece();
 			setRefused(({ [id]: _, ...rest }) => rest);
 			setTapped((before) => [id, ...before.filter((other) => other !== id)]);
 			if (mix.layers[id] !== undefined) {
 				justAdded.current.delete(id);
 				return save(withAmbienceLayer(mix, id, null));
 			}
-			// Piano waits in the mix for its download; no failure takes it out again.
+			// A piano tapped has its pieces; no failure takes it out again.
 			if (!isMusic(id)) justAdded.current.add(id);
 			save(withAmbienceLayer(mix, id, NEW_LAYER_VOLUME), { isStarting: true });
-		},
-		/** What a download's tap does to the mix: piano is in it. A mix that was stopped stays so. */
-		addPiano() {
-			const isIn = mix.layers.piano !== undefined;
-			save(isIn ? mix : withAmbienceLayer(mix, "piano", NEW_LAYER_VOLUME), {
-				isStarting: layers.length === 0,
-			});
 		},
 		/** Returns its undo, which brings the replaced mix back as it was, playing or not. */
 		applyMix(next: AmbienceMix): () => void {

@@ -3,9 +3,21 @@ import { audibleLayers, type LayerTarget } from "@/services/ambience/plan";
 import { musicPresence } from "./music-view";
 import type { AmbienceMixer } from "./use-ambience-mix";
 
+type Playback = Pick<
+	AmbienceMixer,
+	| "isRunning"
+	| "isPreview"
+	| "isAutoStart"
+	| "startsWithBook"
+	| "mix"
+	| "statuses"
+	| "isVoiceOn"
+	| "isSessionPaused"
+	| "isWaitingForTap"
+>;
 type StatusLine = { text: string; canRetry?: boolean };
 
-function silentLoad(mixer: AmbienceMixer, heard: LayerTarget[]): StatusLine | null {
+function silentLoad(mixer: Playback, heard: LayerTarget[]): StatusLine | null {
 	const states = heard.map(({ id }) => mixer.statuses[id]);
 	const isAnyHeard = states.some((s) => s === "playing" || s === "loading" || s === undefined);
 	if (isAnyHeard) return states.includes("playing") ? null : { text: "Loading" };
@@ -19,12 +31,12 @@ function silentLoad(mixer: AmbienceMixer, heard: LayerTarget[]): StatusLine | nu
 }
 
 /** What the mix does now, and why it is silent while it is started. */
-export function statusLine(mixer: AmbienceMixer): StatusLine {
+export function statusLine(mixer: Playback): StatusLine {
 	const { isRunning, isPreview, mix } = mixer;
 	if (mixer.startsWithBook) return { text: "Starts with your next book" };
 	if (!isRunning) return { text: "Stopped" };
 	if (mixer.isVoiceOn) return { text: "Silent until you close Listen" };
-	if (mixer.isSessionPaused) return { text: "Silent while your session is paused" };
+	if (mixer.isSessionPaused) return { text: "Silent while reading is paused" };
 	if (mix.master === 0) return { text: "Silent: the volume is at 0" };
 	const audible = audibleLayers(mix);
 	if (audible.length === 0) return { text: "Silent: every sound is at 0" };

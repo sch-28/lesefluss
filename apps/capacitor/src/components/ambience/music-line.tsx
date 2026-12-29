@@ -95,12 +95,10 @@ function Action({
 	action,
 	isSizeShown,
 	onLeave,
-	onDownload,
 }: {
 	action: MusicAction;
 	isSizeShown: boolean;
 	onLeave: () => void;
-	onDownload: () => void;
 }) {
 	if (action.kind === "skip") {
 		return (
@@ -126,7 +124,7 @@ function Action({
 			aria-label={isRetry ? RETRY_NAME : `Download piano pieces, ${formatBytes(action.bytes)}`}
 			disabled={!isRetry && action.isDisabled}
 			onLeave={onLeave}
-			onClick={onDownload}
+			onClick={() => void startMusicDownload()}
 		>
 			{isRetry ? (
 				"Try again"
@@ -160,14 +158,11 @@ export function MusicLine({
 	chip,
 	playing,
 	isPaused,
-	onDownload,
 }: {
 	chip: ReactNode;
 	playing: PianoPiece | null;
 	/** Silent with the sitting, so there is nothing to skip. */
 	isPaused: boolean;
-	/** Before a download that is to be heard starts. */
-	onDownload: () => void;
 }) {
 	const music = useMusicState();
 	const announcement = useAnnouncement(music);
@@ -213,10 +208,6 @@ export function MusicLine({
 						// Beside a reason the size would cut it off on a phone.
 						isSizeShown={reason === null}
 						onLeave={focus.arm}
-						onDownload={() => {
-							onDownload();
-							void startMusicDownload();
-						}}
 					/>
 				)}
 			</div>

@@ -1,7 +1,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { MARGIN_SECONDS } from "../src/services/ambience/piece-player";
 import type { E2EAmbienceDriver } from "../src/test-hooks/ambience";
-import { PIANO, SHIPPED, serveShippedPieces, stubPiano, switchPianoOff } from "./helpers/piano";
+import {
+	goOffline,
+	PIANO,
+	SHIPPED,
+	serveShippedPieces,
+	stubPiano,
+	switchPianoOff,
+} from "./helpers/piano";
 import { PLAIN_BOOK_TITLE, plainBookFixture } from "./helpers/plain-book";
 import { openBookFromLibrary, resetStorage, seedFixture } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
@@ -122,6 +129,28 @@ const PLACES = [
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+	test("Settings keeps Stop in sight and the last sound clear of the Undo toast", async ({
+		page,
+	}) => {
+		await switchPianoOff(page);
+		await openInSettings(page);
+		await sound(page, "rain").click();
+		await page.getByRole("button", { name: "Campfire" }).click();
+		const toast = page.locator("[data-sonner-toast]");
+		await expect(toast).toContainText("Your unsaved mix was replaced");
+		const last = page.locator("[data-sound]").last();
+		await last.evaluate((el) => {
+			for (let at = el.parentElement; at; at = at.parentElement) at.scrollTop = at.scrollHeight;
+		});
+		await expect(page.getByRole("button", STOP)).toBeInViewport({ ratio: 1 });
+		await expect
+			.poll(async () => {
+				const [chip, bar] = [await last.boundingBox(), await toast.boundingBox()];
+				return chip && bar ? chip.y + chip.height <= bar.y : null;
+			})
+			.toBe(true);
+	});
+
 	test("a finger has 44 px for Try again, clear of the volume slider's own", async ({ page }) => {
 		await switchPianoOff(page);
 		await openInReader(page);
@@ -236,6 +265,9 @@ test("the mixer says why a started mix is silent, in one line that moves nothing
 	await drive("setWaitingForTap", true);
 	await expect(status(page)).toHaveText("Silent until you tap anywhere");
 	await expect(onHeader).toHaveCount(0);
+	await expect(
+		page.locator('header button[aria-label="Ambient sound. Silent until you tap anywhere"]'),
+	).toHaveCount(1);
 	expect(await top()).toBe(before);
 	await drive("setWaitingForTap", false);
 	await drive("setStatuses", { rain: "needs-connection" });
@@ -377,14 +409,14 @@ test.describe("the piano pieces", () => {
 			await music(page).getByRole("button", DOWNLOAD).click();
 			await expect(line(page).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
 			await expect(music(page)).toContainText("0 B of 9 MB");
-			await expect(rowOf(page, "Piano")).toContainText("Downloading");
-			await expect.poll(() => inPlan(page)).toEqual(["piano"]);
-			await expect(page.getByRole("button", STOP)).toBeVisible();
+			await expect(rowOf(page, "Piano")).toHaveCount(0);
 			await expect.poll(place).toEqual(before);
 
 			// The first piece plays while the others load.
 			catalog.set({ pieces: ["serve", "hold", "hold"] });
 			await expect(music(page)).toContainText("3 of 9 MB");
+			await expect.poll(() => inPlan(page)).toEqual(["piano"]);
+			await expect(page.getByRole("button", STOP)).toBeVisible();
 			await playPiece(page, 0);
 			await expect(line(page)).toContainText("Bach: Prelude in C major");
 			await expect(line(page).getByRole("button", SKIP)).toBeDisabled();
@@ -426,7 +458,7 @@ test.describe("the piano pieces", () => {
 		page,
 	}) => {
 		const catalog = await stubPiano(page);
-		catalog.set({ index: "hold", pieces: ["offline", "offline", "offline"] });
+		catalog.set({ index: "hold", pieces: ["unreachable", "unreachable", "unreachable"] });
 		await openInSettings(page);
 		await expect(line(page).getByRole("button", DOWNLOAD)).toBeDisabled();
 		const height = async () => (await music(page).boundingBox())?.height;
@@ -437,11 +469,12 @@ test.describe("the piano pieces", () => {
 		expect(await height()).toBe(76);
 	});
 
-	for (const [index, reason] of [
-		["offline", "Needs a connection"],
-		["missing", "Not available right now"],
+	for (const [how, index, reason] of [
+		["the device offline", "unreachable", "Needs a connection"],
+		["the catalog unreachable", "unreachable", "Not available right now"],
+		["the catalog empty", "missing", "Not available right now"],
 	] as const) {
-		test(`the first open keeps the group and its height with the catalog ${index}, and Download asks again`, async ({
+		test(`the first open keeps the group and its height with ${how}, and Download asks again`, async ({
 			page,
 		}) => {
 			await page.setViewportSize({ width: 360, height: 800 });
@@ -455,6 +488,7 @@ test.describe("the piano pieces", () => {
 			await expect(line(page).getByRole("button", DOWNLOAD)).toBeDisabled();
 			const before = await place();
 			expect(before[0]?.height).toBe(76);
+			if (how === "the device offline") await goOffline(page);
 			catalog.set({ index });
 			await expect(line(page)).toContainText(reason);
 			const cutOff = await line(page)
@@ -489,28 +523,33 @@ test.describe("the piano pieces", () => {
 		await expect(line(page).getByRole("button", SKIP)).toBeDisabled();
 	});
 
-	test("a failed download keeps the row, says why, and Stop keeps the piano out", async ({
+	test("a failed download says why and leaves the mix as it was, the next one brings the piano", async ({
 		page,
 	}) => {
 		const catalog = await stubPiano(page);
-		catalog.set({ pieces: ["offline", "offline", "offline"] });
+		catalog.set({ pieces: ["unreachable", "unreachable", "unreachable"] });
 		await openInReader(page);
+		await sound(page, "rain").click();
 		await music(page).getByRole("button", DOWNLOAD).click();
+		await expect(line(page)).toContainText("PianoNot available right now");
+		await expect(rowOf(page, "Piano")).toHaveCount(0);
+		await expect(mixer(page)).toContainText("1 of 5");
+		await expect(mixer(page)).not.toContainText("+ piano");
+		await expect(music(page).getByRole("status")).toHaveText(
+			"Piano pieces: not available right now",
+		);
+		expect(await inPlan(page)).toEqual(["rain"]);
+
+		await goOffline(page);
+		await line(page).getByRole("button", RETRY).click();
 		await expect(line(page)).toContainText("PianoNeeds a connection");
-		await expect(rowOf(page, "Piano")).toContainText("Not on this device");
-		await expect(music(page).getByRole("status")).toHaveText("Piano pieces: needs a connection");
-		await page.getByRole("button", STOP).click();
-		await expect.poll(() => inPlan(page)).toEqual([]);
 
 		catalog.set({ pieces: ["serve", "serve", "serve"] });
 		await line(page).getByRole("button", RETRY).click();
 		await expect(sound(page, "piano")).toBeVisible();
-		await expect(page.getByRole("button", START)).toBeVisible();
-		expect(await inPlan(page)).toEqual([]);
-		await page.getByRole("button", START).click();
-		await expect.poll(() => inPlan(page)).toEqual(["piano"]);
+		await expect.poll(async () => (await inPlan(page)).sort()).toEqual(["piano", "rain"]);
 		await mixer(page).getByRole("button", { name: "Turn off Piano" }).click();
-		await expect.poll(() => inPlan(page)).toEqual([]);
+		await expect.poll(() => inPlan(page)).toEqual(["rain"]);
 	});
 
 	test("the keyboard stays in the group, and only the start and the end are spoken", async ({
@@ -582,11 +621,11 @@ test.describe("the piano pieces", () => {
 		["Stop", STOP],
 		["X", { name: "Turn off Piano" }],
 	] as const) {
-		test(`after ${how} during the download the piano stays silent when it is there`, async ({
+		test(`after ${how} during the download the piano stays silent when the rest is there`, async ({
 			page,
 		}) => {
 			const catalog = await stubPiano(page);
-			catalog.set({ pieces: ["hold", "hold", "hold"] });
+			catalog.set({ pieces: ["serve", "hold", "hold"] });
 			await openInReader(page);
 			await line(page).getByRole("button", DOWNLOAD).click();
 			await expect.poll(() => inPlan(page)).toEqual(["piano"]);
@@ -705,18 +744,18 @@ test.describe("the piano pieces", () => {
 		page,
 	}) => {
 		const catalog = await stubPiano(page);
-		catalog.set({ pieces: ["missing", "missing", "missing"] });
-		await openInReader(page);
+		await openInSettings(page);
 		await line(page).getByRole("button", DOWNLOAD).click();
 		await sound(page, "rain").click();
+		await page.getByRole("button", { name: "Remove piano pieces · 9 MB" }).click();
 		await expect(rowOf(page, "Piano")).toContainText("Not on this device");
 		catalog.set({ index: "missing" });
 		await page.reload();
-		await reader.expectLoaded(page);
-		await openMixer(page);
+		await settled(page);
 		await expect(line(page)).toContainText("Not available right now");
 		await expect(rowOf(page, "Piano")).toContainText("Not on this device");
 		await expect(sound(page, "rain")).toHaveAttribute("aria-pressed", "true");
+		await page.getByRole("button", START).click();
 		await expect.poll(() => inPlan(page)).toContain("rain");
 	});
 
