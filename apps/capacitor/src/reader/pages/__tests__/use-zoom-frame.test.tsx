@@ -11,7 +11,7 @@ afterEach(() => view?.unmount());
 const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
 const SIZE = { width: 300, height: 400 };
 
-it("the drawing dock covers the page box's foot only while it is there (LESE-439)", async () => {
+it("the drawing dock and a gap take the page box's foot only while it is there (LESE-439)", async () => {
 	let frame: ZoomFrame | null = null;
 	function Host() {
 		const host = useRef<HTMLDivElement>(null);
@@ -36,7 +36,7 @@ it("the drawing dock covers the page box's foot only while it is there (LESE-439
 	view = await render(at(null));
 	expect(frame).toMatchObject({ foot: 0 });
 	await view.rerender(at(dock));
-	expect(frame).toMatchObject({ foot: 68 });
+	expect(frame).toMatchObject({ foot: 76 });
 	await view.rerender(at(null));
 	expect(frame).toMatchObject({ foot: 0 });
 });

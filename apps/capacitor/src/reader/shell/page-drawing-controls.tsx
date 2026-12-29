@@ -18,9 +18,11 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useTight } from "@/hooks/use-tight";
 import { type DrawTool, TOOL_GROUPS } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
-import { DoneButton, UndoRedo } from "./draw-header-actions";
+import { pageLabel as labelOf, spreadLabel } from "../pages/page-label";
+import { DoneButton } from "./draw-header-actions";
 import { StyleButton } from "./draw-style-button";
 import { DrawTurnButton, type DrawTurns } from "./draw-turns";
+import { UndoRedo } from "./undo-redo";
 
 // The Marker draws freehand; Highlight (selection bar, Highlighter icon) marks a PDF's text.
 const markerHint = (hasText: boolean) =>
@@ -65,7 +67,16 @@ const RAIL_PART = "flex flex-col items-center gap-1 p-1 [@media(max-height:640px
  * A wide window's tools, down the pages' left side; a low one has the phone's tool sheet in their
  * place. Where they scroll at a large text size, the page turns stay in view.
  */
-export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsProps) {
+export function DrawRail({
+	drawing,
+	hasText,
+	turns,
+	isRtl,
+	pages: { shown, count },
+}: ToolsProps & TurnsProps & { pages: { shown: readonly number[]; count: number } }) {
+	const first = shown[0] ?? 0;
+	const last = shown.at(-1) ?? first;
+	const isPair = last > first;
 	const isLow = useMediaQuery(LOW_WINDOW);
 	return (
 		<div
@@ -90,6 +101,17 @@ export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsP
 			{turns && (
 				<div className={cn(RAIL_PART, "shrink-0 border-border border-t")}>
 					<DrawTurnButton turns={turns} by={-1} isRtl={isRtl} />
+					<span className="sr-only">
+						{isPair ? spreadLabel(first, last, count) : labelOf(first, count)}
+					</span>
+					{/* One line without the count: a second line would push the colour button out of a low window. */}
+					<span
+						aria-hidden
+						className="-mx-1 whitespace-nowrap text-center text-muted-foreground text-xs tabular-nums"
+						data-testid="draw-rail-page"
+					>
+						{isPair ? `${first + 1}–${last + 1}` : first + 1}
+					</span>
 					<DrawTurnButton turns={turns} by={1} isRtl={isRtl} />
 				</div>
 			)}

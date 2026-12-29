@@ -62,12 +62,19 @@ export async function shownPage(page: Page) {
 	return box;
 }
 
-export type Mark = { kind: string; text: string | null; color: string; page: number; geom: string };
+export type Mark = {
+	kind: string;
+	text: string | null;
+	color: string;
+	width: string;
+	page: number;
+	geom: string;
+};
 export const marksOf = (page: Page, bookId: string) =>
 	page.evaluate(
 		(id) =>
 			window.__lesefluss_e2e_db?.query(
-				`SELECT kind, text, color, page, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
+				`SELECT kind, text, color, width, page, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
 			),
 		bookId,
 	) as Promise<Mark[]>;

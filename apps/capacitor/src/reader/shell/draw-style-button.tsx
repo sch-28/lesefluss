@@ -2,8 +2,9 @@ import { PAGE_MARK_COLORS, type PageMarkColor } from "@lesefluss/core";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@lesefluss/ui/popover";
 import type { PageMarkWidth } from "@/services/db/schema";
-import { isKnownColor, MARK_WIDTHS, markHex } from "../pages/marks/mark-model";
+import { isKnownColor, MARK_WIDTHS } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
+import { ColourDot } from "./colour-dot";
 
 const COLOR_LABELS: Record<PageMarkColor, string> = {
 	black: "Black",
@@ -19,15 +20,6 @@ const WIDTH_LABELS: Record<PageMarkWidth, string> = {
 	thick: "Thick",
 };
 const WIDTH_PX: Record<PageMarkWidth, number> = { thin: 2, medium: 4, thick: 8 };
-function ColourDot({ color }: { color: string }) {
-	return (
-		<span
-			aria-hidden
-			className="inline-block size-5 rounded-full ring-1 ring-foreground/40"
-			style={{ background: markHex(color) }}
-		/>
-	);
-}
 
 function StylePicker({ drawing }: { drawing: PageDrawing }) {
 	const { color, width } = drawing.style;
@@ -49,12 +41,18 @@ function StylePicker({ drawing }: { drawing: PageDrawing }) {
 					</IconButton>
 				))}
 			</fieldset>
+			{drawing.isBlackDrawnLight && (
+				<p className="m-0 w-0 min-w-full px-1 text-muted-foreground text-xs">
+					Black draws light on pages shown dark.
+				</p>
+			)}
 			<fieldset className="flex flex-wrap gap-1">
 				<legend className="sr-only">Width</legend>
 				{MARK_WIDTHS.map((key) => (
 					<IconButton
 						key={key}
 						aria-label={WIDTH_LABELS[key]}
+						title={WIDTH_LABELS[key]}
 						aria-pressed={key === width}
 						onClick={() => drawing.setStyle({ width: key })}
 						className="aria-pressed:bg-muted aria-pressed:ring-2 aria-pressed:ring-foreground/60"

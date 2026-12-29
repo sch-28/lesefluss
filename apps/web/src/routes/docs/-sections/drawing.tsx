@@ -9,7 +9,7 @@ function Content() {
 		<div className="space-y-4 text-muted-foreground leading-relaxed">
 			<p>
 				In a PDF or a comic you can draw on the pages: underline, circle, mark up a panel or write a
-				short text next to it. Tap the pen,{" "}
+				short note next to it. Tap the pen,{" "}
 				<strong className="text-foreground">Draw on pages</strong>, in the reader's header. Tap{" "}
 				<strong className="text-foreground">Done</strong> or go back to stop. Drawing never changes
 				the book's file.
@@ -19,15 +19,16 @@ function Content() {
 			<ul className="list-inside list-disc space-y-2 text-sm">
 				<li>One finger draws; two fingers move and zoom the page.</li>
 				<li>With a pen or stylus, the pen draws and a finger moves the page.</li>
+				<li>The arrows by the tools turn the page while you draw.</li>
 				<li>With a mouse, drag to draw. Hold Space, or use the middle button, to move the page.</li>
 			</ul>
 
 			<h4 className="font-semibold text-foreground">The tools</h4>
 			<p className="text-sm">
 				Pen, <strong className="text-foreground">Marker</strong> (wide, see-through strokes),
-				Eraser, Rectangle, Circle, Arrow and Text, each in four colours and three widths.{" "}
-				<strong className="text-foreground">Select</strong> picks a drawing to move, edit or delete.
-				Undo and Redo work while you draw. To highlight a PDF's text instead, see{" "}
+				Eraser, Rectangle, Circle, Arrow and Note, each in six colours and three widths.{" "}
+				<strong className="text-foreground">Select</strong> picks a drawing to move, recolour, edit
+				or delete. Undo and Redo work while you draw. To highlight a PDF's text instead, see{" "}
 				<Link to="/docs" search={{ tab: "pdf-text" }} className={linkClass}>
 					PDF text and highlights
 				</Link>
@@ -39,7 +40,7 @@ function Content() {
 				<li>
 					The reader's menu, <strong className="text-foreground">Contents and annotations</strong>,
 					has a <strong className="text-foreground">Drawings</strong> tab with every page you drew
-					on. Tap one to go there.
+					on. Tap one to go there, or delete its drawings.
 				</li>
 				<li>
 					<strong className="text-foreground">Hide drawings</strong> there, or in the header while

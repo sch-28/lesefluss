@@ -169,6 +169,19 @@ describe("the notes list's drawings", () => {
 		);
 	});
 
+	it("a black note's bar takes the text colour, so it shows on a dark theme (LESE-439)", async () => {
+		await openReader({
+			seeds: [
+				{ page: 0, shape: { ...note("In black"), color: "black" } },
+				{ page: 1, shape: note("In pink") },
+			],
+		});
+		const bars = all('[data-testid="drawings-page"] [style]').map((bar) => bar.style.borderColor);
+		expect(bars).toHaveLength(2);
+		expect(bars[0]).toBe("var(--foreground)");
+		expect(bars[1]).not.toBe(bars[0]);
+	});
+
 	it("LESE-432.5 ac-5: a row's jump counts from the top of a page shown with cropped margins", async () => {
 		const onJumpPage = vi.fn();
 		let crop: { x: number; y: number; width: number; height: number } | null = null;
@@ -267,7 +280,10 @@ describe("deleting a page's drawings from the list (LESE-439.4 ac-1)", () => {
 			string,
 			{ action: { label: string; onClick: () => void } },
 		];
-		expect([message, options.action.label]).toEqual(["2 drawings, 1 note deleted", "Undo"]);
+		expect([message, options.action.label]).toEqual([
+			"2 drawings, 1 note deleted on page 3",
+			"Undo",
+		]);
 		options.action.onClick();
 		await flush();
 		expect(rowsShown()).toEqual(["Page 32 drawings, 1 note", "Page 61 note"]);
@@ -289,7 +305,7 @@ describe("deleting a page's drawings from the list (LESE-439.4 ac-1)", () => {
 		await click(buttonNamed("Delete 1 note on page 6") as HTMLElement);
 		await flush();
 		expect(rowsShown()).toContain("Page 61 note");
-		expect(failed.mock.calls[0]?.[0]).toBe("Couldn't delete the drawings on this page.");
+		expect(failed.mock.calls[0]?.[0]).toBe("Couldn't delete the page's drawings.");
 		const options = said.mock.calls[0]?.[1] as { id: string };
 		expect(dismissed).toHaveBeenCalledWith(options.id);
 	});

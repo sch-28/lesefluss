@@ -102,9 +102,9 @@ export function PageChrome({
 	const placeOf = (word: number) => pageLabel(pageOf(word), pageCount);
 	const shown = pageLabel(page, pageCount);
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
-	const drawing = usePageDrawing(book, fullscreen, pageComment, pageCount);
-	useAskedPage(book.id, view, drawing, pages);
 	const pagesShown = { shown: spread ?? [page], count: pageCount, isScroll };
+	const drawing = usePageDrawing(book, fullscreen, pageComment, pagesShown);
+	useAskedPage(book.id, view, drawing, pages);
 	const turns = usePageTurns(view, drawing, appearance.volumeKeys, pagesShown, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
@@ -176,6 +176,7 @@ export function PageChrome({
 							hasText={hasText}
 							turns={turns}
 							isRtl={direction === "rtl"}
+							pages={pagesShown}
 						/>
 					)}
 					{status}

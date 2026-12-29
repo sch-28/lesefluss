@@ -213,6 +213,7 @@ test("drawing across pages: turn, undo the earlier page's stroke, recolour a pic
 	const shown = page.getByTestId("reader-pages");
 	const drawn = async () =>
 		(await marksOf(page, bookId)).map((mark) => `${mark.page} ${mark.color}`).sort();
+	const widths = async () => (await marksOf(page, bookId)).map((mark) => mark.width).sort();
 	const dot = async () => {
 		const box = await shownPage(page);
 		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -229,14 +230,23 @@ test("drawing across pages: turn, undo the earlier page's stroke, recolour a pic
 	await dot();
 	await page.getByRole("button", { name: /^Colour and width/ }).tap();
 	await page.getByTestId("draw-color-red").tap();
+	await page.getByTestId("draw-width-thick").tap();
 	await expect.poll(drawn).toEqual(["0 blue", "1 red"]);
-	await page.keyboard.press("Escape");
-	const undo = page.getByRole("button", { name: "Undo", exact: true });
+	await expect.poll(widths).toEqual(["medium", "thick"]);
+	// With the colour popover still open: the first press undoes and does not only close it.
+	const undo = page.getByTestId("draw-undo");
+	await undo.tap();
+	await expect(page.getByTestId("draw-width-thick")).toHaveCount(0);
+	await expect.poll(widths).toEqual(["medium", "medium"]);
+	await expect.poll(drawn).toEqual(["0 blue", "1 red"]);
 	await undo.tap();
 	await expect.poll(drawn).toEqual(["0 blue", "1 blue"]);
 	await undo.tap();
+	await expect.poll(drawn).toEqual(["0 blue"]);
+	await expect(page.getByText("Undone on page")).toHaveCount(0);
 	await undo.tap();
 	await expect.poll(drawn).toEqual([]);
+	await expect(page.getByText("Undone on page 1")).toBeVisible();
 	await page.getByTestId("draw-next-page").tap();
 	await expect(page.getByTestId("draw-next-page")).toBeDisabled();
 	await page.getByRole("button", { name: "Done", exact: true }).tap();
@@ -259,6 +269,9 @@ test("while drawing the page turns stay in reach, and a phone's tools leave the 
 		for (const turn of ["draw-prev-page", "draw-next-page"])
 			await expect(page.getByTestId(turn)).toBeInViewport({ ratio: 1 });
 	}
+	await expect(page.getByTestId("draw-rail-page")).toHaveText("1");
+	await page.getByTestId("draw-next-page").tap();
+	await expect(page.getByTestId("draw-rail-page")).toHaveText("2");
 	const rail = page.getByTestId("draw-rail").getByRole("button");
 	for (const button of await rail.all()) await expect(button).toBeInViewport({ ratio: 1 });
 	await page.getByTestId("draw-tool").tap();
@@ -289,7 +302,24 @@ test("while drawing the page turns stay in reach, and a phone's tools leave the 
 			const foot = await shownPage(page);
 			return ((await dock.boundingBox())?.y ?? 0) - (foot.y + foot.height);
 		})
-		.toBeGreaterThanOrEqual(0);
+		.toBeGreaterThanOrEqual(7);
+});
+
+test("the rail still shows every tool on a low laptop window deep in a two-page book (LESE-439)", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1262, height: 606 });
+	const id = await openPages(page, { cropMargins: false, pageCount: 30 });
+	await page.evaluate((id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "double"), id);
+	await page.goto(`/tabs/reader/${id}`);
+	await page.getByTestId("draw-start").tap();
+	const shown = page.getByTestId("draw-rail-page");
+	for (const pair of ["2–3", "4–5", "6–7", "8–9", "10–11"]) {
+		await page.getByTestId("draw-next-page").tap();
+		await expect(shown).toHaveText(pair);
+	}
+	const tools = page.getByTestId("draw-rail").locator("> div").first();
+	expect(await tools.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
 test("the Drawings list deletes a page's drawings with Undo, and from the text it opens their page (LESE-439)", async ({

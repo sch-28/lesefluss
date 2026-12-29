@@ -16,7 +16,7 @@ function deletePage(drawing: PageDrawing, page: number) {
 	const deleted = drawing.marks.clearPage(page);
 	if (!deleted) return;
 	const id = `page-cleared-${randomSessionId()}`;
-	toast.success(`${countMarks(deleted.marks)} deleted`, {
+	toast.success(`${countMarks(deleted.marks)} deleted on page ${page + 1}`, {
 		id,
 		duration: REMOVAL_UNDO_MS,
 		countdown: true,
@@ -36,6 +36,7 @@ export function PageDrawingsList({
 	onJump: (page: number) => void;
 }) {
 	const { marks } = drawing;
+	const barOf = (color: string) => (color === "black" ? "var(--foreground)" : markHex(color));
 	useSyncExternalStore(marks.subscribe, marks.version);
 	const pages = marks.drawnPages(drawing.pageCount);
 	return (
@@ -62,7 +63,7 @@ export function PageDrawingsList({
 									<span
 										key={note.id}
 										className="whitespace-pre-wrap border-l-4 pl-2 text-foreground text-sm leading-snug [overflow-wrap:anywhere]"
-										style={{ borderColor: markHex(note.color) }}
+										style={{ borderColor: barOf(note.color) }}
 									>
 										{note.text}
 									</span>

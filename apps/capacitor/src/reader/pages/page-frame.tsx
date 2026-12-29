@@ -38,7 +38,7 @@ export function PageFrame({
 	onReadAsText: (() => void) | null;
 	/** Drawn over the page once its pixels are. */
 	overlay?: ReactNode;
-	/** One of a strip's pages, which meet without a seam: no shadow or border. */
+	/** One of a strip's pages, which meet without a seam: no shadow or edge. */
 	isFlush?: boolean;
 	look?: PageLook;
 	/** The overlay holds controls, the page's links. */
@@ -62,7 +62,7 @@ export function PageFrame({
 			// An img's children are presentational, which would hide a failed page's buttons or its links.
 			{...{ role: state.status === "failed" || hasControls ? "group" : "img", "aria-label": label }}
 			// Paper only under a page that has pixels or says it failed; before that the reader's own background.
-			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
+			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg ring-1 ring-foreground/10"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid={isTurnCopy ? "page-view-turning" : "page-view-page"}
 			data-status={state.status}

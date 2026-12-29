@@ -5,7 +5,9 @@ import type { PageDrawing } from "../pages/marks/page-drawing";
 import { useDrawingState } from "../pages/marks/use-drawing-state";
 import { onSuspend } from "./on-suspend";
 import type { PageCommentControl } from "./page-comment-button";
+import { toldSteps } from "./told-steps";
 import { useDrawingKeys } from "./use-drawing-keys";
+import { usePageLook } from "./use-page-look";
 import { usePageOptions } from "./use-page-options";
 
 /**
@@ -16,17 +18,19 @@ export function usePageDrawing(
 	book: Book,
 	fullscreen: { exit: () => void } | null,
 	pageComment: PageCommentControl | null,
-	pageCount: number,
+	pages: { shown: readonly number[]; count: number; isScroll: boolean },
 ): PageDrawing {
 	// Hiding the marks is a page option, so it follows the book to other devices.
-	const drawing = useDrawingState(book.id, usePageOptions(book), () => {
+	const state = useDrawingState(book.id, usePageOptions(book), () => {
 		fullscreen?.exit();
 		if (pageComment?.isPlacing) pageComment.toggle();
 	});
+	const { marks } = state;
+	const drawing = { ...state, ...toldSteps(marks, pages) };
+	const isBlackDrawnLight = usePageLook(book).colours === "dark";
 	useBackHandler(drawing.isOn, drawing.done);
 	useDrawingKeys(drawing);
-	const { marks } = drawing;
 	useEffect(() => onSuspend(() => void marks.closeNote()), [marks]);
 	const [dock, setDock] = useState<HTMLElement | null>(null);
-	return { ...drawing, pageCount, dock, setDock };
+	return { ...drawing, isBlackDrawnLight, pageCount: pages.count, dock, setDock };
 }

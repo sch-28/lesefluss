@@ -40,7 +40,7 @@ describe("the page reader's keys in the shortcut sheet (LESE-432.11)", () => {
 			pageKeyCommands({ isOpen: true, isDrawing: true, isScroll, direction: "ltr" }).map(
 				(c) => c.title,
 			);
-		const draws = ["Finish drawing", "Undo stroke", "Redo stroke"];
+		const draws = ["Finish drawing", "Undo", "Redo"];
 		expect(titles(true)).toEqual(draws);
 		expect(titles(false)).toEqual([
 			...draws,

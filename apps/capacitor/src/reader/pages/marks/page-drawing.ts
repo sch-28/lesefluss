@@ -17,6 +17,7 @@ export type PageDrawing = {
 	setDock?(dock: HTMLElement | null): void;
 	isOn: boolean;
 	isHidden: boolean;
+	isBlackDrawnLight?: boolean;
 	/** The next drawing's; its colour and width are the picked mark's while Select has one. */
 	style: DrawStyle;
 	canUndo: boolean;

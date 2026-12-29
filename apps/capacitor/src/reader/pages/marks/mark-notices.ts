@@ -37,7 +37,7 @@ const UNSAVED = {
 	drawing: "Couldn't save your drawing.",
 	note: "Couldn't save your note.",
 	deletion: "Couldn't delete it.",
-	"page-deletion": "Couldn't delete the drawings on this page.",
+	"page-deletion": "Couldn't delete the page's drawings.",
 	"page-undo": "Couldn't bring the drawings back.",
 	step: "Couldn't undo or redo that.",
 } satisfies Record<Unsaved, string>;

@@ -1,9 +1,10 @@
 import { Button } from "@lesefluss/ui/button";
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { Check, Eye, EyeOff, Pen, Redo2, Undo2 } from "lucide-react";
+import { Check, Eye, EyeOff, Pen } from "lucide-react";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { PageDrawing } from "../pages/marks/page-drawing";
+import { UndoRedo } from "./undo-redo";
 
 const WINDOW = { current: document.documentElement };
 
@@ -25,33 +26,6 @@ export function DrawStartButton({
 		>
 			<Pen aria-hidden />
 		</IconButton>
-	);
-}
-
-export function UndoRedo({ drawing, className }: { drawing: PageDrawing; className?: string }) {
-	return (
-		<>
-			<IconButton
-				aria-label="Undo"
-				title="Undo"
-				disabled={!drawing.canUndo}
-				onClick={drawing.undo}
-				className={className}
-				data-testid="draw-undo"
-			>
-				<Undo2 aria-hidden />
-			</IconButton>
-			<IconButton
-				aria-label="Redo"
-				title="Redo"
-				disabled={!drawing.canRedo}
-				onClick={drawing.redo}
-				className={className}
-				data-testid="draw-redo"
-			>
-				<Redo2 aria-hidden />
-			</IconButton>
-		</>
 	);
 }
 

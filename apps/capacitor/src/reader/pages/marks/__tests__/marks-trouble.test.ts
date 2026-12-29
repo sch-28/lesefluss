@@ -154,6 +154,36 @@ describe("a change that was not saved (LESE-439.3 ac-1)", () => {
 		]);
 	});
 
+	it("an undone deletion that is not stored leaves no older step of the drawing behind", async () => {
+		const { db, told, store, ids } = await open();
+		store.add(0, stroke(5));
+		await settled();
+		const [mark] = store.marksOn(0);
+		store.change(mark, { ...mark, color: "red" });
+		await settled();
+		store.remove(store.marksOn(0));
+		await settled();
+		db.fails.write = 1;
+		store.undo();
+		await settled();
+		expect([ids(), store.canUndo(), store.canRedo()]).toEqual([[], false, false]);
+		expect(told.gone).not.toHaveBeenCalled();
+	});
+
+	it("shows what is stored when only the second of two quick edits was", async () => {
+		const { db, store } = await open([row("a")]);
+		db.fails.write = 1;
+		const [mark] = store.marksOn(0);
+		store.change(mark, { ...mark, color: "red" });
+		const [red] = store.marksOn(0);
+		store.change(red, { ...red, width: "thick" });
+		await settled();
+		await settled();
+		const kept = db.get("a");
+		const [shown] = store.marksOn(0);
+		expect([shown.color, shown.width]).toEqual([kept?.color, kept?.width]);
+	});
+
 	it("keeps a note's words for the retry", async () => {
 		const { db, told, store } = await open();
 		db.fails.write = 1;
@@ -239,6 +269,18 @@ describe("marks another device changed (LESE-439.3 ac-4)", () => {
 		db.pull(red, row("b", { deleted: true }), row("c", { page: 4 }));
 		await settled();
 		expect([ids(0), ids(4)]).toEqual([["a"], ["c"]]);
+		expect(store.marksOn(0)[0].color).toBe("red");
+	});
+
+	it("come in with the next own change when reading them failed", async () => {
+		const { db, store } = await open([row("a")]);
+		db.fails.load = 1;
+		db.pull(red);
+		await settled();
+		expect(store.marksOn(0)[0].color).toBe("blue");
+		store.add(1, stroke(5));
+		await settled();
+		await settled();
 		expect(store.marksOn(0)[0].color).toBe("red");
 	});
 

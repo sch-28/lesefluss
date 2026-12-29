@@ -5,8 +5,8 @@ type Row = [id: string, title: string, keys: string[]];
 
 const DRAW_ROWS: Row[] = [
 	["draw-done", "Finish drawing", ["Escape"]],
-	["draw-undo", "Undo stroke", ["Mod+z"]],
-	["draw-redo", "Redo stroke", ["Mod+y"]],
+	["draw-undo", "Undo", ["Mod+z"]],
+	["draw-redo", "Redo", ["Mod+y"]],
 ];
 
 /** The page reader's own keys (use-page-keys, use-drawing-keys), for the shortcut sheet to list. */

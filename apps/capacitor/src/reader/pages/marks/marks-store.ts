@@ -162,9 +162,9 @@ export function createMarksStore(
 		return () => io.add(rows);
 	};
 
-	const step = (isForward: boolean) => {
+	const step = (isForward: boolean): number | null => {
 		const op = history.step(isForward);
-		if (!op) return;
+		if (!op) return null;
 		const now = Date.now();
 		const failure: Failure = { what: "step", again: null };
 		if (op.kind === "change") {
@@ -173,19 +173,20 @@ export function createMarksStore(
 			shown.put(to);
 			changed();
 			void update(from, to, op, failure);
-			return;
+			return to.page;
 		}
 		const isShown = (op.kind === "add") === isForward;
-		const { marks } = op;
-		if (!isShown) for (const mark of marks) shown.take(mark.id);
-		const run = isShown ? revive(op, now) : tombstone(marks, now);
+		if (!isShown) for (const mark of op.marks) shown.take(mark.id);
+		const run = isShown ? revive(op, now) : tombstone(op.marks, now);
 		const moved = op.marks;
 		changed();
 		const takeBack = () => {
 			for (const mark of moved) isShown ? shown.take(mark.id) : shown.put(mark);
 			history.drop(op);
+			if (isShown) history.followElsewhere(new Set(moved.map((mark) => mark.id)));
 		};
 		void write(run, takeBack, failure);
+		return moved[0].page;
 	};
 
 	/** Why these new marks do not fit on the page any more, or null. */
