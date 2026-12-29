@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { useRegisterCommands } from "@/commands/registry";
 import { AmbienceSheet } from "@/components/ambience/ambience-sheet";
 import { useStartStop } from "@/components/ambience/use-start-stop";
+import { useStopWhenUnplugged } from "@/components/ambience/use-stop-when-unplugged";
 import { PIANO_PIECES } from "@/services/ambience/pieces";
 import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import { AmbienceContext } from "./ambience-context";
@@ -21,6 +22,7 @@ export function ReaderAmbience({ children }: { children: ReactNode }) {
 	const [hasHeaderButton, setHasHeaderButton] = useState(false);
 	const { isRunning, mix } = useSavedAmbience();
 	const { start, stop } = useStartStop();
+	useStopWhenUnplugged();
 	useRegisterCommands([
 		{
 			id: "reader.ambience",

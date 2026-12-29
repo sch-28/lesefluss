@@ -5,12 +5,13 @@ import type { Direction } from "./page-zoom";
 /**
  * The page keys, acted on as the key comes up, so a held key turns once; the key going down is
  * only kept from scrolling the page. A key that went down while off (Space at drawing's Done) turns
- * nothing as it comes up (LESE-413.11).
+ * nothing as it comes up (LESE-413.11). Without `hasSpace`, Space is not a page key.
  */
 export function usePageKeys(
 	isOn: boolean,
 	onMove: (move: PageKeyMove) => void,
 	direction: Direction = "ltr",
+	hasSpace = true,
 ) {
 	const onMoveRef = useRef(onMove);
 	onMoveRef.current = onMove;
@@ -18,7 +19,7 @@ export function usePageKeys(
 		if (!isOn) return;
 		const downs = new Set<string>();
 		const down = (event: KeyboardEvent) => {
-			if (!pageKeyMove(event, direction)) return;
+			if ((event.key === " " && !hasSpace) || !pageKeyMove(event, direction)) return;
 			event.preventDefault();
 			if (!event.repeat) downs.add(event.key);
 		};
@@ -33,5 +34,5 @@ export function usePageKeys(
 			window.removeEventListener("keydown", down);
 			window.removeEventListener("keyup", up);
 		};
-	}, [isOn, direction]);
+	}, [isOn, direction, hasSpace]);
 }

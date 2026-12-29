@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import type { Book } from "@/services/db/schema";
 import type { PageDrawing } from "../pages/marks/page-drawing";
@@ -23,5 +24,6 @@ export function usePageDrawing(
 	});
 	useBackHandler(drawing.isOn, drawing.done);
 	useDrawingKeys(drawing);
-	return { ...drawing, pageCount };
+	const [dock, setDock] = useState<HTMLElement | null>(null);
+	return { ...drawing, pageCount, dock, setDock };
 }

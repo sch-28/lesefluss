@@ -219,7 +219,10 @@ describe("the notes list's drawings", () => {
 describe("the drawing dock", () => {
 	function Dock() {
 		const options = { options: DEFAULT_PAGE_OPTIONS, change: () => {} };
-		return <DrawDock drawing={useDrawingState("b", options, undefined, NO_IO)} hasText />;
+		const drawing = useDrawingState("b", options, undefined, NO_IO);
+		return (
+			<DrawDock drawing={drawing} hasText turns={null} isRtl={false} pageLabel="Page 1 of 1" />
+		);
 	}
 
 	it("LESE-432.5 ac-4: while colour and width are open the pages take no press, so closing them draws nothing", async () => {

@@ -12,8 +12,12 @@ export type PageDrawing = {
 	/** Drawings past it, left by a longer file, are kept but not listed. */
 	pageCount?: number;
 	rotation: PageRotation;
+	/** The phone's tools while they lie over the pages' foot, and the ref that sets it. */
+	dock?: HTMLElement | null;
+	setDock?(dock: HTMLElement | null): void;
 	isOn: boolean;
 	isHidden: boolean;
+	/** The next drawing's; its colour and width are the picked mark's while Select has one. */
 	style: DrawStyle;
 	canUndo: boolean;
 	canRedo: boolean;
@@ -21,6 +25,7 @@ export type PageDrawing = {
 	/** Starts drawing with this note open; its text tool is for this drawing only. */
 	startNote(note: NoteEditor): void;
 	done(): void;
+	/** While Select has a mark picked, a colour or width changes that mark and not the next drawing. */
 	setStyle(patch: Partial<DrawStyle>): void;
 	toggleHidden(): void;
 	undo(): void;

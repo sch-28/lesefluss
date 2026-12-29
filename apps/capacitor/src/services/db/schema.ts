@@ -699,7 +699,6 @@ export const bookmarks = sqliteTable("bookmarks", {
 export type Bookmark = typeof bookmarks.$inferSelect;
 
 export type PageMarkKind = "pen" | "highlighter" | "rect" | "ellipse" | "arrow" | "text";
-export type PageMarkColor = "yellow" | "green" | "blue" | "pink";
 export type PageMarkWidth = "thin" | "medium" | "thick";
 
 /**
@@ -715,7 +714,7 @@ export const pageMarks = sqliteTable(
 		bookId: text("book_id").notNull(),
 		page: integer("page").notNull(),
 		kind: text("kind").$type<PageMarkKind>().notNull(),
-		color: text("color").$type<PageMarkColor>().notNull(),
+		color: text("color").notNull(),
 		width: text("width").$type<PageMarkWidth>().notNull(),
 		geom: text("geom").notNull(),
 		text: text("text"),

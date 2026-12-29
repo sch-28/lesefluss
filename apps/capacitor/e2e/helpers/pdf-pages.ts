@@ -9,10 +9,14 @@ const LINES = Array.from({ length: 40 }, (_, i) => [
 /** The same page with no words between a quarter and four fifths of its lines. */
 const GAPPED = LINES.map((line, i) => (i < 10 || i > 32 ? line : [{ x: 170, text: " " }]));
 
-/** A one-page text PDF with wide margins, open in page view. */
+/** A text PDF, one page unless told otherwise, with wide margins, open in page view. */
 export async function openPages(
 	page: Page,
-	{ hasGap = false, ...options }: { cropMargins: boolean; hasGap?: boolean },
+	{
+		hasGap = false,
+		pageCount = 1,
+		...options
+	}: { cropMargins: boolean; hasGap?: boolean; pageCount?: number },
 ) {
 	await resetStorage(page);
 	await page.goto("/tabs/library");
@@ -25,7 +29,9 @@ export async function openPages(
 	await (await chooser).setFiles({
 		name: "margins.pdf",
 		mimeType: "application/pdf",
-		buffer: Buffer.from(buildPdf({ title: TITLE, pages: [[hasGap ? GAPPED : LINES]] })),
+		buffer: Buffer.from(
+			buildPdf({ title: TITLE, pages: Array(pageCount).fill([hasGap ? GAPPED : LINES]) }),
+		),
 	});
 	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
 	await expect(page.locator(`[data-book-title="${TITLE}"]`)).toHaveCount(1, { timeout: 20_000 });
@@ -56,12 +62,12 @@ export async function shownPage(page: Page) {
 	return box;
 }
 
-export type Mark = { kind: string; text: string | null; geom: string };
+export type Mark = { kind: string; text: string | null; color: string; page: number; geom: string };
 export const marksOf = (page: Page, bookId: string) =>
 	page.evaluate(
 		(id) =>
 			window.__lesefluss_e2e_db?.query(
-				`SELECT kind, text, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
+				`SELECT kind, text, color, page, geom FROM page_marks WHERE book_id = '${id}' AND deleted = 0`,
 			),
 		bookId,
 	) as Promise<Mark[]>;

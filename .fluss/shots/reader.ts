@@ -309,6 +309,16 @@ async function pagesOpened(page: Page): Promise<void> {
 	});
 }
 
+const canDraw = (page: Page) => page.getByRole("button", { name: /^Colour and width/ }).isVisible();
+
+async function startDrawing(page: Page): Promise<void> {
+	await page.evaluate(() => localStorage.setItem("lesefluss:draw-hint-seen", "1"));
+	const start = page.getByTestId("draw-start");
+	if (!(await start.isVisible())) return;
+	await start.click();
+	await page.getByRole("button", { name: /^Colour and width/ }).waitFor({ timeout: TIMEOUT });
+}
+
 const SPECS: ReaderSpec[] = [
 	{ id: "reader-new" },
 	{ id: "reader-new-bar", act: showBar },
@@ -570,6 +580,31 @@ const SPECS: ReaderSpec[] = [
 		// The you-are-here mark and the turn buttons this screen waits for are the one-page layout's.
 		pageLayout: "single",
 		opened: pagesOpened,
+	},
+	{
+		id: "reader-new-pdf-draw",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: startDrawing,
+		probe: canDraw,
+	},
+	{
+		id: "reader-new-pdf-draw-colours",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: async (page) => {
+			await startDrawing(page);
+			if (!(await canDraw(page))) return;
+			await page.getByRole("button", { name: /^Colour and width/ }).click();
+			await page.getByTestId("draw-color-blue").waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => page.getByTestId("draw-color-blue").isVisible(),
 	},
 	{
 		id: "reader-new-pdf-show-text",

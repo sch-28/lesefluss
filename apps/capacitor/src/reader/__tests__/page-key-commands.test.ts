@@ -35,13 +35,19 @@ describe("the page reader's keys in the shortcut sheet (LESE-432.11)", () => {
 		}
 	});
 
-	it("while drawing lists only the drawing keys", () => {
-		const titles = pageKeyCommands({
-			isOpen: true,
-			isDrawing: true,
-			isScroll: false,
-			direction: "ltr",
-		}).map((c) => c.title);
-		expect(titles).toEqual(["Finish drawing", "Undo stroke", "Redo stroke"]);
+	it("while drawing lists the drawing keys, and the turns in Page view", () => {
+		const titles = (isScroll: boolean) =>
+			pageKeyCommands({ isOpen: true, isDrawing: true, isScroll, direction: "ltr" }).map(
+				(c) => c.title,
+			);
+		const draws = ["Finish drawing", "Undo stroke", "Redo stroke"];
+		expect(titles(true)).toEqual(draws);
+		expect(titles(false)).toEqual([
+			...draws,
+			"Next page",
+			"Previous page",
+			"First page",
+			"Last page",
+		]);
 	});
 });

@@ -162,11 +162,23 @@ describe("page marks between devices (LESE-297.3)", () => {
 			expect(store.get(PULLED_KEY)).toBe("4000");
 		});
 
+		it("keeps black, red and a later release's colour as sent, both ways (LESE-439.2)", async () => {
+			const sent = ["black", "red", "teal"].map((color, i) =>
+				mark({ markId: `aaaaaaaaaaaaaaa${i}`, color }),
+			);
+			await sync.pullPageMarks(async () => page({ marks: sent }));
+			raw.exec("UPDATE page_marks SET pushed_at = NULL");
+			const post = vi.fn<PostPageMarks>(async () => ({ held: [], dropped: 0 }));
+			await sync.pushPageMarks(post, new Set([BOOK]));
+			expect(post.mock.calls[0]?.[0]).toEqual(sent);
+		});
+
 		it("drops malformed and oversized marks and loads the rest", async () => {
 			const junk = [
 				mark({ markId: "aaaaaaaaaaaaaaa2", geom: { pts: Array(4_002).fill(1) } }),
 				mark({ markId: "aaaaaaaaaaaaaaa3", geom: { pts: [1, 2, 10_001, 4] } }),
 				{ ...mark({ markId: "aaaaaaaaaaaaaaa4" }), kind: "text", text: "x".repeat(501) },
+				mark({ markId: "aaaaaaaaaaaaaaa5", color: "url(#x)" }),
 				{ ...mark(), markId: "'; DROP TABLE page_marks; --" },
 				null,
 			];

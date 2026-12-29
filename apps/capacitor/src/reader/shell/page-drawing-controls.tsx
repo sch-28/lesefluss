@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { IconButton } from "@lesefluss/ui/icon-button";
+import { cn } from "@lesefluss/ui/utils";
 import {
 	Brush,
 	Circle,
@@ -18,6 +19,7 @@ import { type DrawTool, TOOL_GROUPS } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { DoneButton, UndoRedo } from "./draw-header-actions";
 import { StyleButton } from "./draw-style-button";
+import { DrawTurnButton, type DrawTurns } from "./draw-turns";
 
 // The Marker draws freehand; Highlight (selection bar, Highlighter icon) marks a PDF's text.
 const markerHint = (hasText: boolean) =>
@@ -34,6 +36,8 @@ const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
 };
 /** `hasText`: the pages have text to select, so the Marker's hint points to Highlight. */
 type ToolsProps = { drawing: PageDrawing; hasText: boolean };
+/** `turns` is null in Scroll, where the pages are scrolled while drawing. */
+type TurnsProps = { turns: DrawTurns | null; isRtl: boolean };
 
 function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool }) {
 	const { label, Icon } = TOOLS[tool];
@@ -51,25 +55,36 @@ function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool })
 	);
 }
 
-/** A wide window's tools, down the pages' left side. */
-export function DrawRail({ drawing, hasText }: ToolsProps) {
+/** Closer together in a low window, so a laptop's short one still shows every tool. */
+const RAIL_PART = "flex flex-col items-center gap-1 p-1 [@media(max-height:640px)]:gap-0";
+
+/** A wide window's tools, down the pages' left side; where they scroll, the page turns stay in view. */
+export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsProps) {
 	return (
 		<div
 			role="toolbar"
 			aria-label="Drawing tools"
 			aria-orientation="vertical"
-			className="absolute top-1/2 left-3 z-10 flex max-h-[calc(100%-1.5rem)] -translate-y-1/2 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-border bg-background p-1 shadow-md"
+			className="absolute top-1/2 left-3 z-10 flex max-h-[calc(100%-1.5rem)] -translate-y-1/2 flex-col rounded-2xl border border-border bg-background shadow-md"
 			data-testid="draw-rail"
 		>
-			{TOOL_GROUPS.map((group) => (
-				<Fragment key={group[0]}>
-					{group.map((tool) => (
-						<ToolButton key={tool} drawing={drawing} tool={tool} hasText={hasText} />
-					))}
-					<div aria-hidden className="my-0.5 h-px w-6 bg-border" />
-				</Fragment>
-			))}
-			<StyleButton drawing={drawing} side="right" />
+			<div className={cn(RAIL_PART, "min-h-0 overflow-y-auto")}>
+				{TOOL_GROUPS.map((group) => (
+					<Fragment key={group[0]}>
+						{group.map((tool) => (
+							<ToolButton key={tool} drawing={drawing} tool={tool} hasText={hasText} />
+						))}
+						<div aria-hidden className="my-0.5 h-px w-6 bg-border" />
+					</Fragment>
+				))}
+				<StyleButton drawing={drawing} side="right" />
+			</div>
+			{turns && (
+				<div className={cn(RAIL_PART, "shrink-0 border-border border-t")}>
+					<DrawTurnButton turns={turns} by={-1} isRtl={isRtl} />
+					<DrawTurnButton turns={turns} by={1} isRtl={isRtl} />
+				</div>
+			)}
 		</div>
 	);
 }
@@ -129,24 +144,46 @@ function ToolSheet({ drawing, hasText }: ToolsProps) {
 /** Icons grow with large text; in the dock they give that room back, down to a touch target. */
 const SHRINKS = "min-w-[44px] shrink";
 
-/** A phone's tools in place of the page bar: tool, colour and width, undo, redo and Done. */
-export function DrawDock({ drawing, hasText }: ToolsProps) {
-	const dock = useTight(drawing.style.tool);
+/**
+ * A phone's tools in place of the page bar: tool, colour and width, undo, redo and Done, under a
+ * row that turns the pages.
+ */
+export function DrawDock({
+	drawing,
+	hasText,
+	turns,
+	isRtl,
+	pageLabel,
+}: ToolsProps & TurnsProps & { pageLabel: string }) {
+	const tools = useTight(drawing.style.tool);
+	const [left, right] = isRtl ? ([1, -1] as const) : ([-1, 1] as const);
 	return (
 		<div
-			ref={dock}
+			ref={drawing.setDock}
 			role="toolbar"
 			aria-label="Drawing tools"
-			// ui-rules-allow: off-grid-spacing -- px: rem spacing would grow with the text that has no room (LESE-432.5)
-			className="group/dock flex items-center gap-1 border-border border-t bg-background px-2 pt-1 data-tight:gap-[4px] data-tight:px-[8px]"
+			className="border-border border-t bg-background"
 			style={{ paddingBottom: "calc(var(--safe-bottom) + 4px)" }}
 			data-testid="draw-dock"
 		>
-			<ToolSheet drawing={drawing} hasText={hasText} />
-			<StyleButton drawing={drawing} side="top" className={SHRINKS} />
-			<div className="flex-1" />
-			<UndoRedo drawing={drawing} className={SHRINKS} />
-			<DoneButton drawing={drawing} />
+			{turns && (
+				<div className="flex items-center justify-between gap-2 px-2">
+					<DrawTurnButton turns={turns} by={left} isRtl={isRtl} />
+					<span className="text-muted-foreground text-sm tabular-nums">{pageLabel}</span>
+					<DrawTurnButton turns={turns} by={right} isRtl={isRtl} />
+				</div>
+			)}
+			<div
+				ref={tools}
+				// ui-rules-allow: off-grid-spacing -- px: rem spacing would grow with the text that has no room (LESE-432.5)
+				className="group/dock flex items-center gap-1 px-2 pt-1 data-tight:gap-[4px] data-tight:px-[8px]"
+			>
+				<ToolSheet drawing={drawing} hasText={hasText} />
+				<StyleButton drawing={drawing} side="top" className={SHRINKS} />
+				<div className="flex-1" />
+				<UndoRedo drawing={drawing} className={SHRINKS} />
+				<DoneButton drawing={drawing} />
+			</div>
 		</div>
 	);
 }

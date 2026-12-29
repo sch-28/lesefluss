@@ -186,18 +186,90 @@ for (const { width, factor } of [
 		// "Rectangle" is the widest tool name the dock shows.
 		await pickTool(page, "rect");
 		const buttons = page.getByTestId("draw-dock").getByRole("button");
-		await expect(buttons).toHaveCount(5);
+		await expect(buttons).toHaveCount(7);
 		const boxes = await buttons.evaluateAll((all) =>
 			all.map((button) => {
-				const { left, right, width, height } = button.getBoundingClientRect();
-				return { left, right, width, height };
+				const { left, right, top, width, height } = button.getBoundingClientRect();
+				return { left, right, top, width, height };
 			}),
 		);
+		// Previous and Next sit in a row of their own above the tools.
+		expect(boxes[0]?.top).toBe(boxes[1]?.top);
+		expect(boxes[2]?.top).toBeGreaterThan(boxes[1]?.top ?? 0);
 		let from = 0;
-		for (const box of boxes) {
+		for (const [i, box] of boxes.entries()) {
+			if (i === 2) from = 0;
 			expect(box.left).toBeGreaterThanOrEqual(from);
 			expect(box.right).toBeLessThanOrEqual(width);
 			expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 			from = box.right;
 		}
 	});
+
+test("drawing across pages: turn, undo the earlier page's stroke, recolour a picked one, Done stays (LESE-439)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: false, pageCount: 3 });
+	const shown = page.getByTestId("reader-pages");
+	const drawn = async () =>
+		(await marksOf(page, bookId)).map((mark) => `${mark.page} ${mark.color}`).sort();
+	const dot = async () => {
+		const box = await shownPage(page);
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	};
+	await page.getByTestId("draw-start").tap();
+	await expect(page.getByTestId("draw-prev-page")).toBeDisabled();
+	await dot();
+	await expect.poll(drawn).toEqual(["0 blue"]);
+	await page.getByTestId("draw-next-page").tap();
+	await expect(shown).toHaveAttribute("data-page", "2");
+	await dot();
+	await expect.poll(drawn).toEqual(["0 blue", "1 blue"]);
+	await pickTool(page, "select");
+	await dot();
+	await page.getByRole("button", { name: /^Colour and width/ }).tap();
+	await page.getByTestId("draw-color-red").tap();
+	await expect.poll(drawn).toEqual(["0 blue", "1 red"]);
+	await page.keyboard.press("Escape");
+	const undo = page.getByRole("button", { name: "Undo", exact: true });
+	await undo.tap();
+	await expect.poll(drawn).toEqual(["0 blue", "1 blue"]);
+	await undo.tap();
+	await undo.tap();
+	await expect.poll(drawn).toEqual([]);
+	await page.getByTestId("draw-next-page").tap();
+	await expect(page.getByTestId("draw-next-page")).toBeDisabled();
+	await page.getByRole("button", { name: "Done", exact: true }).tap();
+	await expect(shown).toHaveAttribute("data-page", "3");
+	await page.reload();
+	await expect(shown).toHaveAttribute("data-page", "3", { timeout: 20_000 });
+});
+
+test("while drawing the page turns stay in reach, and a phone's tools leave the page's foot free (LESE-439)", async ({
+	page,
+}) => {
+	await openPages(page, { cropMargins: false, pageCount: 3 });
+	await page.getByTestId("draw-start").tap();
+	for (const [width, height] of [
+		[1262, 606],
+		[800, 360],
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect(page.getByTestId("draw-rail")).toBeVisible();
+		for (const turn of ["draw-prev-page", "draw-next-page"])
+			await expect(page.getByTestId(turn)).toBeInViewport({ ratio: 1 });
+	}
+	const tools = page.getByTestId("draw-rail").locator("> div").first();
+	const isScrolling = () => tools.evaluate((el) => el.scrollHeight > el.clientHeight);
+	await page.setViewportSize({ width: 1262, height: 606 });
+	expect(await isScrolling(), "every tool shows on a low laptop window").toBe(false);
+	await page.setViewportSize({ width: 360, height: 640 });
+	const dock = page.getByTestId("draw-dock");
+	await expect(dock).toBeVisible();
+	await expect
+		.poll(async () => {
+			const foot = await shownPage(page);
+			return ((await dock.boundingBox())?.y ?? 0) - (foot.y + foot.height);
+		})
+		.toBeGreaterThanOrEqual(0);
+});

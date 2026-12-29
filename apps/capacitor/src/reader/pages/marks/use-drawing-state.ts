@@ -2,6 +2,7 @@ import type { PageOptions } from "@lesefluss/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "@/components/toast";
 import { DB_MARKS } from "./db-marks";
+import type { PageMark } from "./mark-model";
 import { createMarksStore, type MarkResult, type MarksIO } from "./marks-store";
 import type { PageDrawing } from "./page-drawing";
 import { useDrawStyle } from "./use-draw-style";
@@ -41,6 +42,7 @@ export function useDrawingState(
 		pageOptions.change({ marksHidden: next });
 	};
 	const { style, change, lendText, giveBack } = useDrawStyle();
+	const picked = style.tool === "select" ? marks.picked() : null;
 	useEffect(() => () => marks.setLive(null), [marks]);
 	const start = () => {
 		onStart?.();
@@ -59,7 +61,7 @@ export function useDrawingState(
 		rotation,
 		isOn,
 		isHidden,
-		style,
+		style: picked ? { ...style, color: picked.color, width: picked.width } : style,
 		canUndo: marks.canUndo(),
 		canRedo: marks.canRedo(),
 		start,
@@ -75,7 +77,9 @@ export function useDrawingState(
 				marks.closeNote();
 				marks.pick(null);
 			}
-			change(patch);
+			if (!picked || patch.tool) return change(patch);
+			const next = { ...picked, ...patch } as PageMark;
+			if (next.color !== picked.color || next.width !== picked.width) marks.change(picked, next);
 		},
 		toggleHidden() {
 			marks.closeNote();

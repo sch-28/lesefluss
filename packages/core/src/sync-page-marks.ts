@@ -16,7 +16,9 @@ export const PAGE_MARKS_BATCH_MAX = 1000;
 export const PAGE_MARKS_BATCH_MAX_BYTES = 2_000_000;
 
 export const PAGE_MARK_KINDS = ["pen", "highlighter", "rect", "ellipse", "arrow", "text"] as const;
-export const PAGE_MARK_COLORS = ["yellow", "green", "blue", "pink"] as const;
+/** The colours this release offers. Sync and storage take any name, so a later release's colour survives. */
+export const PAGE_MARK_COLORS = ["black", "red", "blue", "green", "yellow", "pink"] as const;
+export type PageMarkColor = (typeof PAGE_MARK_COLORS)[number];
 export const PAGE_MARK_WIDTHS = ["thin", "medium", "thick"] as const;
 
 // Postgres text holds no NUL, and a lone surrogate does not survive UTF-8.
@@ -45,7 +47,7 @@ const markFields = {
 	markId: z.string().regex(/^[0-9a-f]{8,64}$/),
 	bookId: z.string().regex(/^[0-9a-f]{8}$/),
 	page: z.number().int().nonnegative().max(2_147_483_647),
-	color: z.enum(PAGE_MARK_COLORS),
+	color: z.string().regex(/^[a-z0-9-]{1,32}$/),
 	width: z.enum(PAGE_MARK_WIDTHS),
 	deleted: z.boolean(),
 	createdAt: z.number().int().nonnegative().max(LATEST_TIME),

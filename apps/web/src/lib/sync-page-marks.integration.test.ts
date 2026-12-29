@@ -170,6 +170,12 @@ describe.skipIf(!hasDb)("page marks sync (integration)", () => {
 		expect((await pullAll())[0]?.color).toBe("blue");
 	});
 
+	test("black, red and a colour this server does not know are kept as sent (LESE-439.2)", async () => {
+		const sent = ["black", "red", "teal"].map((color, i) => mark({ markId: id(i + 1), color }));
+		expect((await push(sent)).answer).toEqual({ held: [], dropped: 0 });
+		expect(await pullAll()).toEqual(sent);
+	});
+
 	test("a deleted mark stays deleted, however new the edit that follows", async () => {
 		await push([mark()]);
 		await push([mark({ deleted: true, updatedAt: 2_000 })]);

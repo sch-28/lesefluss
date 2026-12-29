@@ -2,14 +2,14 @@ import type { PageRotation } from "@lesefluss/core";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Pencil, Trash2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import type { PageMarkColor, PageMarkWidth } from "@/services/db/schema";
+import type { PageMarkWidth } from "@/services/db/schema";
 import { useShownPart } from "../crop-box";
 import { turnedPoint } from "./mark-coords";
 import {
-	MARK_COLORS,
 	MARK_UNITS,
 	MAX_NOTE_CHARS,
 	type MarkShape,
+	markHex,
 	NOTE_FONT_OF_PAGE,
 	NOTE_INK,
 	type PageMark,
@@ -24,14 +24,15 @@ type Note = Extract<MarkShape, { kind: "text" }>;
 const NEAR_TOP = 0.15;
 
 // ui-rules-allow: inline-style-type -- a note is reader content and scales with its page
-function notePaperStyle(color: PageMarkColor, width: PageMarkWidth, rotation: PageRotation) {
+function notePaperStyle(color: string, width: PageMarkWidth, rotation: PageRotation) {
 	const unit = rotation === 90 || rotation === 270 ? "cqh" : "cqw";
+	const hex = markHex(color);
 	return {
 		fontSize: `${NOTE_FONT_OF_PAGE[width] * 100}${unit}`,
 		lineHeight: 1.3,
 		color: NOTE_INK,
-		background: `color-mix(in srgb, ${MARK_COLORS[color]} 22%, white)`,
-		borderLeft: `0.2em solid ${MARK_COLORS[color]}`,
+		background: `color-mix(in srgb, ${hex} 22%, white)`,
+		borderLeft: `0.2em solid ${hex}`,
 		padding: "0.25em 0.45em",
 	} satisfies CSSProperties;
 }

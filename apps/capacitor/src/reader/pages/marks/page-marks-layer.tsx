@@ -1,15 +1,10 @@
 import type { PageRotation } from "@lesefluss/core";
 import { memo, useSyncExternalStore } from "react";
+import { useIsOnDarkPaper } from "../dark-paper";
 import type { PageSize } from "../page-renderer";
 import { MARKS_SURFACE } from "./draw-surface";
 import { marksBox, strokePath } from "./mark-coords";
-import {
-	MARK_COLORS,
-	MARK_UNITS,
-	type MarkShape,
-	type PageMark,
-	strokeWidthOf,
-} from "./mark-model";
+import { MARK_UNITS, type MarkShape, markHex, type PageMark, strokeWidthOf } from "./mark-model";
 import { arrowPath, ellipseOf, rectPath } from "./mark-shapes";
 import { usePageDrawingContext } from "./page-drawing";
 import { PageNotes } from "./page-notes";
@@ -18,15 +13,19 @@ type Box = ReturnType<typeof marksBox>;
 
 function Shape({ shape, rotation, box }: { shape: MarkShape; rotation: PageRotation; box: Box }) {
 	const isMarker = shape.kind === "highlighter";
+	const isOnDarkPaper = useIsOnDarkPaper();
 	const strokeWidth = (strokeWidthOf(shape.kind, shape.width) * box.pageWidth) / MARK_UNITS;
 	const look = {
 		fill: "none",
-		stroke: MARK_COLORS[shape.color],
+		stroke: markHex(shape.color, { isOnDarkPaper }),
 		strokeOpacity: isMarker ? 0.4 : 1,
 		strokeWidth,
 		strokeLinecap: isMarker ? ("butt" as const) : ("round" as const),
 		strokeLinejoin: "round" as const,
-		style: isMarker ? { mixBlendMode: "multiply" as const } : undefined,
+		// Multiplied over dark paper a marker would not show; screen is the same mix turned light.
+		style: isMarker
+			? { mixBlendMode: isOnDarkPaper ? ("screen" as const) : ("multiply" as const) }
+			: undefined,
 	};
 	switch (shape.kind) {
 		case "pen":

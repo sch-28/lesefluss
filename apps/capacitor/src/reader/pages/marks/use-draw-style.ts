@@ -3,17 +3,18 @@ import { DEFAULT_DRAW_STYLE, type DrawStyle, DrawStyleSchema } from "./mark-mode
 
 const STYLE_KEY = "lesefluss:draw-style";
 
-/** The last tool, colour and width, kept on this device. */
-function storedStyle(): DrawStyle {
+/** The tool, colour and width last picked on this device; one never picked is absent and follows the default. */
+function storedStyle(): Partial<DrawStyle> {
 	try {
-		const parsed = DrawStyleSchema.safeParse(JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null"));
-		return parsed.success ? parsed.data : DEFAULT_DRAW_STYLE;
+		const stored = JSON.parse(localStorage.getItem(STYLE_KEY) ?? "null");
+		const parsed = DrawStyleSchema.partial().safeParse(stored);
+		return parsed.success ? parsed.data : {};
 	} catch {
-		return DEFAULT_DRAW_STYLE;
+		return {};
 	}
 }
 
-function keepStyle(style: DrawStyle) {
+function keepStyle(style: Partial<DrawStyle>) {
 	try {
 		localStorage.setItem(STYLE_KEY, JSON.stringify(style));
 	} catch {
@@ -25,7 +26,8 @@ function keepStyle(style: DrawStyle) {
 export function useDrawStyle() {
 	const [kept, setKept] = useState(storedStyle);
 	const [isTextLent, setTextLent] = useState(false);
-	const style: DrawStyle = isTextLent ? { ...kept, tool: "text" } : kept;
+	const chosen = { ...DEFAULT_DRAW_STYLE, ...kept };
+	const style: DrawStyle = isTextLent ? { ...chosen, tool: "text" } : chosen;
 	return {
 		style,
 		change(patch: Partial<DrawStyle>) {

@@ -5,6 +5,7 @@ import { MixerStatus } from "@/components/ambience/mixer-status";
 import { RemovePiecesRow } from "@/components/ambience/remove-pieces-row";
 import { StartStopButton } from "@/components/ambience/start-stop-button";
 import { useAmbienceMix } from "@/components/ambience/use-ambience-mix";
+import { useStopWhenUnplugged } from "@/components/ambience/use-stop-when-unplugged";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { LIST_ROW } from "@/components/list-row";
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/tabs/settings/ambient-sound")({
 
 function AmbientSoundSettings() {
 	useAmbiencePreview();
+	useStopWhenUnplugged();
 	const mixer = useAmbienceMix();
 	const { isAutoStart } = useSavedAmbience();
 	const { updateSetting } = useAutoSaveSettings();

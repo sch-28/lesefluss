@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { MARK_COLORS } from "../pages/marks/mark-model";
+import { markHex } from "../pages/marks/mark-model";
 import { shownBounds } from "../pages/marks/mark-shapes";
 import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
 import type { PageRenderer } from "../pages/page-renderer";
@@ -41,7 +41,7 @@ export function PageDrawingsList({
 									<span
 										key={note.id}
 										className="whitespace-pre-wrap border-l-4 pl-2 text-foreground text-sm leading-snug [overflow-wrap:anywhere]"
-										style={{ borderColor: MARK_COLORS[note.color] }}
+										style={{ borderColor: markHex(note.color) }}
 									>
 										{note.text}
 									</span>

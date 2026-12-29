@@ -6,7 +6,7 @@ import { type SessionPause, sessionPauseCommand } from "./session-pause-command"
 export type ShownPause = SessionPause & { overlay: ReactNode };
 
 /**
- * A page view the reader pauses with a two-finger tap or P. The touches are read in the capture
+ * A page view the reader pauses with a two-finger tap or P, while it `isFree`. The touches are read in the capture
  * phase, so the view's own pinch and pan handling cannot hide them.
  */
 export function PausableView({
@@ -15,14 +15,14 @@ export function PausableView({
 	children,
 }: {
 	pause: ShownPause;
-	/** No sheet or popover holds the keys. */
+	/** No sheet or popover holds the keys, and no drawing the fingers. */
 	isFree: boolean;
 	children: ReactNode;
 }) {
 	useRegisterCommands([sessionPauseCommand(pause, () => isFree)]);
 	const ref = useRef<HTMLDivElement>(null);
 	const toggle = useRef(pause.toggle);
-	toggle.current = pause.toggle;
+	toggle.current = () => isFree && pause.toggle();
 	useEffect(() => {
 		const el = ref.current;
 		if (!el) return;

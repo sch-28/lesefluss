@@ -38,8 +38,8 @@ const marks = () =>
 		setDeleted: async () => {},
 	});
 
-function tap(arbiter: DrawArbiter | null) {
-	const at = { id: 1, type: "touch", button: 0, width: 10, height: 10, time: 0, x: 200, y: 300 };
+function tap(arbiter: DrawArbiter | null, by = { type: "touch", button: 0 }) {
+	const at = { id: 1, width: 10, height: 10, time: 0, x: 200, y: 300, ...by };
 	arbiter?.down(at);
 	arbiter?.up(at);
 }
@@ -50,6 +50,57 @@ function mousedownMovesFocus(): boolean {
 	document.body.querySelector(`[${MARKS_SURFACE}]`)?.dispatchEvent(event);
 	return !event.defaultPrevented;
 }
+
+describe("a pen's eraser end (LESE-439.1 ac-4)", () => {
+	it("rubs out what it touches whatever tool is picked, and its tip draws again", async () => {
+		const store = marks();
+		const geom = { pts: [4900, 5000, 5100, 5000] };
+		store.add(0, { kind: "pen", color: "blue", width: "medium", geom, text: null });
+		const style = { tool: "pen", color: "blue", width: "medium" };
+		const drawing = { marks: store, rotation: 0, isOn: true, isHidden: false, style, reveal() {} };
+		let arbiter: DrawArbiter | null = null;
+		view = await render(
+			<PageDrawingContext.Provider value={drawing as unknown as PageDrawing}>
+				<Page
+					onArbiter={(next) => {
+						arbiter = next;
+					}}
+				/>
+			</PageDrawingContext.Provider>,
+		);
+		tap(arbiter, { type: "pen", button: 5 });
+		expect(store.marksOn(0)).toHaveLength(0);
+		tap(arbiter, { type: "pen", button: 0 });
+		expect(store.marksOn(0)).toHaveLength(1);
+	});
+});
+
+describe("a press that has not moved yet (LESE-439.1)", () => {
+	it.each([
+		"pen",
+		"text",
+		"select",
+	])("is a stroke under way with %s, so no key turns the page", async (tool) => {
+		const store = marks();
+		const style = { tool, color: "blue", width: "medium" };
+		const drawing = { marks: store, rotation: 0, isOn: true, isHidden: false, style, reveal() {} };
+		let arbiter: DrawArbiter | null = null as DrawArbiter | null;
+		view = await render(
+			<PageDrawingContext.Provider value={drawing as unknown as PageDrawing}>
+				<Page
+					onArbiter={(next) => {
+						arbiter = next;
+					}}
+				/>
+			</PageDrawingContext.Provider>,
+		);
+		const at = { id: 1, type: "pen", button: 0, width: 1, height: 1, time: 0, x: 200, y: 300 };
+		arbiter?.down(at);
+		expect(store.live()).not.toBeNull();
+		arbiter?.up(at);
+		expect(store.live()).toBeNull();
+	});
+});
 
 describe("the mouse events a touch is followed by (LESE-432.2)", () => {
 	it("leave the focus with the note the touch opened, and the next press takes it", async () => {

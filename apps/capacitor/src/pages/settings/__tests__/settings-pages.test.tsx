@@ -136,6 +136,13 @@ vi.mock("@/utils/platform", () => ({
 	},
 	installGuideKind: () => platform.installGuide,
 }));
+const noisy = vi.hoisted(() => ({ unplug: () => {} }));
+vi.mock("@/services/noisy-audio", () => ({
+	subscribeNoisyAudio: (handler: () => void) => {
+		noisy.unplug = handler;
+		return () => {};
+	},
+}));
 vi.mock("@/services/backup", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useBackupJob: () => state.backupJob,
@@ -153,6 +160,8 @@ vi.mock("@/services/db/hooks", () => ({
 		useSeriesList: () => ({ data: [] }),
 		useHighlightCounts: () => ({ data: state.highlightCounts }),
 		useLookupSources: () => [],
+		useSavedMixes: () => ({ data: [], isSuccess: true }),
+		useSavedMixMutations: () => ({ add: {}, rename: {}, setDeleted: {} }),
 	},
 }));
 
@@ -171,6 +180,8 @@ const generalPage = (await import("../../../routes/tabs/settings/general"))
 	.Route as unknown as Page;
 const appearancePage = (await import("../../../routes/tabs/settings/appearance"))
 	.Route as unknown as Page;
+const ambientPage = (await import("../../../routes/tabs/settings/ambient-sound"))
+	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
 // Loaded at collection: a code-split page loaded inside a test can outlast its timeout under load (LESE-336).
 await Promise.all(
@@ -183,6 +194,7 @@ await Promise.all(
 		exportPage,
 		generalPage,
 		appearancePage,
+		ambientPage,
 	].map((route) => route.options.component.preload?.()),
 );
 
@@ -353,6 +365,14 @@ describe("Settings root", () => {
 		const ambienceMix = '{"master":0.5,"layers":{"rain":0.5,"cafe":0.3}}';
 		expect(await shown({ ambienceMix })).toBe("Ambient soundRain · Café");
 		expect(await shown({ ambienceOn: false })).toBe("Ambient soundStopped");
+	});
+
+	it("stops the mix on the Ambient sound page when headphones are unplugged (LESE-438.4)", async () => {
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.5}}';
+		Object.assign(state.settings, { ambienceMix, ambienceOn: true });
+		view = await renderPage(ambientPage);
+		await act(async () => noisy.unplug());
+		expect(updateSetting).toHaveBeenCalledWith("ambienceOn", false);
 	});
 
 	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {

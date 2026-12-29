@@ -1,4 +1,5 @@
 import { type ReactNode, useRef } from "react";
+import { DarkPaper } from "./dark-paper";
 import { PageDetailLayer } from "./page-detail-layer";
 import { PageFailed } from "./page-failed";
 import { PageLoading } from "./page-loading";
@@ -79,7 +80,11 @@ export function PageFrame({
 					data-testid="page-sepia"
 				/>
 			)}
-			{state.status === "drawn" && overlay}
+			{state.status === "drawn" && (
+				<DarkPaper.Provider value={isPaper && look.colours === "dark"}>
+					{overlay}
+				</DarkPaper.Provider>
+			)}
 			{isPending && (spinsAtOnce || isSlow) && <PageLoading label={null} />}
 			{state.status === "failed" && (
 				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />

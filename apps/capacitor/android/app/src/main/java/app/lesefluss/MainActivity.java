@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SystemColorsPlugin.class);
         registerPlugin(TtsPlugin.class);
         registerPlugin(VolumeKeysPlugin.class);
+        registerPlugin(NoisyAudioPlugin.class);
         registerPlugin(PositionMirrorPlugin.class);
         registerPlugin(SelectionMenuPlugin.class);
         registerPlugin(OriginalImportPlugin.class);

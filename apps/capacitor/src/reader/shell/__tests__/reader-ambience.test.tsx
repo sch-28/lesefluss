@@ -16,6 +16,13 @@ const row = vi.hoisted(() => ({
 	},
 	headerPx: 600,
 }));
+const noisy = vi.hoisted(() => ({ unplug: () => {} }));
+vi.mock("@/services/noisy-audio", () => ({
+	subscribeNoisyAudio: (handler: () => void) => {
+		noisy.unplug = handler;
+		return () => {};
+	},
+}));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({
@@ -113,6 +120,15 @@ describe("ambient sound in the reader", () => {
 		await click(stop);
 		expect(row.settings.ambienceOn).toBe(false);
 		expect(view.queryButton(CUE)).toBeNull();
+	});
+
+	it("unplugged headphones stop the mix (LESE-438.4 ac-1)", async () => {
+		play({ rain: 0.5 });
+		await render(<ReaderAmbience>{null}</ReaderAmbience>);
+		expect(command().title).toBe("Stop ambient sound");
+		await act(async () => noisy.unplug());
+		expect(row.settings.ambienceOn).toBe(false);
+		expect(command().title).toBe("Start ambient sound");
 	});
 
 	it("asks for a sound again only on the next Start, not on reopening the mixer", async () => {

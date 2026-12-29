@@ -18,13 +18,21 @@ export function pageKeyCommands(on: {
 }): Command[] {
 	const [ahead, back] =
 		on.direction === "rtl" ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"];
+	const ends: Row[] = [
+		["first", "First page", ["Home"]],
+		["last", "Last page", ["End"]],
+	];
+	const drawTurns: Row[] = [
+		["next", "Next page", [ahead, "PageDown"]],
+		["prev", "Previous page", [back, "PageUp"]],
+		...ends,
+	];
 	const rows: Row[] = on.isDrawing
-		? DRAW_ROWS
+		? [...DRAW_ROWS, ...(on.isScroll ? [] : drawTurns)]
 		: [
 				["next", on.isScroll ? "One screen down" : "Next page", [ahead, "PageDown", "Space"]],
 				["prev", on.isScroll ? "One screen up" : "Previous page", [back, "PageUp", "Shift+Space"]],
-				["first", "First page", ["Home"]],
-				["last", "Last page", ["End"]],
+				...ends,
 				["zoom-in", "Zoom in", ["Mod++"]],
 				["zoom-out", "Zoom out", ["Mod+-"]],
 				["zoom-fit", "Back to fit", ["Mod+0"]],

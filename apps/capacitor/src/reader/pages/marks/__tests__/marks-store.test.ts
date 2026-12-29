@@ -54,10 +54,14 @@ describe("a book's marks", () => {
 			{ ...base, id: "a", page: 2, geom: '{"pts":[1,2,3,4]}', createdAt: 1 },
 			{ ...base, id: "b", page: 2, geom: '{"pts":[1]}', createdAt: 2 },
 			{ ...base, id: "c", page: 5, geom: "nope", createdAt: 3 },
+			{ ...base, id: "d", page: 3, color: "teal", geom: '{"pts":[1,2,3,4]}', createdAt: 4 },
 		]);
 		const store = createMarksStore("b", io);
 		await store.loaded;
 		expect(store.marksOn(2).map((mark) => mark.id)).toEqual(["a"]);
+		expect(store.marksOn(3), "a later release's colour is no reason to skip").toMatchObject([
+			{ id: "d", color: "teal" },
+		]);
 		expect(store.marksOn(5)).toEqual([]);
 	});
 

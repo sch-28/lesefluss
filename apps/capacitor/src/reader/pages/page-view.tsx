@@ -1,5 +1,5 @@
 import type { PageTurnStyle } from "@lesefluss/core";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
 import { pagePressesOnly } from "./bar-presses";
@@ -29,6 +29,7 @@ import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
 import { useViewDetail } from "./use-view-detail";
+import { useZoomFrame } from "./use-zoom-frame";
 
 type Props = {
 	renderer: PageRenderer;
@@ -85,8 +86,7 @@ export function PageView(props: Props) {
 	const spreadWidth = plan && fitted ? Math.round(fitted.width) : null;
 	useEffect(() => onPlan?.(plan, spreadWidth), [plan, spreadWidth, onPlan]);
 	const isMeasuring = useLate(box !== null && fitted === null);
-	const frame = useMemo(() => (fitted && box ? { base: fitted, box } : null), [fitted, box]);
-	zoom.setFrame(frame);
+	const frame = useZoomFrame(zoom, host, fitted, box);
 	const detailOf = useViewDetail(renderer, parts, frame, zoomed, laid);
 	const turn = (by: 1 | -1) => {
 		const to = stepTo(by);
@@ -108,7 +108,8 @@ export function PageView(props: Props) {
 		pageWidth: fitted ? fitted.width * zoomed.zoom : null,
 	});
 	const arrival = usePageArrival({
-		style: props.turnStyle ?? null,
+		// A stroke maps to the page where it lies: one still sliding in would lose it.
+		style: layers.draw ? null : (props.turnStyle ?? null),
 		index,
 		direction,
 		host,

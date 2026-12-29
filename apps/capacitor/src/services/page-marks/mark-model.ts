@@ -1,5 +1,6 @@
+import { PAGE_MARK_COLORS, type PageMarkColor } from "@lesefluss/core";
 import { z } from "zod";
-import type { PageMarkColor, PageMarkKind, PageMarkWidth } from "@/services/db/schema";
+import type { PageMarkKind, PageMarkWidth } from "@/services/db/schema";
 import { MARK_UNITS, MAX_NOTE_CHARS, MAX_STROKE_POINTS } from "./mark-limits";
 
 export * from "./mark-limits";
@@ -11,15 +12,19 @@ export const TOOL_GROUPS: readonly (readonly DrawTool[])[] = [
 	["rect", "ellipse", "arrow", "text"],
 ];
 
-export const MARK_COLORS: Record<PageMarkColor, string> = {
-	yellow: "#eab308",
-	green: "#22c55e",
+const MARK_COLORS: Record<PageMarkColor, string> = {
+	black: "#1c1917",
+	red: "#dc2626",
 	blue: "#3b82f6",
+	green: "#22c55e",
+	yellow: "#eab308",
 	pink: "#ec4899",
 };
+/** For a colour a later release added: grey, which shows on white and on dark paper. */
+const UNKNOWN_COLOR = "#78716c";
+const BLACK_ON_DARK_PAPER = "#e7e5e4";
 /** A note's words on its tinted paper: dark in every theme, as the page under it is light. */
 export const NOTE_INK = "#1c1917";
-export const MARK_COLOR_KEYS = Object.keys(MARK_COLORS) as PageMarkColor[];
 export const MARK_WIDTHS: readonly PageMarkWidth[] = ["thin", "medium", "thick"];
 
 const WIDTH_OF_PAGE: Record<PageMarkWidth, number> = { thin: 0.003, medium: 0.006, thick: 0.012 };
@@ -50,9 +55,9 @@ export type BoxKind = Extract<PageMarkKind, "rect" | "ellipse" | "arrow">;
 
 /** How a mark looks, without where it is kept. */
 export type MarkShape =
-	| { kind: StrokeKind; color: PageMarkColor; width: PageMarkWidth; geom: StrokeGeom; text: null }
-	| { kind: BoxKind; color: PageMarkColor; width: PageMarkWidth; geom: BoxGeom; text: null }
-	| { kind: "text"; color: PageMarkColor; width: PageMarkWidth; geom: NoteGeom; text: string };
+	| { kind: StrokeKind; color: string; width: PageMarkWidth; geom: StrokeGeom; text: null }
+	| { kind: BoxKind; color: string; width: PageMarkWidth; geom: BoxGeom; text: null }
+	| { kind: "text"; color: string; width: PageMarkWidth; geom: NoteGeom; text: string };
 
 export type PageMark = MarkShape & {
 	id: string;
@@ -62,8 +67,9 @@ export type PageMark = MarkShape & {
 	updatedAt: number;
 };
 
-export type DrawStyle = { tool: DrawTool; color: PageMarkColor; width: PageMarkWidth };
-export const DEFAULT_DRAW_STYLE: DrawStyle = { tool: "pen", color: "yellow", width: "medium" };
+/** `color` is a name this release may not know when it is a picked mark's. */
+export type DrawStyle = { tool: DrawTool; color: string; width: PageMarkWidth };
+export const DEFAULT_DRAW_STYLE: DrawStyle = { tool: "pen", color: "blue", width: "medium" };
 
 const unit = z.number().int().min(0).max(MARK_UNITS);
 export const StrokeGeomSchema = z.object({
@@ -79,7 +85,7 @@ const NoteTextSchema = z.string().min(1).max(MAX_NOTE_CHARS);
 
 export const DrawStyleSchema = z.object({
 	tool: z.enum(["select", "pen", "highlighter", "eraser", "rect", "ellipse", "arrow", "text"]),
-	color: z.enum(["yellow", "green", "blue", "pink"]),
+	color: z.enum(PAGE_MARK_COLORS),
 	width: z.enum(["thin", "medium", "thick"]),
 });
 
@@ -95,6 +101,14 @@ const GEOM_OF: Record<PageMarkKind, z.ZodType<MarkGeom>> = {
 const isKey = <K extends string>(record: Record<K, unknown>, key: string): key is K =>
 	Object.keys(record).includes(key);
 
+export const isKnownColor = (color: string): color is PageMarkColor => isKey(MARK_COLORS, color);
+
+/** A mark colour as drawn; black turns light on paper the Dark page colours darkened. */
+export function markHex(color: string, { isOnDarkPaper = false } = {}): string {
+	if (isOnDarkPaper && color === "black") return BLACK_ON_DARK_PAPER;
+	return isKnownColor(color) ? MARK_COLORS[color] : UNKNOWN_COLOR;
+}
+
 /** A stored mark's look, or null when it is not one this build can draw. */
 export function parseMarkShape(row: {
 	kind: string;
@@ -104,9 +118,7 @@ export function parseMarkShape(row: {
 	text: string | null;
 }): MarkShape | null {
 	const schema = isKey(GEOM_OF, row.kind) ? GEOM_OF[row.kind] : null;
-	const isKnownLook =
-		isKey(MARK_COLORS, row.color) && MARK_WIDTHS.includes(row.width as PageMarkWidth);
-	if (!schema || !isKnownLook) return null;
+	if (!schema || !MARK_WIDTHS.includes(row.width as PageMarkWidth)) return null;
 	try {
 		const geom = schema.safeParse(JSON.parse(row.geom));
 		if (!geom.success) return null;

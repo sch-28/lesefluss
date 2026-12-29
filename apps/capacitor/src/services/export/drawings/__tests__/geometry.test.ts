@@ -116,6 +116,23 @@ describe("strokedMark", () => {
 		).toBeNull();
 	});
 
+	it.each([
+		["black", 0x1c, 0x19, 0x17],
+		["red", 0xdc, 0x26, 0x26],
+		["blue", 0x3b, 0x82, 0xf6],
+		["green", 0x22, 0xc5, 0x5e],
+		["yellow", 0xea, 0xb3, 0x08],
+		["pink", 0xec, 0x48, 0x99],
+		["teal", 0x78, 0x71, 0x6c],
+	])("draws %s, a colour of a later release in grey (LESE-439.2)", (color, r, g, b) => {
+		const pen = strokedMark(
+			{ kind: "pen", color, width: "thin", geom: { pts: [0, 0, 9, 9] }, text: null },
+			100,
+			100,
+		);
+		expect(pen?.color).toEqual({ r: r / 255, g: g / 255, b: b / 255 });
+	});
+
 	it("mixes a note's paper as 22% of its colour into white", () => {
 		const paper = notePaperRgb("blue");
 		expect(paper.r).toBeCloseTo((0x3b / 255) * 0.22 + 0.78, 6);

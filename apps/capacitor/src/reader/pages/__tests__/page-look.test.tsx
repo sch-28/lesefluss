@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type Rendered, render } from "@/test/render";
 import { drawTextPage } from "../fxl-frame";
+import type { PageDrawing } from "../marks/page-drawing";
+import { PageDrawingContext } from "../marks/page-drawing";
+import { PageMarksLayer } from "../marks/page-marks-layer";
 import { PageFrame } from "../page-frame";
 import { isPaperPage, isPaperPixels, ORIGINAL_LOOK, type PageLook, pageFilter } from "../page-look";
 
@@ -67,7 +70,7 @@ function canvasOf(rgba: Uint8ClampedArray) {
 	return { canvas, sample, create };
 }
 
-async function frame(element: HTMLElement, look: PageLook) {
+async function frame(element: HTMLElement, look: PageLook, overlay?: React.ReactNode) {
 	view = await render(
 		<PageFrame
 			size={{ width: 100, height: 150 }}
@@ -77,6 +80,7 @@ async function frame(element: HTMLElement, look: PageLook) {
 			onRetry={() => {}}
 			onReadAsText={null}
 			look={look}
+			overlay={overlay}
 		/>,
 	);
 	const holder = element.parentElement as HTMLElement;
@@ -87,6 +91,59 @@ async function frame(element: HTMLElement, look: PageLook) {
 }
 
 describe("a drawn page under a look", () => {
+	it("on dark paper a black drawing turns light and a marker lightens instead of darkening (LESE-439.2)", async () => {
+		const geom = { pts: [1, 2, 30, 40] };
+		const marks = [
+			{ id: "a", kind: "pen", color: "black", width: "thin", geom },
+			{ id: "b", kind: "highlighter", color: "red", width: "thin", geom },
+		];
+		const store = {
+			subscribe: () => () => {},
+			subscribeLive: () => () => {},
+			version: () => 0,
+			live: () => null,
+			marksOn: () => marks,
+			note: () => null,
+			picked: () => null,
+		};
+		const drawing = { marks: store, rotation: 0, isOn: false, isHidden: false };
+		const strokes = async (look: PageLook, page: HTMLElement = document.createElement("div")) => {
+			const layer = (
+				<PageDrawingContext.Provider value={drawing as unknown as PageDrawing}>
+					<PageMarksLayer index={0} size={{ width: 100, height: 150 }} />
+				</PageDrawingContext.Provider>
+			);
+			await frame(page, look, layer);
+			const drawn = [...(view?.container.querySelectorAll<SVGPathElement>("svg path") ?? [])].map(
+				(path) => [path.getAttribute("stroke"), path.style.mixBlendMode],
+			);
+			view?.unmount();
+			return drawn;
+		};
+		expect(await strokes(ORIGINAL_LOOK)).toEqual([
+			["#1c1917", ""],
+			["#dc2626", "multiply"],
+		]);
+		expect(await strokes({ ...ORIGINAL_LOOK, colours: "dark" })).toEqual([
+			["#e7e5e4", ""],
+			["#dc2626", "screen"],
+		]);
+		const { canvas, sample, create } = canvasOf(pixels(10, 100));
+		document.createElement = ((tag: string) =>
+			tag === "canvas" ? sample : create(tag)) as typeof document.createElement;
+		try {
+			expect(
+				await strokes({ ...ORIGINAL_LOOK, colours: "dark" }, canvas),
+				"a picture page stays light under Dark",
+			).toEqual([
+				["#1c1917", ""],
+				["#dc2626", "multiply"],
+			]);
+		} finally {
+			document.createElement = create;
+		}
+	});
+
 	it("a text page goes dark, a picture page keeps its colours and takes only contrast", async () => {
 		const dark = { colours: "dark" as const, contrast: 120, brightness: 100 };
 		const text = document.createElement("div");

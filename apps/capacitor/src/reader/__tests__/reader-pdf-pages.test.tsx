@@ -264,8 +264,8 @@ const tapAt = async (area: HTMLElement, x: number) => {
 };
 const pressKey = (key: string) =>
 	act(async () => {
-		window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-		window.dispatchEvent(new KeyboardEvent("keyup", { key }));
+		document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+		document.body.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
 	});
 const savedWords = () =>
 	(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][]).map(
@@ -1197,6 +1197,57 @@ describe("going to a page, the page slider and zoom", () => {
 		view.unmount();
 		expect(localStorage.getItem("lesefluss:page-zoom:pdf-zoom-kept")).toBeNull();
 		nothingSaved();
+	});
+
+	it("C12c: a turn from the drawing tools or a page key saves as the reader's own, and Done stays on that page (LESE-439.1)", async () => {
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-draw-turns", { wordPosition: 0 });
+		const shown = () => (view ? pageArea(view)?.dataset.page : undefined);
+		const tool = (by: "prev" | "next") => {
+			const found = document.querySelector<HTMLButtonElement>(`[data-testid=draw-${by}-page]`);
+			if (!found) throw new Error(`no ${by} page tool`);
+			return found;
+		};
+		await click(view.getButton("Draw on pages"));
+		for (let i = 0; i < 5; i++) await flush();
+		nothingSaved();
+		const fingers = [100, 200].map((clientX, identifier) => ({
+			identifier,
+			clientX,
+			clientY: 200,
+		}));
+		const twoFingers = (type: string, touches: typeof fingers) =>
+			act(async () => {
+				const event = new Event(type, { bubbles: true });
+				Object.assign(event, { touches, changedTouches: fingers });
+				page(view as Rendered)?.dispatchEvent(event);
+			});
+		await twoFingers("touchstart", fingers);
+		await twoFingers("touchend", []);
+		expect(document.body.textContent, "two fingers do not pause").not.toMatch(/paused/i);
+		await click(tool("next"));
+		expect(shown()).toBe("2");
+		expect(
+			document.querySelector("[data-testid=page-view-turning]"),
+			"the page lies still at once for the next stroke",
+		).toBeNull();
+		expect(savedWords()).toEqual([WORDS_PER_PAGE]);
+		await pressKey("ArrowRight");
+		expect(shown()).toBe("3");
+		expect(tool("next").disabled).toBe(true);
+		await pressKey("ArrowRight");
+		expect(shown(), "no end page over the drawing").toBe("3");
+		await click(tool("prev"));
+		expect(savedWords()).toEqual([1, 2, 1].map((page) => page * WORDS_PER_PAGE));
+		expect(view.queryButton("Done"), "still drawing").not.toBeNull();
+		await click(view.getButton("Done"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(shown()).toBe("2");
+		expect(savedWords(), "Done itself saves nothing").toHaveLength(3);
+		expect(
+			db.markBookFinished,
+			"page 3 of a text PDF is its end, drawing or not",
+		).toHaveBeenCalledOnce();
 	});
 
 	it("C9k: fit Height and Original, Dark pages and more contrast keep the page and save no position", async () => {

@@ -1,8 +1,7 @@
-import type { PageMarkColor } from "@/services/db/schema";
 import {
-	MARK_COLORS,
 	MARK_UNITS,
 	type MarkShape,
+	markHex,
 	strokeWidthOf,
 } from "@/services/page-marks/mark-model";
 
@@ -68,10 +67,10 @@ export function rgbOf(hex: string): Rgb {
 	return { r: ((value >> 16) & 255) / 255, g: ((value >> 8) & 255) / 255, b: (value & 255) / 255 };
 }
 
-export const markRgb = (color: PageMarkColor) => rgbOf(MARK_COLORS[color]);
+export const markRgb = (color: string) => rgbOf(markHex(color));
 
 /** The tint a note's paper has on screen: `color-mix(in srgb, color 22%, white)`. */
-export function notePaperRgb(color: PageMarkColor): Rgb {
+export function notePaperRgb(color: string): Rgb {
 	const { r, g, b } = markRgb(color);
 	const mix = (channel: number) => channel * 0.22 + 0.78;
 	return { r: mix(r), g: mix(g), b: mix(b) };

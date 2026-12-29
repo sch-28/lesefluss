@@ -3,6 +3,7 @@ import type { DrawSurface } from "./draw-surface";
 import { HIT_PX, markAt, marksAt } from "./mark-hit";
 import {
 	type BoxKind,
+	type DrawTool,
 	MAX_STROKE_POINTS,
 	type MarkShape,
 	type PageMark,
@@ -167,13 +168,14 @@ const IDLE: ToolGesture = { take() {}, show() {}, end() {}, cancel() {} };
 /**
  * The press of the picked tool that begins at client point `first` on `surface`. A press while
  * a note is written keeps the note first; with the text or select tool it does nothing else.
+ * `tool` differs from the picked one for a pen turned to its eraser end.
  */
 export function beginGesture(
 	drawing: PageDrawing,
 	surface: DrawSurface,
 	first: Point,
+	tool: DrawTool = drawing.style.tool,
 ): ToolGesture {
-	const { tool } = drawing.style;
 	if (drawing.marks.note()) {
 		drawing.marks.closeNote();
 		if (tool === "text" || tool === "select") return IDLE;

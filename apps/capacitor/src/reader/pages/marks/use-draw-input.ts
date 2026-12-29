@@ -5,6 +5,9 @@ import { surfaceAt } from "./draw-surface";
 import { beginGesture, type ToolGesture } from "./mark-tools";
 import { useActiveDrawing } from "./page-drawing";
 
+/** The `button` a pen reports when it touches with its eraser end (Pointer Events). */
+const ERASER_BUTTON = 5;
+
 /**
  * The pointers of the pages inside `root` while drawing: who draws and who moves the view (see
  * `drawArbiter`), and the picked tool's press under way, shown once a frame and kept as it ends.
@@ -43,7 +46,10 @@ export function useDrawInput(root: RefObject<HTMLElement | null>): DrawArbiter |
 				const drawing = current.current;
 				const under = host ? surfaceAt(host, at) : null;
 				if (!under || !drawing) return false;
-				gesture = beginGesture(drawing, under, at);
+				const isEraserEnd = at.type === "pen" && at.button === ERASER_BUTTON;
+				gesture = beginGesture(drawing, under, at, isEraserEnd ? "eraser" : undefined);
+				// Live from the press on, so a key pressed before the first move turns no page under it.
+				drawing.marks.setLive({ page: under.page, shape: null, hides: new Set() });
 				return true;
 			},
 			extend: take,

@@ -22,6 +22,36 @@ import { isWheelStep, wheelZoom } from "../page-zoom-wheel";
 
 const frame: ZoomFrame = { base: { width: 300, height: 400 }, box: { width: 300, height: 500 } };
 
+describe("a page whose foot a bar covers (LESE-439)", () => {
+	const box = { width: 300, height: 500 };
+	const covered = (height: number, foot: number): ZoomFrame => ({
+		base: { width: 300, height },
+		box,
+		foot,
+	});
+
+	it("stays where it is while it clears the bar, and moves up no further than it must", () => {
+		expect(offsetOf(FIT_ZOOM, covered(400, 50))).toEqual({ x: 0, y: 50 });
+		expect(offsetOf(FIT_ZOOM, covered(400, 80))).toEqual({ x: 0, y: 20 });
+		expect(offsetOf(FIT_ZOOM, covered(480, 80))).toEqual({ x: 0, y: 0 });
+	});
+
+	it("pans until its foot is clear, zoomed or not", () => {
+		const down = { x: 0, y: 9999 };
+		for (const [height, zoom] of [
+			[480, 1],
+			[400, 2],
+		]) {
+			const at = panBy({ ...FIT_ZOOM, zoom }, covered(height, 80), down);
+			expect(offsetOf(at, covered(height, 80)).y + height * zoom).toBe(box.height - 80);
+			const spare = box.height - height * zoom;
+			expect(offsetOf(at, covered(height, 0)).y, "back once the bar is gone").toBe(
+				spare > 0 ? spare / 2 : spare,
+			);
+		}
+	});
+});
+
 describe("page zoom", () => {
 	it("a pinch zooms as the fingers spread, keeps the point between them under them, and pans as they move", () => {
 		const strip: ZoomFrame = {

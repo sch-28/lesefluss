@@ -102,7 +102,8 @@ export function PageChrome({
 	const shown = pageLabel(page, pageCount);
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
 	const drawing = usePageDrawing(book, fullscreen, pageComment, pageCount);
-	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
+	const pagesShown = { shown: spread ?? [page], count: pageCount, isScroll };
+	const turns = usePageTurns(view, drawing, appearance.volumeKeys, pagesShown, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpanOf, page, outline.rowsOf);
@@ -147,6 +148,7 @@ export function PageChrome({
 					bars={
 						<PageBars
 							drawing={drawing}
+							turns={turns}
 							hasText={hasText}
 							isWindowWide={isWindowWide}
 							hitBar={search.bar}
@@ -162,11 +164,18 @@ export function PageChrome({
 						/>
 					}
 				>
-					<PageHints book={book} drawing={drawing} pages={pages} shown={spread ?? [page]} />
+					<PageHints book={book} drawing={drawing} pages={pages} shown={pagesShown.shown} />
 					<PausableView pause={pause} isFree={!!view && !sheets.isAnyOpen && !drawing.isOn}>
 						<PageMenuHost bookmarkOf={bookmarks.ofPage}>{children}</PageMenuHost>
 					</PausableView>
-					{drawing.isOn && isWindowWide && <DrawRail drawing={drawing} hasText={hasText} />}
+					{drawing.isOn && isWindowWide && (
+						<DrawRail
+							drawing={drawing}
+							hasText={hasText}
+							turns={turns}
+							isRtl={direction === "rtl"}
+						/>
+					)}
 					{status}
 				</ChromeFrame>
 				{search.sheet}
