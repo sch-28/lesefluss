@@ -21,7 +21,6 @@ vi.mock("@/pages/reader/appearance-popover", () => ({
 		</div>
 	),
 }));
-vi.mock("@/pages/reader/bookmark-ribbon", () => ({ default: () => null }));
 vi.mock("../view-row", () => ({ useViewRow: () => null }));
 vi.mock("../page-look-rows", () => ({ usePageLookEntry: () => null }));
 vi.mock("../fit-row", () => ({
@@ -52,6 +51,7 @@ vi.mock("@/services/db/hooks", async (importOriginal) => {
 	};
 });
 
+const { actionList } = await import("../action-list");
 const { ReaderHeaderActions } = await import("../reader-header-actions");
 const { setPageLayout } = await import("@/services/page-layout");
 type HeaderProps = Parameters<typeof ReaderHeaderActions>[0];
@@ -73,12 +73,9 @@ afterEach(() => {
 async function rowsOf(book: Book) {
 	const props = {
 		book,
-		isReady: true,
 		words: null,
-		pageBookmark: null,
-		pageComment: null,
 		appearance: { isOpen: true, setOpen: () => {} },
-		fold: false,
+		actions: actionList(true, { appearance: { onSelect: () => {}, disabled: false } }),
 	} as unknown as HeaderProps;
 	view = await render(<ReaderHeaderActions {...props} />);
 	return [...view.container.querySelectorAll("[data-appearance-row]")].map((row) =>

@@ -141,7 +141,7 @@ export function RenderedBook({
 			progress={progress}
 			quickRsvp={mini}
 			footer={chapter.footer}
-			seriesNav={chapter.headerNav}
+			chapterNav={chapter.headerNav}
 			glossary={taps.glossary}
 			searchRef={searchRef}
 			jumpSearchRef={jumpSearchRef}

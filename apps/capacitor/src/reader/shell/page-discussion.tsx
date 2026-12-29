@@ -72,7 +72,7 @@ type Input = {
 
 // The page's surface button that opened the composer is gone once placing ends.
 function backToCommentButton(event: Event) {
-	const button = document.querySelector<HTMLElement>("[data-page-comment-button]");
+	const button = document.querySelector<HTMLElement>("[data-reader-action=comment]");
 	if (!button) return;
 	event.preventDefault();
 	button.focus();

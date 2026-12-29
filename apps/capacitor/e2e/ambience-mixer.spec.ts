@@ -35,11 +35,7 @@ async function openWithEngine(page: Page) {
 }
 
 async function openMixer(page: Page) {
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page
-		.getByRole("menuitem", { name: "Ambient sound", exact: true })
-		.or(page.getByRole("dialog").getByRole("button", { name: "Ambient sound", exact: true }))
-		.click();
+	await reader.pickAction(page, "Ambient sound");
 	await settled(page);
 }
 

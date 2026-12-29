@@ -215,12 +215,7 @@ describe("a book of pages in the reader", () => {
 
 	it("jumps to a contents entry's page without saving; browsing, the bar's row shows and header back asks first", async () => {
 		view = await openPageBook("scan-jump");
-		await click(view.getButton("More actions"));
-		const contents = [...document.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Contents"),
-		);
-		if (!contents) throw new Error("no Contents in the menu");
-		await click(contents);
+		await click(view.getButton("Contents and annotations"));
 		const entry = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Plates"),
 		);
@@ -294,12 +289,7 @@ describe("a book of pages in the reader", () => {
 				},
 			},
 		);
-		await click(view.getButton("More actions"));
-		const contents = [...document.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Contents"),
-		);
-		if (!contents) throw new Error("no Contents in the menu");
-		await click(contents);
+		await click(view.getButton("Contents and annotations"));
 		const titles = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
 		expect(titles.some((t) => t.includes("Opening"))).toBe(true);
 		expect(titles.some((t) => t.includes("Finale"))).toBe(true);

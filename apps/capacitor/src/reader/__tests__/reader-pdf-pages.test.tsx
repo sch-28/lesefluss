@@ -291,7 +291,7 @@ describe("a PDF's pages in the reader", () => {
 		expect(page(view)?.dataset.status).toBe("drawn");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Printed Report");
 		expect(view.queryButton("Appearance")).not.toBeNull();
-		expect(view.queryButton(/Listen|RSVP|Search/)).toBeNull();
+		expect(view.queryButton(/Listen|RSVP/)).toBeNull();
 		expect(view.queryButton("Bookmark")?.title).toBe("Bookmark here (B)");
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		nothingSaved();
@@ -951,8 +951,7 @@ describe("going to a page, the page slider and zoom", () => {
 		const isResting = () => bar()?.classList.contains("reader-progress-bar--resting");
 		expect(isResting()).toBe(true);
 		expect(heading()).toBe("A Printed Report");
-		await click(view.getButton("More actions"));
-		await click(buttonWith("Contents and annotations") as HTMLElement);
+		await click(view.getButton("Contents and annotations"));
 		await click(buttonWith("Findings") as HTMLElement);
 		for (let i = 0; i < 10; i++) await flush();
 		const row = view.container.querySelector("[data-testid=browse-bar]");
@@ -975,16 +974,12 @@ describe("going to a page, the page slider and zoom", () => {
 			{ title: "Findings", startWord: 3 * WORDS_PER_PAGE + 40 },
 		]);
 		view = await openPdf("pdf-contents", { wordPosition: WORDS_PER_PAGE });
-		const menuItem = async (label: string) => {
-			await click(view?.getButton("More actions") as HTMLElement);
-			return buttonWith(label);
-		};
 		const chapter = async (title: string) => {
-			await click((await menuItem("Contents and annotations")) as HTMLElement);
+			await click(view?.getButton("Contents and annotations") as HTMLElement);
 			await click(buttonWith(title) as HTMLElement);
 			for (let i = 0; i < 10; i++) await flush();
 		};
-		await click((await menuItem("Contents and annotations")) as HTMLElement);
+		await click(view?.getButton("Contents and annotations") as HTMLElement);
 		expect(buttonWith("Foreword")?.textContent).toBe("ForewordPage 1");
 		expect(buttonWith("Findings")?.textContent).toBe("FindingsPage 4");
 		await click(buttonWith("Findings") as HTMLElement);
@@ -1015,8 +1010,7 @@ describe("going to a page, the page slider and zoom", () => {
 			{ ...highlight, endWord: highlight.startWord + 2, color: "blue", text: "a marked line" },
 		] as never);
 		view = await openPdf("pdf-notes", { wordPosition: WORDS_PER_PAGE });
-		await click(view.getButton("More actions"));
-		await click(buttonWith("Contents and annotations") as HTMLElement);
+		await click(view.getButton("Contents and annotations"));
 		expect(buttonWith("Glossary")).toBeUndefined();
 		await click(buttonWith("Highlights") as HTMLElement);
 		await click(buttonWith("a marked line") as HTMLElement);
@@ -1035,9 +1029,7 @@ describe("going to a page, the page slider and zoom", () => {
 		maps.built = new Promise(() => {});
 		db.getBookChapters.mockResolvedValue([{ title: "Foreword", startWord: 300 }]);
 		view = await openPdf("pdf-contents-unmapped");
-		await click(view.getButton("More actions"));
-		expect(buttonWith("Book details")).toBeDefined();
-		expect(buttonWith("Contents")).toBeUndefined();
+		expect(view.getButton("Contents and annotations").disabled, "its place is held").toBe(true);
 		expect(db.getBookChapters).not.toHaveBeenCalled();
 	});
 

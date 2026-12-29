@@ -70,7 +70,7 @@ export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 	if (!session || !outline || !isLayoutKnown)
 		return (
 			<>
-				<LoadingHeader book={book} />
+				<LoadingHeader book={book} hasComment={!!discussion.header} />
 				<ReaderAnnouncer />
 			</>
 		);
@@ -92,7 +92,7 @@ export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 				direction={isScroll ? "ltr" : direction}
 				spread={spread}
 				spreadWidthPx={layout.spreadWidthPx}
-				pageComment={file.pages ? discussion.header : null}
+				pageComment={discussion.header && { ...discussion.header, isReady: !!file.pages }}
 				isScroll={isScroll}
 				pause={pause}
 			>

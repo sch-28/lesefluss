@@ -70,6 +70,14 @@ async function openMore(page: Page, item?: string): Promise<void> {
 		.click();
 }
 
+/** The action's header icon, or its ⋯ entry where the row has no room for it (every row up to 3.1.0's 49144329). */
+async function pickAction(page: Page, name: string): Promise<void> {
+	await button(page, "More actions").waitFor({ timeout: TIMEOUT });
+	const icon = page.locator("header").getByRole("button", { name, exact: true });
+	if (await icon.isVisible()) await icon.click();
+	else await openMore(page, name);
+}
+
 async function openAppearance(page: Page): Promise<void> {
 	await button(page, "Appearance").click();
 	await visible(page, ".appearance-popover-content");
@@ -204,7 +212,7 @@ async function saveMix(page: Page): Promise<void> {
 }
 
 async function browseToChapter(page: Page): Promise<void> {
-	await openMore(page, "Contents and annotations");
+	await pickAction(page, "Contents and annotations");
 	await page
 		.getByRole("dialog")
 		.getByRole("button", { name: "Chapter III" })
@@ -323,9 +331,7 @@ async function startDrawing(page: Page): Promise<void> {
 }
 
 async function startListening(page: Page): Promise<void> {
-	const listen = button(page, "Listen");
-	if (await listen.isVisible()) await listen.click();
-	else await openMore(page, "Listen");
+	await pickAction(page, "Listen");
 	await button(page, "Pause listening").first().waitFor({ timeout: TIMEOUT });
 	await moreMenu(page).waitFor({ state: "detached", timeout: TIMEOUT });
 }
@@ -333,7 +339,7 @@ async function startListening(page: Page): Promise<void> {
 const drawingsList = (page: Page) => page.getByTestId("drawings-page").first();
 
 async function openDrawings(page: Page): Promise<void> {
-	await openMore(page, "Contents and annotations");
+	await pickAction(page, "Contents and annotations");
 	const tab = page.getByRole("dialog").getByRole("radio", { name: /^Drawings/ });
 	const has = await tab.waitFor({ timeout: 3_000 }).then(
 		() => true,
@@ -352,7 +358,7 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-contents",
 		act: async (page) => {
-			await openMore(page, "Contents and annotations");
+			await pickAction(page, "Contents and annotations");
 			await page
 				.getByRole("dialog")
 				.getByRole("heading", { name: "Contents and annotations" })
@@ -362,7 +368,7 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-search",
 		act: async (page) => {
-			await openMore(page, "Search in book");
+			await pickAction(page, "Search in book");
 			const input = page.getByPlaceholder("Search in book…");
 			// The sheet focuses its input late; a fill before that ends with the query selected or not.
 			await input.waitFor({ timeout: TIMEOUT });

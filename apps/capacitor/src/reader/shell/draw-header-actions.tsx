@@ -1,33 +1,12 @@
 import { Button } from "@lesefluss/ui/button";
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { Check, Eye, EyeOff, Pen } from "lucide-react";
+import { Check, Eye, EyeOff } from "lucide-react";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { UndoRedo } from "./undo-redo";
 
 const WINDOW = { current: document.documentElement };
-
-/** The header's pen: it turns the pages into a surface to draw on. */
-export function DrawStartButton({
-	drawing,
-	disabled,
-}: {
-	drawing: PageDrawing;
-	disabled: boolean;
-}) {
-	return (
-		<IconButton
-			aria-label="Draw on pages"
-			title="Draw on pages"
-			disabled={disabled}
-			onClick={drawing.start}
-			data-testid="draw-start"
-		>
-			<Pen aria-hidden />
-		</IconButton>
-	);
-}
 
 export function DoneButton({ drawing }: { drawing: PageDrawing }) {
 	return (

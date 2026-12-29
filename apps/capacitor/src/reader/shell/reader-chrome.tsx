@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import type { ChapterNav } from "@/pages/reader/chapter-buttons";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import type { Book } from "@/services/db/schema";
@@ -42,7 +43,7 @@ type Props = {
 	hostRef: RefObject<HTMLElement | null>;
 	/** Below the progress bar. */
 	footer: ReactNode;
-	seriesNav: ReactNode;
+	chapterNav: ChapterNav | null;
 	progress: ProgressExtras;
 	quickRsvp: { isAttached: boolean; open: () => void };
 	glossary: GlossaryInput;
@@ -161,7 +162,7 @@ export function ReaderChrome({
 						onContents={() => sheets.open("annotations")}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
-						seriesNav={props.seriesNav}
+						chapterNav={props.chapterNav}
 						onBack={browse.ask}
 					/>
 				}

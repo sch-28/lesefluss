@@ -5,6 +5,7 @@ import { activeCommands } from "@/commands/registry";
 import { PIANO_PIECES } from "@/services/ambience/pieces";
 import { click, render } from "@/test/render";
 import type { PageDrawing } from "../../pages/marks/page-drawing";
+import type { ReaderAction } from "../action-list";
 
 const row = vi.hoisted(() => ({
 	listeners: new Set<() => void>(),
@@ -67,10 +68,10 @@ vi.mock("@/components/app-shell/page-header", () => ({
 vi.mock("../reader-menu", () => ({ ReaderMenu: () => null }));
 vi.mock("../draw-header-actions", () => ({ DrawHeaderActions: () => null }));
 vi.mock("../reader-header-actions", async () => {
-	const { AmbienceButton } = await import("../ambience-button");
+	const { ActionButton } = await import("../action-button");
 	return {
-		ReaderHeaderActions: ({ fold }: { fold: { isNarrow: boolean } }) =>
-			fold.isNarrow ? null : <AmbienceButton />,
+		ReaderHeaderActions: ({ actions }: { actions: ReaderAction[] }) =>
+			actions.map((action) => <ActionButton key={action.id} action={action} />),
 	};
 });
 
@@ -270,7 +271,7 @@ describe("ambient sound in the reader", () => {
 		expect(view.queryButton("Ambient sound, on")).toBeNull();
 		expect(room()).toBeNull();
 
-		row.headerPx = 390;
+		row.headerPx = 320;
 		await view.rerender(ui(false));
 		expect(room()).not.toBeNull();
 		await view.rerender(ui(true));

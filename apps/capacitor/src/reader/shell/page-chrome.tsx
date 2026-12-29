@@ -135,14 +135,14 @@ export function PageChrome({
 							columnPx={headerColumn}
 							isReady={!!view}
 							words={null}
-							onSearch={search.onSearch}
+							onSearch={searchSource ? search.onSearch : undefined}
 							onContents={hasSheet ? () => sheets.open("annotations") : null}
 							pageBookmark={bookmarks}
 							pageComment={pageComment}
 							drawing={drawing}
 							appearance={sheets.appearance}
 							fullscreen={fullscreen}
-							seriesNav={null}
+							chapterNav={null}
 							onBack={browse.ask}
 						/>
 					}

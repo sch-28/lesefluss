@@ -178,19 +178,8 @@ async function expectNearTop(page: Page, word: number, message: string) {
 	expect(word - top, message).toBeLessThan(PARAGRAPH_WORDS);
 }
 
-async function openMenu(page: Page) {
-	await page.getByRole("button", { name: "More actions" }).click();
-	await expect(page.getByRole("menu")).toBeVisible();
-}
-
-async function pickMenu(page: Page, name: string) {
-	await openMenu(page);
-	await page.getByRole("menuitem", { name, exact: true }).click();
-	await expect(page.getByRole("menu")).toBeHidden();
-}
-
 async function contentsJump(page: Page, chapter: string) {
-	await pickMenu(page, "Contents and annotations");
+	await reader.openContents(page);
 	await page.getByRole("button", { name: chapter }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await rest(page);
@@ -293,7 +282,7 @@ test.describe("reader flows", () => {
 		const { bookId } = await importBook(page);
 		const read = await readOn(page, bookId);
 
-		await pickMenu(page, "Search in book");
+		await reader.openSearch(page);
 		await page.getByPlaceholder("Search in book…").fill("q271");
 		await page.getByRole("dialog").getByRole("button").filter({ hasText: "q271" }).first().click();
 		const hits = page.getByRole("toolbar", { name: "Search hits" });
@@ -313,22 +302,17 @@ test.describe("reader flows", () => {
 		expect(await dbWord(page, bookId), "a search hit is a preview").toBe(read);
 	});
 
-	test("a bookmark toggles from the menu and moves nothing", async ({ page }) => {
+	test("a bookmark toggles from ⋯ and moves nothing", async ({ page }) => {
 		test.setTimeout(120_000);
 		const { bookId } = await importBook(page);
 		const read = await readOn(page, bookId);
 		const requests = await saveRequests(page);
 
-		await pickMenu(page, "Bookmark here");
+		await reader.pickAction(page, "Bookmark here");
 		await expect
 			.poll(() => bookmarkWords(page, bookId), "the bookmark is stored at the word read")
 			.toEqual([read]);
-		await openMenu(page);
-		await expect(page.getByRole("menuitem", { name: "Remove bookmark here" })).toBeVisible();
-		await page.getByRole("menuitem", { name: "Remove bookmark here" }).click();
-		await openMenu(page);
-		await expect(page.getByRole("menuitem", { name: "Bookmark here", exact: true })).toBeVisible();
-		await page.keyboard.press("Escape");
+		await reader.pickAction(page, "Remove bookmark here");
 		await expect
 			.poll(() => bookmarkWords(page, bookId), {
 				message: "removing it deletes it once its Undo toast ends",

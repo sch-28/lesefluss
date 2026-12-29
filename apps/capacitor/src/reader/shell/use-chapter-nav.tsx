@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useChapterAutoAdvance } from "@/pages/reader/chapter-auto-advance";
-import { ChapterButtons } from "@/pages/reader/chapter-buttons";
+import type { ChapterNav } from "@/pages/reader/chapter-buttons";
 import { NextChapterFooter } from "@/pages/reader/next-chapter-footer";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
@@ -17,7 +17,7 @@ const MIN_CHAPTER_WORDS = 32;
  * A web serial's chapters: each is its own book with
  * its own position, and the reader moves on by opening the next one. Settling
  * on the last word or RSVP running out moves on by itself; at the end of the
- * chapter the reading bar offers previous and next, and the header always does.
+ * chapter the reading bar offers previous and next.
  * Any other book's end offers Mark as finished and the next one in its ordered collection.
  */
 export function useChapterNav(
@@ -78,14 +78,8 @@ export function useChapterNav(
 	) : (
 		endOffer
 	);
-	const headerNav = isSerial ? (
-		<ChapterButtons
-			hasPrev={hasPrev}
-			hasNext={hasNext}
-			onPrev={() => void tryRetreat()}
-			onNext={next}
-		/>
-	) : null;
+	const onPrev = () => void tryRetreat();
+	const headerNav: ChapterNav | null = isSerial ? { hasPrev, hasNext, onPrev, onNext: next } : null;
 	const onRsvpFinished = useCallback(() => {
 		finish.byReading();
 		return tryAdvance();

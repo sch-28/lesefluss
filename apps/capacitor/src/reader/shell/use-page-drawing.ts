@@ -4,7 +4,7 @@ import type { Book } from "@/services/db/schema";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { useDrawingState } from "../pages/marks/use-drawing-state";
 import { onSuspend } from "./on-suspend";
-import type { PageCommentControl } from "./page-comment-button";
+import type { PageCommentControl } from "./reader-header";
 import { toldSteps } from "./told-steps";
 import { useDrawingKeys } from "./use-drawing-keys";
 import { usePageLook } from "./use-page-look";

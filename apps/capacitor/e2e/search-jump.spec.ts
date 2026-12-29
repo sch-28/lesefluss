@@ -46,8 +46,7 @@ test.describe("on a phone", () => {
 		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(reader.selectionToolbar(page)).toBeVisible();
 
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("button", { name: "Search in book" }).click();
+		await reader.openSearch(page);
 		const phrase = "Chapter 2 sixth";
 		await page.getByPlaceholder("Search in book…").fill(phrase);
 		await page.getByTestId("search-result").filter({ hasText: phrase }).first().click();

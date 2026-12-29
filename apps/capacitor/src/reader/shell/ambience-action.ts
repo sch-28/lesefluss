@@ -1,5 +1,3 @@
-import { IconButton } from "@lesefluss/ui/icon-button";
-import { AudioWaveform } from "lucide-react";
 import { useContext, useLayoutEffect } from "react";
 import { statusLine } from "@/components/ambience/mixer-status";
 import {
@@ -9,24 +7,20 @@ import {
 } from "@/services/ambience/use-ambience";
 import { AmbienceContext } from "./ambience-context";
 
-/** Opens the mixer from a header with room; the ⋯ menu has it at every width. */
-export function AmbienceButton() {
+/** Opens the mixer. Its name says whether a mix is heard, or why a started one is not; null outside a reader. */
+export function useAmbienceAction() {
 	const context = useContext(AmbienceContext);
 	const isHeard = useHeardLayers().length > 0;
 	const playback = { ...useSavedAmbience(), ...useAmbienceState() };
 	if (!context) return null;
 	const silence = playback.isRunning ? `. ${statusLine(playback).text}` : "";
-	const label = `Ambient sound${isHeard ? ", on" : silence}`;
-	return (
-		<IconButton
-			aria-label={label}
-			title={label}
-			className={isHeard ? "text-primary" : undefined}
-			onClick={context.openMixer}
-		>
-			<AudioWaveform />
-		</IconButton>
-	);
+	return {
+		label: `Ambient sound${isHeard ? ", on" : silence}`,
+		menuLabel: "Ambient sound",
+		isActive: isHeard,
+		onSelect: context.openMixer,
+		disabled: false,
+	};
 }
 
 /** The reader's header says whether its row has room for the ambience button. */

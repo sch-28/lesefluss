@@ -194,12 +194,11 @@ const hitStatus = (r: Rendered) =>
 describe("the reader's features", () => {
 	it("shows search, contents, appearance, bookmark and the progress bar once the book is ready", async () => {
 		view = await openReady();
-		for (const name of ["Appearance", "Bookmark"]) expect(view.getButton(name), name).toBeTruthy();
+		for (const name of ["Appearance", "Bookmark", "Search in book", "Contents and annotations"])
+			expect(view.getButton(name).disabled, name).toBe(false);
 		expect(
 			view.container.querySelector("[role=slider][aria-label='Reading progress']"),
 		).not.toBeNull();
-		for (const name of ["Search in book", "Contents and annotations"])
-			expect(await menuItem(view, name), name).toBeTruthy();
 	});
 
 	it("shows the time left after the percent and the chapter's below it", async () => {
@@ -232,9 +231,9 @@ describe("the reader's features", () => {
 		inHeader.includes(name) || inMenu.includes(name === "Bookmark" ? "Bookmark here" : name);
 
 	it.each([
-		[390, 32, ["Appearance", "More actions"]],
-		[360, 16, ["Appearance", "Switch to RSVP reader", "More actions"]],
-	])("at %ipx with %ipx text keeps the title and every action, the rest in ⋯ (LESE-236)", async (px, remPx, header) => {
+		[390, 32, ["Switch to RSVP reader", "Appearance", "More actions"]],
+		[360, 16, ["Contents and annotations", "Switch to RSVP reader", "Appearance", "More actions"]],
+	])("at %ipx with %ipx text names the book and keeps every action, the rest in ⋯ (LESE-236)", async (px, remPx, header) => {
 		readerWidth.px = px;
 		document.documentElement.style.fontSize = `${remPx}px`;
 		try {
@@ -463,7 +462,7 @@ describe("the reader's features", () => {
 
 	it("Mark as finished while browsing at the end saves the end as the place and ends the browse (LESE-414.1)", async () => {
 		view = await openReady();
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
 		if (!field) throw new Error("no percent field");
 		await act(async () => {
@@ -601,7 +600,6 @@ describe("the reader's features", () => {
 			view = await openReady();
 			await click(await menuItem(view, "Fullscreen"));
 			expect(request).toHaveBeenCalledTimes(1);
-			expect(await menuItem(view, "Leave fullscreen")).toBeTruthy();
 			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
 			const header = () => view?.container.querySelector("[data-testid=fullscreen-header]");
 			expect(header()?.className, "the header lies over the text, out of sight").toContain(
@@ -657,7 +655,7 @@ describe("the reader's features", () => {
 		view = await openReady();
 		expect(view.container.querySelectorAll(".reader-bookmark-tick")).toHaveLength(1);
 		expect(view.text()).not.toContain("p2w6");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Bookmarks/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Marked"),
@@ -684,7 +682,7 @@ describe("the reader's features", () => {
 		] as never);
 		view = await openReady();
 		expect(view.text()).not.toContain("p2w6");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Glossary/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("p2w6"),
@@ -702,7 +700,7 @@ describe("the reader's features", () => {
 	it("goes to a typed percent from the contents sheet as a preview, the saved place kept until Read here", async () => {
 		view = await openReady();
 		expect(view.text()).not.toContain("p3w0");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
 		if (!field) throw new Error("no percent field");
 		await act(async () => {
@@ -818,7 +816,7 @@ describe("the reader's features", () => {
 		);
 		await settle();
 		expect(document.activeElement, "after a search hit").toBe(viewport);
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		fromMenu();
 		await click(view.getButton(/^Bookmarks/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
@@ -827,7 +825,7 @@ describe("the reader's features", () => {
 		await click(row as HTMLButtonElement);
 		await settle();
 		expect(document.activeElement, "after a bookmark jump").toBe(viewport);
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		fromMenu();
 		await click(view.getButton(/^Glossary/));
 		const entry = [...document.querySelectorAll("button")].find((b) =>
@@ -841,7 +839,7 @@ describe("the reader's features", () => {
 
 	it("adds a glossary entry from the annotations sheet as a draft in the entry sheet", async () => {
 		view = await openReady();
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Glossary/));
 		expect(
 			view.getButton("Add glossary entry").classList.contains("fixed"),

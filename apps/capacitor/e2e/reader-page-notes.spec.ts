@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { editor, marksOf, openPages, shownPage } from "./helpers/pdf-pages";
 import { emulateTextZoom } from "./helpers/text-zoom";
+import { reader } from "./page-objects/reader";
 import { PHONE } from "./position/fixtures";
 
 /** Text notes and strokes by touch on a PDF's page, whole and with its margins cropped (LESE-432). */
@@ -182,7 +183,7 @@ for (const { width, factor } of [
 		await page.setViewportSize({ width, height: PHONE.height });
 		await emulateTextZoom(page, factor);
 		await openPages(page, { cropMargins: false });
-		await page.getByTestId("draw-start").tap();
+		await reader.pickAction(page, "Draw on pages");
 		// "Rectangle" is the widest tool name the dock shows.
 		await pickTool(page, "rect");
 		const buttons = page.getByTestId("draw-dock").getByRole("button");
@@ -329,8 +330,7 @@ test("the Drawings list deletes a page's drawings with Undo, and from the text i
 	const shown = page.getByTestId("reader-pages");
 	const live = async () => (await marksOf(page, bookId)).map((mark) => `${mark.page} ${mark.kind}`);
 	const openList = async () => {
-		await page.getByRole("button", { name: "More actions" }).tap();
-		await page.getByText("Contents and annotations").first().tap();
+		await reader.openContents(page);
 		await page.getByRole("radio", { name: /^Drawings/ }).tap();
 	};
 	const row = page.getByTestId("drawings-page");

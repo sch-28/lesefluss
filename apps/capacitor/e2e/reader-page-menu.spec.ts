@@ -237,9 +237,9 @@ test.describe("by touch", () => {
 			"aria-label",
 			"Page 1 of 6",
 		);
-		const bookmark = page.getByRole("button", { name: "Bookmark", exact: true });
-		const header = await bookmark.boundingBox();
-		if (!header) throw new Error("no bookmark button");
+		const draw = page.getByTestId("draw-start");
+		const header = await draw.boundingBox();
+		if (!header) throw new Error("no draw button");
 		await openByHold(page, cdp, first);
 		await touch(cdp, "touchStart", [
 			{ x: header.x + header.width / 2, y: header.y + header.height / 2 },
@@ -247,7 +247,7 @@ test.describe("by touch", () => {
 		await expect(menu(page)).toHaveCount(0);
 		await touch(cdp, "touchEnd");
 		await page.waitForTimeout(400);
-		await expect(bookmark, "the lift taps nothing").toHaveAttribute("aria-pressed", "false");
+		await expect(draw, "the lift taps nothing").toBeVisible();
 		expect(await saveRequests(page)).toBe(saves);
 
 		await openByHold(page, cdp, first);
@@ -347,7 +347,11 @@ test.describe("by touch", () => {
 		await openPages(page, { cropMargins: false });
 		const cdp = await page.context().newCDPSession(page);
 		// Linking the pages to their text ends a selection made before it is done.
-		await expect(page.getByRole("button", { name: "Bookmark" })).toBeEnabled();
+		await page.getByRole("button", { name: "More actions" }).tap();
+		const sheet = page.getByRole("dialog");
+		await expect(sheet.getByRole("button", { name: "Bookmark here" })).toBeEnabled();
+		await page.keyboard.press("Escape");
+		await expect(sheet).toHaveCount(0);
 		await longPress(page, cdp, await spot(page, 0.42, 0.4));
 		const selection = page.getByRole("toolbar", { name: "Selection" });
 		await expect(selection).toBeVisible();
