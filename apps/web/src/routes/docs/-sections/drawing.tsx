@@ -38,9 +38,10 @@ function Content() {
 			<h4 className="font-semibold text-foreground">Finding, hiding and exporting</h4>
 			<ul className="list-inside list-disc space-y-2 text-sm">
 				<li>
-					The reader's menu, <strong className="text-foreground">Contents and annotations</strong>,
-					has a <strong className="text-foreground">Drawings</strong> tab with every page you drew
-					on. Tap one to go there, or delete its drawings.
+					<strong className="text-foreground">Contents and annotations</strong>, in the reader's
+					header or its <strong className="text-foreground">⋯</strong> menu, has a{" "}
+					<strong className="text-foreground">Drawings</strong> tab with every page you drew on. Tap
+					one to go there, or delete its drawings.
 				</li>
 				<li>
 					<strong className="text-foreground">Hide drawings</strong> there, or in the header while

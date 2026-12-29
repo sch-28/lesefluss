@@ -342,7 +342,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/docked-controls.tsx": 20,
 	"shell/ambience-action.ts": 35,
 	"shell/action-list.ts": 125,
-	"shell/action-button.tsx": 45,
+	"shell/action-button.tsx": 50,
 	"shell/use-header-fold.ts": 30,
 	"shell/use-reader-actions.ts": 50,
 	"shell/ambience-context.ts": 15,

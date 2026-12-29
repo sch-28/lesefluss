@@ -4,7 +4,6 @@ import {
 	ChevronLeft,
 	ChevronRight,
 	ExternalLink,
-	Headphones,
 	Maximize,
 	Minimize,
 	Settings2,
@@ -16,14 +15,20 @@ import { type ReaderMenuItem, ReaderMoreMenu } from "@/pages/reader/more-menu";
 import { externalSourceUrl } from "@/services/catalog/client";
 import { queryHooks } from "@/services/db/hooks";
 import { providerLabel } from "@/services/serial-scrapers";
-import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { bookTitle } from "@/utils/entry-title";
 import { openLink } from "@/utils/open-link";
 import type { ReaderAction } from "./action-list";
+import { autoScrollItems } from "./auto-scroll-controls";
 import type { HeaderProps } from "./reader-header";
-import { wordMenuItems } from "./word-actions";
+import { quickRsvpItems } from "./word-actions";
 
 const when = (condition: boolean, item: ReaderMenuItem) => (condition ? [item] : []);
+
+/** One list of the groups that have items, each after the first under a rule. */
+const grouped = (groups: ReaderMenuItem[][]) =>
+	groups
+		.filter((group) => group.length > 0)
+		.flatMap(([first, ...rest], i) => [{ ...first, separated: i > 0 }, ...rest]);
 
 type Props = Pick<HeaderProps, "book" | "isReady" | "words" | "fullscreen"> & {
 	/** What the header has no room for, in list order. */
@@ -35,7 +40,7 @@ type Props = Pick<HeaderProps, "book" | "isReady" | "words" | "fullscreen"> & {
 };
 
 const menuItemOf = ({ icon, ...action }: ReaderAction): ReaderMenuItem => ({
-	label: action.menuLabel ?? action.hint ?? action.label,
+	label: action.hint ?? action.label,
 	icon: icon ?? undefined,
 	commandId: action.commandId,
 	onSelect: action.onSelect,
@@ -63,21 +68,18 @@ export function ReaderMenu({
 		book.chapterSourceUrl ??
 		book.sourceUrl ??
 		(book.catalogId ? externalSourceUrl(book.catalogId) : null);
-	const items: ReaderMenuItem[] = [
-		...actions.map(menuItemOf),
-		...(chapterNav ? chapterItems(chapterNav) : []),
-		...(words ? wordMenuItems(words, !isReady) : []),
+	const header = [...actions.map(menuItemOf), ...(chapterNav ? chapterItems(chapterNav) : [])];
+	const reading = [
+		...(words ? autoScrollItems(words.playback.autoScroll, !isReady) : []),
 		...when(!!fullscreen && !hasLeaveIcon, {
 			label: fullscreen?.isOn ? "Leave fullscreen" : "Fullscreen",
 			icon: fullscreen?.isOn ? Minimize : Maximize,
 			commandId: "reader.fullscreen",
 			onSelect: () => fullscreen?.toggle(),
 		}),
-		...when(IS_READ_ALOUD_SUPPORTED && !!words, {
-			label: "Listen settings",
-			icon: Headphones,
-			onSelect: () => void router.navigate({ href: "/tabs/settings/read-aloud" }),
-		}),
+		...(words ? quickRsvpItems(words.quickRsvp, !isReady) : []),
+	];
+	const about = [
 		...when(!!sourceUrl, {
 			label: `Open on ${series ? providerLabel(series.provider) : "website"}`,
 			icon: ExternalLink,
@@ -88,12 +90,13 @@ export function ReaderMenu({
 			icon: BookText,
 			onSelect: () => void router.navigate({ href: `/tabs/library/book/${book.id}` }),
 		},
-		...when(!!manageBook, {
-			label: "Manage book…",
-			icon: Settings2,
-			separated: true,
-			onSelect: () => manageBook?.(book),
-		}),
 	];
-	return <ReaderMoreMenu title={bookTitle(book)} items={items} />;
+	const manage = when(!!manageBook, {
+		label: "Manage book…",
+		icon: Settings2,
+		onSelect: () => manageBook?.(book),
+	});
+	return (
+		<ReaderMoreMenu title={bookTitle(book)} items={grouped([header, reading, about, manage])} />
+	);
 }

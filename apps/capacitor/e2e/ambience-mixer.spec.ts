@@ -35,7 +35,7 @@ async function openWithEngine(page: Page) {
 }
 
 async function openMixer(page: Page) {
-	await reader.pickAction(page, "Ambient sound");
+	await reader.openAmbience(page);
 	await settled(page);
 }
 
@@ -185,6 +185,50 @@ test.describe("on a phone", () => {
 		});
 	}
 
+	test("starting and stopping sound moves no text and no reading position (LESE-440.4)", async ({
+		page,
+	}) => {
+		await openInReader(page);
+		await page.keyboard.press("Escape");
+		await expect(mixer(page)).toHaveCount(0);
+		const text = page.getByTestId("reader-text");
+		const lines = () =>
+			text.evaluate((el) => {
+				const { x, y, width, height } = el.getBoundingClientRect();
+				const room = el.closest(".reader-nav-room") ?? document.querySelector(".reader-nav-room");
+				return {
+					box: [x, y, width, height],
+					scroll: [...document.querySelectorAll("*")]
+						.map((node) => node.scrollTop)
+						.filter((top) => top > 0),
+					room: room && getComputedStyle(room).paddingBottom,
+				};
+			});
+		await reader.wheel(page, 900);
+		await reader.waitPastJumpGuard(page);
+		const saves = () => page.evaluate(() => window.__lesefluss_e2e_saveRequests ?? 0);
+		const before = await lines();
+		const savedBefore = await saves();
+		expect(before.scroll.length).toBeGreaterThan(0);
+		await expect(reader.ambienceIcon(page)).toHaveCount(0);
+
+		await openMixer(page);
+		await sound(page, "rain").click();
+		await page.keyboard.press("Escape");
+		await expect(mixer(page)).toHaveCount(0);
+		await expect(reader.ambienceIcon(page)).toHaveAccessibleName("Ambient sound, on: Rain");
+		await expect(page.locator(".reader-ambience-room")).toHaveCount(0);
+		expect(await lines()).toEqual(before);
+
+		await reader.ambienceIcon(page).tap();
+		await page.getByRole("button", STOP).click();
+		await page.keyboard.press("Escape");
+		await expect(mixer(page)).toHaveCount(0);
+		await expect(reader.ambienceIcon(page)).toHaveCount(0);
+		expect(await lines()).toEqual(before);
+		expect(await saves()).toBe(savedBefore);
+	});
+
 	test("reopened, the row of mixes starts at its left", async ({ page }) => {
 		await stubPiano(page);
 		await openInReader(page);
@@ -257,12 +301,12 @@ test("the mixer says why a started mix is silent, in one line that moves nothing
 			},
 			[name, value] as const,
 		);
-	const onHeader = page.getByRole("button", { name: "Ambient sound, on" });
+	const onHeader = page.getByRole("button", { name: /^Ambient sound, on/ });
 	await drive("setWaitingForTap", true);
 	await expect(status(page)).toHaveText("Silent until you tap anywhere");
 	await expect(onHeader).toHaveCount(0);
 	await expect(
-		page.locator('header button[aria-label="Ambient sound. Silent until you tap anywhere"]'),
+		page.locator('header button[aria-label="Ambient sound: Rain. Silent until you tap anywhere"]'),
 	).toHaveCount(1);
 	expect(await top()).toBe(before);
 	await drive("setWaitingForTap", false);
@@ -275,6 +319,22 @@ test("the mixer says why a started mix is silent, in one line that moves nothing
 	await mixer(page).getByRole("slider", { name: "Volume", exact: true }).press("Home");
 	await expect(status(page)).toHaveText("Silent: the volume is at 0");
 	expect(await top()).toBe(before);
+});
+
+test("in fullscreen without the header a cue says sound is on (LESE-440.4)", async ({ page }) => {
+	await openInReader(page);
+	await sound(page, "rain").click();
+	await page.keyboard.press("Escape");
+	await expect(mixer(page)).toHaveCount(0);
+	const cue = page.getByRole("button", { name: "Ambient sound is on. Open mixer: Rain" });
+	await expect(cue).toHaveCount(0);
+	await page.keyboard.press("f");
+	await expect(page.getByTestId("fullscreen-header")).not.toBeInViewport();
+	await expect(cue).toBeVisible();
+	await cue.click();
+	await expect(mixer(page)).toBeVisible();
+	await page.getByRole("button", STOP).click();
+	await expect(cue).toHaveCount(0);
 });
 
 test("with the start switch off a book opens silent, and Start plays the kept mix", async ({
@@ -586,9 +646,7 @@ test.describe("the piano pieces", () => {
 		await playPiece(page, 0);
 		await page.keyboard.press("Escape");
 		await expect(mixer(page)).toHaveCount(0);
-		await expect(page.getByRole("button", { name: /^Ambient sound is on/ })).toHaveText(
-			"Ambient sound is on. Open mixer: Piano",
-		);
+		await expect(reader.ambienceIcon(page)).toHaveAccessibleName("Ambient sound, on: Piano");
 		catalog.set({ pieces: ["serve", "missing", "serve"] });
 		const failure = page.getByText("Piano pieces: couldn't download");
 		await expect(failure).toBeVisible();

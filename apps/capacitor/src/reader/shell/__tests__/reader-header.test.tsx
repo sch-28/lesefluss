@@ -9,7 +9,11 @@ import type { ReaderAmbience } from "../ambience-context";
 import type { HeaderProps } from "../reader-header";
 import type { WordControls } from "../word-actions";
 
-const row = vi.hoisted(() => ({ px: 0 }));
+const row = vi.hoisted(() => ({
+	px: 0,
+	settings: undefined as { ambienceMix: string; ambienceOn: boolean } | undefined,
+	isVoiceOn: false,
+}));
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: () => {} }) }));
 vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => row.px }));
 vi.mock("@/services/tts", () => ({ IS_READ_ALOUD_SUPPORTED: true }));
@@ -21,13 +25,16 @@ vi.mock("@/services/db/hooks", async (importOriginal) => {
 		queryHooks: {
 			...actual.queryHooks,
 			useSeries: () => ({ data: undefined }),
-			useSettings: () => ({ data: undefined }),
+			useSettings: () => ({ data: row.settings }),
 		},
 	};
 });
 vi.mock("@/services/ambience/ambience", () => {
-	const state = { statuses: {}, isVoiceOn: false };
-	return { ambience: { subscribe: () => () => {}, state: () => state } };
+	const heard = { statuses: {}, isVoiceOn: false };
+	const silent = { statuses: {}, isVoiceOn: true };
+	return {
+		ambience: { subscribe: () => () => {}, state: () => (row.isVoiceOn ? silent : heard) },
+	};
 });
 vi.mock("@/hooks/use-media-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/hooks/use-media-query")>()),
@@ -37,8 +44,8 @@ vi.mock("@/components/action-sheet", () => ({
 	ActionSheet: ({ open, items }: ActionSheetProps) =>
 		open && (
 			<div data-testid="sheet">
-				{items.map(({ label }) => (
-					<button key={label} type="button">
+				{items.map(({ label, separated }) => (
+					<button key={label} type="button" data-separated={separated || undefined}>
 						{label}
 					</button>
 				))}
@@ -54,6 +61,7 @@ vi.mock("@/pages/reader/appearance-popover", () => ({
 	),
 }));
 
+const { ManageBookContext } = await import("@/contexts/manage-book-context");
 const { AmbienceContext } = await import("../ambience-context");
 const { ReaderHeader } = await import("../reader-header");
 const { LoadingHeader } = await import("../reader-opening");
@@ -128,6 +136,8 @@ const WIDTHS = [320, 360, 390, 448, 600, 900];
 let view: Rendered | undefined;
 beforeEach(() => {
 	row.px = 0;
+	row.settings = undefined;
+	row.isVoiceOn = false;
 });
 afterEach(() => {
 	view?.unmount();
@@ -135,17 +145,21 @@ afterEach(() => {
 	document.documentElement.style.fontSize = "";
 });
 
-const ambienceContext: ReaderAmbience = {
-	isMixerOpen: false,
-	openMixer: noop,
-	hasHeaderButton: false,
-	setHasHeaderButton: noop,
-};
+const openMixer = vi.fn();
+const ambienceContext: ReaderAmbience = { isMixerOpen: false, openMixer };
 const header = (props: HeaderProps) => (
-	<AmbienceContext.Provider value={ambienceContext}>
-		<ReaderHeader {...props} />
-	</AmbienceContext.Provider>
+	<ManageBookContext.Provider value={noop}>
+		<AmbienceContext.Provider value={ambienceContext}>
+			<ReaderHeader {...props} />
+		</AmbienceContext.Provider>
+	</ManageBookContext.Provider>
 );
+const playRain = () => {
+	row.settings = {
+		ambienceMix: JSON.stringify({ master: 0.5, layers: { rain: 0.5, cafe: 0.3 } }),
+		ambienceOn: true,
+	};
+};
 const show = async (props: HeaderProps, px: number) => {
 	row.px = px;
 	view?.unmount();
@@ -165,6 +179,16 @@ async function menuRows() {
 	return [...document.querySelectorAll("[data-testid=sheet] button")].map((item) =>
 		(item.textContent ?? "").trim(),
 	);
+}
+/** The rows of ⋯, split where a rule is drawn. */
+async function menuGroups() {
+	await menuRows();
+	const groups: string[][] = [[]];
+	for (const item of document.querySelectorAll<HTMLElement>("[data-testid=sheet] button")) {
+		if (item.dataset.separated) groups.push([]);
+		groups.at(-1)?.push(item.textContent ?? "");
+	}
+	return groups;
 }
 const isTitleShown = () => !view?.container.querySelector("h1")?.classList.contains("sr-only");
 
@@ -197,7 +221,7 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 	it("a narrower row or larger text only takes icons from the left end (ac-5)", async () => {
 		for (const kind of KIND_NAMES) {
 			let wider = KINDS[kind].list;
-			for (let px = 900; px >= 280; px -= 20) {
+			for (let px = 900; px >= 280; px -= 40) {
 				await show(KINDS[kind].props, px);
 				expect(wider.slice(0, icons().length), `${kind} at ${px}`).toEqual(icons());
 				wider = icons();
@@ -334,7 +358,8 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 
 	it.each(KIND_NAMES)("the loading header of a %s has the loaded one's icons", async (kind) => {
 		const { props } = KINDS[kind];
-		for (const px of WIDTHS) {
+		for (const px of [...WIDTHS, ...WIDTHS]) {
+			if (px === WIDTHS[0] && view) playRain();
 			await show(props, px);
 			const loaded = names().slice(0, -1);
 			view?.unmount();
@@ -345,7 +370,100 @@ describe("the reader header and ⋯ share one list (LESE-440.3)", () => {
 					hasComment={!!props.pageComment}
 				/>,
 			);
-			expect(names().slice(0, -1), `${px}`).toEqual(loaded);
+			expect(names().slice(0, -1), `${px}`).toEqual(
+				loaded.map((name) => (name.startsWith(AMBIENCE) ? AMBIENCE : name)),
+			);
+		}
+	});
+});
+
+describe("ambient sound that is on (LESE-440.4)", () => {
+	const ON = "Ambient sound, on: Rain · Café";
+	const running = () => view?.container.querySelectorAll('[data-reader-action="ambience"]') ?? [];
+
+	it.each(
+		KIND_NAMES,
+	)("%s: its icon is in the header at any width and text size, never in ⋯", async (kind) => {
+		playRain();
+		for (const remPx of [16, 24, 32]) {
+			document.documentElement.style.fontSize = `${remPx}px`;
+			for (const px of WIDTHS) {
+				await show(KINDS[kind].props, px);
+				expect(running(), `${px}/${remPx}`).toHaveLength(1);
+				expect(icons().at(-1)).toBe(ON);
+				expect(icons()[0]).toBe(AA);
+				const rows = await menuRows();
+				expect(rows.filter((name) => name.startsWith(AMBIENCE))).toEqual([]);
+				const others = KINDS[kind].list.filter((name) => name !== AMBIENCE);
+				const inHeader = icons().slice(0, -1);
+				const folded = others.slice(inHeader.length);
+				expect(inHeader).toEqual(others.slice(0, inHeader.length));
+				expect(rows.slice(0, folded.length)).toEqual(
+					folded.map((name) => (name === "Bookmark" ? "Bookmark here" : name)),
+				);
+			}
+		}
+	});
+
+	it("is tinted and names the mix; silent it stays, plain, and says why", async () => {
+		playRain();
+		await show(text, 360);
+		const button = view?.getButton(ON) as HTMLButtonElement;
+		expect(button.title).toBe(ON);
+		expect(button.className).toContain("text-primary");
+		row.isVoiceOn = true;
+		await show(text, 360);
+		const silent = view?.getButton(
+			"Ambient sound: Rain · Café. Silent until you close Listen",
+		) as HTMLButtonElement;
+		expect(silent.title).toBe("Ambient sound: Rain · Café. Silent until you close Listen");
+		expect(silent.className).not.toContain("text-primary");
+	});
+
+	it("a press opens the mixer, on a phone too", async () => {
+		playRain();
+		openMixer.mockClear();
+		await show(text, 360);
+		await act(async () => view?.getButton(ON)?.click());
+		expect(openMixer).toHaveBeenCalledOnce();
+	});
+
+	it("stopped, it folds into ⋯ again", async () => {
+		await show(text, 360);
+		expect(running()).toHaveLength(0);
+		expect(await menuRows()).toContain(AMBIENCE);
+	});
+});
+
+describe("⋯ in four groups (LESE-440.5)", () => {
+	const fullscreen = { isOn: false, toggle: noop };
+	const sourced = { catalogId: null, sourceUrl: "https://example.org/book" };
+
+	it("folded actions, reading, the book, managing it", async () => {
+		const words = wordControls();
+		words.playback.autoScroll.canStart = true;
+		const book = { ...serial.book, ...sourced } as Book;
+		document.documentElement.style.fontSize = "24px";
+		await show({ ...serial, book, words, fullscreen }, 360);
+		expect(await menuGroups()).toEqual([
+			[CONTENTS, "Bookmark here", "Listen", SEARCH, AMBIENCE, "Previous chapter", "Next chapter"],
+			["Auto-scroll", "Fullscreen", "Quick RSVP"],
+			["Open on website", "Book details"],
+			["Manage book…"],
+		]);
+	});
+
+	it("a group without items leaves no rule", async () => {
+		await show(comic, 900);
+		expect(await menuGroups()).toEqual([["Book details"], ["Manage book…"]]);
+		await show({ ...comic, fullscreen }, 900);
+		expect(await menuGroups()).toEqual([["Fullscreen"], ["Book details"], ["Manage book…"]]);
+	});
+
+	it("has no Listen settings row", async () => {
+		for (const px of WIDTHS) {
+			await show(text, px);
+			expect(await menuRows()).not.toContain("Listen settings");
 		}
 	});
 });

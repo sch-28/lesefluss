@@ -54,4 +54,23 @@ describe("ReaderMoreMenu", () => {
 			"Search in bookreader.search",
 		);
 	});
+
+	it.each([
+		[false, "hr"],
+		[true, '[role="separator"]'],
+	])("draws the same rules between groups (mouse: %s)", async (isMouse, rule) => {
+		isFinePointer = isMouse;
+		const [search, details] = items();
+		view = await render(
+			<ReaderMoreMenu title="Middlemarch" items={[search, { ...details, separated: true }]} />,
+		);
+		const trigger = view.getButton("More actions");
+		if (isMouse)
+			trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+		else await click(trigger);
+		await flush();
+		const rules = document.querySelectorAll(rule);
+		expect(rules).toHaveLength(1);
+		expect(rules[0].nextElementSibling?.textContent).toBe("Book details");
+	});
 });

@@ -48,7 +48,7 @@ export const changelog: ChangelogEntry[] = [
 		changes: [
 			"Mix up to five recorded sounds with noise and piano, each at its own volume, and save the mixes you like",
 			"Once it is on, it plays while you read and starts with your book; a switch in Settings turns that off",
-			"In a book, open it from the menu at the top right; it keeps silent while you listen",
+			"In a book, open it from the header or its ⋯ menu; it keeps silent while you listen",
 			"Piano pieces download when you ask for them and then play offline",
 			"Your mixes sync; whether sound plays stays with each device",
 		],

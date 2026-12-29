@@ -616,6 +616,15 @@ const SPECS: ReaderSpec[] = [
 		opened: pagesOpened,
 	},
 	{
+		id: "reader-new-pdf-more",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: (page) => openMore(page),
+	},
+	{
 		id: "reader-new-pdf-draw",
 		book: "pdf",
 		since: PDF_PAGES_AND_SHOW_ROW,

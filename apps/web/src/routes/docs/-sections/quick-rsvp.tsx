@@ -18,7 +18,7 @@ function Content() {
 			<h4 className="font-semibold text-foreground">Opening it</h4>
 			<ul className="list-inside list-disc space-y-2 text-sm">
 				<li>
-					While reading, open the <strong className="text-foreground">⋮</strong> menu and pick{" "}
+					While reading, open the <strong className="text-foreground">⋯</strong> menu and pick{" "}
 					<strong className="text-foreground">Quick RSVP</strong>.
 				</li>
 				<li>

@@ -1,5 +1,7 @@
-import { useContext, useLayoutEffect } from "react";
+import { ambienceLayers } from "@lesefluss/core";
+import { useContext } from "react";
 import { statusLine } from "@/components/ambience/mixer-status";
+import { mixLabel } from "@/components/ambience/sounds";
 import {
 	useAmbienceState,
 	useHeardLayers,
@@ -7,27 +9,21 @@ import {
 } from "@/services/ambience/use-ambience";
 import { AmbienceContext } from "./ambience-context";
 
-/** Opens the mixer. Its name says whether a mix is heard, or why a started one is not; null outside a reader. */
+/** Opens the mixer. A started mix is in its name, with why it is not heard; null outside a reader. */
 export function useAmbienceAction() {
 	const context = useContext(AmbienceContext);
-	const isHeard = useHeardLayers().length > 0;
+	const heard = useHeardLayers();
 	const playback = { ...useSavedAmbience(), ...useAmbienceState() };
 	if (!context) return null;
-	const silence = playback.isRunning ? `. ${statusLine(playback).text}` : "";
+	const { isRunning, mix } = playback;
+	const isHeard = heard.length > 0;
+	const silent = () => `: ${mixLabel(ambienceLayers(mix))}. ${statusLine(playback).text}`;
+	const state = isHeard ? `, on: ${mixLabel(heard)}` : isRunning ? silent() : "";
 	return {
-		label: `Ambient sound${isHeard ? ", on" : silence}`,
-		menuLabel: "Ambient sound",
+		label: `Ambient sound${state}`,
 		isActive: isHeard,
+		isPinned: isRunning,
 		onSelect: context.openMixer,
 		disabled: false,
 	};
-}
-
-/** The reader's header says whether its row has room for the ambience button. */
-export function useAmbienceButtonRoom(hasRoom: boolean) {
-	const setHasRoom = useContext(AmbienceContext)?.setHasHeaderButton;
-	useLayoutEffect(() => {
-		setHasRoom?.(hasRoom);
-		return () => setHasRoom?.(false);
-	}, [setHasRoom, hasRoom]);
 }

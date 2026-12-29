@@ -18,8 +18,6 @@ export type ReaderAction = {
 	label: string;
 	/** What a press does now, for the tooltip and the ⋯ row, where `label` only names the control. */
 	hint?: string;
-	/** The ⋯ row's name, where the control's also says its state. */
-	menuLabel?: string;
 	/** Null for Aa, whose glyph is text. */
 	icon: LucideIcon | null;
 	commandId?: string;
@@ -30,6 +28,8 @@ export type ReaderAction = {
 	isPressed?: boolean;
 	/** Not offered now, but its place is kept so the icons beside it stay. */
 	isHeld?: boolean;
+	/** Stays in the header at any width. */
+	isPinned?: boolean;
 	testId?: string;
 };
 
@@ -89,6 +89,7 @@ export function loadingActions(book: {
 	isPages: boolean;
 	hasComment: boolean;
 	hasSearch: boolean;
+	isAmbienceOn: boolean;
 }) {
 	const held: ActionState = { onSelect: noop, disabled: true };
 	return actionList(book.isPages, {
@@ -100,7 +101,7 @@ export function loadingActions(book: {
 		bookmark: held,
 		listen: IS_READ_ALOUD_SUPPORTED ? held : null,
 		search: book.hasSearch ? held : null,
-		ambience: held,
+		ambience: { ...held, isPinned: book.isAmbienceOn },
 	});
 }
 
@@ -112,8 +113,10 @@ export function essentialCount(actions: readonly ReaderAction[]): number {
 /** The header's icons from left to right, and the rows ⋯ takes. The first action sits beside ⋯,
  *  so a wider row adds icons on the left and moves none. */
 export function splitActions(actions: readonly ReaderAction[], { shown }: HeaderFold) {
+	const folding = actions.filter(({ isPinned }) => !isPinned);
+	const pinned = actions.filter(({ isPinned }) => isPinned);
 	return {
-		inHeader: actions.slice(0, shown).reverse(),
-		inMenu: actions.slice(shown).filter(({ isHeld }) => !isHeld),
+		inHeader: [...folding.slice(0, shown), ...pinned].reverse(),
+		inMenu: folding.slice(shown).filter(({ isHeld }) => !isHeld),
 	};
 }

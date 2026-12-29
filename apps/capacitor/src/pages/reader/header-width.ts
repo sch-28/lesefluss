@@ -9,7 +9,7 @@ type HeaderRow = {
 	/** 0 until measured. */
 	widthPx: number;
 	remPx: number;
-	/** How many actions the list has. */
+	/** How many actions the list has, without a pinned one. */
 	count: number;
 	/** The first actions of the list, which stay while the row can hold them; the title gives way first. */
 	essential: number;
@@ -17,6 +17,8 @@ type HeaderRow = {
 	hasArrows: boolean;
 	/** More icons the row holds beside the list's, as Leave fullscreen. */
 	extraIcons: number;
+	/** An action that stays at any width: ambient sound while it is on. */
+	hasPinned?: boolean;
 };
 
 export type HeaderFold = {
@@ -33,7 +35,8 @@ export type HeaderFold = {
 export function readerHeaderFold(row: HeaderRow): HeaderFold {
 	const { count, essential, hasArrows } = row;
 	if (row.widthPx <= 0) return { shown: count, isTitleHidden: false, hasArrows, hasExtras: true };
-	const rowRem = row.widthPx / row.remPx - FRAME_REM;
+	const pinnedRem = row.hasPinned ? PITCH_REM : 0;
+	const rowRem = row.widthPx / row.remPx - FRAME_REM - pinnedRem;
 	const besideExtrasRem = rowRem - row.extraIcons * PITCH_REM;
 	const hasExtras = besideExtrasRem >= essential * PITCH_REM;
 	const freeRem = hasExtras ? besideExtrasRem : rowRem;

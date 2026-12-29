@@ -40,6 +40,27 @@ for (const width of [360, 390]) {
 	});
 }
 
+test.describe("a low window on a phone", () => {
+	test.use({ viewport: { width: 390, height: 480 }, hasTouch: true, isMobile: true });
+
+	test("a finger scrolls the ⋯ sheet to its last row (LESE-440.5)", async ({ page }) => {
+		await openOnNewReader(page);
+		await page.getByRole("button", { name: "More actions" }).tap();
+		const sheet = page.getByRole("dialog");
+		const last = sheet.getByRole("button", { name: "Manage book…" });
+		// A trial tap waits until the sheet has stopped moving.
+		await sheet.getByRole("button").first().tap({ trial: true });
+		await expect(last).not.toBeInViewport();
+		const cdp = await page.context().newCDPSession(page);
+		const at = (y: number) => [{ x: 195, y }];
+		await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(440) });
+		for (let y = 420; y >= 140; y -= 20)
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(y) });
+		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await expect(last).toBeInViewport({ ratio: 1 });
+	});
+});
+
 /** The pills keep a gap to the row's top border as below them, not touching it (LESE-350). */
 async function expectPillsClear(strip: Locator) {
 	const gaps = await strip.evaluate((row) => {

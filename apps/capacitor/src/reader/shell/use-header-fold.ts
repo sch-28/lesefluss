@@ -12,12 +12,14 @@ export function useHeaderFold(
 	hasArrows: boolean,
 	extraIcons = 0,
 ): HeaderFold {
+	const pinned = actions.filter(({ isPinned }) => isPinned).length;
 	return readerHeaderFold({
 		widthPx: headerRowWidthPx(useElementWidth(ref), columnPx),
 		remPx: useRemPx(ref),
-		count: actions.length,
+		count: actions.length - pinned,
 		essential: essentialCount(actions),
 		hasArrows,
 		extraIcons,
+		hasPinned: pinned > 0,
 	});
 }

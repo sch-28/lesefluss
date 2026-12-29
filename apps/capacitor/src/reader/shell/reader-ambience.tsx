@@ -19,7 +19,6 @@ const KEYWORDS = [
 /** The mixer and its palette commands, for every kind of book. */
 export function ReaderAmbience({ children }: { children: ReactNode }) {
 	const [isMixerOpen, setMixerOpen] = useState(false);
-	const [hasHeaderButton, setHasHeaderButton] = useState(false);
 	const { isRunning, mix } = useSavedAmbience();
 	const { start, stop } = useStartStop();
 	useStopWhenUnplugged();
@@ -45,13 +44,8 @@ export function ReaderAmbience({ children }: { children: ReactNode }) {
 		},
 	]);
 	const value = useMemo(
-		() => ({
-			isMixerOpen,
-			openMixer: () => setMixerOpen(true),
-			hasHeaderButton,
-			setHasHeaderButton,
-		}),
-		[isMixerOpen, hasHeaderButton],
+		() => ({ isMixerOpen, openMixer: () => setMixerOpen(true) }),
+		[isMixerOpen],
 	);
 	return (
 		<AmbienceContext.Provider value={value}>

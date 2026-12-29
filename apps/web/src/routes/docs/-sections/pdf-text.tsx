@@ -25,8 +25,9 @@ function Content() {
 
 			<h4 className="font-semibold text-foreground">Searching the book</h4>
 			<p className="text-sm">
-				<strong className="text-foreground">Search in book</strong> in the reader's menu finds words
-				on the pages and marks them where they are printed.
+				<strong className="text-foreground">Search in book</strong> in the reader's header or its{" "}
+				<strong className="text-foreground">⋯</strong> menu finds words on the pages and marks them
+				where they are printed.
 			</p>
 
 			<h4 className="font-semibold text-foreground">Scanned PDFs</h4>

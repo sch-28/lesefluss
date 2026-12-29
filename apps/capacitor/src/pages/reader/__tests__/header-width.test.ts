@@ -67,20 +67,52 @@ describe("readerHeaderFold (LESE-440.3)", () => {
 		expect(fold(480, row)).toMatchObject({ shown: 2, hasExtras: true });
 	});
 
+	it.each([
+		[320, 16, { shown: 2, isTitleHidden: true }],
+		[360, 16, { shown: 2, isTitleHidden: false }],
+		[448, 16, { shown: 3, isTitleHidden: false }],
+		[600, 16, { shown: ALL - 1, isTitleHidden: false }],
+		[360, 24, { shown: 2, isTitleHidden: true }],
+		[320, 24, { shown: 1, isTitleHidden: true }],
+	])("a pinned icon at %ipx with %ipx text takes one more place (LESE-440.4)", (widthPx, remPx, expected) => {
+		expect(fold(widthPx, { remPx, count: ALL - 1, hasPinned: true })).toMatchObject(expected);
+	});
+
+	it("a pinned icon that had its place takes no other icon away", () => {
+		for (let widthPx = 320; widthPx <= 1000; widthPx += 1) {
+			const off = shown(widthPx);
+			const on = shown(widthPx, { count: ALL - 1, hasPinned: true });
+			expect(on, `${widthPx}`).toBe(Math.max(off - 1, 2));
+		}
+	});
+
 	it("never holds more icons than fit, nor fewer in a wider row", () => {
 		for (const remPx of [12, 16, 22, 24, 32]) {
 			for (const hasArrows of [false, true]) {
 				for (const essential of [2, 3]) {
-					for (const extraIcons of [0, 1]) {
+					for (const [extraIcons, pinned] of [
+						[0, 0],
+						[1, 0],
+						[0, 1],
+						[1, 1],
+					]) {
 						let last = 0;
 						for (let widthPx = 320; widthPx <= 1000; widthPx += 1) {
-							const row = fold(widthPx, { remPx, hasArrows, essential, extraIcons });
+							const row = fold(widthPx, {
+								remPx,
+								hasArrows,
+								essential,
+								extraIcons,
+								hasPinned: pinned > 0,
+							});
 							// Padding and Back, ⋯ with their gaps, then one gap more for each further part.
 							const icons =
-								2 + (row.hasExtras ? extraIcons : 0) + row.shown + (row.hasArrows ? 2 : 0);
+								2 + pinned + (row.hasExtras ? extraIcons : 0) + row.shown + (row.hasArrows ? 2 : 0);
 							const titleRem = row.isTitleHidden ? 0 : 7.5;
 							const usedRem = 0.5 + icons * 2.75 + icons * 0.125 + titleRem;
-							expect(usedRem * remPx, `${widthPx}/${remPx}`).toBeLessThanOrEqual(widthPx);
+							// Aa and the pinned icon alone may be wider than the row: they shrink (action-button.tsx).
+							if (pinned === 0 || row.shown > 1)
+								expect(usedRem * remPx, `${widthPx}/${remPx}`).toBeLessThanOrEqual(widthPx);
 							expect(row.shown, `${widthPx}/${remPx}`).toBeGreaterThanOrEqual(Math.max(1, last));
 							last = row.shown;
 						}

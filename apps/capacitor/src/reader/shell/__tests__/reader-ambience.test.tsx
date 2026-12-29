@@ -111,7 +111,7 @@ describe("ambient sound in the reader", () => {
 		play({ rain: 0.5, cafe: 0.3 });
 		const view = await render(
 			<ReaderAmbience>
-				<AmbienceCue isHeaderHidden={false} />
+				<AmbienceCue isHeaderHidden />
 			</ReaderAmbience>,
 		);
 		const cue = view.getButton(CUE);
@@ -155,7 +155,7 @@ describe("ambient sound in the reader", () => {
 		const ui = () => (
 			<ReaderAmbience>
 				<ChromeFrame
-					fullscreen={null}
+					fullscreen={{ hidesHeader: true } as ComponentProps<typeof ChromeFrame>["fullscreen"]}
 					header={null}
 					canRest
 					columnPx={600}
@@ -177,10 +177,10 @@ describe("ambient sound in the reader", () => {
 		expect(view.container.querySelector(".reader-ambience-room")).toBe(room);
 	});
 
-	it("no cue while off, with an empty mix, or where the header has room for a button", async () => {
+	it("no cue while off, with an empty mix, or beside the header", async () => {
 		const ui = (
 			<ReaderAmbience>
-				<AmbienceCue isHeaderHidden={false} />
+				<AmbienceCue isHeaderHidden />
 			</ReaderAmbience>
 		);
 		const view = await render(ui);
@@ -188,7 +188,7 @@ describe("ambient sound in the reader", () => {
 		play({});
 		await view.rerender(
 			<ReaderAmbience>
-				<AmbienceCue isHeaderHidden={false} />
+				<AmbienceCue isHeaderHidden />
 			</ReaderAmbience>,
 		);
 		expect(view.queryButton(CUE)).toBeNull();
@@ -200,7 +200,7 @@ describe("ambient sound in the reader", () => {
 			</ReaderAmbience>,
 		);
 		expect(view.queryButton(CUE)).toBeNull();
-		expect(view.getButton("Ambient sound, on").className).toContain("text-primary");
+		expect(view.getButton("Ambient sound, on: Rain").className).toContain("text-primary");
 	});
 
 	it("the frame itself brings the cue when fullscreen hides the header", async () => {
@@ -235,7 +235,7 @@ describe("ambient sound in the reader", () => {
 			</ReaderAmbience>,
 		);
 		expect(view.queryButton(CUE)).toBeNull();
-		expect(view.queryButton("Ambient sound, on")).toBeNull();
+		expect(view.queryButton(/^Ambient sound, on/)).toBeNull();
 	});
 
 	it.each([
@@ -253,29 +253,29 @@ describe("ambient sound in the reader", () => {
 				<Header />
 			</ReaderAmbience>,
 		);
-		expect(view.getButton(`Ambient sound. ${reason}`).title).toBe(`Ambient sound. ${reason}`);
+		const name = `Ambient sound: Rain. ${reason}`;
+		expect(view.getButton(name).title).toBe(name);
 	});
 
-	it("starting Draw brings no cue row where the header has room, and keeps it on a narrow one", async () => {
-		play({ rain: 0.5 });
+	it("beside the header the text keeps its room at any width, drawing or not (LESE-440.4 ac-3)", async () => {
 		const ui = (isDrawing: boolean) => (
 			<ReaderAmbience>
 				<Header isDrawing={isDrawing} />
 				<AmbienceCue isHeaderHidden={false} />
 			</ReaderAmbience>
 		);
-		const view = await render(ui(false));
-		const room = () => view.container.querySelector(".reader-ambience-room");
-		expect(room()).toBeNull();
-		await view.rerender(ui(true));
-		expect(view.queryButton("Ambient sound, on")).toBeNull();
-		expect(room()).toBeNull();
-
-		row.headerPx = 320;
-		await view.rerender(ui(false));
-		expect(room()).not.toBeNull();
-		await view.rerender(ui(true));
-		expect(room()).not.toBeNull();
+		play({ rain: 0.5 });
+		for (const px of [320, 390, 600]) {
+			row.headerPx = px;
+			const view = await render(ui(false));
+			const room = () => view.container.querySelector(".reader-ambience-room");
+			expect(room()).toBeNull();
+			expect(view.queryButton("Ambient sound, on: Rain")).not.toBeNull();
+			await view.rerender(ui(true));
+			expect(room()).toBeNull();
+			expect(view.queryButton(/^Ambient sound/)).toBeNull();
+			view.unmount();
+		}
 	});
 
 	it("the button says on only while something is heard, the cue only what is", async () => {
@@ -286,12 +286,14 @@ describe("ambient sound in the reader", () => {
 		);
 		play({ rain: 0.5, cafe: 0.3 });
 		const view = await render(ui());
-		const isMarked = () => view.queryButton("Ambient sound, on") !== null;
+		const isMarked = () => view.queryButton("Ambient sound, on: Rain · Café") !== null;
 		expect(isMarked()).toBe(true);
 		row.audio = { statuses: {}, isVoiceOn: true };
 		await view.rerender(ui());
 		expect(isMarked()).toBe(false);
-		expect(view.getButton(/^Ambient sound\. /).className).not.toContain("text-primary");
+		expect(view.getButton(/^Ambient sound: Rain · Café\. Silent/).className).not.toContain(
+			"text-primary",
+		);
 		row.audio = { statuses: { rain: "failed", cafe: "needs-connection" }, isVoiceOn: false };
 		await view.rerender(ui());
 		expect(isMarked()).toBe(false);
@@ -305,7 +307,7 @@ describe("ambient sound in the reader", () => {
 		row.audio = { statuses: { rain: "failed", cafe: "playing" }, isVoiceOn: false };
 		const narrow = await render(
 			<ReaderAmbience>
-				<AmbienceCue isHeaderHidden={false} />
+				<AmbienceCue isHeaderHidden />
 			</ReaderAmbience>,
 		);
 		expect(narrow.getButton(CUE).textContent).toMatch(/: Café$/);
@@ -313,7 +315,7 @@ describe("ambient sound in the reader", () => {
 		row.audio = { statuses: {}, isVoiceOn: false };
 		const quiet = await render(
 			<ReaderAmbience>
-				<AmbienceCue isHeaderHidden={false} />
+				<AmbienceCue isHeaderHidden />
 			</ReaderAmbience>,
 		);
 		expect(quiet.getButton(CUE).textContent).toMatch(/: Café · Rain$/);

@@ -22,6 +22,8 @@ export interface ActionSheetItem {
 	onSelect: () => void;
 	destructive?: boolean;
 	disabled?: boolean;
+	/** Starts a new group: a rule above it, unless it is the first item. */
+	separated?: boolean;
 }
 
 export interface ActionSheetProps {
@@ -68,9 +70,10 @@ if (typeof window !== "undefined") {
 	);
 }
 
-/** Destructive items form their own group after the working ones; a rule sets it apart. */
-function startsDangerGroup(items: readonly ActionSheetItem[], index: number): boolean {
-	return !!items[index].destructive && index > 0 && !items[index - 1].destructive;
+/** Destructive items form their own group after the working ones, whether the caller says so or not. */
+function startsGroup(items: readonly ActionSheetItem[], index: number): boolean {
+	const { separated, destructive } = items[index];
+	return index > 0 && (!!separated || (!!destructive && !items[index - 1].destructive));
 }
 
 function isRecent(press: Press): boolean {
@@ -184,7 +187,7 @@ const AnchoredActionMenu: React.FC<ActionSheetProps & { anchor: Anchor }> = ({
 			{items.map((item, i) => {
 				const Icon = item.icon;
 				return [
-					startsDangerGroup(items, i) && <DropdownMenuSeparator key={`${item.label}-rule`} />,
+					startsGroup(items, i) && <DropdownMenuSeparator key={`${item.label}-rule`} />,
 					<DropdownMenuItem
 						key={item.label}
 						disabled={item.disabled}
@@ -216,11 +219,11 @@ const ActionDrawer: React.FC<ActionSheetProps> = ({ open, onOpenChange, title, i
 						<DrawerTitle className="truncate">{title}</DrawerTitle>
 					</DrawerHeader>
 				)}
-				<div className="flex flex-col p-2">
+				<div className="flex min-h-0 flex-col overflow-y-auto p-2">
 					{items.map((item, i) => {
 						const Icon = item.icon;
 						return [
-							startsDangerGroup(items, i) && (
+							startsGroup(items, i) && (
 								<hr key={`${item.label}-rule`} className="my-1 border-border border-t" />
 							),
 							<button
@@ -229,7 +232,7 @@ const ActionDrawer: React.FC<ActionSheetProps> = ({ open, onOpenChange, title, i
 								disabled={item.disabled}
 								onClick={() => handleSelect(item)}
 								className={cn(
-									"flex min-h-12 items-center gap-3 rounded-md px-3 py-2 text-left text-base transition-colors hover:bg-muted disabled:opacity-50",
+									"flex min-h-12 shrink-0 items-center gap-3 rounded-md px-3 py-2 text-left text-base transition-colors hover:bg-muted disabled:opacity-50",
 									item.destructive ? "text-destructive" : "text-foreground",
 								)}
 							>

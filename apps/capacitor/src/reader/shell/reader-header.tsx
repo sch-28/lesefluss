@@ -6,7 +6,6 @@ import type { Book } from "@/services/db/schema";
 import { bookTitle } from "@/utils/entry-title";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { splitActions } from "./action-list";
-import { useAmbienceButtonRoom } from "./ambience-action";
 import { DrawHeaderActions } from "./draw-header-actions";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
@@ -50,7 +49,6 @@ export function ReaderHeader(props: HeaderProps) {
 	const fold = useHeaderFold(ref, columnPx, actions, !!chapterNav, isFullscreen ? 1 : 0);
 	const { inHeader, inMenu } = splitActions(actions, fold);
 	const hasLeaveIcon = isFullscreen && fold.hasExtras;
-	useAmbienceButtonRoom(inHeader.some(({ id }) => id === "ambience"));
 	return (
 		<PageHeader
 			ref={ref}

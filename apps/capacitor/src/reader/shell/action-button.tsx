@@ -1,4 +1,5 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
+import { cn } from "@lesefluss/ui/utils";
 import type { Ref } from "react";
 import { withKey } from "@/commands/keys";
 import { useCommandKey } from "@/commands/registry";
@@ -17,6 +18,7 @@ export function ActionButton({
 	const key = useCommandKey(action.commandId ?? "");
 	const { label, icon: Icon, isPressed } = action;
 	if (action.isHeld) return <span aria-hidden className="size-11 shrink-0" />;
+	// Shrinks only where Aa and a pinned icon are wider than the row: a small phone at 200% text.
 	return (
 		<IconButton
 			ref={ref}
@@ -25,7 +27,7 @@ export function ActionButton({
 			aria-pressed={isPressed}
 			aria-expanded={isExpanded}
 			disabled={action.disabled}
-			className={action.isActive ? "text-primary" : undefined}
+			className={cn("min-w-0 shrink", action.isActive && "text-primary")}
 			onClick={action.onSelect}
 			data-testid={action.testId}
 			data-reader-action={action.id}

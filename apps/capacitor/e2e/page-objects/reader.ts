@@ -294,6 +294,15 @@ export const reader = {
 		await expect(page.getByRole("menu")).toBeHidden();
 	},
 
+	/** Ambient sound's icon, which says in its name what plays; it is in every header while sound is on. */
+	ambienceIcon: (page: Page) => page.locator('header [data-reader-action="ambience"]'),
+
+	openAmbience: async (page: Page) => {
+		await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+		if (await reader.ambienceIcon(page).isVisible()) return reader.ambienceIcon(page).click();
+		await reader.pickAction(page, "Ambient sound");
+	},
+
 	openSearch: (page: Page) => reader.pickAction(page, "Search in book"),
 
 	openContents: (page: Page) => reader.pickAction(page, "Contents and annotations"),

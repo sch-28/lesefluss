@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { ChapterButtons } from "@/pages/reader/chapter-buttons";
+import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import type { Book } from "@/services/db/schema";
 import { isPageBook } from "@/services/page-books";
 import { bookTitle } from "@/utils/entry-title";
@@ -41,7 +42,12 @@ export function LoadingHeader({
 	const textColumnPx = useLoadingColumn().column;
 	const pageColumnPx = usePageColumns(useAppearanceSettings(), null).headerColumn;
 	const columnPx = isPages ? pageColumnPx : textColumnPx;
-	const actions = loadingActions({ isPages, hasComment, hasSearch: !isPages || isPdfPages });
+	const actions = loadingActions({
+		isPages,
+		hasComment,
+		hasSearch: !isPages || isPdfPages,
+		isAmbienceOn: useSavedAmbience().isRunning,
+	});
 	const fold = useHeaderFold(ref, columnPx, actions, isSerial);
 	return (
 		<PageHeader

@@ -203,6 +203,21 @@ describe("ActionSheet danger group", () => {
 		await flush();
 		expect(document.querySelectorAll('[role="separator"], hr')).toHaveLength(0);
 	});
+
+	it.each([
+		["fine", '[role="separator"]'],
+		["coarse", "hr"],
+	] as const)("draws a rule above an item that starts a group, never above the first (%s pointer)", async (kind, rule) => {
+		pointer(kind);
+		press();
+		const [first, second, third] = items(3);
+		const grouped = [{ ...first, separated: true }, second, { ...third, separated: true }];
+		view = await render(<ActionSheet open onOpenChange={() => {}} items={grouped} />);
+		await flush();
+		const rules = document.querySelectorAll(rule);
+		expect(rules).toHaveLength(1);
+		expect(rules[0].nextElementSibling?.textContent).toBe("Action 3");
+	});
 });
 
 describe("anchorPlacement", () => {
