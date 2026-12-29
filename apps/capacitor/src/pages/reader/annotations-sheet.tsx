@@ -214,6 +214,8 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 			: []),
 		...(hasWords ? wordTabs : []),
 	];
+	// Its last drawing was deleted while the sheet was open: Undo brings the tab back.
+	const shownTab = tabs.some(({ value }) => value === tab) ? tab : "bookmarks";
 	// Bookmarks is the one tab every book has: alone, it needs no tab control (a comic without contents).
 	const title = tabs.length > 1 ? "Contents and annotations" : "Bookmarks";
 
@@ -259,7 +261,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						<div className="px-4 pb-3">
 							<SegmentedControl
 								aria-label="Annotations"
-								value={tab}
+								value={shownTab}
 								onValueChange={setTab}
 								options={tabs}
 								// Tight items fit four tabs at 390px; a fifth tab or a
@@ -269,7 +271,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							/>
 						</div>
 					)}
-					{goToPercent && tab === "contents" && (
+					{goToPercent && shownTab === "contents" && (
 						<div className="px-4 pb-3">
 							<PercentGoTo
 								wordCount={goToPercent.wordCount}
@@ -282,13 +284,13 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 					)}
 
 					{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
-					<div key={tab} className="relative flex-1 overflow-y-auto">
-						{tab === "contents" && !hasContents && (
+					<div key={shownTab} className="relative flex-1 overflow-y-auto">
+						{shownTab === "contents" && !hasContents && (
 							<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
 								This book has no table of contents.
 							</p>
 						)}
-						{tab === "contents" && hasContents && (
+						{shownTab === "contents" && hasContents && (
 							<ContentsList
 								chapters={chapters}
 								currentIndex={currentChapterIndex}
@@ -302,11 +304,11 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							/>
 						)}
 
-						{tab === "chapters" && seriesId && (
+						{shownTab === "chapters" && seriesId && (
 							<SeriesChapterList seriesId={seriesId} currentBookId={currentBookId} />
 						)}
 
-						{tab === "bookmarks" && (
+						{shownTab === "bookmarks" && (
 							<BookmarkList
 								rows={bookmarks}
 								currentId={currentBookmarkId}
@@ -319,9 +321,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							/>
 						)}
 
-						{tab === "drawings" && hasDrawings && drawings?.list(onClose)}
+						{shownTab === "drawings" && hasDrawings && drawings?.list(onClose)}
 
-						{tab === "highlights" &&
+						{shownTab === "highlights" &&
 							(highlights.length === 0 ? (
 								<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
 									No highlights yet.
@@ -387,7 +389,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 								</ul>
 							))}
 
-						{tab === "glossary" && (
+						{shownTab === "glossary" && (
 							<>
 								{isGlossaryEmpty ? (
 									// In the flow, not the corner button: at the half snap the sheet's bottom is off screen.

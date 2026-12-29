@@ -50,7 +50,7 @@ const ON_SHOWN = stroke([4000, 5000, 6000, 5000]);
 
 function drawingWith(marksOf: Record<number, MarkShape>, isHidden = false): PageDrawing {
 	const marks = createMarksStore("b", {
-		load: async () => [],
+		load: () => new Promise(() => {}),
 		add: async () => {},
 		update: async () => {},
 		setDeleted: async () => {},

@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import { db } from "../index";
+import { db, writeTransaction } from "../index";
 import { books, type PageMarkRow, type PageMarkSyncRow, pageMarks } from "../schema";
 
 // SQLite takes at most 999 bound parameters: 12 a full row, 1 an id, 3 an id with its stamp.
@@ -30,25 +30,60 @@ export async function getPageMarksByBook(bookId: string): Promise<PageMarkRow[]>
 		.orderBy(asc(pageMarks.createdAt), asc(pageMarks.id));
 }
 
-export async function addPageMark(row: PageMarkRow): Promise<void> {
-	await db.insert(pageMarks).values(row);
+/** Writes all of `items` or, when any of it fails, none. */
+async function allOrNone<T>(
+	items: readonly T[],
+	perStatement: number,
+	write: (tx: Pick<typeof db, "insert" | "update">, chunk: T[]) => PromiseLike<unknown>,
+): Promise<void> {
+	if (items.length <= perStatement) {
+		if (items.length > 0) await write(db, [...items]);
+		return;
+	}
+	await writeTransaction(async (tx) => {
+		for (let i = 0; i < items.length; i += perStatement)
+			await write(tx, items.slice(i, i + perStatement));
+	});
+}
+
+export function addPageMarks(rows: readonly PageMarkRow[]): Promise<void> {
+	return allOrNone(rows, ROWS_PER_INSERT, (tx, chunk) => tx.insert(pageMarks).values(chunk));
 }
 
 /** Local writes clear `pushedAt`: a stamp at or below the last push still goes out. */
-export async function setPageMarkDeleted(id: string, deleted: boolean, now = Date.now()) {
-	await db
-		.update(pageMarks)
-		.set({ deleted, updatedAt: now, pushedAt: null })
-		.where(eq(pageMarks.id, id));
+export function setPageMarksDeleted(
+	ids: readonly string[],
+	deleted: boolean,
+	now = Date.now(),
+): Promise<void> {
+	return allOrNone(ids, IDS_PER_QUERY, (tx, chunk) =>
+		tx
+			.update(pageMarks)
+			.set({ deleted, updatedAt: now, pushedAt: null })
+			.where(inArray(pageMarks.id, chunk)),
+	);
 }
 
-/** A mark moved or rewritten: its look, place and words, kept under the same id. */
-export async function updatePageMark(row: PageMarkRow): Promise<void> {
+/**
+ * A mark moved or rewritten: its look, place and words, kept under the same id. Its stamp passes
+ * one a sync wrote meanwhile. Answers false when the mark is deleted or gone, and changes nothing.
+ */
+export async function updatePageMark(row: PageMarkRow): Promise<boolean> {
 	const { color, width, geom, text, updatedAt } = row;
+	const isKept = and(eq(pageMarks.id, row.id), eq(pageMarks.deleted, false));
 	await db
 		.update(pageMarks)
-		.set({ color, width, geom, text, updatedAt, pushedAt: null })
-		.where(eq(pageMarks.id, row.id));
+		.set({
+			color,
+			width,
+			geom,
+			text,
+			updatedAt: sql`max(cast(${updatedAt} as integer), ${pageMarks.updatedAt} + 1)`,
+			pushedAt: null,
+		})
+		.where(isKept);
+	const kept = await db.select({ id: pageMarks.id }).from(pageMarks).where(isKept);
+	return kept.length > 0;
 }
 
 export async function getPageMarksByIds(ids: readonly string[]): Promise<PageMarkSyncRow[]> {

@@ -1,11 +1,13 @@
 import { DEFAULT_PAGE_OPTIONS } from "@lesefluss/core";
 import { type ComponentProps, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "@/components/toast";
 import type { PageMarkRow } from "../../../services/db/schema";
 import { makeBook } from "../../../test/book-fixture";
 import { click, flush, type Rendered, render } from "../../../test/render";
 import type { MarkShape } from "../../pages/marks/mark-model";
-import type { MarksIO, MarksStore } from "../../pages/marks/marks-store";
+import type { MarksIO } from "../../pages/marks/marks-io";
+import type { MarksStore } from "../../pages/marks/marks-store";
 import { PageDrawingContext } from "../../pages/marks/page-drawing";
 import { PageMarksLayer } from "../../pages/marks/page-marks-layer";
 import { useDrawingState } from "../../pages/marks/use-drawing-state";
@@ -90,16 +92,18 @@ function Reader({
 	onKeep = () => {},
 	onStore = () => {},
 	isOpen = true,
+	io: givenIO,
 }: {
 	seeds: Seed[];
 	isOpen?: boolean;
+	io?: MarksIO;
 	onJumpPage?: (page: number) => void;
 	pages?: PageRenderer | null;
 	onKeep?: (hidden: boolean) => void;
 	onStore?: (store: MarksStore) => void;
 }) {
 	const [isHidden, setHidden] = useState(false);
-	const [io] = useState(() => ioWith(seeds));
+	const [io] = useState(() => givenIO ?? ioWith(seeds));
 	const keep = (hidden: boolean) => {
 		onKeep(hidden);
 		setHidden(hidden);
@@ -152,7 +156,7 @@ describe("the notes list's drawings", () => {
 		const rows = all('[data-testid="drawings-page"]');
 		expect(rows.map((row) => row.querySelector("span")?.textContent)).toEqual([
 			"Page 31 drawing",
-			"Page 123 drawings",
+			"Page 121 drawing, 2 notes",
 		]);
 		expect(rows[1].textContent).toContain(long);
 		expect(rows[1].textContent).toContain("Second note");
@@ -216,6 +220,81 @@ describe("the notes list's drawings", () => {
 	});
 });
 
+describe("deleting a page's drawings from the list (LESE-439.4 ac-1)", () => {
+	const seeds = [
+		{ page: 2, shape: stroke },
+		{ page: 2, shape: stroke },
+		{ page: 2, shape: note("Mine") },
+		{ page: 5, shape: note("Other") },
+	];
+	/** Keeps what it is told, as the database does. */
+	function keepingIO(canDelete = true) {
+		const kept = new Map<string, PageMarkRow>();
+		const io: MarksIO = {
+			load: async (bookId) => {
+				if (kept.size === 0)
+					for (const row of await ioWith(seeds).load(bookId)) kept.set(row.id, row);
+				return [...kept.values()].filter((row) => !row.deleted);
+			},
+			add: async (rows) => {
+				for (const row of rows) kept.set(row.id, row);
+			},
+			update: async (row) => void kept.set(row.id, row),
+			setDeleted: async (ids, deleted) => {
+				if (!canDelete) throw new Error("disk full");
+				for (const id of ids) kept.set(id, { ...(kept.get(id) as PageMarkRow), deleted });
+			},
+		};
+		const live = () => [...kept.values()].filter((row) => !row.deleted);
+		return { io, kept, live };
+	}
+	const rowsShown = () =>
+		all('[data-testid="drawings-page"]').map((row) => row.querySelector("span")?.textContent);
+	afterEach(() => vi.restoreAllMocks());
+
+	it("removes all of them at once, stores each deletion, and Undo brings the same ones back", async () => {
+		const said = vi.spyOn(toast, "success").mockReturnValue("t");
+		const { io, kept, live } = keepingIO();
+		await openReader({ seeds: [], io });
+		expect(rowsShown()).toEqual(["Page 32 drawings, 1 note", "Page 61 note"]);
+		await click(buttonNamed("Delete 2 drawings, 1 note on page 3") as HTMLElement);
+		await flush();
+		expect(rowsShown()).toEqual(["Page 61 note"]);
+		expect(["m0", "m1", "m2"].map((id) => kept.get(id)?.deleted)).toEqual([true, true, true]);
+		expect(kept.get("m3")?.deleted).toBe(false);
+		expect(said).toHaveBeenCalledTimes(1);
+		const [message, options] = said.mock.calls[0] as unknown as [
+			string,
+			{ action: { label: string; onClick: () => void } },
+		];
+		expect([message, options.action.label]).toEqual(["2 drawings, 1 note deleted", "Undo"]);
+		options.action.onClick();
+		await flush();
+		expect(rowsShown()).toEqual(["Page 32 drawings, 1 note", "Page 61 note"]);
+		const back = live().filter((row) => row.page === 2);
+		expect(back.map(({ kind, geom, text }) => ({ kind, geom, text }))).toEqual(
+			["m0", "m1", "m2"].map((id) => {
+				const { kind, geom, text } = kept.get(id) as PageMarkRow;
+				return { kind, geom, text };
+			}),
+		);
+		expect(kept.get("m0")?.deleted, "a synced deletion is final").toBe(true);
+	});
+
+	it("lists the page again and takes its toast back when the deletion was not stored", async () => {
+		const said = vi.spyOn(toast, "success").mockReturnValue("t");
+		const dismissed = vi.spyOn(toast, "dismiss").mockReturnValue("t");
+		const failed = vi.spyOn(toast, "error").mockReturnValue("t");
+		await openReader({ seeds: [], io: keepingIO(false).io });
+		await click(buttonNamed("Delete 1 note on page 6") as HTMLElement);
+		await flush();
+		expect(rowsShown()).toContain("Page 61 note");
+		expect(failed.mock.calls[0]?.[0]).toBe("Couldn't delete the drawings on this page.");
+		const options = said.mock.calls[0]?.[1] as { id: string };
+		expect(dismissed).toHaveBeenCalledWith(options.id);
+	});
+});
+
 describe("the drawing dock", () => {
 	function Dock() {
 		const options = { options: DEFAULT_PAGE_OPTIONS, change: () => {} };
@@ -224,6 +303,12 @@ describe("the drawing dock", () => {
 			<DrawDock drawing={drawing} hasText turns={null} isRtl={false} pageLabel="Page 1 of 1" />
 		);
 	}
+
+	it("holds toasts above it, so a failed save never covers Undo and Done (LESE-439.3)", async () => {
+		view = await render(<Dock />);
+		const dock = document.body.querySelector('[data-testid="draw-dock"]');
+		expect(dock?.hasAttribute("data-toast-clear")).toBe(true);
+	});
 
 	it("LESE-432.5 ac-4: while colour and width are open the pages take no press, so closing them draws nothing", async () => {
 		view = await render(<Dock />);

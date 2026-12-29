@@ -7,21 +7,24 @@ import {
 	type MarkShape,
 	markBytes,
 } from "../mark-model";
-import { createMarksStore, type MarksIO } from "../marks-store";
+import type { MarksIO } from "../marks-io";
+import { createMarksStore } from "../marks-store";
 
 function memoryIO(rows: PageMarkRow[] = []) {
 	const kept = new Map(rows.map((row) => [row.id, row]));
 	const io: MarksIO = {
 		load: vi.fn(async () => [...kept.values()].filter((row) => !row.deleted)),
-		add: vi.fn(async (row: PageMarkRow) => {
-			kept.set(row.id, row);
+		add: vi.fn(async (rows: readonly PageMarkRow[]) => {
+			for (const row of rows) kept.set(row.id, row);
 		}),
 		update: vi.fn(async (row: PageMarkRow) => {
 			kept.set(row.id, row);
 		}),
-		setDeleted: vi.fn(async (id: string, deleted: boolean) => {
-			const row = kept.get(id);
-			if (row) kept.set(id, { ...row, deleted });
+		setDeleted: vi.fn(async (ids: readonly string[], deleted: boolean) => {
+			for (const id of ids) {
+				const row = kept.get(id);
+				if (row) kept.set(id, { ...row, deleted });
+			}
 		}),
 	};
 	return {
@@ -147,7 +150,7 @@ describe("a book's marks", () => {
 	it("refuses a mark past the book's count or weight, keeping every mark it holds", async () => {
 		const { io } = memoryIO();
 		const refused = vi.fn();
-		const store = createMarksStore("b", io, refused);
+		const store = createMarksStore("b", io, { refused });
 		for (let i = 0; i < MAX_MARKS_PER_BOOK; i++) store.add(i, stroke(1), i);
 		expect(store.add(MAX_MARKS_PER_BOOK, stroke(1), 1)).toBe("book-full");
 		expect(refused).toHaveBeenCalledWith("book-full");
@@ -319,13 +322,13 @@ describe("a book's marks", () => {
 
 		it("is refused before a word is typed on a full page or book, losing no mark", () => {
 			const refused = vi.fn();
-			const store = createMarksStore("b", memoryIO().io, refused);
+			const store = createMarksStore("b", memoryIO().io, { refused });
 			for (let i = 0; i < MAX_MARKS_PER_PAGE; i++) store.add(0, stroke(i), i);
 			expect(store.openNote(editor(null))).toBe("page-full");
 			expect(store.note()).toBeNull();
 			expect(store.marksOn(0)).toHaveLength(MAX_MARKS_PER_PAGE);
 
-			const heavy = createMarksStore("c", memoryIO().io, refused);
+			const heavy = createMarksStore("c", memoryIO().io, { refused });
 			const pts = Array.from({ length: 4000 }, () => 9999);
 			const big: MarkShape = { ...stroke(1), geom: { pts } } as MarkShape;
 			let added = 0;

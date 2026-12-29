@@ -19,6 +19,7 @@ import {
 	putPageMarks,
 } from "../db/queries/page-marks";
 import type { PageMarkSyncRow } from "../db/schema";
+import { marksChanged } from "../page-marks/marks-changed";
 
 /** Server time up to which this device holds the account's marks. */
 const PAGE_MARKS_PULLED_KEY = "sync_page_marks_pulled_at";
@@ -128,7 +129,10 @@ export async function restorePageMarks(
 	);
 	const put = mergeRestoredPageMarks(local, restored, liveBookIds);
 	await putPageMarks(put);
-	if (put.length > 0) await Preferences.remove({ key: PAGE_MARKS_PULLED_KEY });
+	if (put.length > 0) {
+		await Preferences.remove({ key: PAGE_MARKS_PULLED_KEY });
+		marksChanged();
+	}
 	return put.length;
 }
 
@@ -168,7 +172,10 @@ export async function pullPageMarks(
 		const { put, remove } = mergePulledPageMarks(local, marks, deletedBookIds);
 		await putPageMarks(put);
 		await hardDeletePageMarks(remove);
-		changed ||= put.length > 0 || remove.length > 0;
+		if (put.length > 0 || remove.length > 0) {
+			changed = true;
+			marksChanged();
+		}
 		if (page.next !== undefined && page.next === after) break;
 		after = page.next ?? null;
 	} while (after !== null);

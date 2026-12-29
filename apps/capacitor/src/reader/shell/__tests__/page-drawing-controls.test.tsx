@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, render } from "../../../test/render";
 import type { PageDrawing } from "../../pages/marks/page-drawing";
 import { DrawHeaderActions } from "../draw-header-actions";
@@ -41,6 +41,40 @@ describe("the drawing controls (LESE-413.10)", () => {
 		expect(shown.queryButton("Hide drawings on all your devices")).not.toBeNull();
 		const hidden = await render(<DrawHeaderActions drawing={drawing(true)} />);
 		expect(hidden.queryButton("Show drawings on all your devices")).not.toBeNull();
+	});
+});
+
+describe("the rail in a low window, a phone on its side (LESE-439.1)", () => {
+	afterEach(() => vi.restoreAllMocks());
+	const lowWindow = (isLow: boolean) =>
+		vi.spyOn(window, "matchMedia").mockImplementation(
+			(query) =>
+				({
+					matches: isLow && query.includes("max-height"),
+					addEventListener() {},
+					removeEventListener() {},
+				}) as unknown as MediaQueryList,
+		);
+
+	it("keeps every tool one tap away instead of cutting the list off", async () => {
+		lowWindow(true);
+		const view = await render(<DrawRail drawing={drawing()} hasText turns={null} isRtl={false} />);
+		expect(view.queryButton("Marker"), "no list that scrolls unseen").toBeNull();
+		await click(view.container.querySelector('[data-testid="draw-tool"]') as HTMLElement);
+		const named = [...document.body.querySelectorAll('[role="dialog"] button')].map(
+			(b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
+		);
+		for (const tool of ["Pen", "Marker", "Arrow", "Note", "Select"])
+			expect(
+				named.some((name) => name?.startsWith(tool)),
+				tool,
+			).toBe(true);
+	});
+
+	it("lists every tool where there is room", async () => {
+		lowWindow(false);
+		const view = await render(<DrawRail drawing={drawing()} hasText turns={null} isRtl={false} />);
+		for (const tool of ["Pen", "Marker", "Arrow", "Note", "Select"]) view.getButton(tool);
 	});
 });
 

@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Chapter, GlossaryEntry } from "../../../services/db/schema";
 import { click, flush, type Rendered, render } from "../../../test/render";
@@ -24,6 +25,7 @@ async function open(
 		chapters?: Chapter[];
 		goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
 		keepsContentsTab?: boolean;
+		drawings?: ComponentProps<typeof AnnotationsSheet>["drawings"];
 	} = {},
 ) {
 	view = await render(
@@ -60,6 +62,26 @@ const buttonNamed = (name: string) =>
 	);
 
 describe("AnnotationsSheet", () => {
+	it("a book with words lists its pages' drawings in a tab of their own (LESE-439.4 ac-3)", async () => {
+		const close = vi.fn();
+		await open(close, vi.fn(), undefined, true, {
+			drawings: {
+				drawnPageCount: 1,
+				list: (onDone) => (
+					<button type="button" onClick={onDone}>
+						Page 3
+					</button>
+				),
+			},
+		});
+		const tab = [...document.body.querySelectorAll<HTMLElement>("button")].find((b) =>
+			b.textContent?.startsWith("Drawings"),
+		);
+		await click(tab as HTMLElement);
+		await click(buttonNamed("Page 3") as HTMLElement);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+
 	it("LESE-350: a book with only bookmarks (a comic without contents) has no tab control and is titled Bookmarks", async () => {
 		await open(vi.fn(), vi.fn(), undefined, false, { chapters: [] });
 		const dialog = document.body.querySelector('[role="dialog"]');

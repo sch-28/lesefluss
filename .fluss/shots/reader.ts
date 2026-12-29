@@ -6,6 +6,7 @@ import type { ShotContext, ShotScreen } from "./define";
 import { DICTIONARIES_SINCE, importShotDictionary, SHOT_ENTRY_TEXT } from "./dictionary";
 import {
 	bookId,
+	DRAWN_STATE,
 	ensureLibrary,
 	NAME_SHIM,
 	PDF_TITLE,
@@ -25,6 +26,8 @@ type ReaderSpec = {
 	view?: "text" | "pages";
 	/** The page layout picked for the book; without a pick a page book follows the text layout, Scroll by default. */
 	pageLayout?: "single";
+	/** The PDF's pages have drawings and notes. */
+	drawn?: boolean;
 	/** Before the reader opens: routes and init scripts. */
 	prepare?: (page: Page) => Promise<void>;
 	/** What the reader shows once open, before `act`. */
@@ -319,6 +322,20 @@ async function startDrawing(page: Page): Promise<void> {
 	await page.getByRole("button", { name: /^Colour and width/ }).waitFor({ timeout: TIMEOUT });
 }
 
+const drawingsList = (page: Page) => page.getByTestId("drawings-page").first();
+
+async function openDrawings(page: Page): Promise<void> {
+	await openMore(page, "Contents and annotations");
+	const tab = page.getByRole("dialog").getByRole("radio", { name: /^Drawings/ });
+	const has = await tab.waitFor({ timeout: 3_000 }).then(
+		() => true,
+		() => false,
+	);
+	if (!has) return;
+	await tab.click();
+	await drawingsList(page).waitFor({ timeout: TIMEOUT });
+}
+
 const SPECS: ReaderSpec[] = [
 	{ id: "reader-new" },
 	{ id: "reader-new-bar", act: showBar },
@@ -592,6 +609,28 @@ const SPECS: ReaderSpec[] = [
 		probe: canDraw,
 	},
 	{
+		id: "reader-new-pdf-drawings",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		drawn: true,
+		opened: pagesOpened,
+		act: openDrawings,
+		probe: (page) => drawingsList(page).isVisible(),
+	},
+	{
+		id: "reader-new-pdf-text-drawings",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "text",
+		drawn: true,
+		opened: (page) =>
+			page.locator(TEXT_HOST).getByText("Page 1 begins").first().waitFor({ timeout: TIMEOUT }),
+		act: openDrawings,
+		probe: (page) => drawingsList(page).isVisible(),
+	},
+	{
 		id: "reader-new-pdf-draw-colours",
 		book: "pdf",
 		since: PDF_PAGES_AND_SHOW_ROW,
@@ -683,7 +722,7 @@ export function newReaderScreens(opts: {
 		route: "/tabs/reader/$id",
 		paths: opts.paths,
 		go: async (page, ctx) => {
-			await ensureLibrary(page, ctx, READER_STATE, { dirty: true });
+			await ensureLibrary(page, ctx, spec.drawn ? DRAWN_STATE : READER_STATE, { dirty: true });
 			const id = bookOf(ctx, spec.book ?? "prose");
 			await page.evaluate(
 				({ id, view, pageLayout }) => {

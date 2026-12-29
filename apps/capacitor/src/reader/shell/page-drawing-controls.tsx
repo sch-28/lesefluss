@@ -14,6 +14,7 @@ import {
 	Type,
 } from "lucide-react";
 import { Fragment, useState } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useTight } from "@/hooks/use-tight";
 import { type DrawTool, TOOL_GROUPS } from "../pages/marks/mark-model";
 import type { PageDrawing } from "../pages/marks/page-drawing";
@@ -32,7 +33,7 @@ const TOOLS: Record<DrawTool, { label: string; Icon: LucideIcon }> = {
 	rect: { label: "Rectangle", Icon: Square },
 	ellipse: { label: "Circle", Icon: Circle },
 	arrow: { label: "Arrow", Icon: MoveUpRight },
-	text: { label: "Text", Icon: Type },
+	text: { label: "Note", Icon: Type },
 };
 /** `hasText`: the pages have text to select, so the Marker's hint points to Highlight. */
 type ToolsProps = { drawing: PageDrawing; hasText: boolean };
@@ -55,11 +56,17 @@ function ToolButton({ drawing, tool, hasText }: ToolsProps & { tool: DrawTool })
 	);
 }
 
+/** Too low for the rail's whole list of tools under the header: they would scroll with no sign of it. */
+const LOW_WINDOW = "(max-height: 600px)";
 /** Closer together in a low window, so a laptop's short one still shows every tool. */
 const RAIL_PART = "flex flex-col items-center gap-1 p-1 [@media(max-height:640px)]:gap-0";
 
-/** A wide window's tools, down the pages' left side; where they scroll, the page turns stay in view. */
+/**
+ * A wide window's tools, down the pages' left side; a low one has the phone's tool sheet in their
+ * place. Where they scroll at a large text size, the page turns stay in view.
+ */
 export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsProps) {
+	const isLow = useMediaQuery(LOW_WINDOW);
 	return (
 		<div
 			role="toolbar"
@@ -69,7 +76,8 @@ export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsP
 			data-testid="draw-rail"
 		>
 			<div className={cn(RAIL_PART, "min-h-0 overflow-y-auto")}>
-				{TOOL_GROUPS.map((group) => (
+				{isLow && <ToolSheet drawing={drawing} hasText={hasText} isIconOnly />}
+				{(isLow ? [] : TOOL_GROUPS).map((group) => (
 					<Fragment key={group[0]}>
 						{group.map((tool) => (
 							<ToolButton key={tool} drawing={drawing} tool={tool} hasText={hasText} />
@@ -89,23 +97,39 @@ export function DrawRail({ drawing, hasText, turns, isRtl }: ToolsProps & TurnsP
 	);
 }
 
-/** A phone's tool chip: the tools open in a sheet, all eight too many for a popover. */
-function ToolSheet({ drawing, hasText }: ToolsProps) {
+/** The tool in use; the tools open in a sheet, all eight too many for a popover. */
+function ToolSheet({
+	drawing,
+	hasText,
+	isIconOnly = false,
+}: ToolsProps & { isIconOnly?: boolean }) {
 	const [isOpen, setOpen] = useState(false);
 	const grid = useTight();
 	const { label, Icon } = TOOLS[drawing.style.tool];
 	return (
 		<>
-			<Button
-				variant="outline"
-				aria-label={`Tool: ${label}`}
-				className="group-data-tight/dock:w-[44px] group-data-tight/dock:px-0!"
-				onClick={() => setOpen(true)}
-				data-testid="draw-tool"
-			>
-				<Icon aria-hidden data-icon="inline-start" />
-				<span className="group-data-tight/dock:hidden">{label}</span>
-			</Button>
+			{isIconOnly ? (
+				<IconButton
+					aria-label={`Tool: ${label}`}
+					title={`Tool: ${label}`}
+					className="bg-muted ring-2 ring-foreground/60"
+					onClick={() => setOpen(true)}
+					data-testid="draw-tool"
+				>
+					<Icon aria-hidden />
+				</IconButton>
+			) : (
+				<Button
+					variant="outline"
+					aria-label={`Tool: ${label}`}
+					className="group-data-tight/dock:w-[44px] group-data-tight/dock:px-0!"
+					onClick={() => setOpen(true)}
+					data-testid="draw-tool"
+				>
+					<Icon aria-hidden data-icon="inline-start" />
+					<span className="group-data-tight/dock:hidden">{label}</span>
+				</Button>
+			)}
 			<Drawer open={isOpen} onOpenChange={setOpen}>
 				<DrawerContent aria-describedby={undefined} data-testid="draw-tool-sheet">
 					<DrawerHeader>
@@ -164,6 +188,7 @@ export function DrawDock({
 			aria-label="Drawing tools"
 			className="border-border border-t bg-background"
 			style={{ paddingBottom: "calc(var(--safe-bottom) + 4px)" }}
+			data-toast-clear
 			data-testid="draw-dock"
 		>
 			{turns && (

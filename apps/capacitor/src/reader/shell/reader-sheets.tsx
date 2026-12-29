@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import SearchModal from "@/pages/reader/search-modal";
@@ -5,8 +6,10 @@ import { lastAtOrBefore } from "@/pages/reader/use-reader-bookmarks";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
+import { sourceFormatOf } from "@/services/page-books";
 import { focusBack } from "./focus-back";
 import { GlossaryEntrySheet, type GlossaryInput } from "./glossary-entry-sheet";
+import { TextDrawings } from "./text-drawings";
 import { CLOSED, type SheetState } from "./use-sheets";
 
 type Props = {
@@ -37,6 +40,37 @@ export function ReaderSheets(props: Props) {
 	const close = () => setSheets(CLOSED);
 	const refocus = (event: Event) => focusBack(event, props.hostRef.current, null);
 	const bookmarkHere = lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word);
+	const annotations = (drawings?: ComponentProps<typeof AnnotationsSheet>["drawings"]) => (
+		<AnnotationsSheet
+			isOpen={sheets.annotations}
+			opensOnContents={sheets.onContents}
+			onClose={close}
+			chapters={props.chapters}
+			currentChapterIndex={chapterIndexAt(props.chapters, props.viewWord)}
+			onJumpChapter={goToWord}
+			goToPercent={{ wordCount: props.wordCount, onGoTo: goToWord }}
+			seriesId={book.seriesId ?? null}
+			bookmarks={props.bookmarks}
+			currentBookmarkId={bookmarkHere?.id ?? null}
+			onJumpBookmark={goToWord}
+			onRenameBookmark={(id, label) => rename({ id, bookId: book.id, label })}
+			onDeleteBookmark={(id) => remove({ id, bookId: book.id })}
+			highlights={highlights}
+			onJumpHighlight={(h) => props.searchHits.jumpToWord(h.startWord)}
+			glossary={glossary}
+			currentBookId={book.id}
+			onOpenEntry={(entry) => {
+				close();
+				props.glossary.editor.open(entry);
+			}}
+			onAddEntry={() => {
+				close();
+				props.glossary.editor.addDraft();
+			}}
+			drawings={drawings}
+			onCloseAutoFocus={refocus}
+		/>
+	);
 	return (
 		<>
 			<SearchModal
@@ -51,34 +85,11 @@ export function ReaderSheets(props: Props) {
 				initialQuery={sheets.query}
 				onCloseAutoFocus={refocus}
 			/>
-			<AnnotationsSheet
-				isOpen={sheets.annotations}
-				opensOnContents={sheets.onContents}
-				onClose={close}
-				chapters={props.chapters}
-				currentChapterIndex={chapterIndexAt(props.chapters, props.viewWord)}
-				onJumpChapter={goToWord}
-				goToPercent={{ wordCount: props.wordCount, onGoTo: goToWord }}
-				seriesId={book.seriesId ?? null}
-				bookmarks={props.bookmarks}
-				currentBookmarkId={bookmarkHere?.id ?? null}
-				onJumpBookmark={goToWord}
-				onRenameBookmark={(id, label) => rename({ id, bookId: book.id, label })}
-				onDeleteBookmark={(id) => remove({ id, bookId: book.id })}
-				highlights={highlights}
-				onJumpHighlight={(h) => props.searchHits.jumpToWord(h.startWord)}
-				glossary={glossary}
-				currentBookId={book.id}
-				onOpenEntry={(entry) => {
-					close();
-					props.glossary.editor.open(entry);
-				}}
-				onAddEntry={() => {
-					close();
-					props.glossary.editor.addDraft();
-				}}
-				onCloseAutoFocus={refocus}
-			/>
+			{sourceFormatOf(book) === "pdf" ? (
+				<TextDrawings book={book}>{annotations}</TextDrawings>
+			) : (
+				annotations()
+			)}
 			<GlossaryEntrySheet
 				{...props.glossary}
 				bookId={book.id}

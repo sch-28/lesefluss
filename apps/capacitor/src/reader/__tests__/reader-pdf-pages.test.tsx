@@ -88,6 +88,10 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	setPageOptions: db.setPageOptions,
 }));
+vi.mock("@/services/db/queries/page-marks", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	getPageMarksByBook: async () => [],
+}));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => router,

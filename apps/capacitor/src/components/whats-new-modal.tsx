@@ -31,6 +31,7 @@ import {
 	LibraryBig,
 	type LucideIcon,
 	Monitor,
+	Pencil,
 	RefreshCw,
 	Type,
 	Users,
@@ -62,6 +63,7 @@ const ICONS: Record<ChangelogIcon, LucideIcon> = {
 	"hard-drive": HardDrive,
 	users: Users,
 	"audio-waveform": AudioWaveform,
+	pencil: Pencil,
 };
 
 function entriesNewerThan(date: string): ChangelogEntry[] {

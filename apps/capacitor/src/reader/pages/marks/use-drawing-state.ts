@@ -1,18 +1,12 @@
 import type { PageOptions } from "@lesefluss/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { toast } from "@/components/toast";
 import { DB_MARKS } from "./db-marks";
 import type { PageMark } from "./mark-model";
-import { createMarksStore, type MarkResult, type MarksIO } from "./marks-store";
+import { toastNotices } from "./mark-notices";
+import type { MarksIO } from "./marks-io";
+import { createMarksStore } from "./marks-store";
 import type { PageDrawing } from "./page-drawing";
 import { useDrawStyle } from "./use-draw-style";
-
-const REFUSALS: Record<Exclude<MarkResult, "done">, string> = {
-	"page-full": "This page holds as many drawings as it can. Erase some to add more.",
-	"book-full": "This book holds as many drawings as it can. Erase some to add more.",
-};
-const refused = (result: Exclude<MarkResult, "done">) =>
-	toast.warning(REFUSALS[result], { id: "page-marks-full" });
 
 /** The book's kept page options: their rotation, and whether its marks are hidden. */
 export type BookPageOptions = { options: PageOptions; change(patch: Partial<PageOptions>): void };
@@ -25,7 +19,7 @@ export function useDrawingState(
 	io: MarksIO = DB_MARKS,
 ): PageDrawing {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: one store per open book
-	const marks = useMemo(() => createMarksStore(bookId, io, refused), [bookId]);
+	const marks = useMemo(() => createMarksStore(bookId, io, toastNotices()), [bookId]);
 	useSyncExternalStore(marks.subscribe, marks.version);
 	const [isOn, setOn] = useState(false);
 	const { rotation = 0, marksHidden = false } = pageOptions.options;
@@ -43,8 +37,13 @@ export function useDrawingState(
 	};
 	const { style, change, lendText, giveBack } = useDrawStyle();
 	const picked = style.tool === "select" ? marks.picked() : null;
-	useEffect(() => () => marks.setLive(null), [marks]);
-	const start = () => {
+	useEffect(() => marks.attach(), [marks]);
+	/** Marks that could not be read are read first: drawing beside unseen ones would mislead. */
+	const whenRead = (begin: () => void) => {
+		if (!marks.hasFailedToLoad()) return begin();
+		void marks.load().then((isRead) => isRead && begin());
+	};
+	const begin = () => {
 		onStart?.();
 		setOn(true);
 	};
@@ -64,13 +63,14 @@ export function useDrawingState(
 		style: picked ? { ...style, color: picked.color, width: picked.width } : style,
 		canUndo: marks.canUndo(),
 		canRedo: marks.canRedo(),
-		start,
-		startNote(note) {
-			start();
-			lendText();
-			marks.openNote(note);
-			hide(false);
-		},
+		start: () => whenRead(begin),
+		startNote: (note) =>
+			whenRead(() => {
+				begin();
+				lendText();
+				marks.openNote(note);
+				hide(false);
+			}),
 		done,
 		setStyle(patch) {
 			if (patch.tool && patch.tool !== style.tool) {

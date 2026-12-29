@@ -3,6 +3,7 @@ import { PAGE_MARKS_BATCH_MAX, type SyncPageMark, type SyncPageMarksPage } from 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 import type { PageMarkSyncRow } from "../../db/schema";
+import { onMarksChanged } from "../../page-marks/marks-changed";
 import type { FetchPageMarksPage, PostPageMarks } from "../page-mark-sync";
 
 const { db, raw, close } = createTestDb();
@@ -218,6 +219,26 @@ describe("page marks between devices (LESE-297.3)", () => {
 			expect(all()).toEqual([]);
 		});
 
+		it("tells the open book of what it wrote, and nothing when it wrote nothing (LESE-439.3 ac-4)", async () => {
+			const heard = vi.fn();
+			const stop = onMarksChanged(heard);
+			await sync.pullPageMarks(async () => page());
+			expect(heard).not.toHaveBeenCalled();
+			await sync.pullPageMarks(async () => page({ marks: [mark()] }));
+			expect(heard).toHaveBeenCalledTimes(1);
+			stop();
+		});
+
+		it("tells the open book of a restore that wrote drawings, not of one that wrote none", async () => {
+			const heard = vi.fn();
+			const stop = onMarksChanged(heard);
+			await sync.restorePageMarks([mark()], new Set());
+			expect(heard).not.toHaveBeenCalled();
+			await sync.restorePageMarks([mark()], new Set([BOOK]));
+			expect(heard).toHaveBeenCalledTimes(1);
+			stop();
+		});
+
 		it("stops when the server repeats its cursor", async () => {
 			const fetchPage = vi
 				.fn<FetchPageMarksPage>()
@@ -281,7 +302,7 @@ describe("page marks between devices (LESE-297.3)", () => {
 				row({ markId: "aaaaaaaaaaaaaaa1", updatedAt: 10_000 }, 10_000),
 				row({ markId: "aaaaaaaaaaaaaaa2", updatedAt: 10_000 }, 10_000),
 			]);
-			await marks.setPageMarkDeleted("aaaaaaaaaaaaaaa1", true, 9_000);
+			await marks.setPageMarksDeleted(["aaaaaaaaaaaaaaa1"], true, 9_000);
 			await marks.updatePageMark(
 				row({ markId: "aaaaaaaaaaaaaaa2", color: "pink", updatedAt: 9_000 }),
 			);
@@ -291,7 +312,10 @@ describe("page marks between devices (LESE-297.3)", () => {
 				{ markId: "aaaaaaaaaaaaaaa1", deleted: true },
 				{ markId: "aaaaaaaaaaaaaaa2", color: "pink" },
 			]);
-			expect(all()).toMatchObject([{ pushed_at: 9_000 }, { pushed_at: 9_000 }]);
+			expect(all(), "an edit is stamped past the version it changes").toMatchObject([
+				{ pushed_at: 9_000 },
+				{ pushed_at: 10_001 },
+			]);
 		});
 
 		it("a push cut short after one batch keeps that batch sent and the rest pending", async () => {

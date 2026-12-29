@@ -1,7 +1,7 @@
 import { DEFAULT_PAGE_OPTIONS } from "@lesefluss/core";
 import { act } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { render } from "@/test/render";
+import { flush, render } from "@/test/render";
 import { DEFAULT_DRAW_STYLE, type MarkShape } from "../mark-model";
 import type { NoteEditor } from "../marks-store";
 import type { PageDrawing } from "../page-drawing";
@@ -130,5 +130,33 @@ describe("a colour or width chosen with a drawing picked (LESE-439.2 ac-3)", () 
 		});
 		act(() => drawing.setStyle({ color: "black" }));
 		expect(drawing.style).toMatchObject({ tool: "select", color: "black" });
+	});
+});
+
+describe("drawing in a book whose drawings were not read (LESE-439.3 ac-2)", () => {
+	it("reads them first and starts only once they are there", async () => {
+		let isBroken = true;
+		const io = {
+			...NO_IO,
+			load: async () => {
+				if (isBroken) throw new Error("disk");
+				return [];
+			},
+		};
+		function Unread() {
+			drawing = useDrawingState("b", OPTIONS, undefined, io);
+			return null;
+		}
+		const view = await render(<Unread />);
+		await flush();
+		await act(async () => drawing.start());
+		await flush();
+		expect(drawing.isOn).toBe(false);
+		isBroken = false;
+		await act(async () => drawing.startNote(NOTE));
+		await flush();
+		expect(drawing.isOn).toBe(true);
+		expect(drawing.marks.note()).toMatchObject({ page: 2 });
+		view.unmount();
 	});
 });

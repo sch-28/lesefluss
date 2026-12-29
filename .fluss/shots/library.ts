@@ -22,7 +22,9 @@ export async function visitBlank(page: Page): Promise<void> {
 export type DataState = "empty" | "few" | "full";
 /** The full library plus what only the reader screens use: a PDF, and a chapter still to fetch. */
 export const READER_STATE = "reader";
-type SeedState = DataState | typeof READER_STATE;
+/** The reader's library with drawings and notes on the PDF's pages. */
+export const DRAWN_STATE = "drawn";
+type SeedState = DataState | typeof READER_STATE | typeof DRAWN_STATE;
 
 type Book = {
 	title: string;
@@ -353,6 +355,13 @@ function update(
 	]);
 }
 
+const MARKS = [
+	{ page: 0, kind: "pen", geom: { pts: [1500, 2000, 4000, 2600] } },
+	{ page: 0, kind: "rect", geom: { x1: 1500, y1: 3000, x2: 6000, y2: 3600 } },
+	{ page: 0, kind: "text", geom: { x: 1500, y: 4000, w: 4000 }, text: "Ask about this figure" },
+	{ page: 1, kind: "text", geom: { x: 1500, y: 2000, w: 4000 }, text: "Read again" },
+];
+
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
@@ -495,6 +504,23 @@ function normalize(db: SqlDb, now: number, state: SeedState): void {
 			updated_at: now - 8 * DAY,
 		});
 	});
+	if (state === DRAWN_STATE) {
+		const bookId = ids.get(PDF_TITLE)?.id;
+		MARKS.forEach((mark, i) => {
+			upsert(db, "page_marks", {
+				id: `540700000000000${i}`,
+				book_id: bookId,
+				color: "blue",
+				width: "medium",
+				text: null,
+				deleted: 0,
+				created_at: now - DAY + i,
+				updated_at: now - DAY + i,
+				...mark,
+				geom: JSON.stringify(mark.geom),
+			});
+		});
+	}
 	// As insertChapters leaves a chapter before its fetch: an empty content row.
 	if (state === READER_STATE)
 		upsert(db, "book_content", { book_id: PENDING_CHAPTER_ID, content: "", chapters: null });
@@ -583,6 +609,7 @@ export async function seedLibrary(page: Page, ctx: ShotContext): Promise<void> {
 	raw.set("full", await readStore(page));
 	const withPdfImport = await withPdf(page, raw.get("full") as Storage);
 	raw.set(READER_STATE, withPdfImport.storage);
+	raw.set(DRAWN_STATE, withPdfImport.storage);
 	const now = ctx.now.getTime();
 	const states = new Map<SeedState, Storage>();
 	const ids = new Map<string, string>();

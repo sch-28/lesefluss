@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import type { Book } from "@/services/db/schema";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import { useDrawingState } from "../pages/marks/use-drawing-state";
+import { onSuspend } from "./on-suspend";
 import type { PageCommentControl } from "./page-comment-button";
 import { useDrawingKeys } from "./use-drawing-keys";
 import { usePageOptions } from "./use-page-options";
@@ -24,6 +25,8 @@ export function usePageDrawing(
 	});
 	useBackHandler(drawing.isOn, drawing.done);
 	useDrawingKeys(drawing);
+	const { marks } = drawing;
+	useEffect(() => onSuspend(() => void marks.closeNote()), [marks]);
 	const [dock, setDock] = useState<HTMLElement | null>(null);
 	return { ...drawing, pageCount, dock, setDock };
 }

@@ -11,6 +11,7 @@ import { PageSearchHitsContext } from "../pages/page-search-hits";
 import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
 import type { PositionController } from "../position/types";
+import { useAskedPage } from "./asked-page";
 import { ChromeFrame } from "./chrome-frame";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PageNav } from "./layout-views/pages";
@@ -102,6 +103,7 @@ export function PageChrome({
 	const shown = pageLabel(page, pageCount);
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
 	const drawing = usePageDrawing(book, fullscreen, pageComment, pageCount);
+	useAskedPage(book.id, view, drawing, pages);
 	const pagesShown = { shown: spread ?? [page], count: pageCount, isScroll };
 	const turns = usePageTurns(view, drawing, appearance.volumeKeys, pagesShown, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
@@ -179,7 +181,8 @@ export function PageChrome({
 					{status}
 				</ChromeFrame>
 				{search.sheet}
-				{hasSheet && view && (
+				{/* An open sheet stays when the last thing it listed is deleted, for Undo to bring it back into. */}
+				{(hasSheet || sheets.sheets.annotations) && view && (
 					<PageContents
 						book={book}
 						chapters={outline.chapters}

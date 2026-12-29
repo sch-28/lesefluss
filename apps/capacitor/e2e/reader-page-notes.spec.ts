@@ -32,7 +32,7 @@ const scrolled = (page: Page) =>
 	});
 
 for (const cropMargins of [false, true]) {
-	test(`a tap with the Text tool opens a note that takes typing, left, middle and right (LESE-432.2)${cropMargins ? ", margins cropped" : ""}`, async ({
+	test(`a tap with the Note tool opens a note that takes typing, left, middle and right (LESE-432.2)${cropMargins ? ", margins cropped" : ""}`, async ({
 		page,
 	}) => {
 		const bookId = await openPages(page, { cropMargins });
@@ -259,6 +259,24 @@ test("while drawing the page turns stay in reach, and a phone's tools leave the 
 		for (const turn of ["draw-prev-page", "draw-next-page"])
 			await expect(page.getByTestId(turn)).toBeInViewport({ ratio: 1 });
 	}
+	const rail = page.getByTestId("draw-rail").getByRole("button");
+	for (const button of await rail.all()) await expect(button).toBeInViewport({ ratio: 1 });
+	await page.getByTestId("draw-tool").tap();
+	for (const tool of [
+		"select",
+		"pen",
+		"highlighter",
+		"eraser",
+		"rect",
+		"ellipse",
+		"arrow",
+		"text",
+	]) {
+		await page.getByTestId(`draw-tool-${tool}`).scrollIntoViewIfNeeded();
+		await expect(page.getByTestId(`draw-tool-${tool}`)).toBeInViewport({ ratio: 1 });
+	}
+	await page.getByTestId("draw-tool-rect").tap();
+	await expect(page.getByTestId("draw-tool")).toHaveAccessibleName(/Rectangle/);
 	const tools = page.getByTestId("draw-rail").locator("> div").first();
 	const isScrolling = () => tools.evaluate((el) => el.scrollHeight > el.clientHeight);
 	await page.setViewportSize({ width: 1262, height: 606 });
@@ -272,4 +290,64 @@ test("while drawing the page turns stay in reach, and a phone's tools leave the 
 			return ((await dock.boundingBox())?.y ?? 0) - (foot.y + foot.height);
 		})
 		.toBeGreaterThanOrEqual(0);
+});
+
+test("the Drawings list deletes a page's drawings with Undo, and from the text it opens their page (LESE-439)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: false, pageCount: 3 });
+	const shown = page.getByTestId("reader-pages");
+	const live = async () => (await marksOf(page, bookId)).map((mark) => `${mark.page} ${mark.kind}`);
+	const openList = async () => {
+		await page.getByRole("button", { name: "More actions" }).tap();
+		await page.getByText("Contents and annotations").first().tap();
+		await page.getByRole("radio", { name: /^Drawings/ }).tap();
+	};
+	const row = page.getByTestId("drawings-page");
+	await page.getByTestId("draw-start").tap();
+	await page.getByTestId("draw-next-page").tap();
+	await page.getByTestId("draw-next-page").tap();
+	const box = await shownPage(page);
+	await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	await expect.poll(live).toEqual(["2 pen"]);
+	await page.getByRole("button", { name: "Done", exact: true }).tap();
+
+	await openList();
+	await expect(row).toContainText("1 drawing");
+	await page.getByRole("button", { name: "Delete 1 drawing on page 3" }).tap();
+	await expect(row).toHaveCount(0);
+	await expect.poll(live).toEqual([]);
+	await page.getByRole("button", { name: "Undo" }).tap();
+	await expect.poll(live).toEqual(["2 pen"]);
+	await expect(row).toHaveCount(1);
+
+	await page.evaluate(
+		(id) => localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "text" })),
+		bookId,
+	);
+	await page.goto(`/tabs/reader/${bookId}`);
+	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
+	await expect(shown).toHaveCount(0);
+	await openList();
+	await row.tap();
+	await expect(shown).toHaveAttribute("data-page", "3", { timeout: 20_000 });
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a drawing that cannot be stored says so, and Try again keeps it (LESE-439)", async ({
+	page,
+}) => {
+	const bookId = await openPages(page, { cropMargins: false });
+	const sql = (statement: string) =>
+		page.evaluate((text) => window.__lesefluss_e2e_db?.execute(text), statement);
+	await sql(
+		"CREATE TRIGGER refuse BEFORE INSERT ON page_marks BEGIN SELECT RAISE(ABORT, 'full'); END",
+	);
+	await page.getByTestId("draw-start").tap();
+	const box = await shownPage(page);
+	await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	await expect(page.getByText("Couldn't save your drawing.")).toBeVisible();
+	await sql("DROP TRIGGER refuse");
+	await page.getByRole("button", { name: "Try again" }).tap();
+	await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
 });

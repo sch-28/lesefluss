@@ -16,8 +16,13 @@ afterAll(close);
 const { deleteBook, getBook, writeReaderPosition } = await import("../queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
 const { addHighlight, getHighlightsByBook } = await import("../queries/highlights");
-const { addPageMark, getPageMarksByBook, getUnpushedPageMarks, markPageMarksPushed, putPageMarks } =
-	await import("../queries/page-marks");
+const {
+	addPageMarks,
+	getPageMarksByBook,
+	getUnpushedPageMarks,
+	markPageMarksPushed,
+	putPageMarks,
+} = await import("../queries/page-marks");
 const {
 	adoptReplacedPageFile,
 	attachPageBookFile,
@@ -321,8 +326,8 @@ describe("a page book's page options", () => {
 describe("merging keeps the drawings and highlights of both page books", () => {
 	it("moves the dropped book's drawings and highlights to the kept book, so deleting it loses none (LESE-413.1)", async () => {
 		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
-		await addPageMark(penMark("aaaa0001", "keep"));
-		await addPageMark(penMark("bbbb0001", "drop"));
+		await addPageMarks([penMark("aaaa0001", "keep")]);
+		await addPageMarks([penMark("bbbb0001", "drop")]);
 		await addHighlight(highlightOn("h-keep", "keep", 100));
 		await addHighlight(highlightOn("h-drop", "drop", 500));
 		await addHighlight(highlightOn("h-twin", "drop", 100));
@@ -338,7 +343,7 @@ describe("merging keeps the drawings and highlights of both page books", () => {
 
 	it("pushes the moved drawings under the kept book, and another device's pull moves its copy too (LESE-413.1)", async () => {
 		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
-		await addPageMark(penMark("bbbb0001", "drop"));
+		await addPageMarks([penMark("bbbb0001", "drop")]);
 		await markPageMarksPushed([{ id: "bbbb0001", updatedAt: 4_000 }]);
 		expect(await carryPageBookInto("keep", "drop")).toBe(true);
 
@@ -347,7 +352,7 @@ describe("merging keeps the drawings and highlights of both page books", () => {
 		expect(pushed.updatedAt).toBeGreaterThan(4_000);
 
 		raw.exec("DELETE FROM page_marks");
-		await addPageMark(penMark("bbbb0001", "drop"));
+		await addPageMarks([penMark("bbbb0001", "drop")]);
 		await putPageMarks([pushed]);
 		expect((await getPageMarksByBook("keep")).map((m) => m.id)).toEqual(["bbbb0001"]);
 		expect(await getPageMarksByBook("drop")).toEqual([]);
@@ -355,7 +360,7 @@ describe("merging keeps the drawings and highlights of both page books", () => {
 
 	it("moves the drawings only once when the merge runs again", async () => {
 		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
-		await addPageMark(penMark("bbbb0001", "drop"));
+		await addPageMarks([penMark("bbbb0001", "drop")]);
 		expect(await carryPageBookInto("keep", "drop")).toBe(true);
 		const [first] = await getPageMarksByBook("keep");
 		expect(await carryPageBookInto("keep", "drop")).toBe(true);
@@ -399,7 +404,7 @@ describe("a page book whose file was replaced in the storage (LESE-437)", () => 
 	it("keeps bookmarks and drawings, also those past the new last page", async () => {
 		await insert(streamed({ wordPosition: wordPos(11_300) }));
 		await addBookmark({ bookId: "b", word: wordPos(11_000) });
-		await addPageMark({ ...penMark("m", "b"), page: 11 });
+		await addPageMarks([{ ...penMark("m", "b"), page: 11 }]);
 		await adoptReplacedPageFile("b", { pageCount: 8, size: 700 });
 		expect((await getBook("b"))?.wordPosition).toBe(7_000);
 		expect((await getBookmarksByBook("b")).map((m) => m.word)).toEqual([11_000]);

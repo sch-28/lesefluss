@@ -13,7 +13,8 @@ export type ChangelogIcon =
 	| "refresh-cw"
 	| "hard-drive"
 	| "users"
-	| "audio-waveform";
+	| "audio-waveform"
+	| "pencil";
 
 /** Show me target: an app route with its search, `rsvp` for RSVP in the last book read, or
  *  `ambient-sound` for the mixer: over an open book, else its settings page. */
@@ -50,6 +51,22 @@ export const changelog: ChangelogEntry[] = [
 			"In a book, open it from the menu at the top right; it keeps silent while you listen",
 			"Piano pieces download when you ask for them and then play offline",
 			"Your mixes sync; whether sound plays stays with each device",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Drawing on pages",
+		tags: ["App"],
+		highlight: true,
+		icon: "pencil",
+		summary: "Draw and write on PDF and comic pages.",
+		link: "/tabs/library",
+		changes: [
+			"In a book shown as pages, tap the pen at the top, or hold a page to add a note right there",
+			"Pen, marker, shapes and notes in six colours, with undo, on top of the page: your file never changes",
+			"The Drawings tab lists the pages you drew on, takes you there and deletes a page's drawings",
+			"Hide them at any time, or export a copy with the drawings in it",
+			"Drawings and notes sync to your other devices",
 		],
 	},
 	{

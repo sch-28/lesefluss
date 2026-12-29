@@ -28,7 +28,7 @@ function drawingOf(marks: MarksStore, style: Partial<DrawStyle> = {}): PageDrawi
 
 const store = () =>
 	createMarksStore("b", {
-		load: async () => [],
+		load: () => new Promise(() => {}),
 		add: async () => {},
 		update: async () => {},
 		setDeleted: async () => {},
@@ -71,7 +71,7 @@ describe("a page's notes", () => {
 		marks.pick(marks.marksOn(0)[0]);
 		const drawing = drawingOf(marks);
 		const rendered = await render(layer(drawing));
-		await act(async () => rendered.getButton("Delete drawing").click());
+		await act(async () => rendered.getButton("Delete note").click());
 		expect(marks.marksOn(0)).toEqual([]);
 		marks.undo();
 		expect(marks.marksOn(0)).toMatchObject([{ text: "keep me" }]);

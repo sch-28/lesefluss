@@ -90,6 +90,12 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	keepPageDirectionHint: hint.keep,
 }));
 
+const drawn = vi.hoisted(() => ({ load: vi.fn(async (): Promise<object[]> => []) }));
+vi.mock("@/services/db/queries/page-marks", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	getPageMarksByBook: drawn.load,
+}));
+
 const replaced = vi.hoisted(() => ({ adopt: vi.fn(async (): Promise<string | null> => "same") }));
 vi.mock("@/services/connectors/replaced-file", () => ({ adoptReplacedFile: replaced.adopt }));
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
@@ -535,6 +541,35 @@ describe("a page book in the user's storage", () => {
 			["This book's file changed in your storage. It now has 2 pages.", { duration: 6000 }],
 		]);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("says a replaced file's drawings stayed on their page numbers (LESE-439.4)", async () => {
+		const mark = {
+			id: "m1",
+			bookId: "stream-drawn",
+			page: 1,
+			kind: "pen",
+			color: "blue",
+			width: "thin",
+			geom: '{"pts":[1,2,3,4]}',
+			text: null,
+			deleted: false,
+			createdAt: 1,
+			updatedAt: 1,
+		};
+		drawn.load.mockResolvedValue([mark]);
+		replaced.adopt.mockResolvedValueOnce("pages");
+		view = await shortFile("stream-drawn", null);
+		for (let i = 0; i < 10; i++) await flush();
+		drawn.load.mockResolvedValue([]);
+		expect(toasts.info.mock.calls).toEqual([
+			[
+				expect.stringMatching(
+					/^This book's file changed in your storage\. It now has .+\. Your drawings stayed on their page numbers\.$/,
+				),
+				{ duration: 6000 },
+			],
+		]);
 	});
 
 	it("stays damaged when the file cannot be the book's", async () => {

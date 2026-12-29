@@ -16,6 +16,7 @@ import {
 } from "./mark-model";
 import { editNote, NOTE_ID } from "./mark-place";
 import { type Bounds, shownBounds } from "./mark-shapes";
+import { nounOf } from "./mark-words";
 import { noteBoxStyle } from "./note-box-style";
 import type { PageDrawing } from "./page-drawing";
 
@@ -76,17 +77,18 @@ function MarkActions({
 	mark: PageMark;
 	isBelow: boolean;
 }) {
+	const noun = nounOf(mark);
 	return (
 		<div
 			role="toolbar"
-			aria-label="Picked drawing"
+			aria-label={`Picked ${noun}`}
 			className={`pointer-events-auto absolute left-0 flex gap-1 rounded-full border border-border bg-background p-0.5 text-foreground shadow-md ${isBelow ? "top-full mt-2" : "bottom-full mb-2"}`}
 			data-testid="mark-actions"
 		>
 			{mark.kind === "text" && (
 				<IconButton
-					aria-label="Edit text"
-					title="Edit text"
+					aria-label="Edit note"
+					title="Edit note"
 					onClick={() => editNote(drawing, mark)}
 					data-testid="mark-edit"
 				>
@@ -94,8 +96,8 @@ function MarkActions({
 				</IconButton>
 			)}
 			<IconButton
-				aria-label="Delete drawing"
-				title="Delete drawing"
+				aria-label={`Delete ${noun}`}
+				title={`Delete ${noun}`}
 				onClick={() => drawing.marks.remove([mark])}
 				data-testid="mark-delete"
 			>
@@ -139,8 +141,8 @@ function NoteEditor({ drawing, rotation }: { drawing: PageDrawing; rotation: Pag
 				key={`${editor.markId}:${editor.geom.x}:${editor.geom.y}`}
 				// biome-ignore lint/a11y/noAutofocus: the note is written where it was just placed
 				autoFocus
-				aria-label="Text"
-				placeholder="Text"
+				aria-label="Note"
+				placeholder="Note"
 				maxLength={MAX_NOTE_CHARS}
 				defaultValue={editor.text}
 				onInput={(event) => drawing.marks.setDraft(event.currentTarget.value)}

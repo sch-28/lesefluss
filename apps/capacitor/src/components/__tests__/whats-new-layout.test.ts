@@ -1,4 +1,4 @@
-import type { ChangelogEntry } from "@lesefluss/core";
+import { type ChangelogEntry, changelog } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { whatsNewLayout } from "../whats-new-layout";
 
@@ -61,4 +61,11 @@ describe("whatsNewLayout", () => {
 	it("is empty with no entries", () => {
 		expect(whatsNewLayout([])).toEqual({ tiles: [], alsoNew: [], newestDate: null });
 	});
+});
+
+it("the release with drawing on pages shows it as a tile (LESE-439.4 ac-4)", () => {
+	const drawing = changelog.find((e) => e.title === "Drawing on pages");
+	const release = changelog.filter((e) => e.date === drawing?.date);
+	expect(whatsNewLayout(release).tiles).toContain(drawing);
+	expect(drawing).toMatchObject({ tags: ["App"], icon: "pencil", summary: expect.any(String) });
 });
