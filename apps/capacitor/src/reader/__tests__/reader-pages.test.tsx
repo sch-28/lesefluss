@@ -76,7 +76,10 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 }));
 vi.mock("../pages/page-source", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	pageSourceFor: () => ({ pageCount: 3, outline: [{ title: "Plates", page: 2 }] }),
+	pageSourceFor: (book: { wordCount: number }) => ({
+		pageCount: book.wordCount / 1000,
+		outline: [{ title: "Plates", page: 2 }],
+	}),
 }));
 
 const pages = vi.hoisted(() => ({ open: vi.fn(), count: 3 }));
@@ -86,6 +89,11 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	keepPageDirectionHint: hint.keep,
 }));
+
+const replaced = vi.hoisted(() => ({ adopt: vi.fn(async (): Promise<string | null> => "same") }));
+vi.mock("@/services/connectors/replaced-file", () => ({ adoptReplacedFile: replaced.adopt }));
+const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
+vi.mock("@/components/toast", () => ({ toast: toasts }));
 
 const storage = vi.hoisted(() => ({
 	connections: [] as {
@@ -474,6 +482,72 @@ describe("a page book in the user's storage", () => {
 		expect(storage.matched).toHaveBeenCalled();
 		expect(view.container.querySelector("[role=alert]")).toBeNull();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	const damaged = "These pages can't be shown. The file is damaged.";
+	const shownError = (r: Rendered) => r.container.querySelector("[role=alert]")?.textContent;
+	const shortFile = async (id: string, filePath: string | null, row = {}) => {
+		storage.connections = [{ id: "c1", label: "Bucket", connectedHere: true }];
+		pages.count = 2;
+		try {
+			return await openPageBook(
+				id,
+				{ fileFormat: "cbz", filePath },
+				{ row: { ...inStorage.row, ...row } },
+			);
+		} finally {
+			pages.count = 3;
+		}
+	};
+
+	it("takes on a file replaced in the storage, says so once and shows it (LESE-437)", async () => {
+		let finish = () => {};
+		const isThrough = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		replaced.adopt.mockImplementationOnce(async () => {
+			db.getBook.mockResolvedValue({
+				...(await db.getBook()),
+				wordCount: 2000,
+				wordPosition: 1000,
+				updatedAt: 2,
+			});
+			await isThrough;
+			return "pages";
+		});
+		view = await shortFile("stream-replaced", null, { wordPosition: 2500 });
+		pages.count = 2;
+		// On a phone the new row is shown before the adopt is through.
+		await view.queryClient.invalidateQueries();
+		for (let i = 0; i < 10; i++) await flush();
+		finish();
+		for (let i = 0; i < 10; i++) await flush();
+		pages.count = 3;
+		expect(replaced.adopt).toHaveBeenCalledWith(
+			"stream-replaced",
+			{ connectorId: "c1", path: "comics/atlas.cbz" },
+			{ pageCount: 2, size: 0, format: "cbz" },
+		);
+		expect(shownError(view)).toBeUndefined();
+		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
+		expect(slider?.getAttribute("aria-valuetext")).toBe("Page 2 of 2");
+		expect(toasts.info.mock.calls).toEqual([
+			["This book's file changed in your storage. It now has 2 pages.", { duration: 6000 }],
+		]);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("stays damaged when the file cannot be the book's", async () => {
+		replaced.adopt.mockResolvedValueOnce(null);
+		view = await shortFile("stream-other", null);
+		expect(shownError(view)).toBe(damaged);
+		expect(toasts.info).not.toHaveBeenCalled();
+	});
+
+	it("still shows the copy kept here after another device took on the new file", async () => {
+		view = await shortFile("kept-old", "originals/old.cbz");
+		expect(shownError(view)).toBeUndefined();
+		expect(replaced.adopt).not.toHaveBeenCalled();
 	});
 
 	it("says so, naming the connection, when it is not set up on this device", async () => {

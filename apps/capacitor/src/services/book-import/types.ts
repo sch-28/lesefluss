@@ -12,6 +12,8 @@ export type ImportExtras = {
 	/** A book from the user's own storage: the connection and the file's path inside it. */
 	sourceConnectorId?: string;
 	sourcePath?: string;
+	/** The file's bytes, where the storage lists them exactly. */
+	sourceSize?: number;
 	/** BCP 47 tag from the originating service, verbatim. */
 	language?: string | null;
 };

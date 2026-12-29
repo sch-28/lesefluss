@@ -14,6 +14,7 @@ export function usePageDrawing(
 	book: Book,
 	fullscreen: { exit: () => void } | null,
 	pageComment: PageCommentControl | null,
+	pageCount: number,
 ): PageDrawing {
 	// Hiding the marks is a page option, so it follows the book to other devices.
 	const drawing = useDrawingState(book.id, usePageOptions(book), () => {
@@ -22,5 +23,5 @@ export function usePageDrawing(
 	});
 	useBackHandler(drawing.isOn, drawing.done);
 	useDrawingKeys(drawing);
-	return drawing;
+	return { ...drawing, pageCount };
 }

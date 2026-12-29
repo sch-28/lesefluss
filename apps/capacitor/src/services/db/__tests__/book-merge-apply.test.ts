@@ -166,3 +166,77 @@ describe("applyBookMerge", () => {
 		await expect(applyBookMerge("b1", unrouted, 2000)).rejects.toThrow(/finishedAt/);
 	});
 });
+
+describe("a file another device took on (LESE-437)", () => {
+	const counted = (pages: number, updatedAt: number) =>
+		serverBook({
+			positionUnit: "page",
+			wordCount: pages * 1000,
+			wordPosition: 100,
+			sourceSha256: "old",
+			updatedAt,
+		});
+	const book = () =>
+		raw
+			.prepare(
+				"SELECT word_count, updated_at, source_sha256, source_replaced FROM books WHERE id = 'b1'",
+			)
+			.get();
+	const pull = async (server: SyncBook) => {
+		const [local] = await getBooksForSync();
+		const update = buildBookMergeUpdate(local, server);
+		if (update) await applyBookMerge("b1", update, server.updatedAt);
+	};
+	beforeEach(() => {
+		raw.exec(
+			"UPDATE books SET position_unit = 'page', word_count = 12000, source_sha256 = 'old', file_path = NULL",
+		);
+	});
+	const taken = { word_count: 8000, updated_at: 1001, source_sha256: null, source_replaced: 1 };
+
+	it("brings its pages here and drops the old file's fingerprint", async () => {
+		await pull(counted(8, 1001));
+		expect(book()).toEqual(taken);
+	});
+
+	it("still brings them after this device's own push put the old count back", async () => {
+		await pull(counted(12, 1001));
+		expect(book()).toEqual({
+			word_count: 12000,
+			updated_at: 1001,
+			source_sha256: "old",
+			source_replaced: 0,
+		});
+		await pull(counted(8, 1001));
+		expect(book()).toEqual(taken);
+		await pull(counted(12, 1001));
+		expect(book()).toEqual(taken);
+	});
+
+	it("keeps the fingerprint of a file kept on this device", async () => {
+		raw.exec("UPDATE books SET file_path = 'originals/x.cbz'");
+		await pull(counted(8, 1001));
+		expect(book()).toMatchObject({ word_count: 8000, source_sha256: "old" });
+	});
+
+	it("does not write the old fingerprint back when the file was taken on since the pull decided", async () => {
+		raw.exec("UPDATE books SET source_sha256 = NULL");
+		const [local] = await getBooksForSync();
+		const server = counted(12, 1000);
+		const update = buildBookMergeUpdate(local, server);
+		expect(update).toMatchObject({ sourceSha256: "old" });
+		raw.exec("UPDATE books SET source_replaced = 1");
+		if (update) await applyBookMerge("b1", update, server.updatedAt);
+		expect(book()).toMatchObject({ source_sha256: null });
+	});
+
+	it("leaves a count alone that a save made since the pull decided on", async () => {
+		const [local] = await getBooksForSync();
+		const server = counted(8, 1000);
+		const update = buildBookMergeUpdate(local, server);
+		if (!update) throw new Error("expected a merge");
+		raw.exec("UPDATE books SET updated_at = 3000");
+		await applyBookMerge("b1", update, server.updatedAt);
+		expect(book()).toMatchObject({ word_count: 12000, updated_at: 3000, source_sha256: "old" });
+	});
+});

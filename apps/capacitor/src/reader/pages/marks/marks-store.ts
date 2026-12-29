@@ -254,8 +254,10 @@ export function createMarksStore(
 		},
 		version: () => version,
 		marksOn: (page: number): readonly PageMark[] => pages.get(page) ?? NONE,
-		drawnPages: () =>
-			[...pages.keys()].filter((page) => pages.get(page)?.length).sort((a, b) => a - b),
+		drawnPages: (pageCount = Number.POSITIVE_INFINITY) =>
+			[...pages.keys()]
+				.filter((page) => page < pageCount && pages.get(page)?.length)
+				.sort((a, b) => a - b),
 		canUndo: () => undos.length > 0,
 		canRedo: () => redos.length > 0,
 		add,

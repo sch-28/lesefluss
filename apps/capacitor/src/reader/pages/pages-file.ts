@@ -4,6 +4,8 @@ import { openOriginal } from "@/services/originals";
 import { holdOriginal } from "@/services/originals/locks";
 import type { ByteSource } from "@/services/originals/paths";
 
+export type OtherPages = "adopted" | "shown" | "damaged";
+
 /** The file a book's pages are read from: a kept original on this device, or one streamed from the user's storage. */
 export type PagesFile = {
 	/** Names the file; it changes when the file does. */
@@ -16,6 +18,8 @@ export type PagesFile = {
 	hold(): () => void;
 	/** The pages opened and their count is the book's: what this file proves may now be kept. */
 	matched?(): void;
+	/** The pages opened, but the book counts others: whether it may take the file on, or show it as it is. */
+	otherPages?(pageCount: number): Promise<OtherPages>;
 	/** Set when a failed open may pass on a fresh try. */
 	retry?(): void;
 	/** A file read page by page (format `pse`): its pages, and the book's page count they are shown as. */

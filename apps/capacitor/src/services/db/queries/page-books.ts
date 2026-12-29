@@ -2,9 +2,13 @@ import {
 	DEFAULT_PAGE_OPTIONS,
 	type PageDirection,
 	type PageOptions,
+	POSITIONS_PER_PAGE,
 	storedPageOptions,
+	type WordPosition,
+	wordPos,
 } from "@lesefluss/core";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { pageCountOf } from "../../page-books";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Book, bookmarks, books, type Highlight, highlights, pageMarks } from "../schema";
@@ -122,6 +126,96 @@ export async function setPageBookFingerprint(id: string, sourceSha256: string): 
 		.update(books)
 		.set({ sourceSha256 })
 		.where(and(eq(books.id, id), eq(books.deleted, false), isNull(books.sourceSha256)));
+}
+
+/** What a device saw of a page book's file in the user's storage. */
+export type SeenFile = { pageCount: number; size: number | null };
+
+/** `pages`: the book now counts the file's pages, at position revision `revision`; `file`: only its bytes are others; `same`: the book's file. */
+export type ReplacedFile =
+	| { kind: "pages"; revision: number }
+	| { kind: "file" }
+	| { kind: "same" };
+
+/**
+ * A page book takes on the file that replaced its own at the same path in the
+ * user's storage: its page count, no fingerprint until the new file proves
+ * one, and the same page, or the last when the file ends before it. The
+ * revision goes up by one and no more: over the server's row of the old file,
+ * under any reading done since on another device. Null when the book is gone
+ * or has a file on this device.
+ */
+export async function adoptReplacedPageFile(
+	id: string,
+	{ pageCount, size }: SeenFile,
+): Promise<ReplacedFile | null> {
+	if (pageCount < 1) return null;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const row = await getBook(id);
+		if (!row || row.deleted || row.positionUnit !== "page" || row.filePath) return null;
+		const hasOtherPages = pageCountOf(row) !== pageCount;
+		const isOtherFile = size !== null && row.sourceSize !== null && row.sourceSize !== size;
+		if (!hasOtherPages && !isOtherFile) {
+			if (size !== null && row.sourceSize === null) await rememberSourceSize(id, size);
+			return { kind: "same" };
+		}
+		const revision = row.updatedAt + (hasOtherPages ? 1 : 0);
+		await db
+			.update(books)
+			.set({
+				sourceSha256: null,
+				sourceReplaced: true,
+				sourceSize: size,
+				...(hasOtherPages && {
+					wordCount: pageCount * POSITIONS_PER_PAGE,
+					wordPosition: positionWithin(row.wordPosition, pageCount),
+					updatedAt: revision,
+				}),
+			})
+			.where(
+				and(
+					eq(books.id, id),
+					eq(books.deleted, false),
+					isNull(books.filePath),
+					eq(books.updatedAt, row.updatedAt),
+					eq(books.wordCount, row.wordCount),
+				),
+			);
+		const now = await getBook(id);
+		// A save or a pull that landed in between is read again and kept.
+		if (now?.updatedAt === revision && pageCountOf(now) === pageCount && now.sourceReplaced)
+			return hasOtherPages ? { kind: "pages", revision } : { kind: "file" };
+	}
+	return null;
+}
+
+const positionWithin = (position: WordPosition, pageCount: number) =>
+	position < pageCount * POSITIONS_PER_PAGE
+		? position
+		: wordPos((pageCount - 1) * POSITIONS_PER_PAGE);
+
+/** The size to tell a replaced file by later, on a book that has none yet. */
+async function rememberSourceSize(id: string, size: number): Promise<void> {
+	await db
+		.update(books)
+		.set({ sourceSize: size })
+		.where(and(eq(books.id, id), isNull(books.sourceSize)));
+}
+
+/** The connection's own page books read from the storage, not from a file on this device. */
+export function listStreamedPageBooks(connectorId: string) {
+	return db
+		.select({ id: books.id, sourcePath: books.sourcePath, sourceSize: books.sourceSize })
+		.from(books)
+		.where(
+			and(
+				eq(books.sourceConnectorId, connectorId),
+				eq(books.deleted, false),
+				eq(books.isCopy, false),
+				eq(books.positionUnit, "page"),
+				isNull(books.filePath),
+			),
+		);
 }
 
 /** Own page books read from the user's storage whose file has no fingerprint yet, oldest first. */

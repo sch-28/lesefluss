@@ -13,12 +13,13 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { deleteBook, getBook } = await import("../queries/books");
+const { deleteBook, getBook, writeReaderPosition } = await import("../queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
 const { addHighlight, getHighlightsByBook } = await import("../queries/highlights");
 const { addPageMark, getPageMarksByBook, getUnpushedPageMarks, markPageMarksPushed, putPageMarks } =
 	await import("../queries/page-marks");
 const {
+	adoptReplacedPageFile,
 	attachPageBookFile,
 	carryPageBookInto,
 	duplicatePageBooks,
@@ -359,5 +360,91 @@ describe("merging keeps the drawings and highlights of both page books", () => {
 		const [first] = await getPageMarksByBook("keep");
 		expect(await carryPageBookInto("keep", "drop")).toBe(true);
 		expect(await getPageMarksByBook("keep")).toEqual([first]);
+	});
+});
+
+describe("a page book whose file was replaced in the storage (LESE-437)", () => {
+	const streamed = (overrides: Partial<Book> = {}) =>
+		pageBook({
+			id: "b",
+			fileFormat: "cbz",
+			wordCount: 12_000,
+			wordPosition: wordPos(4_250),
+			updatedAt: 5_000,
+			lastRead: 5_000,
+			sourceConnectorId: "c1",
+			sourcePath: "comics/a.cbz",
+			sourceSize: 900,
+			...overrides,
+		});
+
+	it("counts the new file's pages, waits for its fingerprint and keeps the place", async () => {
+		await insert(streamed());
+		expect(await adoptReplacedPageFile("b", { pageCount: 8, size: 700 })).toEqual({
+			kind: "pages",
+			revision: 5_001,
+		});
+		expect(await getBook("b")).toMatchObject({
+			wordCount: 8_000,
+			wordPosition: 4_250,
+			updatedAt: 5_001,
+			lastRead: 5_000,
+			sourceSha256: null,
+			sourceReplaced: true,
+			sourceSize: 700,
+		});
+		expect((await listUnfingerprintedStorageBooks()).map((b) => b.id)).toEqual(["b"]);
+	});
+
+	it("keeps bookmarks and drawings, also those past the new last page", async () => {
+		await insert(streamed({ wordPosition: wordPos(11_300) }));
+		await addBookmark({ bookId: "b", word: wordPos(11_000) });
+		await addPageMark({ ...penMark("m", "b"), page: 11 });
+		await adoptReplacedPageFile("b", { pageCount: 8, size: 700 });
+		expect((await getBook("b"))?.wordPosition).toBe(7_000);
+		expect((await getBookmarksByBook("b")).map((m) => m.word)).toEqual([11_000]);
+		expect((await getPageMarksByBook("b")).map((m) => m.page)).toEqual([11]);
+	});
+
+	it("takes a file of the same pages and other bytes without moving the position's revision", async () => {
+		await insert(streamed());
+		expect(await adoptReplacedPageFile("b", { pageCount: 12, size: 901 })).toEqual({
+			kind: "file",
+		});
+		expect(await getBook("b")).toMatchObject({
+			wordPosition: 4_250,
+			updatedAt: 5_000,
+			sourceSha256: null,
+			sourceSize: 901,
+		});
+	});
+
+	it("only notes the size of the book's own file", async () => {
+		await insert(streamed({ sourceSize: null }));
+		expect(await adoptReplacedPageFile("b", { pageCount: 12, size: 900 })).toEqual({
+			kind: "same",
+		});
+		expect(await getBook("b")).toMatchObject({ sourceSha256: SHA, sourceSize: 900 });
+	});
+
+	it("leaves a deleted book, a word book and a book with a file here alone", async () => {
+		await insert(
+			streamed({ id: "gone", deleted: true }),
+			streamed({ id: "words", positionUnit: "word" }),
+			streamed({ id: "kept", filePath: "originals/x.cbz" }),
+		);
+		for (const id of ["gone", "words", "kept", "none"])
+			expect(await adoptReplacedPageFile(id, { pageCount: 8, size: 700 })).toBeNull();
+		expect((await getBook("kept"))?.wordCount).toBe(12_000);
+	});
+
+	it("refuses a late save of a page the new file does not have, and takes one it has", async () => {
+		await insert(streamed({ wordPosition: wordPos(11_300) }));
+		await adoptReplacedPageFile("b", { pageCount: 8, size: 700 });
+		const late = { contentRev: 1, baseRev: 5_001, occurredAt: 9_000, lastRead: 9_000 };
+		await writeReaderPosition("b", { ...late, wordPosition: wordPos(10_000) } as never);
+		expect((await getBook("b"))?.wordPosition).toBe(7_000);
+		await writeReaderPosition("b", { ...late, wordPosition: wordPos(6_000) } as never);
+		expect((await getBook("b"))?.wordPosition).toBe(6_000);
 	});
 });

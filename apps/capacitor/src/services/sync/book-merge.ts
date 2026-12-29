@@ -68,6 +68,7 @@ export type BookMergeUpdate = Partial<
 		| "seriesVolume"
 		| "positionUnit"
 		| "sourceSha256"
+		| "sourceReplaced"
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
@@ -92,7 +93,9 @@ export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit 
 function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMergeUpdate {
 	const update: BookMergeUpdate = {};
 	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
-	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
+	if (!local.sourceSha256 && !local.sourceReplaced && serverBook.sourceSha256) {
+		update.sourceSha256 = serverBook.sourceSha256;
+	}
 	if (!local.originalFormat && serverBook.originalFormat) {
 		update.originalFormat = serverBook.originalFormat;
 	}
@@ -139,6 +142,35 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 }
 
 /**
+ * Another device took on a file replaced in the storage. The server takes a
+ * page count at any revision, so a push from a device that had not pulled yet
+ * can put the old one back for a while: until this device took a new file on,
+ * another count at the revision it holds is news too. The fingerprint is the
+ * old file's then, unless that file is kept here.
+ */
+function replacedPagesUpdate(
+	local: Book,
+	serverBook: SyncResponseBook,
+	sameUnit: boolean,
+): BookMergeUpdate {
+	const wordCount = serverBook.wordCount ?? 0;
+	const isNews =
+		serverBook.updatedAt > local.updatedAt ||
+		(serverBook.updatedAt === local.updatedAt && !local.sourceReplaced);
+	if (
+		!sameUnit ||
+		unitOf(local) !== "page" ||
+		wordCount <= 0 ||
+		local.wordCount <= 0 ||
+		wordCount === local.wordCount ||
+		!isNews ||
+		positionPastText(local, serverBook)
+	)
+		return {};
+	return { wordCount, sourceReplaced: true, ...(!local.filePath && { sourceSha256: null }) };
+}
+
+/**
  * What to write locally when the server's copy of a book we already have is the
  * newer one, or null when it isn't. Pure so the merge rules can be tested
  * without a database.
@@ -176,7 +208,8 @@ export function buildBookMergeUpdate(
 		sameUnit && local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
 			? serverBook.wordCount
 			: null;
-	const pageFields = pageBookMergeUpdate(local, serverBook);
+	const replacedPages = replacedPagesUpdate(local, serverBook, sameUnit);
+	const pageFields = { ...pageBookMergeUpdate(local, serverBook), ...replacedPages };
 	if (
 		!positionIsNewer &&
 		!metadataIsNewer &&

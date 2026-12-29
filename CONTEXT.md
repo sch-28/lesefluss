@@ -620,7 +620,9 @@ A page book imported from a connection without a copy on the device: the reader 
 file's parts by range as pages need them (`services/connectors/streamed-book.ts`), or page by page
 from an OPDS catalog that offers page streaming. The book keeps its connection id, its path in
 the storage and its fingerprint; on a device without the connection it reads as "not connected
-here".
+here". A file replaced at the same path is taken on when the book is opened, or when its watched
+folder is checked and the storage lists file sizes (`services/connectors/replaced-file.ts`): the book
+counts the new file's pages and keeps its [position](#position), clamped to the last page.
 
 ### Keep offline
 
@@ -633,7 +635,8 @@ storage is never touched either way.
 
 A collection tied to a folder in a connection (`source_connector_id`, `source_path`, `watched`).
 Each device with the connection lists the folder and imports what is new; a path or a
-fingerprint already in the library is skipped. The pair syncs and is kept in backups, never a
+fingerprint already in the library is skipped, and a [streamed book](#streamed-book) whose file was
+replaced takes the new one on. The pair syncs and is kept in backups, never a
 key.
 
 ### Chunked column

@@ -47,6 +47,15 @@ export function smallComic(): PageBookFixture {
 	});
 }
 
+/** The small comic as its reader finds it later in the storage: the first four pages. */
+export function shortComic(): PageBookFixture {
+	const pages = 4;
+	return cached("short-comic.cbz", "short-comic", pages, (zip) => {
+		for (let page = 0; page < pages; page++)
+			zip.add(`pages/${String(page + 1).padStart(3, "0")}.png`, png(600, 900, page));
+	});
+}
+
 /** Sixty tall comic pages after a wide cover, for a strip streamed from storage. */
 export function streamComic(): PageBookFixture {
 	const pages = 60;

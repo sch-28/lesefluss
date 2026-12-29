@@ -194,8 +194,12 @@ export const books = sqliteTable("books", {
 	 * in them, so every position consumer keeps working on one integer.
 	 */
 	positionUnit: text("position_unit").$type<PositionUnit>().notNull().default("word"),
-	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. */
+	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. A file replaced in the user's storage brings its own. */
 	sourceSha256: text("source_sha256"),
+	/** Bytes of the book's file in the user's storage as this device last saw it; device-local. */
+	sourceSize: integer("source_size"),
+	/** The file was replaced in the storage, so the server's fingerprint names the old one and is never taken; device-local. */
+	sourceReplaced: integer("source_replaced", { mode: "boolean" }).notNull().default(false),
 	/** On a tombstone: the page book of the same file this one was merged into. */
 	mergedInto: text("merged_into"),
 	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */

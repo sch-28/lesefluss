@@ -47,6 +47,11 @@ describe("a page book's bookmarks", () => {
 		expect(pageSpan(11)).toEqual({ from: 11_000, to: 11_999 });
 	});
 
+	it("are not listed past the last page of a shorter file", () => {
+		const rows = pageBookmarkRows([mark("a", 1_000), mark("b", 2_000)], [], 2);
+		expect(rows.map((r) => r.word)).toEqual([1_000]);
+	});
+
 	it("are each named by their page and open at it", () => {
 		const chapters = [
 			{ title: "Issue 1", startWord: 0 },

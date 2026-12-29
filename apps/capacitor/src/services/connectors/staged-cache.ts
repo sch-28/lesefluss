@@ -52,6 +52,16 @@ export function rememberStage(
 	}
 }
 
+/** Forgets what was read of a file, at any size: it was replaced. */
+export function forgetStage(connectorId: string, sourcePath: string): void {
+	const prefix = `${connectorId}\n${sourceIdentityOf(sourcePath)}\n`;
+	for (const [key, dropped] of entries) {
+		if (!key.startsWith(prefix)) continue;
+		entries.delete(key);
+		coverChars -= charsOf(dropped);
+	}
+}
+
 export function clearStagedCache(): void {
 	entries.clear();
 	coverChars = 0;

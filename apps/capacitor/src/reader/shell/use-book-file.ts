@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { streamedBookFile } from "@/services/connectors/streamed-book";
+import { hasStoragePlace, streamedBookFile } from "@/services/connectors/streamed-book";
 import type { Book } from "@/services/db/schema";
 import { type BookFile, keptFile } from "../pages/pages-file";
+import { showsKeptFile, takesReplacedFile } from "./replaced-pages";
 import { useStoragePlace } from "./use-storage-place";
 
 /**
@@ -16,7 +17,12 @@ export function useBookFile(book: Book, filePath: string | null): BookFile {
 	const { wordCount, originalFormat, fileFormat } = book;
 	const connectorId = place?.connectorId;
 	const path = place?.path;
-	const kept = useMemo(() => (filePath ? keptFile(filePath) : null), [filePath]);
+	const isInStorage = hasStoragePlace(book);
+	const kept = useMemo(() => {
+		if (!filePath) return null;
+		const file = keptFile(filePath);
+		return isInStorage ? showsKeptFile(file) : file;
+	}, [filePath, isInStorage]);
 	const streamed = useMemo(() => {
 		if (connectorId === undefined || path === undefined) return null;
 		const sourced = { id, title, positionUnit, deleted, sourceConnectorId, sourcePath };
@@ -24,6 +30,7 @@ export function useBookFile(book: Book, filePath: string | null): BookFile {
 		const file = streamedBookFile({ ...sourced, ...read }, { connectorId, path });
 		return {
 			...file,
+			...takesReplacedFile({ id, wordCount }, { connectorId, path }, file),
 			isStreamed: true,
 			key: `${file.key}#${attempt}`,
 			retry: () => {

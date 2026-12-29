@@ -397,3 +397,17 @@ describe("a book's marks", () => {
 		expect(store.picked()).toBeNull();
 	});
 });
+
+describe("drawings past the last page (LESE-437)", () => {
+	it("are kept but not listed once the book's file is shorter", async () => {
+		const { io, live } = memoryIO();
+		const store = createMarksStore("b", io);
+		await store.loaded;
+		store.add(1, stroke(1), 1);
+		store.add(5, stroke(2), 2);
+		await vi.waitFor(() => expect(live()).toHaveLength(2));
+		expect(store.drawnPages()).toEqual([1, 5]);
+		expect(store.drawnPages(5)).toEqual([1]);
+		expect(live()).toHaveLength(2);
+	});
+});

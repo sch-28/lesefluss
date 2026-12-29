@@ -17,7 +17,7 @@ export function PageDrawingsList({
 }) {
 	const { marks } = drawing;
 	useSyncExternalStore(marks.subscribe, marks.version);
-	const pages = marks.drawnPages();
+	const pages = marks.drawnPages(drawing.pageCount);
 	return (
 		<div className="flex flex-col">
 			<DrawingsToolbar drawing={drawing} firstPage={pages[0]} />
@@ -74,7 +74,7 @@ export function usePageDrawingsTab(
 	const drawing = usePageDrawingContext();
 	if (!drawing) return undefined;
 	return {
-		drawnPageCount: drawing.marks.drawnPages().length,
+		drawnPageCount: drawing.marks.drawnPages(drawing.pageCount).length,
 		list: (close: () => void) => (
 			<PageDrawingsList
 				drawing={drawing}

@@ -15,6 +15,8 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		originalFormat: null,
 		positionUnit: "word",
 		sourceSha256: null,
+		sourceSize: null,
+		sourceReplaced: false,
 		sourceConnectorId: null,
 		sourcePath: null,
 		placeUpdatedAt: 0,
@@ -541,5 +543,36 @@ describe("buildBookMergeUpdate: the custom cover merges on its own revision", ()
 		expect(buildBookMergeUpdate(local, makeServer({ metadataUpdatedAt: 3000 }))).not.toHaveProperty(
 			"customCover",
 		);
+	});
+});
+
+describe("a page book that took on a replaced file (LESE-437)", () => {
+	const pageRow = (overrides: Partial<Book> = {}) =>
+		makeLocal({ positionUnit: "page", fileFormat: "cbz", ...overrides });
+	const old = "a".repeat(64);
+
+	it("never takes the old file's fingerprint back", () => {
+		const server = makeServer({ positionUnit: "page", sourceSha256: old });
+		expect(buildBookMergeUpdate(pageRow({ sourceReplaced: true }), server)).toBeNull();
+	});
+
+	it("keeps its count and place over the server's row of the old file", () => {
+		const local = pageRow({
+			sourceReplaced: true,
+			wordCount: 8_000,
+			wordPosition: wordPos(7_000),
+			updatedAt: makeLocal().updatedAt + 1,
+		});
+		const server = makeServer({
+			positionUnit: "page",
+			wordCount: 12_000,
+			wordPosition: 11_300,
+			sourceSha256: old,
+			updatedAt: makeLocal().updatedAt,
+		});
+		const update = buildBookMergeUpdate(local, server) ?? {};
+		expect(update).not.toHaveProperty("wordCount");
+		expect(update).not.toHaveProperty("wordPosition");
+		expect(update).not.toHaveProperty("sourceSha256");
 	});
 });

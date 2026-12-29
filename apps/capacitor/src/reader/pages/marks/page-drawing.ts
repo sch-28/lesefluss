@@ -9,6 +9,8 @@ import type { MarksStore, NoteEditor } from "./marks-store";
  */
 export type PageDrawing = {
 	marks: MarksStore;
+	/** Drawings past it, left by a longer file, are kept but not listed. */
+	pageCount?: number;
 	rotation: PageRotation;
 	isOn: boolean;
 	isHidden: boolean;

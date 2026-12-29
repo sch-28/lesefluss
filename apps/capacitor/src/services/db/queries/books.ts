@@ -870,6 +870,12 @@ export async function writeReaderPosition(
 				// A word of the text the writer read means another word in a later
 				// revision, unless that revision kept the text.
 				inArray(books.contentRev, revisionsWithSameText(id, write.contentRev)),
+				// A page past the file that replaced the book's in its storage is no place in it.
+				or(
+					ne(books.positionUnit, "page"),
+					eq(books.wordCount, 0),
+					gt(books.wordCount, write.wordPosition),
+				),
 			),
 		},
 	);
@@ -923,6 +929,7 @@ export async function applyBookMerge(
 		seriesVolume,
 		positionUnit,
 		sourceSha256,
+		sourceReplaced,
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
@@ -970,6 +977,15 @@ export async function applyBookMerge(
 			.from(books)
 			.where(eq(books.id, id));
 		if (now && now.updatedAt !== updatedAt) skippedPosition = { wordPosition, updatedAt };
+	}
+	if (sourceReplaced && wordCount !== undefined) {
+		// `occurredAt` is the revision the count came with: a save or an adopt made since keeps its own.
+		await db
+			.update(books)
+			.set({ wordCount, sourceReplaced, ...(sourceSha256 === null && { sourceSha256 }) })
+			.where(
+				and(eq(books.id, id), eq(books.positionUnit, "page"), eq(books.updatedAt, occurredAt)),
+			);
 	}
 	// A missing count is filled whatever the position stamps decided.
 	if (wordCount !== undefined) await setMissingWordCount(id, wordCount);
@@ -1077,7 +1093,7 @@ async function applyPageBookMerge(
 	if (update.sourceSha256) {
 		await updateBook(id, { sourceSha256: update.sourceSha256 }, undefined, {
 			...local,
-			onlyIf: isNull(books.sourceSha256),
+			onlyIf: and(isNull(books.sourceSha256), eq(books.sourceReplaced, false)),
 		});
 	}
 	if (update.originalFormat) {

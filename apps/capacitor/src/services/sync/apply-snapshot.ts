@@ -218,6 +218,8 @@ export function buildBookRowFromServer(
 		originalFormat: serverBook.originalFormat ?? null,
 		positionUnit: serverBook.positionUnit ?? "word",
 		sourceSha256: serverBook.sourceSha256 ?? null,
+		sourceSize: null,
+		sourceReplaced: false,
 		mergedInto: null,
 		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
 		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,

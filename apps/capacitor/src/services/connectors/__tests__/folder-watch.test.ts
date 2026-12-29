@@ -11,7 +11,10 @@ vi.mock("../../db/index", () => ({
 afterAll(close);
 
 vi.mock("../../sync", () => ({ scheduleSyncPush: vi.fn() }));
-vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }));
+vi.mock("../../query-client", () => ({
+	queryClient: { invalidateQueries: vi.fn(), getQueryData: vi.fn() },
+}));
+vi.mock("../storage-fingerprint-queue", () => ({ prioritiseFingerprints: vi.fn(async () => {}) }));
 
 const state = vi.hoisted(() => ({
 	connectedHere: true,
@@ -19,6 +22,8 @@ const state = vi.hoisted(() => ({
 	duringList: null as null | (() => Promise<void>),
 	duringImport: null as null | (() => void),
 	files: [] as string[],
+	/** A path's bytes and pages in the bucket, where a test replaced it. */
+	replaced: {} as Record<string, { size: number; pageCount: number | null }>,
 	/** How the import ends for a path: linked to a book with another path, a bad file, or the network. */
 	outcomes: {} as Record<string, "copy" | string>,
 	imported: [] as Array<{ paths: string[]; collectionName?: string; folderPath?: string | null }>,
@@ -34,7 +39,7 @@ const fileOf = (path: string): StorageFile => ({
 	kind: "file",
 	key: path,
 	name: path.split("/").pop() ?? path,
-	size: 10,
+	size: state.replaced[path]?.size ?? 10,
 	sourcePath: path,
 	href: path,
 });
@@ -63,6 +68,11 @@ const source = {
 vi.mock("../storage-import", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../storage-import")>()),
 	storageSourceFor: vi.fn(async () => source),
+	stageStreamedFile: vi.fn(async (_source: StorageSource, file: StorageFile) => {
+		const pageCount = state.replaced[file.sourcePath]?.pageCount;
+		if (!pageCount) throw new Error("SOURCE_UNREACHABLE");
+		return { payload: { pageCount, fileFormat: "cbz" }, extras: {} };
+	}),
 	importRemoteFiles: vi.fn(
 		async (opts: {
 			files: StorageFile[];
@@ -105,7 +115,7 @@ const {
 	watchStatusOf,
 	manualWatchToast,
 } = await import("../folder-watch");
-const { intoOrderedCollection } = await import("../storage-import");
+const { stageStreamedFile, intoOrderedCollection } = await import("../storage-import");
 const {
 	createCollectionWithBooks,
 	editCollection,
@@ -142,6 +152,7 @@ beforeEach(() => {
 	state.duringList = null;
 	state.duringImport = null;
 	state.files = [];
+	state.replaced = {};
 	state.outcomes = {};
 	state.imported = [];
 	state.modes = [];
@@ -485,7 +496,7 @@ describe("watching a folder (LESE-270.6)", () => {
 		state.listFails = true;
 		const id = await watch();
 		const summary = await checkWatchedFolders();
-		expect(summary).toEqual({ added: 0, failed: 0, unreachable: 1 });
+		expect(summary).toEqual({ added: 0, failed: 0, unreachable: 1, updated: 0 });
 		expect(state.imported).toEqual([]);
 		expect(watchStatusOf(id)).toMatchObject({ kind: "unreachable" });
 		expect(raw.prepare("SELECT deleted FROM books WHERE id = 'kept'").get()).toEqual({
@@ -512,15 +523,38 @@ describe("watching a folder (LESE-270.6)", () => {
 
 describe("Check folders, asked for by the reader (LESE-367)", () => {
 	it("always answers: nothing new, files that failed, or what the check found", () => {
-		expect(manualWatchToast({ added: 0, failed: 0, unreachable: 0 })).toEqual({
+		expect(manualWatchToast({ added: 0, failed: 0, unreachable: 0, updated: 0 })).toEqual({
 			kind: "info",
 			message: "No new files in your watched folders",
 		});
-		expect(manualWatchToast({ added: 0, failed: 2, unreachable: 0 }).kind).toBe("warning");
-		expect(manualWatchToast({ added: 3, failed: 0, unreachable: 0 })).toEqual({
+		expect(manualWatchToast({ added: 0, failed: 2, unreachable: 0, updated: 0 }).kind).toBe(
+			"warning",
+		);
+		expect(manualWatchToast({ added: 3, failed: 0, unreachable: 0, updated: 0 })).toEqual({
 			kind: "success",
 			message: "Added 3 new books from watched folders",
 		});
+	});
+
+	it("tells of updated books beside what else the check found (LESE-437)", () => {
+		const updated = "1 book's file changed in your storage, and the book is updated";
+		const told = (summary: Partial<Parameters<typeof manualWatchToast>[0]>) =>
+			manualWatchToast({ added: 0, failed: 0, unreachable: 0, updated: 1, ...summary });
+		expect(told({ added: 1 })).toEqual({
+			kind: "success",
+			message: `Added 1 new book from a watched folder. ${updated}.`,
+		});
+		expect(told({ failed: 1 })).toEqual({
+			kind: "warning",
+			message: `${updated}. A new file in a watched folder couldn't be added.`,
+		});
+		expect(told({ unreachable: 1 })).toEqual({
+			kind: "warning",
+			message: `${updated}. A watched folder couldn't be reached.`,
+		});
+		expect(told({ updated: 0, unreachable: 1 }).message).toBe(
+			"A watched folder couldn't be reached. Nothing in it changed.",
+		);
 	});
 });
 
@@ -566,5 +600,83 @@ describe("a series.json added to a watched folder (LESE-427)", () => {
 		expect(state.imported.at(-1)?.paths).toEqual(["comics/part-7/2.cbz"]);
 		expect(descriptionOf(id)).toBeNull();
 		expect(watchStatusOf(id)).toEqual({ kind: "checked", added: 1, failed: 0 });
+	});
+});
+
+describe("a file replaced in a watched folder (LESE-437)", () => {
+	const PATH = "comics/part-7/1.cbz";
+	const insertPageBook = (size: number | null) =>
+		raw
+			.prepare(
+				`INSERT INTO books (id, title, file_format, position_unit, size, word_count, word_position, source_sha256, source_size, is_active, added_at, updated_at, deleted, source_connector_id, source_path)
+				 VALUES ('p1', 'One', 'cbz', 'page', 1, 12000, 11300, 'old', ?, 0, 0, 5000, 0, 'c1', ?)`,
+			)
+			.run(size, PATH);
+	const row = () =>
+		raw
+			.prepare(
+				"SELECT word_count, word_position, updated_at, source_sha256, source_size FROM books WHERE id = 'p1'",
+			)
+			.get();
+	const old = {
+		word_count: 12000,
+		word_position: 11300,
+		updated_at: 5000,
+		source_sha256: "old",
+		source_size: 10,
+	};
+
+	beforeEach(() => {
+		state.files = [PATH];
+		vi.mocked(stageStreamedFile).mockClear();
+	});
+
+	it("gives the book the new file's pages without opening it, and tells", async () => {
+		insertPageBook(10);
+		const id = await watch();
+		vi.mocked(scheduleSyncPush).mockClear();
+		state.replaced[PATH] = { size: 8, pageCount: 8 };
+		const summary = await checkWatchedFolders(id);
+		expect(summary).toEqual({ added: 0, failed: 0, unreachable: 0, updated: 1 });
+		expect(manualWatchToast(summary).message).toBe(
+			"1 book's file changed in your storage, and the book is updated",
+		);
+		expect(row()).toEqual({
+			word_count: 8000,
+			word_position: 7000,
+			updated_at: 5001,
+			source_sha256: null,
+			source_size: 8,
+		});
+		expect(scheduleSyncPush).toHaveBeenCalled();
+		expect((await checkWatchedFolders(id)).updated).toBe(0);
+		expect(stageStreamedFile).toHaveBeenCalledTimes(1);
+	});
+
+	it("counts the pages once of a book whose size it has no record of", async () => {
+		insertPageBook(null);
+		state.replaced[PATH] = { size: 10, pageCount: 12 };
+		const id = await watch();
+		expect((await checkWatchedFolders(id)).updated).toBe(0);
+		expect(row()).toEqual(old);
+		expect(stageStreamedFile).toHaveBeenCalledTimes(1);
+	});
+
+	it("finds a file that was replaced before any size was kept", async () => {
+		insertPageBook(null);
+		state.replaced[PATH] = { size: 8, pageCount: 8 };
+		await watch();
+		await checkWatchedFolders();
+		expect(row()).toMatchObject({ word_count: 8000, word_position: 7000, source_size: 8 });
+	});
+
+	it("keeps the book as it is when the new file can't be read, and tries again", async () => {
+		insertPageBook(10);
+		const id = await watch();
+		state.replaced[PATH] = { size: 8, pageCount: null };
+		expect((await checkWatchedFolders(id)).updated).toBe(0);
+		expect(row()).toEqual(old);
+		state.replaced[PATH] = { size: 8, pageCount: 8 };
+		expect((await checkWatchedFolders(id)).updated).toBe(1);
 	});
 });

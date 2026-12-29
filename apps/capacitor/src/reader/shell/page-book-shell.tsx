@@ -27,9 +27,13 @@ type Props = { book: Book; filePath: string | null; jumpRequest?: JumpRequest };
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device or in reach in the user's storage. */
 export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 	const file = useBookFile(book, filePath);
-	const session = useHeldSession(`${book.id}:${book.contentRev}:pages`, book, () => ({
-		pages: () => pageSourceFor(book),
-	}));
+	const session = useHeldSession(
+		`${book.id}:${book.contentRev}:${book.wordCount}:pages`,
+		book,
+		() => ({
+			pages: () => pageSourceFor(book),
+		}),
+	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const zoom = useBookZoom(book.id);
 	const [view, setView] = useState<PagesView | StripView | null>(null);

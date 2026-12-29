@@ -136,11 +136,13 @@ export function buildImportedBookRow(
 }
 
 /** Both or neither, and only what sync takes: an over-long path would fail the whole push. */
-function connectorSource(extras: ImportExtras): Pick<NewBook, "sourceConnectorId" | "sourcePath"> {
-	const { sourceConnectorId, sourcePath } = extras;
+function connectorSource(
+	extras: ImportExtras,
+): Pick<NewBook, "sourceConnectorId" | "sourcePath" | "sourceSize"> {
+	const { sourceConnectorId, sourcePath, sourceSize = null } = extras;
 	return sourceConnectorId && sourcePath && sourcePath.length <= BOOK_SOURCE_PATH_MAX
-		? { sourceConnectorId, sourcePath }
-		: { sourceConnectorId: null, sourcePath: null };
+		? { sourceConnectorId, sourcePath, sourceSize }
+		: { sourceConnectorId: null, sourcePath: null, sourceSize: null };
 }
 
 /**

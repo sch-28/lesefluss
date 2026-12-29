@@ -207,9 +207,14 @@ export async function coverPreviewOf(
 	return staged?.payload.coverImage ?? null;
 }
 
+/** The size a listing gives for a file, where it is the file's own: a catalog's is only its word. */
+export const listedSizeOf = (source: StorageSource, file: StorageFile): number | null =>
+	source.kind === "s3" ? file.size : null;
+
 const sourceExtras = (source: StorageSource, file: StorageFile) => ({
 	sourceConnectorId: source.connectorId,
 	sourcePath: syncablePath(file.sourcePath) ?? undefined,
+	sourceSize: listedSizeOf(source, file) ?? undefined,
 });
 
 /** A file staged the way the reader chose: streamed when it can be, else downloaded. */

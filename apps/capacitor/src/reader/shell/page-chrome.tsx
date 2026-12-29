@@ -101,12 +101,13 @@ export function PageChrome({
 	const placeOf = (word: number) => pageLabel(pageOf(word), pageCount);
 	const shown = pageLabel(page, pageCount);
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, placeOf, shown);
-	const drawing = usePageDrawing(book, fullscreen, pageComment);
+	const drawing = usePageDrawing(book, fullscreen, pageComment, pageCount);
 	usePageTurns(view, drawing.isOn, appearance.volumeKeys, pageCount, direction, zoom);
 	const search = usePageSearch(searchSource, { book, view, page, pageOf, sheets }, controller);
 	usePageReaderBack(browsing, browse.ask, search.nav);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpanOf, page, outline.rowsOf);
-	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawing.marks.drawnPages());
+	const drawnPages = drawing.marks.drawnPages(pageCount);
+	const hasSheet = useHasPageSheet(book, outline, bookmarks.rows, drawnPages);
 	const isFree = () => !!view && !sheets.isAnyOpen;
 	useRegisterCommands([
 		pageBookmarkCommand(bookmarks, isFree),
