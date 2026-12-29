@@ -42,9 +42,10 @@ describe("ambience controller", () => {
 		await settle();
 		const lift = (["background", "session-paused", "voice"] as const).map(controller.block);
 		expect(mode()).toBe("held");
-		expect(controller.state().isVoiceOn).toBe(true);
+		expect(controller.state()).toMatchObject({ isVoiceOn: true, isSessionPaused: true });
 		lift[0]();
 		lift[1]();
+		expect(controller.state()).toMatchObject({ isVoiceOn: true, isSessionPaused: false });
 		expect(mode()).toBe("held");
 		lift[2]();
 		expect(mode()).toBe("playing");

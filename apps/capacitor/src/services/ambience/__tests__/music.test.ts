@@ -42,7 +42,7 @@ const all = [a, b, c];
 const fileOf = ({ piece }: { piece: PianoPiece }) => `${piece.hash}.mp3`;
 const ids = () => music.getMusicState().pieces.map(({ id }) => id);
 
-type Index = { files: string[]; withdrawn: unknown[] };
+type Index = { files: string[]; withdrawn: string[] };
 /** The catalog: what it answers for the index, and for each file a body or a function. */
 const server = {
 	index: (() => Response.json({})) as () => Response | Promise<Response>,
@@ -444,12 +444,9 @@ describe("what the state derives from", () => {
 });
 
 describe("the catalog's index", () => {
-	it.each([
-		["ids", "ballade"],
-		["entries", { id: "ballade", files: [b.piece.hash] }],
-	])("deletes a withdrawn piece named by %s, and does not offer it again", async (_, withdrawn) => {
+	it("deletes a withdrawn piece, and does not offer it again", async () => {
 		await music.startMusicDownload();
-		server.serve({ files: [a.piece.hash, c.piece.hash], withdrawn: [withdrawn] });
+		server.serve({ files: [a.piece.hash, c.piece.hash], withdrawn: ["ballade"] });
 		await restartApp();
 		music.startMusicMaintenance();
 		await vi.waitFor(() => expect(store.files.has(fileOf(b))).toBe(false));
@@ -694,9 +691,13 @@ describe("what the first check knows", () => {
 		expect(music.getMusicState()).toMatchObject({ hasChecked: true, pieceCount: 2 });
 	});
 
-	it("ends also without an answer", async () => {
+	it("ends also without an answer, and tells offline from a catalog without pieces", async () => {
+		const none = { hasChecked: true, availability: "unavailable" };
 		server.index = offline;
 		await music.checkMusic();
-		expect(music.getMusicState()).toMatchObject({ hasChecked: true, availability: "unavailable" });
+		expect(music.getMusicState()).toMatchObject({ ...none, isOffline: true });
+		server.index = () => new Response("", { status: 404 });
+		await music.checkMusic();
+		expect(music.getMusicState()).toMatchObject({ ...none, isOffline: false });
 	});
 });

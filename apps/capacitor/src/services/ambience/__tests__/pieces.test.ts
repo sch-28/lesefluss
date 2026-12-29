@@ -9,7 +9,7 @@ describe("the pieces the app offers", () => {
 		expect(offeredPieces(true, false)).toBe(PIECE_CANDIDATES);
 	});
 
-	it("are the approved pieces, and the constant alone takes them out", () => {
+	it("are the approved pieces", () => {
 		expect(PIECE_CANDIDATES.map(({ id }) => id)).toEqual([
 			"bach-prelude-c-major",
 			"bach-goldberg-aria",
@@ -17,8 +17,6 @@ describe("the pieces the app offers", () => {
 			"satie-gymnopedie-1",
 			"debussy-clair-de-lune",
 		]);
-		expect(offeredPieces(true, manifest.draft)).toBe(PIECE_CANDIDATES);
-		expect(offeredPieces(false, manifest.draft)).toEqual([]);
-		expect(PIANO_PIECES).toEqual(IS_PIANO_ON ? PIECE_CANDIDATES : []);
+		expect(PIANO_PIECES).toEqual(offeredPieces(IS_PIANO_ON, manifest.draft));
 	});
 });

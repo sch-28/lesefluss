@@ -134,7 +134,7 @@ describe("piano layer (LESE-435.4)", () => {
 		await t.wait(SECONDS + 4.5);
 		const [start, , last, next] = t.starts();
 		expect(start.offset).toBe(0);
-		expect(last.until - start.when).toBeCloseTo(SECONDS, 2);
+		expect(last.until - start.when).toBeCloseTo(SECONDS + MARGIN_SECONDS, 2);
 		expect(next.offset).toBe(0);
 		expect(next.when - last.until).toBeCloseTo(pause, 1);
 		expect(t.gains()[2].at(next.when)).toBe(1);

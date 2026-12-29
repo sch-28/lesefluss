@@ -96,7 +96,9 @@ export function playPiece(deps: PieceDeps, from = 0): PiecePlayer {
 		const source = context.createBufferSource();
 		source.buffer = buffer;
 		source.connect(gain);
-		source.start(time, start - index * SEGMENT_SECONDS + MARGIN_SECONDS, end - start);
+		// WebKit keeps the MP3 encoder's delay, 25 ms, so the end comes that much later in the buffer.
+		const runOn = index === last ? MARGIN_SECONDS : 0;
+		source.start(time, start - index * SEGMENT_SECONDS + MARGIN_SECONDS, end - start + runOn);
 		const voice = { source, gain };
 		voices.add(voice);
 		source.onended = () => {

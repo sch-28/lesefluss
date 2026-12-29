@@ -93,10 +93,12 @@ function Aside({ aside, onLeave }: { aside: MusicAside; onLeave: () => void }) {
 
 function Action({
 	action,
+	isSizeShown,
 	onLeave,
 	onDownload,
 }: {
 	action: MusicAction;
+	isSizeShown: boolean;
 	onLeave: () => void;
 	onDownload: () => void;
 }) {
@@ -131,43 +133,45 @@ function Action({
 			) : (
 				<>
 					<Download />
-					Download {formatBytes(action.bytes)}
+					Download{isSizeShown && ` ${formatBytes(action.bytes)}`}
 				</>
 			)}
 		</LineButton>
 	);
 }
 
-/** Speaks a download's start and end, not its progress. */
-function useAnnouncement({ run, error }: MusicState): string {
+/** Speaks a download's start and end, not its progress, and that the pieces are gone. */
+function useAnnouncement({ run, error, pieces }: MusicState): string {
 	const [text, setText] = useState("");
-	const before = useRef(run);
+	const hasPieces = pieces.length > 0;
+	const before = useRef({ run, hasPieces });
 	useEffect(() => {
 		const last = before.current;
-		before.current = run;
-		if (run && !last) setText("Downloading piano pieces");
-		else if (last && !run) setText(last.isCancelling ? "" : musicOutcome(error));
-	}, [run, error]);
+		before.current = { run, hasPieces };
+		if (run && !last.run) setText("Downloading piano pieces");
+		else if (last.run && !run) setText(last.run.isCancelling ? "" : musicOutcome(error));
+		else if (last.hasPieces && !hasPieces) setText("Piano pieces are not on this device");
+	}, [run, error, hasPieces]);
 	return text;
 }
 
-/**
- * The Music group: piano's download, chip and piece in one line of fixed height. Mounted also
- * while it shows nothing, so a download that ends under an open mixer needs no toast.
- */
+/** The Music group: piano's download, chip and piece in one line of fixed height. */
 export function MusicLine({
 	chip,
 	playing,
+	isPaused,
 	onDownload,
 }: {
 	chip: ReactNode;
 	playing: PianoPiece | null;
+	/** Silent with the sitting, so there is nothing to skip. */
+	isPaused: boolean;
 	/** Before a download that is to be heard starts. */
 	onDownload: () => void;
 }) {
 	const music = useMusicState();
 	const announcement = useAnnouncement(music);
-	const view = musicView(music, isMusicSupported(), playing);
+	const view = musicView(music, isMusicSupported(), playing, isPaused);
 	const focus = useKeepFocus<HTMLElement>(`${view?.aside?.kind}:${view?.action?.kind}`);
 	useEffect(() => void checkMusic(), []);
 	if (!view) return null;
@@ -206,6 +210,8 @@ export function MusicLine({
 				{action && (
 					<Action
 						action={action}
+						// Beside a reason the size would cut it off on a phone.
+						isSizeShown={reason === null}
 						onLeave={focus.arm}
 						onDownload={() => {
 							onDownload();

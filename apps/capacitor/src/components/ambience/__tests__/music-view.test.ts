@@ -28,8 +28,8 @@ const have = (count: number): Partial<MusicState> => ({
 	bytesPresent: count * 5 * MB,
 	bytesMissing: (3 - count) * 5 * MB,
 });
-const view = (next: Partial<MusicState>, playing: PianoPiece | null = null) =>
-	musicView({ ...state, ...next }, true, playing);
+const view = (next: Partial<MusicState>, playing: PianoPiece | null = null, isPaused = false) =>
+	musicView({ ...state, ...next }, true, playing, isPaused);
 const run = { doneBytes: 6 * MB, totalBytes: 15 * MB, isCancelling: false };
 
 beforeEach(() => {
@@ -43,6 +43,7 @@ beforeEach(() => {
 		bytesMissing: 15 * MB,
 		run: null,
 		error: null,
+		isOffline: false,
 	};
 });
 
@@ -112,21 +113,35 @@ describe("the Music group", () => {
 			action: { kind: "skip", isDisabled: false },
 		});
 		expect(view(have(1), all[0])?.action).toEqual({ kind: "skip", isDisabled: true });
+		expect(view(have(3), all[1], true)).toMatchObject({
+			title: "Satie: Title 1",
+			action: { kind: "skip", isDisabled: true },
+		});
 	});
 
 	it("stays while pieces are here and the catalog does not answer", () => {
 		expect(view({ ...have(3), availability: "unavailable" })?.hasChip).toBe(true);
 	});
 
-	it("is hidden without pieces to offer, holding its place only until the first check", () => {
+	it("holds its place while the catalog is asked and keeps it when nothing comes", () => {
 		const none = { availability: "unavailable", bytesMissing: 0 } as const;
-		expect(view(none)).toBeNull();
-		expect(musicView(state, false, null)).toBeNull();
-		expect(view({ ...none, hasChecked: false })?.action).toEqual({
-			kind: "download",
-			bytes: 15 * MB,
-			isDisabled: true,
+		const download = { kind: "download", bytes: 15 * MB };
+		expect(view({ ...none, hasChecked: false })).toMatchObject({
+			reason: null,
+			action: { ...download, isDisabled: true },
 		});
+		expect(view({ ...none, isOffline: true })).toMatchObject({
+			reason: "Needs a connection",
+			action: { ...download, isDisabled: false },
+		});
+		expect(view(none)).toMatchObject({
+			reason: "Not available right now",
+			action: { ...download, isDisabled: false },
+		});
+	});
+
+	it("is hidden only where the device cannot play it", () => {
+		expect(musicView(state, false, null)).toBeNull();
 	});
 
 	it("tells the rest of the mixer what is on the device", () => {
@@ -136,7 +151,7 @@ describe("the Music group", () => {
 		expect(presence({ run })).toBe("downloading");
 		expect(presence({ ...have(1), run })).toBe("here");
 		expect(presence(have(3), false)).toBeNull();
-		expect(presence({ availability: "unavailable" })).toBeNull();
+		expect(presence({ availability: "unavailable" })).toBe("missing");
 		expect(presence({ availability: "unavailable", hasChecked: false })).toBe("unknown");
 	});
 });

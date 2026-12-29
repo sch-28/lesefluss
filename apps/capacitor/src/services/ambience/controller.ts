@@ -11,12 +11,15 @@ export type AmbienceState = {
 	statuses: LayerStatuses;
 	/** Read-aloud is on, so the mix keeps silent. */
 	isVoiceOn: boolean;
+	/** The sitting is paused, and the mix with it. */
+	isSessionPaused: boolean;
 	piano: PianoState;
 };
 
 const IDLE: AmbienceState = {
 	statuses: {},
 	isVoiceOn: false,
+	isSessionPaused: false,
 	piano: { piece: null, failed: [] },
 };
 
@@ -120,8 +123,11 @@ export function createAmbienceController(loadEngine: () => Promise<CreateEngine>
 		block(reason: AmbienceBlock): () => void {
 			const hold = Symbol(reason);
 			const changed = () => {
-				const isVoiceOn = [...holds.values()].includes("voice");
-				if (isVoiceOn !== state.isVoiceOn) publish({ isVoiceOn });
+				const reasons = new Set(holds.values());
+				const isVoiceOn = reasons.has("voice");
+				const isSessionPaused = reasons.has("session-paused");
+				if (isVoiceOn !== state.isVoiceOn || isSessionPaused !== state.isSessionPaused)
+					publish({ isVoiceOn, isSessionPaused });
 				update();
 			};
 			holds.set(hold, reason);

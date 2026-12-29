@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page, Route } from "@playwright/test";
+import { visitBlank } from "./library";
 
 const CATALOG = "https://catalog.lesefluss.app";
 const MUSIC = join(dirname(__filename), "../../apps/catalog/music");
@@ -201,6 +202,7 @@ export async function stubCatalog(page: Page): Promise<void> {
 
 /** Serves the real piano pieces to a device that has none yet; the rest of the catalog stays as it is. */
 export async function stubMusic(page: Page): Promise<void> {
+	await visitBlank(page);
 	// The shared context keeps the pieces an earlier screen downloaded.
 	await page.evaluate(async () => {
 		const root = await navigator.storage.getDirectory();

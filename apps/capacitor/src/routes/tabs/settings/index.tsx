@@ -343,7 +343,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={Scale}
 						title="Open source licenses"
-						subtitle="Fonts bundled with the reader"
+						subtitle="Fonts, sounds, piano recordings and code"
 						to="/tabs/settings/licenses"
 					/>
 					<AppVersionLine />

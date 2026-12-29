@@ -14,7 +14,7 @@ const at = (path: string) => new URL(path, baseUrl).href;
 
 // tsx compiles with keepNames, so functions sent to the browser call a __name helper the page lacks.
 export const NAME_SHIM = "globalThis.__name ??= (fn) => fn";
-async function visitBlank(page: Page): Promise<void> {
+export async function visitBlank(page: Page): Promise<void> {
 	await page.goto(at("/favicon.png"));
 	await page.evaluate(NAME_SHIM);
 }

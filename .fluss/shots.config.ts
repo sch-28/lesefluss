@@ -171,13 +171,40 @@ const library = (state: DataState): ShotScreen<Page> =>
 				: bookCard,
 	});
 
+const SITE = "apps/web/src";
+const SITE_BUILD = ".fluss/shots/site/build.mjs";
+
+/** The website's privacy page without its header and footer (site/build.mjs); the website has no dark theme. */
+const privacyPage: ShotScreen<Page> = {
+	id: "site-privacy",
+	area: "website",
+	route: "/privacy",
+	paths: [
+		`${SITE}/routes/privacy/**`,
+		`${SITE}/components/legal-page.tsx`,
+		`${SITE}/styles/**`,
+		"packages/ui/src/styles/**",
+		".fluss/shots/site/**",
+	],
+	// A ref before site/build.mjs answers this address with the app.
+	probe: async (page, ctx) => {
+		await page.goto(new URL("/site/privacy.html", ctx.baseUrl).href);
+		return (await page.title()) === "Privacy - Lesefluss";
+	},
+	go: async (page, ctx) => {
+		await page.goto(new URL("/site/privacy.html", ctx.baseUrl).href);
+	},
+	ready: heading("Privacy"),
+	capture: "fullPage",
+};
+
 export default defineShots<Page>({
 	app: APP,
 	playwright: APP,
 	commands: [
 		{
 			// setup:web copies sql-wasm.wasm, which the build refuses to run without.
-			build: "pnpm --filter lesefluss run setup:web && pnpm --filter lesefluss build",
+			build: `pnpm --filter lesefluss run setup:web && pnpm --filter lesefluss build && if [ -f ${SITE_BUILD} ]; then pnpm install --offline --frozen-lockfile --filter 'lesefluss...' --filter '@lesefluss/web...' && node ${SITE_BUILD}; fi`,
 			serve:
 				"pnpm --filter lesefluss exec vite preview --port {port} --strictPort --host 127.0.0.1",
 		},
@@ -464,6 +491,7 @@ export default defineShots<Page>({
 			paths: [routeFile("speed-test.tsx"), ...pages("speed-test")],
 			since: SINCE.speedTest,
 		}),
+		privacyPage,
 		...newReaderScreens({ paths: [...READER_PATHS, ...SHELL], settled }),
 	],
 	routes: {

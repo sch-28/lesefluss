@@ -318,6 +318,58 @@ test.describe("the piano pieces", () => {
 		expect(await height()).toBe(76);
 	});
 
+	for (const [index, reason] of [
+		["offline", "Needs a connection"],
+		["missing", "Not available right now"],
+	] as const) {
+		test(`the first open keeps the group and its height with the catalog ${index}, and Download asks again`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width: 360, height: 800 });
+			const catalog = await stubPiano(page);
+			catalog.set({ index: "hold" });
+			await openInSettings(page);
+			const place = async () => [
+				await music(page).boundingBox(),
+				await mixer(page).getByRole("region", { name: "Nature" }).boundingBox(),
+			];
+			await expect(line(page).getByRole("button", DOWNLOAD)).toBeDisabled();
+			const before = await place();
+			expect(before[0]?.height).toBe(76);
+			catalog.set({ index });
+			await expect(line(page)).toContainText(reason);
+			const cutOff = await line(page)
+				.getByText(reason)
+				.evaluate((el) => el.scrollWidth - el.clientWidth);
+			expect(cutOff).toBe(0);
+			expect(await place()).toEqual(before);
+			await expect(page.getByRole("button", { name: /Remove piano/ })).toHaveCount(0);
+			catalog.set({ index: "serve" });
+			await line(page).getByRole("button", DOWNLOAD).click();
+			await expect(sound(page, "piano")).toBeVisible();
+			expect(await place()).toMatchObject([{ height: 76 }, { height: before[1]?.height }]);
+		});
+	}
+
+	test("Skip rests while the sitting is paused", async ({ page }) => {
+		await stubPiano(page);
+		await openInReader(page);
+		await line(page).getByRole("button", DOWNLOAD).click();
+		await expect(music(page).getByRole("button", { name: /Download|Cancel/ })).toHaveCount(0);
+		await playPiece(page, 0);
+		await expect(line(page).getByRole("button", SKIP)).toBeEnabled();
+		await page.keyboard.press("Escape");
+		await expect(mixer(page)).toHaveCount(0);
+		await page.keyboard.press("p");
+		await expect(page.getByTestId("session-pause-overlay")).toBeVisible();
+		await expect.poll(() => inPlan(page)).toEqual([]);
+		await page.keyboard.press("Control+k");
+		await page.keyboard.type("piano");
+		await page.getByRole("option", { name: /Open ambient sound mixer/ }).click();
+		await settled(page);
+		await expect(line(page).getByRole("button", SKIP)).toBeDisabled();
+	});
+
 	test("a failed download keeps the row, says why, and Stop keeps the piano out", async ({
 		page,
 	}) => {
@@ -438,6 +490,7 @@ test.describe("the piano pieces", () => {
 		await page.keyboard.press("Enter");
 		await expect(remove).toHaveCount(0);
 		await expect(line(page).getByRole("button", DOWNLOAD)).toBeFocused();
+		await expect(music(page).getByRole("status")).toHaveText("Piano pieces are not on this device");
 		await expect(rowOf(page, "Piano")).toContainText("Not on this device");
 		await page.reload();
 		await settled(page);
@@ -526,17 +579,6 @@ test.describe("the piano pieces", () => {
 		await context.close();
 	});
 
-	test("where the catalog has no piano the mixer is as before", async ({ page }) => {
-		const catalog = await stubPiano(page);
-		catalog.set({ index: "missing" });
-		await openInSettings(page);
-		await expect(music(page)).toHaveCount(0);
-		await expect(page.getByRole("button", { name: /Remove piano/ })).toHaveCount(0);
-		await expect(mixer(page).getByRole("status")).toHaveCount(1);
-		await sound(page, "rain").click();
-		await expect(mixer(page)).toContainText("1 of 5");
-	});
-
 	test("a mix with piano says so where the catalog has none, and its other sounds play", async ({
 		page,
 	}) => {
@@ -550,8 +592,8 @@ test.describe("the piano pieces", () => {
 		await page.reload();
 		await reader.expectLoaded(page);
 		await openMixer(page);
-		await expect(rowOf(page, "Piano")).toContainText("Not available here");
-		await expect(music(page)).toHaveCount(0);
+		await expect(line(page)).toContainText("Not available right now");
+		await expect(rowOf(page, "Piano")).toContainText("Not on this device");
 		await expect(sound(page, "rain")).toHaveAttribute("aria-pressed", "true");
 		await expect.poll(() => inPlan(page)).toContain("rain");
 	});

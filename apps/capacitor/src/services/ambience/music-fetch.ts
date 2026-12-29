@@ -18,7 +18,7 @@ export const STALL_TIMEOUT_MS = 30_000;
 
 const indexAnswer = z.object({
 	files: z.array(z.string()),
-	withdrawn: z.array(z.union([z.string(), z.object({ id: z.string() })])),
+	withdrawn: z.array(z.string()),
 });
 
 /** What the catalog serves now, and the piece ids it took back. */
@@ -54,9 +54,7 @@ export async function fetchMusicIndex(signal?: AbortSignal): Promise<MusicIndex>
 		const { files, withdrawn } = indexAnswer.parse(JSON.parse(text));
 		return {
 			served: new Set(files),
-			withdrawnIds: new Set(
-				withdrawn.map((entry) => (typeof entry === "string" ? entry : entry.id)),
-			),
+			withdrawnIds: new Set(withdrawn),
 		};
 	} catch {
 		throw new MusicError("failed");

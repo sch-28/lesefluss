@@ -39,9 +39,15 @@ export function musicPresence(music: MusicState, isSupported: boolean): MusicPre
 	if (!isSupported) return null;
 	if (music.pieces.length > 0) return "here";
 	if (music.run) return "downloading";
-	// A download that failed offline leaves no index, yet its line has to say so.
-	if (music.error || music.availability !== "unavailable") return "missing";
-	return music.hasChecked ? null : "unknown";
+	const isUnasked = !music.hasChecked && !music.error && music.availability === "unavailable";
+	return isUnasked ? "unknown" : "missing";
+}
+
+/** The group stays when the catalog gives nothing: it was shown while it was asked. */
+function whyNoMore(music: MusicState, presence: MusicPresence): string | null {
+	if (music.error) return MUSIC_ERRORS[music.error];
+	if (presence !== "missing" || music.availability !== "unavailable") return null;
+	return music.isOffline ? MUSIC_ERRORS["needs-connection"] : "Not available right now";
 }
 
 /** The Music group for what is on the device, what a download does and what is heard. */
@@ -49,6 +55,7 @@ export function musicView(
 	music: MusicState,
 	isSupported: boolean,
 	playing: PianoPiece | null,
+	isPaused = false,
 ): MusicView | null {
 	const presence = musicPresence(music, isSupported);
 	if (!presence) return null;
@@ -64,7 +71,7 @@ export function musicView(
 					? `${pieces.length} of ${pieceCount} pieces`
 					: calmPieces(pieceCount)
 			: calmPieces(pieceCount),
-		reason: !run && music.error ? MUSIC_ERRORS[music.error] : null,
+		reason: run ? null : whyNoMore(music, presence),
 		progress: run ? (run.doneBytes / Math.max(1, run.totalBytes)) * 100 : null,
 		aside: run
 			? {
@@ -78,17 +85,16 @@ export function musicView(
 					: { kind: "retry" }
 				: null,
 		action: hasChip
-			? playing && { kind: "skip", isDisabled: pieces.length < 2 }
+			? playing && { kind: "skip", isDisabled: isPaused || pieces.length < 2 }
 			: run
 				? null
 				: music.error
 					? { kind: "retry" }
-					: presence === "unknown"
-						? {
-								kind: "download",
-								bytes: PIANO_PIECES.reduce((sum, piece) => sum + piece.bytes, 0),
-								isDisabled: true,
-							}
-						: { kind: "download", bytes: bytesMissing, isDisabled: false },
+					: {
+							kind: "download",
+							// Unknown until the catalog answers; a download asks it again.
+							bytes: bytesMissing || PIANO_PIECES.reduce((sum, piece) => sum + piece.bytes, 0),
+							isDisabled: presence === "unknown",
+						},
 	};
 }

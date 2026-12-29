@@ -2,13 +2,14 @@ import { parseAmbienceMix, SAVED_MIX_LIMIT, SAVED_MIX_NAME_MAX } from "@leseflus
 import { act, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmbienceState } from "@/services/ambience/controller";
+import type { PianoPiece } from "@/services/ambience/pieces";
 import type { SavedMix } from "@/services/db/queries/saved-mixes";
 import { click, render } from "@/test/render";
 
 const row = vi.hoisted(() => ({
 	listeners: new Set<() => void>(),
 	settings: { ambienceMix: null as string | null, ambienceOn: true },
-	audio: { statuses: {}, isVoiceOn: false, piano: { piece: null, failed: [] } } as unknown,
+	audio: null as unknown as AmbienceState,
 	writes: [] as [string, unknown][],
 	previews: [] as unknown[],
 	saved: [] as SavedMix[],
@@ -99,9 +100,15 @@ const stored = () => parseAmbienceMix(row.settings.ambienceMix);
 const store = (layers: Record<string, number>) => {
 	row.settings.ambienceMix = JSON.stringify({ master: 0.5, layers });
 };
+const SILENT: AmbienceState = {
+	statuses: {},
+	isVoiceOn: false,
+	isSessionPaused: false,
+	piano: { piece: null, failed: [] },
+};
 const report = (statuses: AmbienceState["statuses"], isVoiceOn = false) =>
 	act(async () => {
-		row.audio = { statuses, isVoiceOn, piano: { piece: null, failed: [] } };
+		row.audio = { ...SILENT, statuses, isVoiceOn };
 		emit();
 	});
 const sliderOf = (container: HTMLElement, name: string) => {
@@ -113,7 +120,7 @@ const note = (container: HTMLElement) => container.querySelector("[role=status]"
 
 beforeEach(() => {
 	row.settings = { ambienceMix: null, ambienceOn: true };
-	row.audio = { statuses: {}, isVoiceOn: false, piano: { piece: null, failed: [] } };
+	row.audio = SILENT;
 	row.writes = [];
 	row.previews = [];
 	row.saved = [];
@@ -240,10 +247,15 @@ describe("ambience mixer", () => {
 			return null;
 		};
 		await render(<Probe />);
-		const piece = { id: "aria" };
+		const piece = { id: "aria" } as PianoPiece;
 		const play = (isVoiceOn: boolean) =>
 			act(async () => {
-				row.audio = { statuses: { piano: "playing" }, isVoiceOn, piano: { piece, failed: [] } };
+				row.audio = {
+					...SILENT,
+					statuses: { piano: "playing" },
+					isVoiceOn,
+					piano: { piece, failed: [] },
+				};
 				emit();
 			});
 		await play(false);

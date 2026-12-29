@@ -24,7 +24,7 @@ const isError = (status: LayerStatus | undefined): status is LoadError =>
 export function useAmbienceMix() {
 	const { updateSetting, replaceAll } = useAutoSaveSettings();
 	const { isRunning, mix: saved } = useSavedAmbience();
-	const { statuses, isVoiceOn, piano } = useAmbienceState();
+	const { statuses, isVoiceOn, isSessionPaused, piano } = useAmbienceState();
 	const [draft, setDraft] = useState<AmbienceMix | null>(null);
 	const [refused, setRefused] = useState<LoadErrors>({});
 	const [isAskedForSound, setAskedForSound] = useState(false);
@@ -105,6 +105,7 @@ export function useAmbienceMix() {
 		hasMusic: layers.some(({ id }) => isMusic(id)),
 		isFull,
 		isVoiceOn,
+		isSessionPaused,
 		/** The piano piece heard now; null under read-aloud, at volume 0 and while it loads. */
 		playingPiece:
 			isRunning && !isVoiceOn && mix.master > 0 && statuses.piano === "playing"

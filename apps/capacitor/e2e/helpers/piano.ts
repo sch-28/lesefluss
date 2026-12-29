@@ -59,7 +59,9 @@ export async function stubPiano(page: Page) {
 		),
 	);
 	await page.route("**/music/*.mp3", (route) => {
-		const i = PIECES.findIndex(({ hash }) => route.request().url().includes(hash));
+		const url = route.request().url();
+		const i = PIECES.findIndex(({ hash }) => url.includes(hash));
+		if (i < 0) throw new Error(`no stubbed piece at ${url}`);
 		catalog.requests.push(PIECES[i].id);
 		return answer(route, () => catalog.pieces[i], PIECES[i].body);
 	});
@@ -76,13 +78,19 @@ export async function stubPiano(page: Page) {
 	};
 }
 
-const pieces = manifest.pieces;
+const { pieces } = manifest;
+
+/** Read from the source: pieces.ts needs Vite's `import.meta.env`. */
+function isPianoOn() {
+	const file = new URL("../../src/services/ambience/pieces.ts", import.meta.url);
+	const constant = /IS_PIANO_ON: boolean = (true|false);/.exec(readFileSync(file, "utf8"));
+	if (!constant) throw new Error("no IS_PIANO_ON in pieces.ts");
+	return constant[1] === "true" && !manifest.draft;
+}
+
 /** What the app ships, as the mixer names it. */
 export const SHIPPED = {
-	isOn: readFileSync(
-		new URL("../../src/services/ambience/pieces.ts", import.meta.url),
-		"utf8",
-	).includes("IS_PIANO_ON: boolean = true"),
+	isOn: isPianoOn(),
 	pieces,
 	titles: pieces.map(
 		({ composer, title }) =>
@@ -95,7 +103,7 @@ export const SHIPPED = {
 /** Serves the shipped pieces from the repo, `delayMs` each. Before the first goto. */
 export async function serveShippedPieces(page: Page, delayMs = 0) {
 	const music = new URL("../../../catalog/music/", import.meta.url);
-	const files = manifest.pieces.map(({ hash }) => hash);
+	const files = pieces.map(({ hash }) => hash);
 	await page.route("**/music/index.json", (route) =>
 		route.fulfill({ json: { files, withdrawn: [] }, headers: CORS }),
 	);

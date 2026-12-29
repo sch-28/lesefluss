@@ -24,6 +24,8 @@ export type MusicState = {
 	isChecking: boolean;
 	/** The catalog was asked once, whatever it answered. */
 	hasChecked: boolean;
+	/** The last time the catalog was asked, there was no connection. */
+	isOffline: boolean;
 	/** The pieces on the device, in manifest order. */
 	pieces: readonly PianoPiece[];
 	bytesPresent: number;
@@ -41,6 +43,7 @@ const runs = createRunStore<MusicState>({
 	availability: "unavailable",
 	isChecking: false,
 	hasChecked: false,
+	isOffline: false,
 	pieces: [],
 	pieceCount: PIANO_PIECES.length,
 	bytesPresent: 0,
@@ -73,6 +76,7 @@ const patch = (next: Partial<MusicState>) => runs.set(KEY, { ...runs.get(KEY), .
 let index: MusicIndex | null = null;
 /** Why the last check got no answer. */
 let indexError: unknown = null;
+const wasOffline = () => indexError instanceof MusicError && indexError.kind === "needs-connection";
 let checking: Promise<void> | null = null;
 let running: Promise<void> | null = null;
 let runSignal: AbortSignal | null = null;
@@ -120,6 +124,7 @@ async function readFiles(): Promise<void> {
 	const missing = missingFrom(pieces);
 	patch({
 		availability: availabilityOf(pieces, missing),
+		isOffline: wasOffline(),
 		pieces,
 		pieceCount: index ? pieces.length + missing.length : PIANO_PIECES.length,
 		bytesPresent: bytesOf(pieces),
@@ -320,8 +325,7 @@ async function removeAll(): Promise<boolean> {
 		log.warn("music", "the stored pieces could not be listed:", err);
 	}
 	await readFiles();
-	const isOffline = indexError instanceof MusicError && indexError.kind === "needs-connection";
-	if (isEmpty) patch({ error: isOffline ? "needs-connection" : null });
+	if (isEmpty) patch({ error: wasOffline() ? "needs-connection" : null });
 	return isEmpty;
 }
 

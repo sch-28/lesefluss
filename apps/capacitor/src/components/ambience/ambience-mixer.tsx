@@ -312,6 +312,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 
 			<MusicLine
 				playing={mixer.playingPiece}
+				isPaused={mixer.isSessionPaused}
 				chip={
 					<SoundChip
 						id="piano"

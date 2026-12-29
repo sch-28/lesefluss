@@ -1,6 +1,8 @@
 import { act, type ComponentProps, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { paletteGroups } from "@/commands/palette-results";
 import { activeCommands } from "@/commands/registry";
+import { PIANO_PIECES } from "@/services/ambience/pieces";
 import { click, render } from "@/test/render";
 import type { PageDrawing } from "../../pages/marks/page-drawing";
 
@@ -232,6 +234,14 @@ describe("ambient sound in the reader", () => {
 			</ReaderAmbience>,
 		);
 		expect(quiet.getButton(CUE).textContent).toMatch(/: Café · Rain$/);
+	});
+
+	it.skipIf(!PIANO_PIECES.length)("the palette finds both commands by piano", async () => {
+		await render(<ReaderAmbience>{null}</ReaderAmbience>);
+		const found = paletteGroups(activeCommands(), "piano").flatMap(({ commands }) =>
+			commands.map(({ id }) => id),
+		);
+		expect(found).toEqual(expect.arrayContaining(["reader.ambience", "reader.ambience-mixer"]));
 	});
 
 	it("the palette opens the mixer, on or off", async () => {

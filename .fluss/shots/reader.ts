@@ -33,6 +33,8 @@ type ReaderSpec = {
 	act?: (page: Page) => Promise<unknown>;
 	/** False when the ref has no such screen. */
 	probe?: (page: Page) => Promise<boolean>;
+	/** The window as it is: a full-page shot resizes the window and at times paints a scrolled dialog from its top. */
+	isWindowOnly?: boolean;
 };
 
 const NEW_READER = "58b5e2c8";
@@ -473,6 +475,7 @@ const SPECS: ReaderSpec[] = [
 		since: AMBIENCE_SINCE,
 		prepare: stubMusic,
 		act: playPiano,
+		isWindowOnly: true,
 		probe: (page) => page.locator("[data-music]").getByText(PIANO_TITLE).isVisible(),
 	},
 	{
@@ -650,6 +653,6 @@ export function newReaderScreens(opts: {
 			await spec.act?.(page);
 		},
 		ready: opts.settled,
-		capture: "fullPage",
+		capture: spec.isWindowOnly ? "viewport" : "fullPage",
 	}));
 }

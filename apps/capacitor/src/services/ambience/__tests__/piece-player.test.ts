@@ -82,7 +82,7 @@ describe("playPiece (LESE-435.1)", () => {
 				expect(gain(n, time)).toBeCloseTo((1 + share) / 2, 4);
 			}
 		}
-		expect(voice(SEGMENTS - 1).end).toBeCloseTo(SECONDS, 6);
+		expect(voice(SEGMENTS - 1).end).toBeCloseTo(SECONDS + MARGIN_SECONDS, 6);
 		expect(gain(SEGMENTS - 1, origin + SECONDS)).toBe(1);
 		expect(onEnded).toHaveBeenCalledTimes(1);
 		expect(player.position()).toBe(SECONDS);

@@ -7,19 +7,8 @@ type ClientContext = {
 	req: { header: (k: string) => string | undefined };
 };
 
-/**
- * Resolves the client IP. Trusts X-Forwarded-For — assumes deployment behind a reverse
- * proxy (Coolify in production). If ever exposed directly, clients could spoof the header
- * to bypass rate limits.
- */
-function getClientIp(c: ClientContext): string {
-	const xff = c.req.header("x-forwarded-for");
-	if (xff) return xff.split(",")[0]?.trim() ?? "unknown";
-	return c.env.incoming.socket.remoteAddress ?? "unknown";
-}
-
-/** The address our proxy saw, which a client cannot forge: for limits that guard real bandwidth. */
-export function trustedClientIp(c: ClientContext): string {
+/** The address our proxy saw, which a client cannot forge by sending its own X-Forwarded-For. */
+export function clientKey(c: ClientContext): string {
 	const address =
 		proxiedAddress(c.req.header("x-forwarded-for")) ?? c.env.incoming.socket.remoteAddress;
 	return address ? addressBucket(address) : "unknown";
@@ -34,9 +23,39 @@ export type RateLimitOptions = {
 	windowMs: number;
 	/** Namespace suffix so independent limits use independent buckets. */
 	keyPrefix?: string;
-	/** Who a bucket belongs to; the default trusts what the client puts in X-Forwarded-For. */
-	clientKey?: (c: ClientContext) => string;
 };
+
+/** In-memory token buckets, one per key: `capacity` at once, refilled over `windowMs`. */
+export function createTokenBuckets({ capacity, windowMs }: { capacity: number; windowMs: number }) {
+	const refillPerMs = capacity / windowMs;
+	const buckets = new Map<string, Bucket>();
+
+	setInterval(() => {
+		const cutoff = Date.now() - windowMs * 5;
+		for (const [key, bucket] of buckets) {
+			if (bucket.lastRefill < cutoff) buckets.delete(key);
+		}
+	}, windowMs).unref();
+
+	return {
+		/** Takes `cost` tokens; false, and nothing taken, when the key has fewer left. */
+		take(key: string, cost = 1): boolean {
+			const now = Date.now();
+			let bucket = buckets.get(key);
+			if (!bucket) {
+				bucket = { tokens: capacity, lastRefill: now };
+				buckets.set(key, bucket);
+			} else {
+				const elapsed = now - bucket.lastRefill;
+				bucket.tokens = Math.min(capacity, bucket.tokens + elapsed * refillPerMs);
+				bucket.lastRefill = now;
+			}
+			if (bucket.tokens < cost) return false;
+			bucket.tokens -= cost;
+			return true;
+		},
+	};
+}
 
 /**
  * Create a rate-limit middleware backed by an isolated in-memory token bucket.
@@ -46,34 +65,12 @@ export type RateLimitOptions = {
 export function createRateLimit(opts: RateLimitOptions): MiddlewareHandler<{
 	Bindings: HttpBindings;
 }> {
-	const { capacity, windowMs, keyPrefix = "", clientKey = getClientIp } = opts;
-	const refillPerMs = capacity / windowMs;
-	const buckets = new Map<string, Bucket>();
-
-	setInterval(() => {
-		const cutoff = Date.now() - windowMs * 5;
-		for (const [ip, bucket] of buckets) {
-			if (bucket.lastRefill < cutoff) buckets.delete(ip);
-		}
-	}, windowMs).unref();
-
+	const { capacity, windowMs, keyPrefix = "" } = opts;
+	const buckets = createTokenBuckets({ capacity, windowMs });
 	return async (c, next) => {
-		const key = `${keyPrefix}${clientKey(c)}`;
-		const now = Date.now();
-		let bucket = buckets.get(key);
-		if (!bucket) {
-			bucket = { tokens: capacity, lastRefill: now };
-			buckets.set(key, bucket);
-		} else {
-			const elapsed = now - bucket.lastRefill;
-			bucket.tokens = Math.min(capacity, bucket.tokens + elapsed * refillPerMs);
-			bucket.lastRefill = now;
-		}
-
-		if (bucket.tokens < 1) {
+		if (!buckets.take(`${keyPrefix}${clientKey(c)}`)) {
 			return c.json({ error: "rate limit exceeded" }, 429);
 		}
-		bucket.tokens -= 1;
 		await next();
 	};
 }

@@ -35,7 +35,7 @@ pnpm dev
 | `GET /covers/:source/:rest{.+}` | Cover proxy for all sources, served from a server-side cache (see Cover Images). Strips `Referer`. Wildcard segment carries the source-specific id (SE ids contain `/`). |
 | `GET /dictionary?w=&lang=` | Word lookup. `w` is the word with its original casing, unnormalised — the server owns the lookup-key rule. `lang` is the book's own language, passed through unvalidated. An unknown word is **200 with `entry: null`**, never 404, so the client's error state keeps meaning "network or server broke". Own 240/min rate-limit bucket. |
 | `GET /dictionary/languages` | Loaded editions, entry counts, and the CC BY-SA statement. Counts cached 60s — the underlying `GROUP BY` scans millions of rows. |
-| `GET /music/<sha256>.mp3` | A piano piece of the ambient sounds, by its hash, from `apps/catalog/music/` in the image. Immutable; anything but a listed hash is 404. Any origin (own CORS, not `CATALOG_ALLOWED_ORIGINS`), own 30/min rate-limit bucket. |
+| `GET /music/<sha256>.mp3` | A piano piece of the ambient sounds, by its hash, from `apps/catalog/music/` in the image. Immutable; anything but a listed hash is 404. Any origin (own CORS, not `CATALOG_ALLOWED_ORIGINS`), own 30/min rate-limit bucket plus a byte budget (see Rate Limiting). |
 | `GET /music/index.json` | `{ files, withdrawn }`: the hashes served and the ids of withdrawn pieces, which clients delete. Not cached. Adding and withdrawing a piece: `apps/catalog/music/README.md`. |
 | `GET /health` | Simple health check — returns 200 immediately, does not wait for sync. |
 
@@ -190,7 +190,11 @@ Disk, not Postgres or the bucket the handbook's `assets` concern prescribes: the
 
 ## Rate Limiting
 
-IP-based, in Hono middleware: 60 requests/min per IP. Simple in-memory token bucket (single instance, resets on restart).
+IP-based, in Hono middleware: 60 requests/min per IP, with own buckets for covers and the image proxy (300), dictionary (240), music (30) and EPUBs (10). Simple in-memory token bucket (single instance, resets on restart).
+
+Every limit keys on the address our proxy saw, the rightmost `X-Forwarded-For` entry (`lib/client-address.ts`; an IPv6 address counts as its /64), else the socket. Entries further left and `CF-Connecting-IP` are the client's own and never read.
+
+`/music` also bounds bytes per address: three times all served pieces, coming back over 10 minutes (`FULL_SETS` in `routes/music.ts`; it follows the library's size). A piece counts in full when its download starts, HEAD and 404 count nothing.
 
 ## Admin Integration
 

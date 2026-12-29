@@ -14,6 +14,7 @@ import { createMusicRoute } from "../music.js";
 const PIECE = Buffer.from("ID3 a tiny piece");
 const OTHER = Buffer.from("ID3 another piece");
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+const SHIPPED = fileURLToPath(new URL("../../../music/", import.meta.url));
 const ORIGINS = ["https://reader.example", "https://localhost", "tauri://localhost"];
 
 let dir: string;
@@ -32,9 +33,11 @@ async function service(logError = vi.fn(), library = dir) {
 	app.use("*", cors({ origin: "https://allowed.example" }));
 	app.use("*", createRateLimit({ capacity: 60, windowMs: 60_000 }));
 	app.get("/search", (c) => c.text("found"));
-	const get = (path: string, headers: Record<string, string> = {}, socket = "10.0.0.1") =>
-		app.request(path, { headers }, { incoming: { socket: { remoteAddress: socket } } });
-	return { get, logError };
+	const ask =
+		(method: string) =>
+		(path: string, headers: Record<string, string> = {}, socket = "10.0.0.1") =>
+			app.request(path, { method, headers }, { incoming: { socket: { remoteAddress: socket } } });
+	return { get: ask("GET"), head: ask("HEAD"), logError };
 }
 
 describe("the deployed service", () => {
@@ -54,14 +57,13 @@ describe("the deployed service", () => {
 	});
 
 	it("lists every piece of the repo that is not withdrawn and serves each under its own hash", async () => {
-		const library = fileURLToPath(new URL("../../../music/", import.meta.url));
-		const { get, logError } = await service(vi.fn(), library);
+		const { get, logError } = await service(vi.fn(), SHIPPED);
 		const index = (await (await get("/music/index.json")).json()) as { files: string[] };
 		const withdrawn: { id: string; files: string[] }[] = JSON.parse(
-			await readFile(join(library, "withdrawn.json"), "utf8"),
+			await readFile(join(SHIPPED, "withdrawn.json"), "utf8"),
 		);
 		const gone = withdrawn.flatMap(({ files }) => files);
-		const there = (await readdir(library))
+		const there = (await readdir(SHIPPED))
 			.filter((name) => name.endsWith(".mp3"))
 			.map((name) => name.slice(0, -".mp3".length));
 		expect(there.length).toBeGreaterThan(0);
@@ -215,5 +217,61 @@ describe("music rate limit", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	describe("in bytes", () => {
+		const files = () => [sha256(PIECE), sha256(OTHER)];
+		const from = (address: string) => ({ "x-forwarded-for": `198.51.100.1, ${address}` });
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ["Date"] });
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("lets an address have every piece three times in ten minutes, then no more", async () => {
+			const { get } = await service();
+			for (let set = 0; set < 3; set++) {
+				for (const file of files()) {
+					expect((await get(`/music/${file}.mp3`, from("203.0.113.7"))).status).toBe(200);
+				}
+			}
+			const refused = await get(`/music/${sha256(PIECE)}.mp3`, from("203.0.113.7"));
+			expect(refused.status).toBe(429);
+			expect(refused.headers.get("cache-control")).toBe("no-store");
+			expect(refused.headers.get("access-control-allow-origin")).toBe("*");
+			expect((await get("/music/index.json", from("203.0.113.7"))).status).toBe(200);
+			expect((await get(`/music/${sha256(PIECE)}.mp3`, from("203.0.113.8"))).status).toBe(200);
+
+			vi.advanceTimersByTime(60_000);
+			expect((await get(`/music/${sha256(PIECE)}.mp3`, from("203.0.113.7"))).status).toBe(429);
+			vi.advanceTimersByTime(9 * 60_000);
+			expect((await get(`/music/${sha256(PIECE)}.mp3`, from("203.0.113.7"))).status).toBe(200);
+		});
+
+		it("counts only the bytes it sends", async () => {
+			const { get, head } = await service();
+			for (let i = 0; i < 12; i++) {
+				expect((await head(`/music/${sha256(PIECE)}.mp3`, from("203.0.113.7"))).status).toBe(200);
+				await get(`/music/${"0".repeat(64)}.mp3`, from("203.0.113.7"));
+			}
+			for (const file of [...files(), ...files(), ...files()]) {
+				expect((await get(`/music/${file}.mp3`, from("203.0.113.7"))).status).toBe(200);
+			}
+		});
+
+		it("never stops a first download of the shipped pieces and a retry of all of them", async () => {
+			const { get } = await service(vi.fn(), SHIPPED);
+			const ask = (path: string) => get(path, from("203.0.113.7"));
+			for (let attempt = 0; attempt < 2; attempt++) {
+				const { files } = (await (await ask("/music/index.json")).json()) as { files: string[] };
+				expect(files.length).toBeGreaterThan(0);
+				for (const file of files) {
+					const res = await ask(`/music/${file}.mp3`);
+					expect(res.status, file).toBe(200);
+					await res.body?.cancel();
+				}
+			}
+		});
 	});
 });
