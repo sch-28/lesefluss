@@ -219,7 +219,12 @@ const ActionDrawer: React.FC<ActionSheetProps> = ({ open, onOpenChange, title, i
 						<DrawerTitle className="truncate">{title}</DrawerTitle>
 					</DrawerHeader>
 				)}
-				<div className="flex min-h-0 flex-col overflow-y-auto p-2">
+				<div
+					className="flex min-h-0 flex-col overflow-y-auto border-transparent border-t p-2 data-scrolled:border-border"
+					onScroll={(e) =>
+						e.currentTarget.toggleAttribute("data-scrolled", e.currentTarget.scrollTop > 0)
+					}
+				>
 					{items.map((item, i) => {
 						const Icon = item.icon;
 						return [

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { PageDrawing } from "../pages/marks/page-drawing";
 import type { PageRenderer } from "../pages/page-renderer";
+import { drawingSpot } from "./drawing-spot";
 import type { PageNav } from "./layout-views/pages";
-import { drawingSpot } from "./page-drawings-list";
 
 let asked: { bookId: string; page: number } | null = null;
 

@@ -9,6 +9,7 @@ export function SpeedTestButton({ className }: { className?: string }) {
 	return (
 		<Button
 			variant="outline"
+			wrapLabel
 			className={cn("w-full md:w-auto", className)}
 			onClick={() => void navigate({ to: "/speed-test" })}
 			data-testid="speed-test-button"

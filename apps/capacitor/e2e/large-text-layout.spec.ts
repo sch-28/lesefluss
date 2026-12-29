@@ -251,6 +251,9 @@ for (const scale of SCALES) {
 				expect((await zoomedSizes(page)).root, "the zoom took").toBe(`${16 * scale.factor}px`);
 				await expectFits(page, route, undefined);
 			}
+			await page.goto("/tabs/social");
+			await expect(page.getByText("Any book you like")).toBeVisible();
+			await expectFits(page, "/tabs/social signed out", undefined);
 			await page.goto("/tabs/explore");
 			await expect(page.getByText("Mock Author").first()).toBeVisible();
 			await expectFits(page, "/tabs/explore", undefined);
@@ -309,6 +312,18 @@ for (const scale of SCALES) {
 			await expectFits(page, "ambient sound with rain on", undefined);
 			for (const slider of await sliders.all())
 				expect((await slider.boundingBox())?.width).toBeGreaterThan(96);
+			const status = page.locator("[data-mixer-status]");
+			await expect(status).toHaveText("Playing here, then with your next book");
+			expect(
+				await status.evaluate((el) => el.scrollWidth - el.clientWidth),
+				"the whole status shows",
+			).toBeLessThanOrEqual(0);
+			await expectFits(page, "ambient sound while it plays", undefined);
+			const right = (el: Element) => el.getBoundingClientRect().right;
+			expect(
+				await page.getByRole("button", { name: "Save mix" }).evaluate(right),
+				"Save mix ends inside the page",
+			).toBeLessThanOrEqual(await page.locator("[data-mixer]").evaluate(right));
 			const pianoName = page.locator("[data-music]").getByText("Piano", { exact: true });
 			expect(
 				await pianoName.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -512,3 +527,145 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 	expect(splits, "a word split in a row with room for it").toContain("Squeezed");
 	expect(splits, "a word wider than its whole row").not.toContain("Unfitting");
 });
+
+/** Marks the changelog unseen, as an update does, and reloads so What's new opens on its own. */
+async function openWhatsNewAfterUpdate(page: Page) {
+	await page.evaluate(() =>
+		window.__lesefluss_e2e_db?.execute(
+			"UPDATE settings SET last_seen_changelog_date = '2026-11-01', onboarding_completed = 1",
+		),
+	);
+	await page.reload();
+	await expect(page.getByTestId("whats-new-tile").first()).toBeVisible();
+}
+
+for (const { factor, ...viewport } of [
+	{ width: 390, height: 844, factor: 2 },
+	{ width: 320, height: 640, factor: 2 },
+	{ width: 320, height: 640, factor: 1 },
+	{ width: 800, height: 360, factor: 2 },
+]) {
+	test.describe(`leftovers at ${viewport.width}x${viewport.height}, ${factor * 100} % (LESE-442)`, () => {
+		test.use({ viewport });
+		test.beforeEach(async ({ page }) => {
+			await emulateTextZoom(page, factor);
+		});
+
+		test("What's new after an update scrolls only up and down and leaves room to read", async ({
+			page,
+		}) => {
+			await seedBigBook(page);
+			await openWhatsNewAfterUpdate(page);
+			const scroller = page.getByTestId("whats-new-scroll");
+			const sideways = () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
+			expect(await sideways(), "the tiles").toBeLessThanOrEqual(0);
+			await page.getByRole("button", { name: /^Also new/ }).click();
+			await expect(page.getByTestId("whats-new-also-new")).toBeVisible();
+			expect(await sideways(), "the older entries").toBeLessThanOrEqual(0);
+			expect(
+				await scroller.evaluate((el) => el.clientHeight),
+				"room to read the entries",
+			).toBeGreaterThan(100);
+			await page.getByRole("button", { name: "Got it" }).click();
+			await expect(page.getByTestId("whats-new")).toBeHidden();
+		});
+
+		test("signed-out Social fits", async ({ page }) => {
+			await resetStorage(page);
+			await page.goto("/tabs/social");
+			const title = page.getByRole("heading", { name: "Reading is better with company" });
+			await expect(title).toBeVisible();
+			expect(
+				await title.evaluate((el) => el.scrollWidth - el.clientWidth),
+				"no word is cut",
+			).toBeLessThanOrEqual(0);
+			expect(
+				await title.evaluate((el) => {
+					const text = el.firstChild;
+					if (!text) throw new Error("the title has no text");
+					return [...(text.textContent ?? "").matchAll(/\S+/g)]
+						.filter(({ index, 0: word }) => {
+							const range = document.createRange();
+							range.setStart(text, index);
+							range.setEnd(text, index + word.length);
+							return range.getClientRects().length > 1;
+						})
+						.map(([word]) => word);
+				}),
+				"no word of the title is split",
+			).toEqual([]);
+			await expectFits(page, "/tabs/social signed out", undefined);
+		});
+
+		const LONG_TITLE = "A Rather Long Title for a Public-Domain Ghost Story Collection";
+		for (const { name, title, isFinished, hasTest } of [
+			{ name: "no book", title: null, isFinished: false, hasTest: false },
+			{ name: "a speed test", title: null, isFinished: false, hasTest: true },
+			{ name: "a long last-read title", title: LONG_TITLE, isFinished: false, hasTest: false },
+			{ name: "a finished last-read book", title: LONG_TITLE, isFinished: true, hasTest: false },
+		]) {
+			test(`the speed preview keeps its height while it loads, with ${name}`, async ({ page }) => {
+				if (title) {
+					await seedBigBook(page);
+					await openBookFromLibrary(page, BIG_BOOK_TITLE);
+					await reader.expectLoaded(page);
+				} else await resetStorage(page);
+				await page.goto("/tabs/settings");
+				await expect(page.getByRole("button", { name: /^What's new/ })).toBeVisible();
+				await page.evaluate(
+					async ({ title, isFinished, hasTest }) => {
+						const db = window.__lesefluss_e2e_db;
+						if (!db) throw new Error("No __lesefluss_e2e_db hook");
+						if (title)
+							await db.execute(
+								`UPDATE books SET title = '${title}', last_read = ${Date.now()}, finished_at = ${isFinished ? Date.now() : null}`,
+							);
+						if (hasTest)
+							await db.execute(
+								`INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 300, 'p1', ${Date.now()}, ${Date.now()})`,
+							);
+					},
+					{ title, isFinished, hasTest },
+				);
+				await page.addInitScript(() => {
+					// The speed model comes last, so the loading card is on screen long enough to measure.
+					const { postMessage } = Worker.prototype;
+					Worker.prototype.postMessage = function (this: Worker, ...args: [unknown]) {
+						const isModel = /from \W*speed_tests/i.test(JSON.stringify(args[0]) ?? "");
+						setTimeout(() => postMessage.apply(this, args), isModel ? 500 : 0);
+					} as Worker["postMessage"];
+					const heights: string[] = [];
+					Object.assign(window, { __previewHeights: heights });
+					const read = () => {
+						for (const id of ["reserved-card", "speed-preview"]) {
+							const height = document
+								.querySelector(`[data-testid=${id}]`)
+								?.getBoundingClientRect().height;
+							if (height && !heights.includes(`${id} ${height}`)) heights.push(`${id} ${height}`);
+						}
+						requestAnimationFrame(read);
+					};
+					read();
+				});
+				await page.goto("/tabs/settings/speed");
+				const preview = page.getByTestId("speed-preview");
+				if (title && !isFinished) await expect(preview).toContainText(title);
+				if (hasTest) await expect(preview).toContainText("your speed test");
+				const height = (await preview.boundingBox())?.height;
+				await expect
+					.poll(() =>
+						page.evaluate(
+							() => (window as unknown as { __previewHeights: string[] }).__previewHeights,
+						),
+					)
+					.toEqual([`reserved-card ${height}`, `speed-preview ${height}`]);
+				expect(
+					await page
+						.getByTestId("speed-test-button")
+						.evaluate((el) => el.scrollWidth - el.clientWidth),
+					"the button holds its label",
+				).toBeLessThanOrEqual(0);
+			});
+		}
+	});
+}

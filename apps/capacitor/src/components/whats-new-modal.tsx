@@ -94,15 +94,21 @@ const Tile: React.FC<{ entry: ChangelogEntry; onShowMe: (link: ChangelogLink) =>
 	entry,
 	onShowMe,
 }) => (
-	<section className="flex items-start gap-3 rounded-2xl bg-muted p-3" data-testid="whats-new-tile">
+	<section
+		className="flex @max-[12rem]:flex-col items-start gap-3 rounded-2xl bg-muted p-3"
+		data-testid="whats-new-tile"
+	>
 		<EntryIcon icon={entry.icon} />
 		<div className="min-w-0 flex-1">
-			<h3 className="m-0 font-semibold text-base">{entry.title}</h3>
-			<p className="m-0 mt-1 text-muted-foreground text-sm">{entry.summary ?? entry.changes[0]}</p>
+			<h3 className="wrap-anywhere m-0 font-semibold text-base">{entry.title}</h3>
+			<p className="wrap-anywhere m-0 mt-1 text-muted-foreground text-sm">
+				{entry.summary ?? entry.changes[0]}
+			</p>
 			{entry.link && (
 				<Button
 					variant="outline"
 					size="sm"
+					wrapLabel
 					className="mt-1.5"
 					onClick={() => entry.link && onShowMe(entry.link)}
 					aria-label={`Show me: ${entry.title}`}
@@ -119,11 +125,11 @@ const ListEntry: React.FC<{ entry: ChangelogEntry; date?: string }> = ({ entry, 
 	<section className="flex items-start gap-3">
 		<EntryIcon icon={entry.icon} isSmall />
 		<div className="min-w-0 flex-1">
-			<header className="flex items-baseline justify-between gap-3">
-				<h3 className="m-0 font-semibold text-sm">{entry.title}</h3>
+			<header className="flex flex-wrap items-baseline justify-between gap-x-3">
+				<h3 className="wrap-anywhere m-0 font-semibold text-sm">{entry.title}</h3>
 				{date && <span className="shrink-0 text-muted-foreground text-xs">{date}</span>}
 			</header>
-			<ul className="m-0 mt-1 list-disc pl-4 text-muted-foreground text-sm">
+			<ul className="wrap-anywhere m-0 mt-1 list-disc pl-4 text-muted-foreground text-sm">
 				{entry.changes.map((change) => (
 					<li key={change}>{change}</li>
 				))}
@@ -179,11 +185,11 @@ const FullChangelog: React.FC<{ entries: ChangelogEntry[] }> = ({ entries }) => 
 	<div className="flex flex-col gap-4">
 		{entries.map((entry) => (
 			<section key={changelogEntryKey(entry)} className="flex flex-col gap-2">
-				<header className="flex items-baseline justify-between gap-3">
-					<h3 className="m-0 font-semibold text-base">{entry.title}</h3>
+				<header className="flex flex-wrap items-baseline justify-between gap-x-3">
+					<h3 className="wrap-anywhere m-0 font-semibold text-base">{entry.title}</h3>
 					<span className="text-muted-foreground text-xs">{formatDayKey(entry.date)}</span>
 				</header>
-				<ul className="m-0 list-disc pl-5 text-foreground/85 text-sm">
+				<ul className="wrap-anywhere m-0 list-disc pl-5 text-foreground/85 text-sm">
 					{entry.changes.map((change) => (
 						<li key={change}>{change}</li>
 					))}
@@ -259,7 +265,7 @@ const WhatsNewModal: React.FC = () => {
 
 	const { Title, Description } = isWide ? DIALOG_SHELL : DRAWER_SHELL;
 	const body = (
-		<div className="flex max-h-[inherit] min-h-0 flex-col px-4 pt-2 pb-3 md:px-5 md:pt-4">
+		<div className="flex max-h-[inherit] min-h-0 flex-col overflow-y-auto px-4 pt-2 pb-3 md:px-5 md:pt-4">
 			<p className="m-0 font-semibold text-primary text-xs">
 				{manualOpen ? "All updates" : "What's new"}
 			</p>
@@ -271,13 +277,13 @@ const WhatsNewModal: React.FC = () => {
 			</Description>
 			<div
 				key={manualOpen ? "all" : "recent"}
-				className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2"
+				className="-mr-2 min-h-[min(8rem,50vh)] flex-1 overflow-y-auto pr-2"
 				data-testid="whats-new-scroll"
 			>
 				{manualOpen ? (
 					<FullChangelog entries={ALL_RELEVANT_ENTRIES} />
 				) : (
-					<div className="flex flex-col gap-2">
+					<div className="@container flex flex-col gap-2">
 						{layout.tiles.map((entry) => (
 							<Tile key={changelogEntryKey(entry)} entry={entry} onShowMe={handleShowMe} />
 						))}

@@ -181,6 +181,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		return { bookEntries: book, globalEntries: global };
 	}, [glossary, currentBookId]);
 	const isGlossaryEmpty = bookEntries.length === 0 && globalEntries.length === 0;
+	// The Drawings tab stays while it is the one read, so deleting the last drawing leaves the list, and its Undo, in place.
 	const tabs = [
 		...(hasContentsTab ? [{ value: "contents" as const, label: "Contents" }] : []),
 		...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
@@ -196,7 +197,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				</>
 			),
 		},
-		...(hasDrawings && drawings
+		...(drawings && (hasDrawings || tab === "drawings")
 			? [
 					{
 						value: "drawings" as const,
@@ -204,9 +205,11 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						label: (
 							<>
 								Drawings
-								<span className="text-muted-foreground tabular-nums">
-									{drawings.drawnPageCount}
-								</span>
+								{hasDrawings && (
+									<span className="text-muted-foreground tabular-nums">
+										{drawings.drawnPageCount}
+									</span>
+								)}
 							</>
 						),
 					},
@@ -214,7 +217,6 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 			: []),
 		...(hasWords ? wordTabs : []),
 	];
-	// Its last drawing was deleted while the sheet was open: Undo brings the tab back.
 	const shownTab = tabs.some(({ value }) => value === tab) ? tab : "bookmarks";
 	// Bookmarks is the one tab every book has: alone, it needs no tab control (a comic without contents).
 	const title = tabs.length > 1 ? "Contents and annotations" : "Bookmarks";
@@ -321,7 +323,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 							/>
 						)}
 
-						{shownTab === "drawings" && hasDrawings && drawings?.list(onClose)}
+						{shownTab === "drawings" && drawings?.list(onClose)}
 
 						{shownTab === "highlights" &&
 							(highlights.length === 0 ? (

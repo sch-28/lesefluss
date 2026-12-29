@@ -19,7 +19,7 @@ export function MixerSection({
 	const titleId = useId();
 	return (
 		<section ref={ref} aria-labelledby={titleId} className="flex flex-col gap-2">
-			<div className={cn("flex items-baseline justify-between gap-3", className)}>
+			<div className={cn("flex flex-wrap items-baseline justify-between gap-x-3", className)}>
 				<h3 id={titleId} className={SECTION_TITLE}>
 					{title}
 				</h3>

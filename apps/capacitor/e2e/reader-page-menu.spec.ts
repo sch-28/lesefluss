@@ -3,6 +3,7 @@ import { smallComic } from "./helpers/page-book-fixtures";
 import { importAndOpen } from "./helpers/page-view-perf";
 import { editor, marksOf, openPages, shownPage } from "./helpers/pdf-pages";
 import { emulateTextZoom } from "./helpers/text-zoom";
+import { reader } from "./page-objects/reader";
 import { openPageBookInScroll, PHONE, pageStrip } from "./position/fixtures";
 
 /** The menu of a long press or a right click on a page book's page (LESE-433, LESE-434). */
@@ -367,6 +368,146 @@ test.describe("by touch", () => {
 		await page.keyboard.press("a");
 		await expect(page.getByRole("dialog")).toBeVisible();
 		await expect(selection, "an open sheet takes the bar away").toHaveCount(0);
+	});
+});
+
+test.describe("on a short phone (LESE-442)", () => {
+	test.use({ viewport: { width: 390, height: 600 }, hasTouch: true });
+
+	const pageBox = async (page: Page, name: string) => {
+		const box = await page.getByRole("img", { name }).boundingBox();
+		if (!box) throw new Error(`no ${name}`);
+		return box;
+	};
+	const startDrawing = async (page: Page) => {
+		await reader.pickAction(page, "Draw on pages");
+		await expect(page.getByTestId("draw-dock")).toBeVisible();
+	};
+	const twoFingers = async (cdp: CDPSession, [from, ...ys]: number[]) => {
+		const at = (y: number) => [
+			{ x: 150, y },
+			{ x: 250, y },
+		];
+		await touch(cdp, "touchStart", at(from));
+		for (const y of ys) await touch(cdp, "touchMove", at(y));
+		await touch(cdp, "touchEnd");
+	};
+	const expectFootCovered = async (page: Page, name: string) => {
+		const box = await pageBox(page, name);
+		const dock = await page.getByTestId("draw-dock").boundingBox();
+		expect(box.y + box.height, "the controls cover the page's foot at first").toBeGreaterThan(
+			dock?.y ?? Number.POSITIVE_INFINITY,
+		);
+	};
+	/** A stroke along a page's last strip, which must lie clear above the drawing controls. */
+	const drawAtFoot = async (page: Page, bookId: string, name: string) => {
+		const box = await pageBox(page, name);
+		const dock = await page.getByTestId("draw-dock").boundingBox();
+		expect(box.y + box.height, "the page's foot is above the controls").toBeLessThan(dock?.y ?? 0);
+		const y = box.y + box.height - 4;
+		const cdp = await page.context().newCDPSession(page);
+		await touch(cdp, "touchStart", [{ x: 120, y }]);
+		for (const x of [160, 200, 240]) await touch(cdp, "touchMove", [{ x, y }]);
+		await touch(cdp, "touchEnd");
+		await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
+		const { pts } = JSON.parse((await marksOf(page, bookId))[0].geom) as { pts: number[] };
+		expect(pts[1], "kept in the page's last strip").toBeGreaterThan(9800);
+	};
+
+	test("single pages: two fingers bring the page's foot above the drawing controls, and Done puts the page back", async ({
+		page,
+	}) => {
+		const bookId = await openComic(page);
+		const saved = await reader.savedRow(page, bookId);
+		const saves = await saveRequests(page);
+		const rest = await pageBox(page, "Page 1 of 6");
+		await startDrawing(page);
+		await expectFootCovered(page, "Page 1 of 6");
+		expect(await pageBox(page, "Page 1 of 6"), "drawing starts with the page in place").toEqual(
+			rest,
+		);
+
+		const cdp = await page.context().newCDPSession(page);
+		await twoFingers(cdp, [400, 360, 320, 280, 240]);
+		await drawAtFoot(page, bookId, "Page 1 of 6");
+		expect((await pageBox(page, "Page 1 of 6")).width, "not zoomed").toBeCloseTo(rest.width, 0);
+
+		await page.getByRole("button", { name: "Done", exact: true }).tap();
+		await expect(page.getByTestId("draw-dock")).toHaveCount(0);
+		await expect.poll(() => pageBox(page, "Page 1 of 6")).toEqual(rest);
+		expect(await saveRequests(page), "no position is saved").toBe(saves);
+		expect(await reader.savedRow(page, bookId)).toEqual(saved);
+	});
+
+	test("single pages, with a mouse: Space and a drag bring the page's foot above the controls", async ({
+		page,
+	}) => {
+		const bookId = await openComic(page);
+		await startDrawing(page);
+		await expectFootCovered(page, "Page 1 of 6");
+		await page.mouse.move(200, 400);
+		await page.keyboard.down("Space");
+		await page.mouse.down();
+		await page.mouse.move(200, 240, { steps: 5 });
+		await page.mouse.up();
+		await page.keyboard.up("Space");
+		expect(await marksOf(page, bookId), "the drag draws nothing").toEqual([]);
+
+		const box = await pageBox(page, "Page 1 of 6");
+		const dock = await page.getByTestId("draw-dock").boundingBox();
+		const y = box.y + box.height - 4;
+		expect(y, "the page's foot is above the controls").toBeLessThan(dock?.y ?? 0);
+		await page.mouse.move(120, y);
+		await page.mouse.down();
+		await page.mouse.move(240, y, { steps: 5 });
+		await page.mouse.up();
+		await expect.poll(async () => (await marksOf(page, bookId)).length).toBe(1);
+	});
+
+	test("scroll layout: two fingers bring the last page's foot above the drawing controls, and Done saves no move", async ({
+		page,
+	}) => {
+		const bookId = await openComic(page);
+		await page.evaluate(
+			(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "scroll"),
+			bookId,
+		);
+		await page.goto(`/tabs/reader/${bookId}`);
+		await expect(shownComicPage(page)).toBeVisible({ timeout: 20_000 });
+		const strip = page.getByTestId("reader-strip");
+		const settles = await reader.settleCount(page);
+		await strip.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+		const last = page.getByRole("img", { name: "Page 6 of 6" });
+		await expect(last).toBeInViewport();
+		await last.evaluate((el) => el.scrollIntoView({ block: "end" }));
+		await expect(last).toHaveAttribute("data-status", "drawn");
+		await reader.waitForSettleAbove(page, settles);
+		const saved = await reader.savedRow(page, bookId);
+		const saves = await saveRequests(page);
+		await startDrawing(page);
+		await expectFootCovered(page, "Page 6 of 6");
+		const cdp = await page.context().newCDPSession(page);
+		await twoFingers(cdp, [400, 360, 320, 280, 240]);
+		await drawAtFoot(page, bookId, "Page 6 of 6");
+		// Not a tap: Chromium drops one right after a stroke this quick, as it stops a fling.
+		await page.getByRole("button", { name: "Done", exact: true }).click();
+		await expect(page.getByTestId("draw-dock")).toHaveCount(0);
+		expect(await saveRequests(page), "no position is saved").toBe(saves);
+		expect(await reader.savedRow(page, bookId)).toEqual(saved);
+	});
+
+	test("the ⋯ sheet's rows scroll under a rule below its title", async ({ page }) => {
+		await openPages(page, { cropMargins: false });
+		await page.setViewportSize({ width: 390, height: 400 });
+		await page.getByRole("button", { name: "More actions" }).tap();
+		const rows = page.getByRole("dialog").locator(".overflow-y-auto");
+		await expect(rows).toBeVisible();
+		const rule = () => rows.evaluate((el) => getComputedStyle(el).borderTopColor);
+		expect(await rule(), "none while the first row is at its place").toBe("rgba(0, 0, 0, 0)");
+		await rows.evaluate((el) => el.scrollTo(0, 30));
+		await expect.poll(rule).not.toBe("rgba(0, 0, 0, 0)");
+		await rows.evaluate((el) => el.scrollTo(0, 0));
+		await expect.poll(rule).toBe("rgba(0, 0, 0, 0)");
 	});
 });
 

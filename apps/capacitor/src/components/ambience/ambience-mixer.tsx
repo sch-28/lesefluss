@@ -279,7 +279,7 @@ export function AmbienceMixer({ mixer }: { mixer: Mixer }) {
 					<Button
 						variant="ghost"
 						size="sm"
-						className="-my-2 -mr-3"
+						className="-my-2 -mr-3 ml-auto"
 						disabled={!saved.canSave}
 						onClick={saved.startSaving}
 					>

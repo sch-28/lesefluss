@@ -5,10 +5,10 @@ import { toast } from "@/components/toast";
 import { REMOVAL_UNDO_MS } from "@/services/db/hooks/undoable-removal";
 import { randomSessionId } from "@/utils/random-id";
 import { markHex } from "../pages/marks/mark-model";
-import { shownBounds } from "../pages/marks/mark-shapes";
 import { countMarks } from "../pages/marks/mark-words";
 import { type PageDrawing, usePageDrawingContext } from "../pages/marks/page-drawing";
 import type { PageRenderer } from "../pages/page-renderer";
+import { drawingSpot } from "./drawing-spot";
 import { DrawingsToolbar } from "./drawings-toolbar";
 
 /** Deletes the page's drawings and notes at once; Undo brings them back, after a sync too. */
@@ -39,6 +39,10 @@ export function PageDrawingsList({
 	const barOf = (color: string) => (color === "black" ? "var(--foreground)" : markHex(color));
 	useSyncExternalStore(marks.subscribe, marks.version);
 	const pages = marks.drawnPages(drawing.pageCount);
+	if (pages.length === 0)
+		return (
+			<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">No drawings yet.</p>
+		);
 	return (
 		<div className="flex flex-col">
 			<DrawingsToolbar drawing={drawing} firstPage={pages[0]} />
@@ -86,17 +90,6 @@ export function PageDrawingsList({
 			</ul>
 		</div>
 	);
-}
-
-/** How far down the page as shown its topmost drawing starts. */
-export async function drawingSpot(drawing: PageDrawing, pages: PageRenderer | null, page: number) {
-	const tops = drawing.marks.marksOn(page).map((mark) => shownBounds(mark, drawing.rotation).top);
-	const top = Math.min(1, ...tops);
-	if (!pages?.cropOf) return top;
-	// A page's crop is known only once it is measured.
-	await pages.measure(page).catch(() => null);
-	const crop = pages.cropOf(page);
-	return crop ? Math.min(1, Math.max(0, (top - crop.y) / crop.height)) : top;
 }
 
 /** The contents sheet's Drawings tab; a jump there brings the page's drawing into view and closes the sheet. */

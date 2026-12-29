@@ -325,6 +325,45 @@ test("on a phone on its side at 22 px text every drawing tool shows whole (LESE-
 	expect(await tools.evaluate((el) => el.scrollHeight - el.clientHeight), "none scrolls").toBe(0);
 });
 
+for (const { width, height, factor, what } of [
+	{ width: 1280, height: 620, factor: 22 / 16, what: "a low laptop window at 22 px text" },
+	{ width: 800, height: 360, factor: 2, what: "a phone on its side at 200 % text" },
+])
+	test(`on ${what} the rail shows every button and the tool sheet scrolls to its hint (LESE-442)`, async ({
+		page,
+	}) => {
+		await emulateTextZoom(page, factor);
+		await page.setViewportSize({ width, height });
+		await openPages(page, { cropMargins: false, pageCount: 3 });
+		await page.getByTestId("draw-start").tap();
+		const rail = page.getByTestId("draw-rail");
+		for (const id of ["draw-tool", "draw-style", "draw-prev-page", "draw-next-page"])
+			await expect(rail.getByTestId(id)).toBeInViewport({ ratio: 1 });
+		const tools = rail.locator("> div").first();
+		expect(await tools.evaluate((el) => el.scrollHeight - el.clientHeight), "none scrolls").toBe(0);
+
+		await rail.getByTestId("draw-tool").tap();
+		const sheet = page.getByTestId("draw-tool-sheet");
+		const hint = sheet.getByText(/^Marker draws/);
+		await hint.evaluate((el) => el.scrollIntoView({ block: "end" }));
+		await expect(hint).toBeInViewport({ ratio: 1 });
+		expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+	});
+
+test("the rail lists every tool again once the window is tall enough at large text (LESE-442)", async ({
+	page,
+}) => {
+	await emulateTextZoom(page, 22 / 16);
+	await page.setViewportSize({ width: 1280, height: 620 });
+	await openPages(page, { cropMargins: false, pageCount: 3 });
+	await page.getByTestId("draw-start").tap();
+	const rail = page.getByTestId("draw-rail");
+	await expect(rail.getByTestId("draw-tool")).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 1000 });
+	await expect(rail.getByRole("button", { name: "Marker" })).toBeInViewport({ ratio: 1 });
+	await expect(rail.getByTestId("draw-tool")).toHaveCount(0);
+});
+
 test("the rail still shows every tool on a low laptop window deep in a two-page book (LESE-439)", async ({
 	page,
 }) => {
@@ -366,9 +405,13 @@ test("the Drawings list deletes a page's drawings with Undo, and from the text i
 	await page.getByRole("button", { name: "Delete 1 drawing on page 3" }).tap();
 	await expect(row).toHaveCount(0);
 	await expect.poll(live).toEqual([]);
+	const tab = page.getByRole("radio", { name: /^Drawings/ });
+	await expect(tab, "the list stays while Undo is offered (LESE-442)").toBeChecked();
+	await expect(page.getByText("No drawings yet.")).toBeVisible();
 	await page.getByRole("button", { name: "Undo" }).tap();
 	await expect.poll(live).toEqual(["2 pen"]);
 	await expect(row).toHaveCount(1);
+	await expect(tab).toBeChecked();
 
 	await page.evaluate(
 		(id) => localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "text" })),

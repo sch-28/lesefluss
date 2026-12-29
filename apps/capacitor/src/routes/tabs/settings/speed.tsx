@@ -1,4 +1,10 @@
-import { bookPace, DEFAULT_SETTINGS, SPEED_WINDOWS, type SpeedWindow } from "@lesefluss/core";
+import {
+	bookPace,
+	DEFAULT_SETTINGS,
+	SPEED_WINDOWS,
+	type SpeedModel,
+	type SpeedWindow,
+} from "@lesefluss/core";
 import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
@@ -24,10 +30,6 @@ const WINDOW_HINTS: Record<SpeedWindow, string> = {
 	"30d": "A steadier average over the past month.",
 	all: "Every sitting since you started.",
 };
-
-/** Must match the loaded card, without and with its book row. */
-const PREVIEW_HEIGHT = "calc(7.5rem + 2px)";
-const PREVIEW_HEIGHT_WITH_BOOK = "calc(9.25rem + 2px)";
 
 function SpeedSettings() {
 	const settings = queryHooks.useSettings();
@@ -70,10 +72,7 @@ function SpeedSettings() {
 				<p className="m-0 mt-2 px-4 text-muted-foreground text-xs">
 					Your speed and every time estimate in the app use the sittings from this span.
 				</p>
-				<div className="mt-3 px-4">
-					<SpeedPreview />
-					<SpeedTestButton className="mt-3" />
-				</div>
+				<SpeedPreview />
 			</PageBody>
 		</div>
 	);
@@ -81,48 +80,75 @@ function SpeedSettings() {
 
 function SpeedPreview() {
 	const model = queryHooks.useStatsSpeedModel();
-	// The same queries useContinueReading reads, asked here too so the card waits
-	// for the book row rather than growing by it once the book lands.
+	// The same queries useContinueReading reads: until they land, nobody knows whether the
+	// card has a book row, so no height could be reserved for it.
 	const lastReadId = queryHooks.useLastReadBookId();
 	const lastRead = queryHooks.useBook(lastReadId.data ?? "");
 	const continueReading = useContinueReading();
 	const book = continueReading?.book;
 	const data = model.data;
-	const isPending = !data || lastReadId.isPending || (!!lastReadId.data && lastRead.isPending);
-	const minutesLeft = book && data ? estimateMinutesLeft(book, bookPace(data, book.id).wpm) : null;
+	/** The book's row at a pace; a finished book or one of pages has none. */
+	const bookLeftAt = (wpm: number) => {
+		const minutes = book ? estimateMinutesLeft(book, wpm) : null;
+		return book && minutes !== null ? { title: book.title, minutes } : null;
+	};
+	if (lastReadId.isPending || (lastReadId.data && lastRead.isPending)) return null;
 	return (
-		<ReservedCard
-			isPending={isPending}
-			height={lastReadId.data ? PREVIEW_HEIGHT_WITH_BOOK : PREVIEW_HEIGHT}
-		>
-			{data && (
-				<div className={cn(CARD, "@container flex flex-col gap-2")} data-testid="speed-preview">
-					<div className="text-muted-foreground text-sm">Preview with this window</div>
-					<div className="font-semibold text-2xl tabular-nums">{data.reading.wpm} wpm</div>
-					{book && minutesLeft !== null && (
-						<div className="flex @max-[16rem]:flex-col justify-between gap-x-3 text-sm">
-							<span className="wrap-anywhere min-w-0 @min-[16rem]:truncate">{book.title}</span>
-							<b className="shrink-0 font-medium tabular-nums">
-								{formatReadingTime(minutesLeft)} left
-							</b>
-						</div>
-					)}
-					{data.reading.source === "default" ? (
-						<div className="flex justify-between gap-3 text-muted-foreground text-sm">
-							<span>Based on the average reader</span>
-						</div>
-					) : (
-						<div className="flex justify-between gap-3 text-muted-foreground text-sm">
-							<span>Based on</span>
-							<b className="font-medium tabular-nums">
-								{data.reading.source === "test"
-									? "your speed test"
-									: `${formatDuration(data.reading.activeMs)} of reading`}
-							</b>
-						</div>
-					)}
+		<div className="mt-3 px-4">
+			<ReservedCard
+				isPending={!data}
+				shape={<PreviewCard wpm={250} source="default" activeMs={0} bookLeft={bookLeftAt(250)} />}
+			>
+				{data && (
+					<div data-testid="speed-preview">
+						<PreviewCard
+							{...data.reading}
+							bookLeft={book ? bookLeftAt(bookPace(data, book.id).wpm) : null}
+						/>
+					</div>
+				)}
+			</ReservedCard>
+			<SpeedTestButton className="mt-3" />
+		</div>
+	);
+}
+
+function PreviewCard({
+	wpm,
+	source,
+	activeMs,
+	bookLeft,
+}: Pick<SpeedModel["reading"], "wpm" | "source" | "activeMs"> & {
+	bookLeft: { title: string; minutes: number } | null;
+}) {
+	return (
+		<div className={cn(CARD, "@container flex flex-col gap-2")}>
+			<div className="text-muted-foreground text-sm">Preview with this window</div>
+			<div className="font-semibold text-2xl tabular-nums">{wpm} wpm</div>
+			{bookLeft && (
+				<div className="flex @max-[16rem]:flex-col justify-between gap-x-3 text-sm">
+					<span className="wrap-anywhere min-w-0 @min-[16rem]:truncate">{bookLeft.title}</span>
+					<b className="shrink-0 font-medium tabular-nums">
+						{formatReadingTime(bookLeft.minutes)} left
+					</b>
 				</div>
 			)}
-		</ReservedCard>
+			{/* Two parts for every source: where they stack, the card's height must not depend on it. */}
+			<div
+				className={cn(
+					"flex @max-[16rem]:flex-col text-muted-foreground text-sm",
+					source === "default" ? "gap-x-1" : "justify-between gap-x-3",
+				)}
+			>
+				<span>Based on</span>{" "}
+				{source === "default" ? (
+					<span>the average reader</span>
+				) : (
+					<b className="font-medium tabular-nums">
+						{source === "test" ? "your speed test" : `${formatDuration(activeMs)} of reading`}
+					</b>
+				)}
+			</div>
+		</div>
 	);
 }

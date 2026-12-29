@@ -46,7 +46,7 @@ function NoteOverlay({ tick }: { tick: number }) {
 						animate={{ opacity: 1, y: 0, scale: 1 }}
 						exit={{ opacity: 0, y: -10 }}
 						transition={{ type: "spring", stiffness: 500, damping: 18 }}
-						className="absolute bottom-12 flex items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 font-medium text-2xs text-foreground shadow-md"
+						className="absolute @max-[9rem]:-right-6 @max-[9rem]:bottom-6 bottom-12 flex items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card @max-[9rem]:px-2 px-3 py-1 font-medium text-2xs text-foreground shadow-md"
 					>
 						<MessageCircle className="size-3" />
 						That twist!
@@ -131,19 +131,19 @@ export function BuddyReadTrailer({
 	];
 
 	return (
-		<div ref={ref} className={cn("relative", className)}>
+		<div ref={ref} className={cn("@container relative", className)}>
 			<p className="sr-only">
 				Preview of a buddy read: you and three friends read the same book and see each other's
 				progress on one shared line.
 			</p>
-			<div aria-hidden="true" className="flex gap-3">
-				<div className="relative aspect-[2/3] w-[60px] shrink-0 self-start overflow-hidden rounded-lg bg-muted shadow-[0_10px_28px_-8px_color-mix(in_oklch,var(--primary)_55%,transparent)]">
+			<div aria-hidden="true" className="flex @max-[13rem]:flex-col gap-3">
+				<div className="relative aspect-[2/3] w-15 shrink-0 self-start overflow-hidden rounded-lg bg-muted shadow-[0_10px_28px_-8px_color-mix(in_oklch,var(--primary)_55%,transparent)]">
 					{book ? <CoverImage src={book.coverSrc} alt="" /> : <DemoCover />}
 				</div>
 				<div className="flex min-w-0 flex-1 flex-col">
-					<div className="flex items-start justify-between gap-2">
-						<div className="min-w-0">
-							<div className="truncate font-semibold text-foreground text-sm">
+					<div className="flex @max-[13rem]:flex-col items-start justify-between gap-2">
+						<div className="min-w-0 max-w-full">
+							<div className="@max-[13rem]:line-clamp-2 truncate @max-[13rem]:whitespace-normal font-semibold text-foreground text-sm">
 								{book?.title ?? "Any book you like"}
 							</div>
 							<div className="mt-0.5 text-2xs text-muted-foreground">
@@ -158,7 +158,7 @@ export function BuddyReadTrailer({
 					<BuddyTrack
 						riders={riders}
 						isInstant={prefersReducedMotion}
-						className="mt-6"
+						className="@max-[13rem]:mt-10 mt-6"
 						renderOverlay={(rider) =>
 							rider.key === BUDDY_TRAILER_NOTE_READER && <NoteOverlay tick={tick} />
 						}
@@ -166,7 +166,10 @@ export function BuddyReadTrailer({
 				</div>
 			</div>
 			<div className="mt-1 flex min-h-7 items-center justify-between gap-2">
-				<span aria-hidden="true" className="truncate text-muted-foreground text-xs">
+				<span
+					aria-hidden="true"
+					className="@max-[13rem]:min-h-[2lh] truncate @max-[13rem]:whitespace-normal text-muted-foreground text-xs"
+				>
 					{buddyTrailerCaptionAt(tick)}
 				</span>
 				{canReplay && (
