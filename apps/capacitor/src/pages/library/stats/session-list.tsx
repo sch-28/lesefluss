@@ -402,6 +402,7 @@ export function SelectionBar({
 					<Button
 						variant="ghost"
 						size="sm"
+						wrapLabel
 						className="flex-1 md:flex-none"
 						disabled={count === 0}
 						onClick={onSameBook}
@@ -412,6 +413,7 @@ export function SelectionBar({
 				<Button
 					variant="destructive"
 					size="sm"
+					wrapLabel
 					className="flex-1 md:flex-none"
 					disabled={count === 0}
 					onClick={onDelete}

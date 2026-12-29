@@ -38,7 +38,8 @@ export function PeriodTabs({
 		<SegmentedControl
 			aria-label="Totals for"
 			data-testid="period-control"
-			className={className}
+			className={cn("flex-wrap", className)}
+			itemClassName="flex-[1_1_4rem]"
 			value={period}
 			onValueChange={onPeriodChange}
 			options={PERIODS.map((p) => ({ value: p, label: PERIOD_CHIP_LABELS[p] }))}
@@ -81,7 +82,7 @@ export function PeriodTotals({ now, period, range: win, onPeriodChange, aside }:
 					animate={{ opacity: 1, y: 0 }}
 					exit={{ opacity: 0, y: -8 }}
 					transition={{ duration: 0.25 }}
-					className={cn(CARD, "grid gap-3", showFinished ? "grid-cols-3" : "grid-cols-2")}
+					className={cn(CARD, "grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-3")}
 				>
 					<Stat
 						label="Time"
@@ -130,7 +131,7 @@ function Stat({
 }) {
 	return (
 		<div className="text-center">
-			<div className="flex h-7 items-center justify-center font-semibold text-2xl tabular-nums">
+			<div className="flex min-h-7 items-center justify-center font-semibold text-2xl tabular-nums leading-7">
 				{isPending ? (
 					<Loader2 aria-label="Loading" className="size-5 animate-spin text-muted-foreground" />
 				) : (

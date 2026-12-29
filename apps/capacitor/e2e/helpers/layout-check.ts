@@ -8,7 +8,8 @@ import type { Page } from "@playwright/test";
  *   quarter line: a glyph's content area may poke past a padless box unseen);
  * - clipped: a line is cut by an overflow-hidden/clip box, on any side;
  * - overlap: two lines are drawn over each other;
- * - truncated: ellipsis or line-clamp hides more than half of the text.
+ * - truncated: ellipsis or line-clamp hides more than half of the text;
+ * - scrolls sideways: the page does, whatever sticks out, text or not.
  * A box marked `data-clips-text` cuts or truncates on purpose (a preview
  * window, a title that yields to actions); text inside it is not counted.
  * Measures each line of text, not boxes, since text can overflow a box that
@@ -98,6 +99,13 @@ export function textLayoutProblems(
 					(s.overflowY === "hidden" || e.scrollHeight <= e.clientHeight + 1)
 				);
 			};
+			for (const el of [document.documentElement, ...document.querySelectorAll(".app-scroll")]) {
+				const by = el.scrollWidth - el.clientWidth;
+				if (by > 0 && isShown(el))
+					problems.push(
+						`scrolls sideways by ${by} px: ${el.tagName.toLowerCase()}.${el.classList[0]}`,
+					);
+			}
 			const isVerticalScroller = (e: Element) =>
 				isScroll(style(e).overflowY) && e.scrollHeight > e.clientHeight + 1;
 			// Out of view inside a scroller, along the axis it scrolls: checked once scrolled to.
@@ -223,7 +231,7 @@ export function textLayoutProblems(
  */
 export async function textLayoutProblemsWhileScrolling(page: Page): Promise<string[]> {
 	const problems = new Set<string>();
-	for (let step = 0; step < 30; step++) {
+	for (let step = 0; step < 60; step++) {
 		for (const problem of await textLayoutProblems(page)) problems.add(problem);
 		const moved = await page.evaluate(async () => {
 			const scroller = [...document.querySelectorAll<HTMLElement>("*")]
@@ -235,7 +243,14 @@ export async function textLayoutProblemsWhileScrolling(page: Page): Promise<stri
 				.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0];
 			if (!scroller) return false;
 			const before = scroller.scrollTop;
-			scroller.scrollTop += scroller.clientHeight * 0.6;
+			// Tall stuck tabs hide rows from the check, so step by what stays visible under them.
+			const box = scroller.getBoundingClientRect();
+			const stuckBottoms = [...scroller.querySelectorAll(".sticky")]
+				.map((el) => el.getBoundingClientRect())
+				.filter((r) => r.height > 0 && r.top < box.top + box.height / 4)
+				.map((r) => r.bottom - box.top);
+			const hidden = Math.min(Math.max(0, ...stuckBottoms), scroller.clientHeight * 0.7);
+			scroller.scrollTop += (scroller.clientHeight - hidden) * 0.6;
 			// Two frames: virtualised lists mount what scrolled in on the next one.
 			for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
 			return scroller.scrollTop !== before;

@@ -112,7 +112,7 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 				/>
 			) : (
 				<div className="px-4 pb-3">
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2">
 						<FilterMenuChip
 							label={bookId ? titleOf(bookId) : "All books"}
 							isActive={bookId !== undefined}
@@ -120,7 +120,7 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 							options={bookOptions}
 							onSelect={(id) => onBookChange(id || undefined)}
 							onClear={() => onBookChange(undefined)}
-							className="min-w-0 shrink"
+							className="min-w-0 max-w-max flex-[1_1_4.5rem]"
 						/>
 						<FilterMenuChip<ModeFilter>
 							label={mode === "all" ? "All modes" : MODE_BADGE_LABELS[mode]}
@@ -163,6 +163,7 @@ export function SessionsTab({ now, bookId, onBookChange }: Props) {
 						<Button
 							variant="destructive"
 							size="sm"
+							wrapLabel
 							className="mt-3"
 							onClick={() =>
 								requestDelete(bookRows, { alongside: shortSessionsOf(all, bookId, hidden) })

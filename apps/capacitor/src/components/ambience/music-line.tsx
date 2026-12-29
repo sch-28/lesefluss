@@ -202,7 +202,7 @@ export function MusicLine({
 						</span>
 					)}
 					{progress !== null && <Progress value={progress} aria-label="Piano pieces, download" />}
-					{reason && <span className="truncate text-warning text-xs">{reason}</span>}
+					{reason && <span className="text-warning text-xs">{reason}</span>}
 				</div>
 				{action && (
 					<Action

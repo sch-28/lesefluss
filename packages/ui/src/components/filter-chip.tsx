@@ -92,7 +92,7 @@ export function FilterMenuChip<T extends string>({
 						type="button"
 						className={cn(
 							CHIP_BASE,
-							"min-w-0 gap-1",
+							"min-w-0 shrink gap-1",
 							isActive && CHIP_SELECTED,
 							isActive && onClear && "rounded-r-none pr-2",
 						)}
@@ -105,7 +105,7 @@ export function FilterMenuChip<T extends string>({
 						}}
 					>
 						<span className="min-w-0 truncate">{label}</span>
-						<ChevronDown />
+						<ChevronDown className="shrink-0" />
 					</button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start" className="max-h-80 min-w-48 overflow-y-auto">

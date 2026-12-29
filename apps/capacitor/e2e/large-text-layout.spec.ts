@@ -218,6 +218,34 @@ function fontCardProblems(page: Page): Promise<string[]> {
 	});
 }
 
+const STATS_TABS = [
+	{ search: "", shown: "Set a reading goal" },
+	{ search: "?tab=speed", shown: "Personal bests" },
+	{ search: "?tab=sessions", shown: "No stats yet" },
+];
+
+/** Two weeks of reading and RSVP and a speed test, so every section of the stats tabs shows. */
+async function addReadingHistory(page: Page) {
+	await page.evaluate(async () => {
+		const db = window.__lesefluss_e2e_db;
+		if (!db) throw new Error("No __lesefluss_e2e_db hook");
+		const [book] = await db.query("SELECT id FROM books");
+		const now = Date.now();
+		for (let i = 0; i < 28; i++) {
+			const [mode, wpm] = i % 2 ? ["rsvp", 400] : ["scroll", 250];
+			const start = now - (i + 1) * 12 * 3_600_000;
+			const minutes = 20;
+			await db.execute(
+				`INSERT INTO reading_sessions (id, book_id, mode, started_at, ended_at, duration_ms, words_read, start_word, end_word, wpm_avg, updated_at)
+				 VALUES ('s${i}', '${book.id}', '${mode}', ${start}, ${start + minutes * 60_000}, ${minutes * 60_000}, ${minutes * Number(wpm)}, 0, 100, ${wpm}, ${start})`,
+			);
+		}
+		await db.execute(
+			`INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 300, 'p1', ${now}, ${now})`,
+		);
+	});
+}
+
 async function expectFits(page: Page, what: string, root?: string) {
 	const problems = root
 		? await textLayoutProblems(page, root)
@@ -231,6 +259,61 @@ for (const scale of SCALES) {
 
 		test.beforeEach(async ({ page }) => {
 			await emulateTextZoom(page, scale.factor);
+		});
+
+		for (const history of [false, true]) {
+			test(`every stats tab fits ${history ? "with" : "without"} a reading history`, async ({
+				page,
+			}) => {
+				await seedBigBook(page);
+				if (history) await addReadingHistory(page);
+				for (const { search, shown } of STATS_TABS) {
+					const route = `/tabs/stats${search}`;
+					await page.goto(route);
+					if (history && search === "?tab=sessions")
+						await expect(page.getByText(BIG_BOOK_TITLE).first()).toBeVisible();
+					else await expect(page.getByText(shown).first()).toBeVisible();
+					await expectFits(page, route);
+					if (history && search === "?tab=speed") {
+						const right = (el: Element) => el.getBoundingClientRect().right;
+						const card = page.getByTestId("speed-test-card");
+						expect(
+							await card.getByTestId("speed-test-button").evaluate(right),
+							"Test my speed ends inside its card",
+						).toBeLessThanOrEqual(await card.evaluate(right));
+					}
+				}
+			});
+		}
+
+		test("the sessions of one book fit, its title cut in the filter, and so does selecting", async ({
+			page,
+		}) => {
+			await seedBigBook(page);
+			await addReadingHistory(page);
+			const title = "The Remarkably Long Title of a Book About a Great Many Things";
+			const id = await page.evaluate(async (title) => {
+				const db = window.__lesefluss_e2e_db;
+				if (!db) throw new Error("No __lesefluss_e2e_db hook");
+				await db.execute(`UPDATE books SET title = '${title}'`);
+				const [book] = await db.query("SELECT id FROM books");
+				return String(book.id);
+			}, title);
+			// Quoted as the router writes it: it reads a bare id of digits only as a number.
+			await page.goto(`/tabs/stats?tab=sessions&book=${encodeURIComponent(JSON.stringify(id))}`);
+			await expect(page.getByRole("button", { name: "Delete all 28 sessions" })).toBeVisible();
+			const problems = async () =>
+				(await textLayoutProblemsWhileScrolling(page)).filter(
+					(p) => !(p.startsWith("truncated") && p.includes(title.slice(0, 20))),
+				);
+			expect(await problems(), "one book's sessions").toEqual([]);
+			const arrow = page.getByRole("button", { name: title, exact: true }).locator("svg");
+			expect((await arrow.boundingBox())?.width, "the chip keeps its arrow").toBe(
+				16 * scale.factor,
+			);
+			await page.getByRole("button", { name: "Select", exact: true }).click();
+			await expect(page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
+			expect(await problems(), "while selecting").toEqual([]);
 		});
 
 		test("onboarding fits", async ({ page }) => {
@@ -329,6 +412,16 @@ for (const scale of SCALES) {
 				await pianoName.evaluate((el) => el.scrollWidth - el.clientWidth),
 				"the piano's name is clear of its Download button",
 			).toBeLessThanOrEqual(0);
+		});
+
+		test("the note that the piano is not available shows whole", async ({ page }) => {
+			const piano = await stubPiano(page);
+			piano.set({ index: "missing" });
+			await page.goto("/tabs/settings/ambient-sound");
+			const note = page.locator("[data-music]").getByText("Not available right now");
+			await expect(note).toBeVisible();
+			expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+			await expectFits(page, "ambient sound without the piano");
 		});
 
 		test("the settings rows that name a book fit", async ({ page }) => {
@@ -459,6 +552,26 @@ for (const scale of SCALES) {
 	});
 }
 
+// Between the two scales the value still fits beside the label, but not the arrow after it.
+test("the longest sitting's arrow stays right of its value at 130 %", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await emulateTextZoom(page, 1.3);
+	await seedBigBook(page);
+	await addReadingHistory(page);
+	await page.evaluate(() =>
+		window.__lesefluss_e2e_db?.execute(
+			"UPDATE books SET title = 'The Remarkably Long Title of a Book'",
+		),
+	);
+	await page.goto("/tabs/stats");
+	const row = page.getByTestId("record-longest-sitting");
+	const arrow = await row.locator("svg").boundingBox();
+	const value = await row.getByText(/^20 ?m/).boundingBox();
+	if (!arrow || !value) throw new Error("no longest sitting row");
+	expect(arrow.x).toBeGreaterThanOrEqual(value.x + value.width);
+	expect(arrow.y, "on the value's lines").toBeLessThan(value.y + 2 * value.height);
+});
+
 // The controls: each rule of the check fires on a case made to break it.
 test("the layout check reports each kind of text that does not fit", async ({ page }) => {
 	await page.goto("/");
@@ -494,7 +607,8 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 		<div style="position:sticky;top:0;height:120px"><div data-toast-clear>Controls</div></div>
 		<div style="position:relative;top:-120px;height:0">Progress</div>
 		<div data-toast-clear style="position:fixed;top:575px;left:0;height:20px;width:200px">Add book</div>
-		<div style="position:fixed;top:577px;left:0">Last row</div>`);
+		<div style="position:fixed;top:577px;left:0">Last row</div>
+		<div class="app-scroll" style="position:fixed;top:400px;left:0;width:100px;height:20px;overflow-y:auto"><div style="width:145px;height:40px"></div></div>`);
 	await page.setViewportSize({ width: 320, height: 600 });
 	const problems = await textLayoutProblems(page);
 	const has = (prefix: string, text: string) =>
@@ -514,6 +628,8 @@ test("the layout check reports each kind of text that does not fit", async ({ pa
 	expect(has("truncated", "Mostly hidden")).toBe(true);
 	expect(has("truncated", "Mostly shown")).toBe(false);
 	expect(problems.some((p) => p.includes("horizontal strip"))).toBe(false);
+	// A row of swatches has no text to measure; only the sideways scroll tells.
+	expect(has("scrolls sideways by 45 px", "div.app-scroll")).toBe(true);
 	// Under the fixed header: not on screen, so no collision with its text.
 	expect(problems.some((p) => p.includes("Covered"))).toBe(false);
 	expect(problems.some((p) => p.includes("Passing"))).toBe(false);

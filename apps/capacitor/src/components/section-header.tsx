@@ -18,8 +18,10 @@ export function SectionHeader({
 	className?: string;
 }) {
 	return (
-		<header className={cn("mb-2 flex items-end justify-between gap-3", className)}>
-			<div className="flex min-w-0 flex-col gap-1">
+		<header
+			className={cn("mb-2 flex flex-wrap items-end justify-between gap-x-3 gap-y-1", className)}
+		>
+			<div className="flex min-w-0 flex-[1_1_6rem] flex-col gap-1">
 				{title && <h2 className={SECTION_TITLE}>{title}</h2>}
 				{subtitle != null && <p className="m-0 text-muted-foreground text-sm">{subtitle}</p>}
 			</div>

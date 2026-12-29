@@ -1,4 +1,5 @@
 import { AVERAGE_READER_WPM, type SpeedWindow } from "@lesefluss/core";
+import { cn } from "@lesefluss/ui/utils";
 import { useRef } from "react";
 import { useElementWidth } from "../../../hooks/use-element-width";
 import { queryHooks } from "../../../services/db/hooks";
@@ -91,7 +92,7 @@ function ChartFrame({
 	return (
 		<svg
 			viewBox={`0 0 ${width} ${HEIGHT}`}
-			className="block w-full"
+			className="block w-full overflow-visible"
 			style={{ height: HEIGHT }}
 			role="img"
 			aria-label={label}
@@ -113,7 +114,7 @@ export function WpmTrend(props: Props) {
 	const frameRef = useRef<HTMLDivElement>(null);
 	const width = useElementWidth(frameRef) || DEFAULT_WIDTH;
 	return (
-		<div ref={frameRef}>
+		<div ref={frameRef} className="@container">
 			<WpmTrendChart {...props} width={width} />
 		</div>
 	);
@@ -260,8 +261,12 @@ function WpmTrendChart({ window, mode, windowLabel, now, width }: Props & { widt
 							x={x(start + i)}
 							y={HEIGHT - 10}
 							textAnchor={ticks.length === 1 ? "end" : anchor}
-							// ui-rules-allow: font-size -- SVG text in the chart's user units, scaled with its viewBox
-							className="fill-muted-foreground text-[10px]"
+							className={cn(
+								// ui-rules-allow: font-size -- SVG text in the chart's user units, scaled with its viewBox
+								"fill-muted-foreground text-[10px]",
+								// Large system text leaves room for the two ends only.
+								anchor === "middle" && "@max-[13.5em]:hidden",
+							)}
 							data-testid="wpm-trend-tick"
 						>
 							{formatBucketTick(bucketStart, data.granularity)}
