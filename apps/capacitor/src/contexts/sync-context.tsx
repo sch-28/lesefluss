@@ -17,10 +17,12 @@ import { authCallbackParams } from "../services/app-variant";
 import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { checkWatchedFoldersOnOpen, watchSummaryToast } from "../services/connectors/folder-watch";
+import { startFingerprintQueue } from "../services/connectors/storage-fingerprint-queue";
 import { getLaunchUrls, onAppUrlOpen, onResume } from "../services/platform/app-events";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
 import { invalidateAfterSync, useIsOnline } from "../services/social/cache";
+import { scheduleSharedCopyLinks } from "../services/social/collection-shares";
 import {
 	adoptSyncIdentity,
 	consumeAuthLoginHandoffState,
@@ -28,7 +30,6 @@ import {
 	finalizeVerifiedAuthLoginHandoff,
 	fullSync,
 	getCloudStorage,
-	getLastSynced,
 	getToken,
 	getUserEmail,
 	IS_WEB_BUILD,
@@ -54,6 +55,7 @@ import {
 } from "../services/sync/collection-cover-refusal";
 import { resumeOriginalUploads } from "../services/sync/original-upload";
 import { SIGN_IN_FAILED_MESSAGE } from "../services/sync/sign-in-copy";
+import { syncErrorText, useSyncHealth } from "../services/sync/sync-health";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
 import { SyncContext, type SyncContextType } from "./sync-context-value";
@@ -204,14 +206,13 @@ function useRestoreSession(
 					setIsLoggedIn(true);
 					setIsSessionResolved(true);
 					setUserEmail(await getUserEmail());
-					setLastSynced(await getLastSynced());
 				}
 				await fullSync();
 				invalidateAfterSync();
 				if (!cancelled) setLastSynced(Date.now());
 			} catch (err) {
 				if (cancelled) return;
-				setSyncError(err instanceof Error ? err.message : "Initial sync failed");
+				setSyncError(syncErrorText(err));
 				log.warn("sync", "initial sync failed:", err);
 			} finally {
 				if (!cancelled) {
@@ -242,6 +243,8 @@ function useResumeSync(setLastSynced: Dispatch<SetStateAction<number | null>>) {
 			await fullSync();
 			invalidateAfterSync();
 			setLastSynced(Date.now());
+			// A friend's list may have been keyed while the app was away: link its places up.
+			scheduleSharedCopyLinks();
 		} catch (err) {
 			log.warn("sync", "resume sync failed:", err);
 		}
@@ -259,6 +262,7 @@ function useWebResumeSync(
 				await fullSync();
 				invalidateAfterSync();
 				setLastSynced(Date.now());
+				scheduleSharedCopyLinks();
 			} catch (err) {
 				log.warn("sync", "web resume sync failed:", err);
 			}
@@ -345,8 +349,14 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	const [isLoggedIn, setIsLoggedIn] = useState(false);
 	const [userEmail, setUserEmail] = useState<string | null>(null);
 	const [isSyncing, setIsSyncing] = useState(false);
+	// Bumped by every full sync, for the effects that run after one; what the user sees is `health`.
 	const [lastSynced, setLastSynced] = useState<number | null>(null);
+	const health = useSyncHealth();
 	const [syncError, setSyncError] = useState<string | null>(null);
+	// A sync that reached the server since replaces whatever failed before it.
+	useEffect(() => {
+		if (health.lastSyncedAt !== null) setSyncError(null);
+	}, [health.lastSyncedAt]);
 
 	const [isSessionResolved, setIsSessionResolved] = useState(!SYNC_ENABLED);
 	useRestoreSession(
@@ -391,6 +401,12 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		// lastSynced: a book that had not reached the server may have now.
 	}, [isLoggedIn, isOnline, lastSynced]);
 
+	useEffect(() => {
+		if (!SYNC_ENABLED || !isLoggedIn) return;
+		scheduleSharedCopyLinks();
+		return startFingerprintQueue();
+	}, [isLoggedIn]);
+
 	const isPushSyncEnabled = isLoggedIn && !IS_WEB_BUILD;
 	const handleSyncPush = useCallback(() => {
 		syncPushRegistration().catch((err) => log.warn("push", "registration failed:", err));
@@ -417,7 +433,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 				invalidateAfterSync();
 				setLastSynced(Date.now());
 			} catch (err) {
-				const msg = err instanceof Error ? err.message : "Sync failed";
+				const msg = syncErrorText(err);
 				setSyncError(msg);
 				toast.error(msg);
 				log.warn("sync", "first sync after sign-in failed:", err);
@@ -506,7 +522,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 				toast.success("Synced");
 			}
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : "Sync failed";
+			const msg = syncErrorText(err);
 			setSyncError(msg);
 			toast.error(msg);
 		} finally {
@@ -519,8 +535,8 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		isSessionResolved,
 		userEmail,
 		isSyncing,
-		lastSynced,
-		syncError,
+		lastSynced: health.lastSyncedAt,
+		syncError: syncError ?? health.lastError,
 		logout,
 		syncNow,
 		signInWithPassword,

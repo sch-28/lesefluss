@@ -37,12 +37,14 @@ function contrast(a: string, b: string): number {
 
 describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 	it.each([
-		["high contrast", ".reader-theme-high-contrast"],
+		["high contrast", ".high-contrast"],
 		["e-ink", "html.eink"],
 	])("%s tells the four colours apart by the underline's style, never the glossary's dotted", (_, theme) => {
 		const styles = COLORS.map((color) => {
 			const rule = block(readerCss, `${theme} ::highlight(lf-highlight-${color})`);
-			return rule.match(/underline (solid|double|dashed|wavy) \dpx #[0-9a-f]{6}/i)?.[1];
+			return rule.match(
+				/underline (solid|double|dashed|wavy) \dpx (#[0-9a-f]{6}|var\(--foreground\))/i,
+			)?.[1];
 		});
 		expect(styles.every(Boolean)).toBe(true);
 		expect(new Set(styles).size).toBe(COLORS.length);
@@ -53,7 +55,7 @@ describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 			block(readerCss, selector)
 				.match(/text-decoration:\s*([^;]+);/)?.[1]
 				.replace(/\bsolid /, "")
-				.replace(/ #000000$/, "");
+				.replace(/ var\(--foreground\)$/, "");
 		const cues = [
 			decoration("::highlight(lf-active)"),
 			decoration("html.eink ::highlight(lf-search)"),
@@ -65,10 +67,10 @@ describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 		}
 	});
 
-	it("e-ink draws every underline black", () => {
+	it("e-ink draws every underline in the ink colour", () => {
 		for (const color of COLORS)
 			expect(block(readerCss, `html.eink ::highlight(lf-highlight-${color})`), color).toMatch(
-				/#000000/,
+				/var\(--foreground\)/,
 			);
 	});
 });
@@ -82,6 +84,28 @@ describe("high contrast switch (LESE-242)", () => {
 	});
 });
 
+describe("sliders and chips on a sheet (LESE-431)", () => {
+	const THEMES = ":is(.theme-sepia, .high-contrast)";
+	const tokens = read("../../../../../packages/ui/src/styles/tokens.css");
+
+	it("keep a visible shape where the theme's muted fill is the sheet's own colour", () => {
+		expect(
+			block(variables, `${THEMES} :is([data-slot="slider-track"], [data-slot="progress"])`),
+		).toMatch(/background-color:\s*var\(--border\)/);
+		expect(block(variables, `${THEMES} .chip:not(.chip-selected, .border)`)).toMatch(
+			/outline:\s*1px solid var\(--border\)/,
+		);
+		for (const [css, selector] of [
+			[tokens, ".theme-sepia"],
+			[variables, ".dark.high-contrast"],
+		]) {
+			const value = (name: string) =>
+				block(css, selector).match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
+			expect(contrast(value("--border"), value("--popover")), selector).toBeGreaterThan(1.5);
+		}
+	});
+});
+
 describe("the resting progress line (LESE-247)", () => {
 	const css = read("../monochrome.css")
 		.replace(/\s+/g, " ")
@@ -89,7 +113,7 @@ describe("the resting progress line (LESE-247)", () => {
 	const RESTING =
 		".reader-progress-bar--resting:not(:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible)))";
 	const fullStrength = css.indexOf(
-		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .reader-theme-high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
+		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
 	);
 
 	it("is drawn at full strength in e-ink and high contrast, in both readers", () => {
@@ -133,5 +157,12 @@ describe("the keyboard's comment button (LESE-254)", () => {
 			"overflow: visible",
 		])
 			expect(rule, reset).toContain(`${reset} !important`);
+	});
+});
+
+describe("the cropped PDF page break on e-ink (LESE-417)", () => {
+	it("draws in full black at 2 px, not the 1 px grey of a screen", () => {
+		const rule = block(read("../eink.css"), "html.eink [data-page-break]");
+		expect(rule).toMatch(/border-top:\s*2px dashed var\(--foreground\)/);
 	});
 });

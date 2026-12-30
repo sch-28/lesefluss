@@ -11,11 +11,13 @@ import {
 } from "./page-zoom";
 
 /**
- * One page view's zoom, shared by the page (gestures), the bottom bar and the keys. Never
- * remembered and never a position: nothing here reaches the controller.
+ * One page view's zoom, shared by the page (gestures), the bottom bar and the keys. Never a
+ * position: nothing here reaches the controller. `opening` is the level a page view opens at,
+ * and `keep` stores a level the page view settles on for the book's next opening.
  */
-export function createPageZoom() {
-	let state = FIT_ZOOM;
+export function createPageZoom(openingLevel: number = ZOOM_FIT, keep?: (level: number) => void) {
+	let opening = clampZoom(openingLevel);
+	let state: PageZoom = { ...FIT_ZOOM, zoom: opening };
 	let frame: ZoomFrame | null = null;
 	const listeners = new Set<() => void>();
 	const set = (next: PageZoom) => {
@@ -33,6 +35,7 @@ export function createPageZoom() {
 	return {
 		get: () => state,
 		frame: () => frame,
+		opening: () => opening,
 		subscribe(listener: () => void) {
 			listeners.add(listener);
 			return () => {
@@ -45,6 +48,10 @@ export function createPageZoom() {
 		},
 		set,
 		zoomTo,
+		remember(level: number) {
+			opening = level;
+		},
+		keep,
 		step: (by: 1 | -1) => zoomTo(stepZoom(state.zoom, by)),
 		reset: () => zoomTo(ZOOM_FIT),
 	};

@@ -65,3 +65,64 @@ describe("GET /covers/:source/:rest", () => {
 		expect(asked).toEqual([]);
 	});
 });
+
+describe("GET /covers/web/:provider", () => {
+	const RR_COVER = "https://www.royalroadcdn.com/public/covers-full/1-a.jpg";
+
+	function webRoute(result: CoverResult) {
+		const asked: string[] = [];
+		const catalogAsked: string[] = [];
+		const route = createCoversRoute(
+			{
+				get: async (id) => {
+					catalogAsked.push(id);
+					return { kind: "no-cover" };
+				},
+			},
+			{
+				get: async (id) => {
+					asked.push(id);
+					return result;
+				},
+			},
+		);
+		return { route, asked, catalogAsked };
+	}
+
+	it("serves an allow-listed provider's cover from the web cover cache", async () => {
+		const { route, asked, catalogAsked } = webRoute({
+			kind: "cover",
+			cover: { contentType: "image/jpeg", bytes: JPEG },
+		});
+
+		const res = await route.request(`/web/royalroad?url=${encodeURIComponent(RR_COVER)}`);
+
+		expect(res.status).toBe(200);
+		expect(res.headers.get("cache-control")).toBe("public, max-age=604800");
+		expect(asked).toEqual([`web:royalroad:${RR_COVER}`]);
+		expect(catalogAsked).toEqual([]);
+	});
+
+	it("refuses an unknown provider and a URL off the provider's hosts without a lookup", async () => {
+		const { route, asked } = webRoute({ kind: "no-cover" });
+
+		for (const path of [
+			`/web/ao3?url=${encodeURIComponent(RR_COVER)}`,
+			`/web/royalroad?url=${encodeURIComponent("https://evil.test/a.jpg")}`,
+			`/web/royalroad?url=${encodeURIComponent("http://169.254.169.254/latest")}`,
+			"/web/royalroad",
+		]) {
+			expect((await route.request(path)).status).toBe(400);
+		}
+		expect(asked).toEqual([]);
+	});
+
+	it("answers an upstream failure with 502 that nothing may cache", async () => {
+		const { route } = webRoute({ kind: "upstream-failed" });
+
+		const res = await route.request(`/web/royalroad?url=${encodeURIComponent(RR_COVER)}`);
+
+		expect(res.status).toBe(502);
+		expect(res.headers.get("cache-control")).toBe("no-store");
+	});
+});

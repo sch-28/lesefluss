@@ -7,10 +7,10 @@ import {
 } from "@lesefluss/core";
 import { and, eq, inArray, is, SQL, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
-import { syncBookRevisions, syncBooks, syncCollections } from "~/db/schema";
+import { syncBookRevisions, syncBooks, syncCollections, syncGlossaryEntries } from "~/db/schema";
 import { blobUsage } from "~/lib/blobs/access";
 import { withoutContent } from "~/lib/book-revisions";
-import { originalUsage } from "~/lib/originals/usage";
+import { evictTextOriginals, originalUsage, textOriginalUsage } from "~/lib/originals/usage";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
@@ -62,7 +62,7 @@ export const markupBytesOf = (column: unknown) => bytesOf(sql`${column}::text`);
 const storedMarkupBytes = sql<number>`COALESCE(${syncBooks.markupBytes}, octet_length(${syncBooks.markup}::text), 0)`;
 
 /** What one `sync_books` row counts against the quota. */
-export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes})`;
+export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes} + ${bytesOf(syncBooks.customCover)})`;
 
 /**
  * Serialises every write that can grow one account's usage, so two concurrent
@@ -87,6 +87,7 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 		Number(row?.used ?? 0) +
 		(await revisionMapBytes(exec, userId)) +
 		(await collectionCoverBytes(exec, userId)) +
+		(await glossaryImageBytes(exec, userId)) +
 		(await blobUsage(exec, userId)) +
 		(await originalUsage(exec, userId))
 	);
@@ -100,6 +101,14 @@ async function collectionCoverBytes(exec: DbExecutor, userId: string): Promise<n
 	return Number(row?.used ?? 0);
 }
 
+async function glossaryImageBytes(exec: DbExecutor, userId: string): Promise<number> {
+	const [row] = await exec
+		.select({ used: sql<string>`COALESCE(SUM(${bytesOf(syncGlossaryEntries.image)}), 0)` })
+		.from(syncGlossaryEntries)
+		.where(and(eq(syncGlossaryEntries.userId, userId), eq(syncGlossaryEntries.deleted, false)));
+	return Number(row?.used ?? 0);
+}
+
 /** Maps of the account's own origins: they outlive the text they were pushed with. */
 async function revisionMapBytes(exec: DbExecutor, userId: string): Promise<number> {
 	const [row] = await exec
@@ -107,6 +116,23 @@ async function revisionMapBytes(exec: DbExecutor, userId: string): Promise<numbe
 		.from(syncBookRevisions)
 		.where(eq(syncBookRevisions.originUserId, userId));
 	return Number(row?.used ?? 0);
+}
+
+/**
+ * The account's usage once text books' originals, the quota's lower tier, have
+ * made room for `addedBytes`. Nothing is freed when even all of them would not
+ * make it fit. The caller holds `lockContentQuota`.
+ */
+export async function usageMakingRoom(
+	tx: Tx,
+	userId: string,
+	addedBytes: number,
+	quotaBytes = contentQuotaBytes(),
+): Promise<number> {
+	const usedBytes = await contentUsage(tx, userId);
+	const over = usedBytes + addedBytes - quotaBytes;
+	if (over <= 0 || (await textOriginalUsage(tx, userId)) < over) return usedBytes;
+	return usedBytes - (await evictTextOriginals(tx, userId, over));
 }
 
 /**
@@ -120,7 +146,7 @@ export async function reserveContentQuota(
 	quotaBytes = contentQuotaBytes(),
 ): Promise<void> {
 	await lockContentQuota(tx, userId);
-	const usedBytes = await contentUsage(tx, userId);
+	const usedBytes = await usageMakingRoom(tx, userId, addedBytes, quotaBytes);
 	if (usedBytes + addedBytes > quotaBytes) {
 		throw new ContentQuotaExceededError({ usedBytes, quotaBytes });
 	}
@@ -156,7 +182,8 @@ export function newRowBlobBytes(row: typeof syncBooks.$inferInsert): number {
 		utf8Bytes(row.coverImage) +
 		utf8Bytes(row.chapters) +
 		utf8Bytes(row.linkRanges) +
-		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0)
+		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0) +
+		utf8Bytes(row.customCover)
 	);
 }
 
@@ -167,13 +194,19 @@ export type StoredBlobBytes = {
 	chapters: number;
 	linkRanges: number;
 	markup: number;
+	customCover: number;
 };
 
 const storedTotal = (s: StoredBlobBytes) =>
-	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup;
+	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup + s.customCover;
 
 function carriesBlobs(book: SyncBook): boolean {
-	return book.content != null || book.coverImage != null || book.chapters != null;
+	return (
+		book.content != null ||
+		book.coverImage != null ||
+		book.chapters != null ||
+		book.customCover != null
+	);
 }
 
 /**
@@ -206,7 +239,12 @@ function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefine
 		largest("coverImage", stored?.coverImage ?? 0) +
 		largest("chapters", stored?.chapters ?? 0) +
 		largest("linkRanges", stored?.linkRanges ?? 0) +
-		largest("markup", stored?.markup ?? 0)
+		largest("markup", stored?.markup ?? 0) +
+		// The cover merges on its own revision, so a reset or an older picture may not land: never credit it.
+		Math.max(
+			stored?.customCover ?? 0,
+			...live.map((book) => (book.customCover ? utf8Bytes(book.customCover) : 0)),
+		)
 	);
 }
 
@@ -246,7 +284,12 @@ export function planContentQuota(
 
 /** A refused book keeps none of its blobs, nor what describes the refused text. */
 function withoutRejectedContent(book: SyncBook): SyncBook {
-	return { ...withoutContent(book), coverImage: undefined };
+	return {
+		...withoutContent(book),
+		coverImage: undefined,
+		customCover: undefined,
+		customCoverUpdatedAt: undefined,
+	};
 }
 
 /**
@@ -255,6 +298,9 @@ function withoutRejectedContent(book: SyncBook): SyncBook {
  *
  * `addedBytes` is what else a book's content brings along when it lands (the
  * map of a revision it introduces), charged to that book.
+ *
+ * Text books' originals give way first: the plan counts them as free, and as
+ * many as the admitted books need are freed.
  *
  * A rejected book is still upserted, minus its content, so its position,
  * metadata and highlights keep syncing. A server row without content is skipped
@@ -268,9 +314,14 @@ export async function fitPushToContentQuota(
 	quotaBytes = contentQuotaBytes(),
 ): Promise<{ books: SyncBook[]; rejected: Map<string, number>; quota: ContentQuota }> {
 	const usedBytes = await contentUsage(tx, userId);
+	const yielding = await textOriginalUsage(tx, userId);
 	const relevantIds = books.filter((b) => b.deleted || carriesBlobs(b)).map((b) => b.bookId);
 	if (relevantIds.length === 0) {
-		return { books, rejected: new Map(), quota: { usedBytes, quotaBytes } };
+		return {
+			books,
+			rejected: new Map(),
+			quota: { usedBytes, quotaBytes, yieldingBytes: yielding },
+		};
 	}
 
 	const rows = await tx
@@ -282,6 +333,7 @@ export async function fitPushToContentQuota(
 			chapters: bytesOf(syncBooks.chapters),
 			linkRanges: bytesOf(syncBooks.linkRanges),
 			markup: storedMarkupBytes,
+			customCover: bytesOf(syncBooks.customCover),
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, relevantIds)));
@@ -295,6 +347,7 @@ export async function fitPushToContentQuota(
 				chapters: Number(r.chapters),
 				linkRanges: Number(r.linkRanges),
 				markup: Number(r.markup),
+				customCover: Number(r.customCover),
 			},
 		]),
 	);
@@ -302,15 +355,25 @@ export async function fitPushToContentQuota(
 	const plan = planContentQuota(
 		books.filter((b) => relevant.has(b.bookId)),
 		stored,
-		usedBytes,
+		usedBytes - yielding,
 		quotaBytes,
 		addedBytes,
+	);
+	const grown = plan.usedBytes - (usedBytes - yielding);
+	const freed = await evictTextOriginals(
+		tx,
+		userId,
+		Math.min(grown, plan.usedBytes + yielding - quotaBytes),
 	);
 	return {
 		books: books.map((book) =>
 			plan.rejected.has(book.bookId) ? withoutRejectedContent(book) : book,
 		),
 		rejected: plan.rejected,
-		quota: { usedBytes: plan.usedBytes, quotaBytes },
+		quota: {
+			usedBytes: plan.usedBytes + yielding - freed,
+			quotaBytes,
+			yieldingBytes: yielding - freed,
+		},
 	};
 }

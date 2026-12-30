@@ -22,7 +22,8 @@ export type SaveSource =
 	| "recovered"
 	| "unmount"
 	| "pagehide"
-	| "foreign-scroll";
+	| "foreign-scroll"
+	| "auto-scroll";
 
 export type E2ESaveEntry = {
 	bookId: string;

@@ -1,26 +1,28 @@
 import { WordIndex } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
+import { findInText } from "@/services/search/find-in-text";
 import { sliceContext } from "../rsvp-engine";
-import { buildResults } from "../search-modal";
+import { hitSnippet } from "../search-modal";
+
+const snippetOf = (text: string, query: string, nth = 0) =>
+	hitSnippet(text, findInText(text, query)[nth]).text;
 
 const STYLED =
 	"# DRAMATIS PERSONAE\n\nGoldsmith, a jeweller.\n\n## Chapter 3: Snakebite\n\nThe snake bit him. Say # 1 aloud.";
 
 describe("an old importer's `# ` heading markers outside the page", () => {
 	it("are not in search snippets, while a `#` inside a line stays", () => {
-		const [hit] = buildResults(STYLED, "Goldsmith");
-		const snippet = hit.parts.map((p) => p.text).join("");
+		const snippet = snippetOf(STYLED, "Goldsmith");
 		expect(snippet).toContain("DRAMATIS PERSONAE");
-		expect(snippet).not.toMatch(/(^|\n)#/);
-		const [late] = buildResults(STYLED, "aloud");
-		expect(late.parts[0].text).toContain("Say # 1");
-		expect(late.parts[0].text).not.toContain("## Chapter");
+		expect(snippet).not.toMatch(/(^|\s)#{1,6} [A-Z]/);
+		const late = snippetOf(STYLED, "aloud");
+		expect(late).toContain("Say # 1");
+		expect(late).not.toContain("## Chapter");
 	});
 
 	it("keeps a marker the snippet starts in the middle of a line", () => {
 		const text = `${"x".repeat(50)} ## not a heading here`;
-		const [hit] = buildResults(text, "here");
-		expect(hit.parts[0].text).toContain("## not");
+		expect(snippetOf(text, "here")).toContain("## not");
 	});
 
 	it("are not in the RSVP context, and the heading after one still starts a paragraph", () => {

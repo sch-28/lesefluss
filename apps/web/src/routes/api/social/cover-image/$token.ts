@@ -5,7 +5,7 @@ import { syncBooks, syncSeries } from "~/db/schema";
 import { getClientKey } from "~/lib/rate-limit";
 import { verifyCoverToken } from "~/lib/social/cover-token";
 import { rateLimited } from "~/lib/social/http";
-import { mayViewCover } from "~/lib/social/profile-view";
+import { mayViewCover, servedBookCover } from "~/lib/social/profile-view";
 
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/is;
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/social/cover-image/$token")({
 					ref.kind === "book"
 						? await db
 								.select({
-									cover: syncBooks.coverImage,
+									cover: servedBookCover,
 									deleted: syncBooks.deleted,
 									hidden: syncBooks.hideFromProfile,
 								})

@@ -3,6 +3,7 @@ import type {
 	PairBinding,
 	PairCredentials,
 	PairEngine,
+	PairEngineDeps,
 	PairSendItem,
 	PairSharedFrom,
 } from "../../../../packages/core/src/pairing";
@@ -34,6 +35,17 @@ const MAX_TEXT = 200;
 const MAX_BLOB = 96 * 1024;
 
 export const E_PAIR_CALL = "E_PAIR_CALL";
+
+/** Marks shared keys before they are saved, so a failed save stays unwritable. */
+export function markingSharedSaves(
+	save: PairEngineDeps["saveConfig"],
+	markShared: (id: string) => Promise<void>,
+): PairEngineDeps["saveConfig"] {
+	return async (id, config, options) => {
+		if (options.shared) await markShared(id);
+		return save(id, config, options);
+	};
+}
 
 function refuse(): never {
 	throw new Error(`${E_PAIR_CALL}: refused a pairing call`);

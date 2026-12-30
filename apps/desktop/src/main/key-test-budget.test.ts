@@ -18,6 +18,7 @@ vi.mock("./pairing-calls", () => ({
 		state.pairKeyTests.push(opts.keyTests);
 		return async () => null;
 	},
+	markingSharedSaves: (engine: unknown) => engine,
 }));
 vi.mock("./connector-http", async (original) => ({
 	...(await original<typeof import("./connector-http")>()),

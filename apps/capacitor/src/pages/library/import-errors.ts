@@ -36,7 +36,29 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	},
 	COMIC_NO_PAGES: { msg: "This comic has no pages to show", color: "warning" },
 	ZIP_NOT_COMIC: {
-		msg: "Zip files can't be imported. A comic needs the .cbz name",
+		msg: "This zip holds no book that can be imported. A comic needs the .cbz name",
+		color: "warning",
+	},
+	IMPORT_DAMAGED: { msg: "This file is damaged and can't be opened", color: "warning" },
+	IMPORT_PASSWORD: {
+		msg: "This document is password-protected and can't be opened",
+		color: "warning",
+	},
+	IMPORT_DRM: {
+		msg: "This book is copy-protected (DRM) and can't be opened",
+		color: "warning",
+	},
+	IMPORT_KFX: {
+		msg: "Kindle KFX books can't be imported. Convert the book to AZW3 or EPUB first",
+		color: "warning",
+	},
+	IMPORT_UNSAFE_XML: {
+		msg: "This file declares its own entities, which can't be imported safely",
+		color: "warning",
+	},
+	IMPORT_TOO_DEEP: { msg: "This file nests too deeply to open", color: "warning" },
+	IMPORT_IMAGE_TOO_LARGE: {
+		msg: "This book holds an image too large to import. Nothing was saved",
 		color: "warning",
 	},
 	RAR_NOT_COMIC: {
@@ -70,17 +92,39 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		msg: "This file unpacks to more than can be imported. Nothing was saved. If it's a comic in your storage, import it with Stream from your storage.",
 		color: "warning",
 	},
-	READING_LIST_NOT_CBL: { msg: "Only .cbl reading lists can be imported", color: "warning" },
+	READING_LIST_NOT_CBL: { msg: "Only .cbl reading orders can be imported", color: "warning" },
 	READING_LIST_BROKEN: {
-		msg: "This reading list is damaged or not a ComicRack list. Nothing was saved",
+		msg: "This reading order is damaged or not a ComicRack list. Nothing was saved",
 		color: "warning",
 	},
 	READING_LIST_TOO_LARGE: {
-		msg: "This reading list is too large to import. Nothing was saved",
+		msg: "This reading order is too large to import. Nothing was saved",
 		color: "warning",
 	},
 	READING_LIST_EMPTY: {
-		msg: "This reading list names no issues. Nothing was saved",
+		msg: "This reading order names no issues. Nothing was saved",
+		color: "warning",
+	},
+	READING_ORDER_HOST_NOT_ALLOWED: {
+		msg: "Reading orders import from comicbookreadingorders.com only. Copy the list and paste it instead",
+		color: "warning",
+	},
+	READING_ORDER_FETCH_FAILED: {
+		msg: "Couldn't load that page. Check the link, or copy the list and paste it",
+		color: "warning",
+	},
+	READING_ORDER_TIMEOUT: {
+		msg: "That page took too long to answer. Try again, or copy the list and paste it",
+		color: "warning",
+	},
+	READING_ORDER_TOO_LARGE: { msg: "That page is too large to import", color: "warning" },
+	READING_ORDER_NOT_HTML: { msg: "That link isn't a reading-order page", color: "warning" },
+	READING_ORDER_NO_READING_ORDER: {
+		msg: "No reading order was found on that page",
+		color: "warning",
+	},
+	READING_ORDER_RATE_LIMITED: {
+		msg: "Too many pages loaded at once. Wait a minute and try again",
 		color: "warning",
 	},
 	COLLECTION_ENTRIES_FULL: {

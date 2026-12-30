@@ -17,8 +17,8 @@ import { syncBlobHolders, syncBlobs, syncBlobUploads } from "~/db/schema";
 import {
 	contentQuotaBytes,
 	contentQuotaExceededResponse,
-	contentUsage,
 	lockContentQuota,
+	usageMakingRoom,
 } from "~/lib/content-quota";
 import { checkLimit } from "~/lib/rate-limit";
 import {
@@ -130,8 +130,8 @@ export async function prepareUpload(
 		if (open >= MAX_PENDING_UPLOADS) {
 			return json({ error: "Too many unfinished uploads" }, 429, { "Retry-After": "600" });
 		}
-		const usedBytes = await contentUsage(tx, userId);
 		const quotaBytes = contentQuotaBytes();
+		const usedBytes = await usageMakingRoom(tx, userId, bytes, quotaBytes);
 		if (usedBytes + bytes > quotaBytes) {
 			return contentQuotaExceededResponse({ usedBytes, quotaBytes });
 		}

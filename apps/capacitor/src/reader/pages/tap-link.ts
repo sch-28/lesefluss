@@ -1,3 +1,5 @@
+import { isShownAt } from "./crop-box";
+
 /** Set by `PageLinks` on each link it lays over a page. */
 const LINK_SELECTOR = "[data-page-link]";
 
@@ -18,6 +20,7 @@ export function tapLinkAt(
 	if (!host) return false;
 	let nearest: { link: HTMLElement; distance: number } | null = null;
 	for (const link of host.querySelectorAll<HTMLElement>(selector)) {
+		if (!isShownAt(link, at)) continue;
 		const box = link.getBoundingClientRect();
 		const dx = Math.max(box.left - at.x, 0, at.x - box.right);
 		const dy = Math.max(box.top - at.y, 0, at.y - box.bottom);

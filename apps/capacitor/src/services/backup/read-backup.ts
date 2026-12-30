@@ -15,11 +15,15 @@ import {
 	SyncCollectionEntrySchema,
 	SyncCollectionSchema,
 	SyncConnectorSchema,
+	SyncCustomThemeSchema,
 	SyncGlossaryEntrySchema,
 	SyncHighlightSchema,
+	type SyncPageMark,
+	SyncPageMarkSchema,
 	SyncReadingGoalSchema,
 	SyncReadingSessionSchema,
 	type SyncResponse,
+	SyncSavedMixSchema,
 	SyncSeriesSchema,
 	SyncSettingsSchema,
 	SyncSmartShelfSchema,
@@ -65,6 +69,8 @@ export type BackupBookExtras = {
 export type OpenedBackup = {
 	manifest: BackupManifest;
 	data: SyncResponse;
+	/** Live marks drawn on pages; none from a backup made before marks travelled. */
+	pageMarks: SyncPageMark[];
 	extras: Map<string, BackupBookExtras>;
 	/** Rows that failed validation and were left out. */
 	rejected: number;
@@ -200,7 +206,12 @@ const BookExtrasSchema = z.object({
 });
 
 /** `writeBackup` splits settings; only the synced half is ever applied. */
-const BackupSettingsSchema = z.object({ synced: SyncSettingsSchema });
+const BackupSettingsSchema = z.object({
+	synced: SyncSettingsSchema.extend({
+		// An unreadable mix must not cost the restore every other setting.
+		ambienceMix: SyncSettingsSchema.shape.ambienceMix.catch(undefined),
+	}),
+});
 
 const decoder = new TextDecoder();
 
@@ -383,7 +394,17 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		wishlist: await rows(SyncWishlistItemSchema, "wishlist"),
 		speedTests: await rows(SyncSpeedTestSchema, "speedTests"),
 		connectors: await rows(SyncConnectorSchema, "connectors"),
+		customThemes: await rows(SyncCustomThemeSchema, "customThemes"),
+		savedMixes: await rows(SyncSavedMixSchema, "savedMixes"),
 	};
+
+	// Marks are the one optional file: a damaged one costs the marks, not the restore.
+	const rawPageMarks = await readData("data/pageMarks.json").catch((err) => {
+		if (!(err instanceof BackupDamagedError)) throw err;
+		reject();
+		return undefined;
+	});
+	const pageMarks = validRows(SyncPageMarkSchema, rawPageMarks, reject);
 
 	// A damaged book costs that book, not the rest of the restore.
 	const readBookJson = (name: string, maxBytes?: number) =>
@@ -507,6 +528,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	return {
 		manifest: manifest as BackupManifest,
 		data,
+		pageMarks,
 		extras,
 		rejected,
 		readBookContent,

@@ -16,7 +16,8 @@ let coverChars = 0;
 const keyOf = (source: Pick<StorageSource, "connectorId">, file: StorageFile) =>
 	`${source.connectorId}\n${sourceIdentityOf(file.sourcePath)}\n${file.size ?? "?"}`;
 
-const charsOf = (payload: BookPayload) => payload.coverImage?.length ?? 0;
+const charsOf = (payload: BookPayload) =>
+	(payload.coverImage?.length ?? 0) + (payload.description?.length ?? 0);
 
 export function cachedStage(
 	source: Pick<StorageSource, "connectorId">,
@@ -47,6 +48,16 @@ export function rememberStage(
 	for (const [oldest, dropped] of entries) {
 		if (entries.size <= MAX_ENTRIES && coverChars <= MAX_COVER_CHARS) break;
 		entries.delete(oldest);
+		coverChars -= charsOf(dropped);
+	}
+}
+
+/** Forgets what was read of a file, at any size: it was replaced. */
+export function forgetStage(connectorId: string, sourcePath: string): void {
+	const prefix = `${connectorId}\n${sourceIdentityOf(sourcePath)}\n`;
+	for (const [key, dropped] of entries) {
+		if (!key.startsWith(prefix)) continue;
+		entries.delete(key);
 		coverChars -= charsOf(dropped);
 	}
 }

@@ -6,7 +6,7 @@ import { senderWindow } from "./ipc";
 import { pageKeyTests } from "./key-test-budget";
 import { createPairKeyTest } from "./pair-key-test";
 import { sendQuestionText } from "./pair-send-question";
-import { createPairCallHandler } from "./pairing-calls";
+import { createPairCallHandler, markingSharedSaves } from "./pairing-calls";
 
 /** The native question before keys leave this computer: the page cannot answer it for the user. */
 export async function confirmSendDialog(
@@ -34,7 +34,10 @@ export function registerPairingHandlers(): void {
 	const engine = createPairEngine({
 		loadConfig: (id) => connectorStore().get(id),
 		// `remember` is the browser's choice; here keys always go to the keyring.
-		saveConfig: (id, config) => connectorStore().save(id, config),
+		saveConfig: markingSharedSaves(
+			(id, config) => connectorStore().save(id, config),
+			(id) => connectorStore().markShared(id),
+		),
 		confirmSend: (question) => confirmSendDialog(caller, question),
 		testConfig: createPairKeyTest(newConnectorHttp()),
 	});

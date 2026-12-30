@@ -1,0 +1,29 @@
+{
+	"composer": "Claude Debussy",
+	"title": "Suite bergamasque: Clair de lune",
+	"performer": "Laurens Goedhart",
+	"licence": "CC BY 3.0",
+	"licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+	"download": "https://upload.wikimedia.org/wikipedia/commons/b/be/Clair_de_lune_%28Claude_Debussy%29_Suite_bergamasque.ogg",
+	"sha256": "2f7a1e833f4e2408d9d1b893131863d790ba75cd5fbcf81292dc5ed6f25918fe",
+	"readOn": "2026-12-25",
+	"statements": [
+		{
+			"page": "soundcloud.txt",
+			"url": "https://soundcloud.com/laurensgoedhart/claude-debussys-clair-de-lune",
+			"wayback": "http://web.archive.org/web/20120210054738/http://soundcloud.com:80/laurensgoedhart/claude-debussys-clair-de-lune",
+			"statedBy": "Laurens Goedhart, SoundCloud",
+			"role": "performer and rights holder",
+			"quote": "is licensed under a Creative Commons License [http://creativecommons.org/licenses/by/3.0/]"
+		},
+		{
+			"page": "commons.txt",
+			"url": "https://commons.wikimedia.org/w/index.php?oldid=1264119050",
+			"revision": 1264119050,
+			"wayback": "http://web.archive.org/web/20260206230548/https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg",
+			"statedBy": "Wikimedia Commons uploader",
+			"role": "archive",
+			"quote": "recording={{cc-by-3.0}}"
+		}
+	]
+}

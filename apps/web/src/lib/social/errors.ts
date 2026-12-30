@@ -26,7 +26,9 @@ export type SocialErrorCode =
 	| "share_all_on"
 	| "quota_exceeded"
 	| "update_required"
-	| "needs_same_file";
+	| "needs_same_file"
+	| "too_long"
+	| "book_limit";
 
 const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	invalid: 400,
@@ -57,6 +59,8 @@ const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	quota_exceeded: 413,
 	update_required: 409,
 	needs_same_file: 409,
+	too_long: 400,
+	book_limit: 409,
 };
 
 export class SocialError extends Error {

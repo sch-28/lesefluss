@@ -1,4 +1,5 @@
 import { type ReactNode, useRef } from "react";
+import { DarkPaper } from "./dark-paper";
 import { PageDetailLayer } from "./page-detail-layer";
 import { PageFailed } from "./page-failed";
 import { PageLoading } from "./page-loading";
@@ -7,6 +8,8 @@ import type { PageState } from "./render-scheduler";
 import { useAttachedPage } from "./use-attached-page";
 import { useLate } from "./use-late";
 import type { PageDetail } from "./use-page-detail";
+
+const NO_DETAILS: readonly PageDetail[] = [];
 
 /**
  * One page at its fitted size, its pixels as drawn under the book's page look;
@@ -23,7 +26,7 @@ export function PageFrame({
 	isFlush = false,
 	look = ORIGINAL_LOOK,
 	hasControls = false,
-	detail = null,
+	details = NO_DETAILS,
 	spinsAtOnce = false,
 	isTurnCopy = false,
 }: {
@@ -35,13 +38,13 @@ export function PageFrame({
 	onReadAsText: (() => void) | null;
 	/** Drawn over the page once its pixels are. */
 	overlay?: ReactNode;
-	/** One of a strip's pages, which meet without a seam: no shadow or border. */
+	/** One of a strip's pages, which meet without a seam: no shadow or edge. */
 	isFlush?: boolean;
 	look?: PageLook;
 	/** The overlay holds controls, the page's links. */
 	hasControls?: boolean;
-	/** Part of the page drawn sharper than the whole, over it. */
-	detail?: PageDetail | null;
+	/** Tiles of the page drawn sharper than the whole, over it. */
+	details?: readonly PageDetail[];
 	/** The spinner with no wait: a fling passes pages faster than they draw, and a bare screen reads as broken (LESE-349). */
 	spinsAtOnce?: boolean;
 	/** A page beside the shown one while a turn moves both; not the page on show. */
@@ -59,13 +62,16 @@ export function PageFrame({
 			// An img's children are presentational, which would hide a failed page's buttons or its links.
 			{...{ role: state.status === "failed" || hasControls ? "group" : "img", "aria-label": label }}
 			// Paper only under a page that has pixels or says it failed; before that the reader's own background.
-			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
+			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg ring-1 ring-foreground/10"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid={isTurnCopy ? "page-view-turning" : "page-view-page"}
 			data-status={state.status}
 		>
 			<div ref={holder} className="absolute inset-0" style={filter ? { filter } : undefined} />
-			{drawn && detail && <PageDetailLayer detail={detail} filter={filter} />}
+			{drawn &&
+				details.map((detail) => (
+					<PageDetailLayer key={detail.id} detail={detail} filter={filter} />
+				))}
 			{isPaper && look.colours === "sepia" && (
 				<div
 					aria-hidden
@@ -74,7 +80,11 @@ export function PageFrame({
 					data-testid="page-sepia"
 				/>
 			)}
-			{state.status === "drawn" && overlay}
+			{state.status === "drawn" && (
+				<DarkPaper.Provider value={isPaper && look.colours === "dark"}>
+					{overlay}
+				</DarkPaper.Provider>
+			)}
 			{isPending && (spinsAtOnce || isSlow) && <PageLoading label={null} />}
 			{state.status === "failed" && (
 				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />

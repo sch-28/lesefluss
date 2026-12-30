@@ -35,6 +35,7 @@ export function subscribeFingerprintRuns(listener: () => void): () => void {
 export function _resetFingerprintRunsForTests(): void {
 	runs.clear();
 	inFlight.clear();
+	reads.clear();
 	version++;
 }
 
@@ -50,7 +51,9 @@ export function fingerprintStorageBook(bookId: string): Promise<string> {
 	if (running) return running;
 	set(bookId, { kind: "running", read: 0, total: null });
 	const run = (async () => {
-		const sha256 = (await getBook(bookId))?.sourceSha256 || (await readFingerprint(bookId));
+		const sha256 = await readStorageFingerprint(bookId, {
+			onBytes: (read, total) => set(bookId, { kind: "running", read, total }),
+		});
 		try {
 			await pushSync();
 		} catch {
@@ -76,18 +79,68 @@ export function fingerprintStorageBook(bookId: string): Promise<string> {
 	return run;
 }
 
-async function readFingerprint(bookId: string): Promise<string> {
+const reads = new Map<string, Promise<string>>();
+
+type ReadOptions = {
+	onBytes?: (read: number, total: number | null) => void;
+	/** Stops this caller's read with `CANCELLED`; a caller that joined it reads anew. */
+	signal?: AbortSignal;
+};
+
+/** A joined read goes on for its other callers; this one stops waiting on it. */
+function untilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const cancel = () => reject(new Error("CANCELLED"));
+		if (signal.aborted) return cancel();
+		signal.addEventListener("abort", cancel, { once: true });
+		read.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
+	});
+}
+
+/**
+ * The book's fingerprint, read from the user's storage when it has none yet,
+ * and saved on the book but not synced. A read of the same book under way is joined.
+ */
+export function readStorageFingerprint(bookId: string, options: ReadOptions = {}): Promise<string> {
+	const running = reads.get(bookId);
+	if (running) {
+		const joined = running.catch((err: unknown) => {
+			if (err instanceof Error && err.message === "CANCELLED" && !options.signal?.aborted)
+				return readStorageFingerprint(bookId, options);
+			throw err;
+		});
+		return options.signal ? untilAborted(joined, options.signal) : joined;
+	}
+	let read: Promise<string> | undefined;
+	read = (async () => {
+		try {
+			return (
+				(await getBook(bookId))?.sourceSha256 ||
+				(await readFingerprint(bookId, options.onBytes, options.signal))
+			);
+		} finally {
+			// Before the read settles, so a joiner that reads anew starts its own.
+			if (reads.get(bookId) === read) reads.delete(bookId);
+		}
+	})();
+	reads.set(bookId, read);
+	return read;
+}
+
+async function readFingerprint(
+	bookId: string,
+	onBytes?: (read: number, total: number | null) => void,
+	signal?: AbortSignal,
+): Promise<string> {
 	const book = await getBook(bookId);
 	if (!book || !hasStoragePlace(book) || book.isCopy) throw new Error("SOURCE_NOT_FOUND");
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
 	const file = storageFileOf(source, book);
 	// The streamed reader keeps a fingerprint only from a file whose format and
 	// page count are the book's; a replaced file at the same path is another book.
-	const staged = await stageStreamedFile(source, file);
+	const staged = await stageStreamedFile(source, file, { signal });
 	if (staged?.payload.pageCount !== pageCountOf(book)) throw new Error("FINGERPRINT_OTHER_FILE");
-	const { sha256, format } = await fingerprintRemoteFile(source, file, {
-		onBytes: (read, total) => set(bookId, { kind: "running", read, total }),
-	});
+	const { sha256, format } = await fingerprintRemoteFile(source, file, { onBytes, signal });
 	const known = knownFormatOf(book);
 	if (known !== null && known !== format) throw new Error("FINGERPRINT_OTHER_FILE");
 	await setPageBookFingerprint(bookId, sha256);

@@ -1,6 +1,8 @@
+import { BOOK_DESCRIPTION_MAX } from "@lesefluss/core";
 import type { Book as EpubBook } from "epubjs";
 import ePub from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
+import { blobToDataUrl, type ImageSource, ImageStore } from "../convert/image-store";
 import type {
 	BookPayload,
 	Chapter,
@@ -19,17 +21,11 @@ import {
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import {
-	type ImageDimensions,
 	type ImageLimits,
-	MAX_DECODE_PIXELS,
 	MAX_IMAGE_ANCHORS_PER_BOOK,
-	MAX_IMAGE_BYTES,
-	MAX_IMAGE_BYTES_PER_BOOK,
-	MAX_IMAGES_PER_BOOK,
 	prepareImage,
-	sniffImageDimensions,
-	sniffImageType,
 } from "../utils/image-analysis";
+import { plainText } from "../utils/plain-text";
 import { assertBytes } from "../utils/raw-input";
 import { canParseEpub } from "./matchers";
 import { type OpfSeries, readOpfSeries } from "./opf-series";
@@ -53,6 +49,7 @@ export const epubParser: Parser = {
 			imageAnchors,
 			seriesName,
 			seriesIndex,
+			description,
 		} = await parseEpub(
 			input.bytes,
 			input.fileName,
@@ -72,6 +69,7 @@ export const epubParser: Parser = {
 			imageAnchors,
 			seriesName,
 			seriesIndex,
+			description,
 			fileFormat: "epub",
 			original: { bytes: input.bytes, extension: "epub" },
 		};
@@ -171,13 +169,50 @@ export async function openEpubBook(buffer: ArrayBuffer): Promise<EpubBook> {
 	} finally {
 		if (timer !== undefined) clearTimeout(timer);
 	}
+	try {
+		if (await holdsDrm(book)) throw new Error("IMPORT_DRM");
+	} catch (err) {
+		book.destroy();
+		throw err;
+	}
 	return book;
+}
+
+/** The IDPF and Adobe font obfuscations: only fonts are scrambled, the text reads as normal. */
+const FONT_OBFUSCATION = new Set([
+	"http://www.idpf.org/2008/embedding",
+	"http://ns.adobe.com/pdf/enc#RC",
+]);
+
+async function holdsDrm(book: EpubBook): Promise<boolean> {
+	const zip = (book.archive as { zip?: { file?: (name: string) => unknown } }).zip;
+	const entry = zip?.file?.("META-INF/encryption.xml") as
+		| { async?: (type: "string") => Promise<string> }
+		| null
+		| undefined;
+	const xml = await entry?.async?.("string");
+	return xml ? encryptsMoreThanFonts(xml) : false;
+}
+
+/** Whether `META-INF/encryption.xml` encrypts any entry with more than a font obfuscation. */
+export function encryptsMoreThanFonts(xml: string): boolean {
+	const entries = xml.split(/<(?:[\w-]+:)?EncryptedData\b/).slice(1);
+	return entries.some((entry) => {
+		const algorithm =
+			/<(?:[\w-]+:)?EncryptionMethod\b[^>]*?\bAlgorithm\s*=\s*["']([^"']*)["']/.exec(entry)?.[1];
+		return !algorithm || !FONT_OBFUSCATION.has(algorithm.trim());
+	});
 }
 
 export function readEpubMetadata(
 	book: EpubBook,
 	filename: string,
-): { title: string; author: string | null; language: string | null } {
+): {
+	title: string;
+	author: string | null;
+	language: string | null;
+	description: string | null;
+} {
 	const meta = book.packaging?.metadata;
 	return {
 		title: meta?.title || titleFromFileName(filename),
@@ -185,6 +220,7 @@ export function readEpubMetadata(
 		// `dc:language`, verbatim. Stored unnormalised: "en-GB" is as legitimate
 		// as "en", and the dictionary lookup reduces it to a primary subtag itself.
 		language: meta?.language?.trim() || null,
+		description: plainText(meta?.description ?? "", BOOK_DESCRIPTION_MAX),
 	};
 }
 
@@ -235,10 +271,11 @@ async function parseEpub(
 		language: string | null;
 		images: ImportImage[] | null;
 		imageAnchors: ImportImageAnchor[] | null;
+		description: string | null;
 	} & OpfSeries
 > {
 	const book = await openEpubBook(buffer);
-	const { title, author, language } = readEpubMetadata(book, filename);
+	const { title, author, language, description } = readEpubMetadata(book, filename);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);
 
 	const coverImage = await extractCover(book);
@@ -294,7 +331,7 @@ async function parseEpub(
 		links: ContentLink[];
 		images: SectionImage[];
 	}[] = [];
-	const imageStore = new ImageStore(book, prepare);
+	const imageStore = new ImageStore(epubImageSource(book), prepare);
 	let pendingImages: SectionImage[] = [];
 	let pendingHrefs: string[] = [];
 	for (let i = 0; i < spineLength; i++) {
@@ -305,7 +342,7 @@ async function parseEpub(
 			const body = await loadSectionBody(book, section.url);
 			if (body) {
 				const { content: text, links, images } = extractParagraphsWithLinks(body);
-				const sectionImages = await imageStore.resolveAll(section.url, images);
+				const sectionImages = await resolveSectionImages(imageStore, section.url, images);
 				if (text.length > 0) {
 					const headed = injectTocHeading(text, links, sectionImages, tocMap.get(section.href));
 					sections.push({
@@ -389,6 +426,7 @@ async function parseEpub(
 		chapters,
 		linkRanges: linkRanges.length > 0 ? linkRanges : null,
 		language,
+		description,
 		images: images.length > 0 ? images : null,
 		imageAnchors: imageAnchors.length > 0 ? imageAnchors : null,
 		seriesName,
@@ -411,7 +449,7 @@ export async function loadEpubImages(
 ): Promise<ImportImage[]> {
 	const book = await openEpubBook(buffer);
 	try {
-		const store = new ImageStore(book, prepare, undefined, limits);
+		const store = new ImageStore(epubImageSource(book), prepare, undefined, limits);
 		for (const key of keys) await store.load(key);
 		return store.list();
 	} finally {
@@ -419,150 +457,23 @@ export async function loadEpubImages(
 	}
 }
 
-/**
- * Loads each distinct body image from the archive once. Failures are
- * remembered too, so a broken reference met in forty chapters is tried once.
- * Past the per-book budget every further image resolves to null, like a
- * missing file, so the import still completes.
- */
-export class ImageStore {
-	private readonly loaded = new Map<string, ImportImage | null>();
-	private count = 0;
-	private bytes = 0;
-	private hasWarnedBudget = false;
-	/** Distinct images left out, and stored smaller than the file had them. */
-	dropped = 0;
-	scaled = 0;
-	/** Left out for their size alone, with the size the file declares when it does. */
-	private readonly tooLarge = new Map<string, ImageDimensions | null>();
+export const epubImageSource = (book: EpubBook): ImageSource => ({
+	declaredSize: (key) => zipEntryUncompressedSize(book, key),
+	getBlob: (key) => book.archive.getBlob(key),
+});
 
-	/**
-	 * `checkType` also leaves out a file whose bytes are not a known image type, and stores the type it sniffed.
-	 * `limits` caps what is stored; an image still over them after preparing is left out as too large.
-	 */
-	constructor(
-		private readonly book: EpubBook,
-		private readonly prepare: PrepareImage,
-		private readonly checkType = false,
-		private readonly limits?: ImageLimits,
-	) {}
-
-	/** Whether `key` was left out for its size, so its figure can still show the alt text in the box. */
-	isTooLarge(key: string): boolean {
-		return this.tooLarge.has(key);
+async function resolveSectionImages(
+	store: ImageStore,
+	sectionUrl: string,
+	images: ContentImage[],
+): Promise<SectionImage[]> {
+	const out: SectionImage[] = [];
+	for (const img of images) {
+		if (EXTERNAL_SRC_RE.test(img.src)) continue;
+		const key = resolveArchivePath(sectionUrl, img.src);
+		if (await store.load(key)) out.push({ key, alt: img.alt, charOffset: img.charOffset });
 	}
-
-	sizeOf(key: string): ImageDimensions | null {
-		const stored = this.loaded.get(key);
-		if (stored?.width && stored.height) return { width: stored.width, height: stored.height };
-		return this.tooLarge.get(key) ?? null;
-	}
-
-	async resolveAll(sectionUrl: string, images: ContentImage[]): Promise<SectionImage[]> {
-		const out: SectionImage[] = [];
-		for (const img of images) {
-			if (EXTERNAL_SRC_RE.test(img.src)) continue;
-			const key = resolveArchivePath(sectionUrl, img.src);
-			const stored = await this.load(key);
-			if (stored) out.push({ key, alt: img.alt, charOffset: img.charOffset });
-		}
-		return out;
-	}
-
-	list(): ImportImage[] {
-		return [...this.loaded.values()].filter((img): img is ImportImage => img !== null);
-	}
-
-	async load(key: string): Promise<ImportImage | null> {
-		const cached = this.loaded.get(key);
-		if (cached !== undefined) return cached;
-		const image = await this.loadUncached(key);
-		this.loaded.set(key, image);
-		if (!image) this.dropped++;
-		return image;
-	}
-
-	private isOverBudget(nextBytes: number): boolean {
-		const over =
-			this.count >= MAX_IMAGES_PER_BOOK || this.bytes + nextBytes > MAX_IMAGE_BYTES_PER_BOOK;
-		if (over && !this.hasWarnedBudget) {
-			this.hasWarnedBudget = true;
-			console.warn("[book-import/epub] image budget reached; further images are skipped");
-		}
-		return over;
-	}
-
-	private async loadUncached(key: string): Promise<ImportImage | null> {
-		if (this.isOverBudget(0)) return null;
-		const declaredSize = zipEntryUncompressedSize(this.book, key);
-		if (declaredSize !== null && declaredSize > MAX_IMAGE_BYTES) {
-			console.warn(`[book-import/epub] image ${key} inflates to ${declaredSize} bytes; skipping`);
-			this.tooLarge.set(key, null);
-			return null;
-		}
-		let blob: Blob | null = null;
-		try {
-			blob = await this.book.archive.getBlob(key);
-		} catch {
-			blob = null;
-		}
-		if (!blob || blob.size === 0) {
-			console.warn(`[book-import/epub] image ${key} not found in archive; skipping`);
-			return null;
-		}
-		if (blob.size > MAX_IMAGE_BYTES) {
-			console.warn(`[book-import/epub] image ${key} is ${blob.size} bytes; skipping`);
-			this.tooLarge.set(
-				key,
-				sniffImageDimensions(new Uint8Array(await blob.slice(0, 65536).arrayBuffer())),
-			);
-			return null;
-		}
-		const bytes = new Uint8Array(await blob.arrayBuffer());
-		if (this.checkType) {
-			const type = sniffImageType(bytes);
-			if (!type) {
-				console.warn(`[book-import/epub] ${key} is not a known image type; skipping`);
-				return null;
-			}
-			if (blob.type !== type) blob = new Blob([bytes], { type });
-		}
-		const size = sniffImageDimensions(bytes);
-		// Over the decode cap nothing downscales it, and the reader's <img> would
-		// then decode the full bitmap on every open.
-		if (size && size.width * size.height > MAX_DECODE_PIXELS) {
-			console.warn(`[book-import/epub] image ${key} is ${size.width}x${size.height}; skipping`);
-			this.tooLarge.set(key, size);
-			return null;
-		}
-		const prepared = this.limits
-			? await this.prepare(blob, size, this.limits)
-			: await this.prepare(blob, size);
-		if (prepared.overLimit) {
-			console.warn(
-				`[book-import/epub] image ${key} stays over ${this.limits?.maxBytes} bytes; skipping`,
-			);
-			this.tooLarge.set(key, size);
-			return null;
-		}
-		if (this.isOverBudget(prepared.blob.size)) return null;
-		const dataUrl = await blobToDataUrl(prepared.blob);
-		if (!dataUrl) {
-			console.warn(`[book-import/epub] image ${key} is not an image; skipping`);
-			return null;
-		}
-		this.count++;
-		this.bytes += prepared.blob.size;
-		if (size && prepared.width > 0 && prepared.width < size.width) this.scaled++;
-		return {
-			key,
-			mime: dataUrl.slice("data:".length, dataUrl.indexOf(";")),
-			dataUrl,
-			width: prepared.width,
-			height: prepared.height,
-			isLineArt: prepared.isLineArt,
-		};
-	}
+	return out;
 }
 
 /**
@@ -663,18 +574,6 @@ function resolveRelative(basePath: string, rel: string): string {
 		else stack.push(part);
 	}
 	return (absolute ? "/" : "") + stack.join("/");
-}
-
-function blobToDataUrl(blob: Blob): Promise<string | null> {
-	return new Promise((resolve) => {
-		const reader = new FileReader();
-		reader.onloadend = () => {
-			const result = reader.result;
-			resolve(typeof result === "string" && result.startsWith("data:image") ? result : null);
-		};
-		reader.onerror = () => resolve(null);
-		reader.readAsDataURL(blob);
-	});
 }
 
 /** Find the first image referenced by a cover wrapper page (`<img>` or SVG `<image>`). */

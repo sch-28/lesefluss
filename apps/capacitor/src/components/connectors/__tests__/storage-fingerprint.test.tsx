@@ -143,9 +143,12 @@ vi.mock("@/services/social/collection-shares", () => ({
 	useRevokeCollectionShare: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const { _resetFingerprintRunsForTests, fingerprintRunOf, fingerprintStorageBook } = await import(
-	"@/services/connectors/storage-fingerprint"
-);
+const {
+	_resetFingerprintRunsForTests,
+	fingerprintRunOf,
+	fingerprintStorageBook,
+	readStorageFingerprint,
+} = await import("@/services/connectors/storage-fingerprint");
 const { useStorageReadBlocker } = await import("@/pages/library/storage-read-note");
 const { StartBuddyReadSheet } = await import("@/pages/library/book-buddy-read");
 const { ShareCollectionSheet } = await import("@/components/social/share-collection-sheet");
@@ -221,6 +224,23 @@ describe("a streamed storage book's fingerprint, read in the background (LESE-38
 		expect(firstOffsets).toBe(1);
 		await fingerprintStorageBook("runaways");
 		expect(state.asked.filter((r) => r.offset === 0).length).toBe(firstOffsets);
+	});
+
+	it("stops a read when its caller aborts it, and a caller that joined it reads the file anew (LESE-420)", async () => {
+		state.file = pdf(20 * MB);
+		let open = () => {};
+		state.gate = new Promise((resolve) => {
+			open = resolve;
+		});
+		const controller = new AbortController();
+		const queued = readStorageFingerprint("runaways", { signal: controller.signal });
+		const shown = fingerprintStorageBook("runaways");
+		controller.abort();
+		state.gate = null;
+		open();
+		await expect(queued).rejects.toThrow("CANCELLED");
+		expect(await shown).toBe(sha256Of(state.file));
+		expect(state.books.get("runaways")?.sourceSha256).toBe(sha256Of(state.file));
 	});
 
 	it("fails plainly, keeps no hash, and a retry reads it", async () => {
@@ -424,11 +444,7 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 		},
 	];
 
-	it("fingerprints the book before the list goes out, so its place carries the match", async () => {
-		let open = () => {};
-		state.gate = new Promise((resolve) => {
-			open = resolve;
-		});
+	it("sends the list at once without reading the file; the place names the book for the server to key later (LESE-418)", async () => {
 		view = await render(
 			<ShareCollectionSheet
 				isOpen
@@ -442,43 +458,19 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 		await act(async () =>
 			view?.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click(),
 		);
-		expect(view.text()).toContain("Reading the file from your storage once");
-		expect(view.getButton("Share with Anna").disabled).toBe(true);
-		open();
-		state.gate = null;
-		await settle(() => view?.getButton("Share with Anna").disabled === false);
+		expect(view.text()).not.toContain("Reading the file from your storage once");
 		await click(view.getButton("Share with Anna"));
 		const [sent] = state.shared as Array<{
 			readTogether?: boolean;
-			entries: Array<{ title: string; sourceSha256: string | null }>;
+			entries: Array<{ title: string; sourceSha256: string | null; bookId?: string }>;
 		}>;
 		expect(sent?.readTogether).toBe(true);
-		expect(sent?.entries.map((e) => [e.title, e.sourceSha256])).toEqual([
-			["Runaways", sha256Of(state.file)],
-			["Pride", "c".repeat(64)],
+		expect(sent?.entries.map((e) => [e.title, e.sourceSha256, e.bookId])).toEqual([
+			["Runaways", null, "runaways"],
+			["Pride", "c".repeat(64), undefined],
 		]);
-		expect(state.events).toEqual(["push", "share"]);
-	});
-
-	it("holds the share on a failed read until Retry finds the file", async () => {
-		state.failNext = "SOURCE_NOT_FOUND";
-		view = await render(
-			<ShareCollectionSheet
-				isOpen
-				onClose={() => {}}
-				collectionId="c1"
-				collectionName="Runaways"
-				slots={slots()}
-			/>,
-		);
-		await act(async () =>
-			view?.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click(),
-		);
-		await settle(() => view?.queryButton("Retry") !== null);
-		expect(view.text()).toContain("This file is no longer there.");
-		expect(view.getButton("Share with Anna").disabled).toBe(true);
-		await click(view.getButton("Retry"));
-		await settle(() => view?.getButton("Share with Anna").disabled === false);
+		expect(state.asked).toEqual([]);
+		expect(state.events).toEqual(["share"]);
 	});
 });
 

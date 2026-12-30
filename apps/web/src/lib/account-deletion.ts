@@ -10,10 +10,13 @@ import {
 	syncCollectionEntries,
 	syncCollections,
 	syncConnectors,
+	syncCustomThemes,
 	syncGlossaryEntries,
 	syncHighlights,
+	syncPageMarks,
 	syncReadingGoals,
 	syncReadingSessions,
+	syncSavedMixes,
 	syncSeries,
 	syncSettings,
 	syncSmartShelves,
@@ -25,6 +28,7 @@ import { releaseUnreferencedOriginalsOf } from "./originals/service";
 import { purgeDiscussionOf } from "./social/buddy-read-discussion";
 import { endBuddyReadsOf } from "./social/buddy-reads";
 import { releaseHandlesForDeletedUser } from "./social/handle";
+import { purgeProfileHighlightsOf } from "./social/profile-highlights";
 
 export async function clearUserCloudData(userId: string): Promise<void> {
 	await db.transaction((tx) => purgeCloudData(tx, userId));
@@ -46,6 +50,7 @@ export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
 	// Without books the user no longer counts in any buddy read; a read nobody
 	// else is left in goes now rather than lingering until someone opens it.
 	await endBuddyReadsOf(tx, userId);
+	await purgeProfileHighlightsOf(tx, userId);
 	await tx.delete(syncHighlights).where(eq(syncHighlights.userId, userId));
 	await tx.delete(syncGlossaryEntries).where(eq(syncGlossaryEntries.userId, userId));
 	await tx.delete(syncReadingGoals).where(eq(syncReadingGoals.userId, userId));
@@ -54,9 +59,12 @@ export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
 	await tx.delete(syncCollectionEntries).where(eq(syncCollectionEntries.userId, userId));
 	await tx.delete(syncSmartShelves).where(eq(syncSmartShelves.userId, userId));
 	await tx.delete(syncBookmarks).where(eq(syncBookmarks.userId, userId));
+	await tx.delete(syncPageMarks).where(eq(syncPageMarks.userId, userId));
 	await tx.delete(syncWishlist).where(eq(syncWishlist.userId, userId));
 	await tx.delete(syncConnectors).where(eq(syncConnectors.userId, userId));
 	await tx.delete(syncSpeedTests).where(eq(syncSpeedTests.userId, userId));
+	await tx.delete(syncCustomThemes).where(eq(syncCustomThemes.userId, userId));
+	await tx.delete(syncSavedMixes).where(eq(syncSavedMixes.userId, userId));
 	await tx.delete(syncSettings).where(eq(syncSettings.userId, userId));
 }
 
@@ -66,6 +74,7 @@ export async function purgeUserSyncData(tx: Tx, userId: string): Promise<void> {
 	await releaseHandlesForDeletedUser(tx, userId);
 	await purgeDiscussionOf(tx, userId, new Date());
 	await purgeCloudData(tx, userId);
+	await purgeProfileHighlightsOf(tx, userId, { withMarkers: true });
 	await tx.delete(syncSeries).where(eq(syncSeries.userId, userId));
 	await tx.delete(syncReadingSessions).where(eq(syncReadingSessions.userId, userId));
 	// Notices and takedown records stay for their retention period; only the

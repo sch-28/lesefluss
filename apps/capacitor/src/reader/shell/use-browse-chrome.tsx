@@ -3,12 +3,11 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@lesefluss/ui/
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
-import { formatPercent } from "@/utils/format-percent";
 import type { PositionController } from "../position/types";
-import { BROWSING_LABEL, BrowseBarRow, BrowseStrip, wordPercent } from "./browse-strip";
+import { BrowseBarRow, BrowseStrip } from "./browse-strip";
+import { BrowsingTitle } from "./browsing-title";
+import { percentOf, spotsToAsk } from "./leave-spots";
 import type { BookOutline } from "./outline";
-
-type Controller = Pick<PositionController, "kept" | "browseAnchor" | "back" | "readFromHere">;
 
 /**
  * The browse controls and the leave question. Scroll: the strip goes to the frame's strip slot.
@@ -16,14 +15,15 @@ type Controller = Pick<PositionController, "kept" | "browseAnchor" | "back" | "r
  * Header and Android back ask first; a background, swipe-away or kill keeps the saved place.
  */
 export function useBrowseChrome(
-	controller: Controller | undefined,
+	controller: PositionController | undefined,
 	outline: Pick<BookOutline, "wordCount"> | null | undefined,
 	browsing: boolean,
 	/** False while RSVP shows, which never browses, or the voice's own bar says where it is. */
 	isStripShown: boolean,
 	isPaged: boolean,
-	/** Names places in pages where the view shows pages; text names them in percent. */
+	/** Names places, and the page on screen, in pages where the view shows pages; text in percent. */
 	placeOf?: (word: number) => string,
+	shownPlace?: string,
 ) {
 	const wordCount = outline?.wordCount ?? 0;
 	const router = useRouter();
@@ -32,11 +32,10 @@ export function useBrowseChrome(
 		setSpots(null);
 		goBack(router, "/tabs/library");
 	};
-	const percent = placeOf ?? ((word: number) => formatPercent(wordPercent(word, wordCount)));
+	const percent = placeOf ?? percentOf(wordCount);
 	const ask = () => {
-		const anchor = controller?.browseAnchor();
-		if (!controller || !anchor || !browsing) return leave();
-		setSpots({ browsed: percent(controller.kept().word), saved: percent(anchor.word) });
+		const asked = browsing ? spotsToAsk(controller, wordCount, placeOf, shownPlace) : null;
+		return asked ? setSpots(asked) : leave();
 	};
 	const shown = browsing && isStripShown ? controller : undefined;
 	const strip = shown && !isPaged && <BrowseStrip controller={shown} placeOf={percent} />;
@@ -46,7 +45,7 @@ export function useBrowseChrome(
 			{spots && (
 				<DialogContent
 					data-testid="leave-browse-dialog"
-					className="max-w-[min(24rem,calc(100%-2rem))] sm:max-w-sm"
+					className="max-w-[min(24rem,calc(100%-2rem))] sm:max-w-md"
 					showCloseButton={false}
 					aria-describedby={undefined}
 					// Neither button first: Enter right after it opens must not leave the book.
@@ -56,14 +55,12 @@ export function useBrowseChrome(
 					}}
 				>
 					<DialogTitle>You're browsing</DialogTitle>
-					<DialogFooter>
+					<DialogFooter className="sm:flex-wrap">
 						<Button variant="ghost" onClick={() => setSpots(null)}>
 							Stay in the book
 						</Button>
-						<Button variant="outline" onClick={leave}>
-							Keep {spots.saved}
-						</Button>
 						<Button
+							variant="outline"
 							onClick={() => {
 								controller?.readFromHere();
 								leave();
@@ -71,6 +68,7 @@ export function useBrowseChrome(
 						>
 							Save {spots.browsed}
 						</Button>
+						<Button onClick={leave}>Keep {spots.saved}</Button>
 					</DialogFooter>
 				</DialogContent>
 			)}
@@ -79,7 +77,7 @@ export function useBrowseChrome(
 	return {
 		ask,
 		barRow,
-		title: barRow ? BROWSING_LABEL : undefined,
+		title: barRow ? <BrowsingTitle /> : undefined,
 		chrome: (
 			<>
 				{strip}

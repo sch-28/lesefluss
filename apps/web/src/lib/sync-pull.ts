@@ -3,13 +3,20 @@ import {
 	BOOK_REVISIONS_CAPABILITY,
 	type BookRevisionMap,
 	type BookStatus,
+	bookPictureKey,
 	FIRST_CONTENT_REV,
+	glossaryPictureKey,
+	type HavePictures,
 	type HaveRev,
-	isSyncedOriginalFormat,
+	ORIGINAL_FORMATS_V2_CAPABILITY,
+	originalFormatFor,
 	type PageOptions,
+	PICTURES_CAPABILITY,
+	parseHavePictures,
 	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
+	pictureFingerprint,
 	SERVER_SYNC_CAPABILITIES,
 	SYNC_CAPABILITIES_HEADER,
 	SYNCED_SETTING_KEYS,
@@ -17,6 +24,7 @@ import {
 	type SyncCollectionBook,
 	type SyncCollectionEntry,
 	type SyncConnector,
+	type SyncCustomTheme,
 	type SyncGlossaryEntry,
 	type SyncPulledBookmark,
 	type SyncPulledHighlight,
@@ -24,6 +32,7 @@ import {
 	type SyncReadingSession,
 	type SyncResponse,
 	type SyncResponseBook,
+	type SyncSavedMix,
 	type SyncSeries,
 	type SyncSettings,
 	type SyncSmartShelf,
@@ -41,10 +50,12 @@ import {
 	syncCollectionEntries,
 	syncCollections,
 	syncConnectors,
+	syncCustomThemes,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
 	syncReadingSessions,
+	syncSavedMixes,
 	syncSeries,
 	syncSettings,
 	syncSmartShelves,
@@ -55,6 +66,7 @@ import { revisionHashes, revisionKey, revisionMapsBetween } from "~/lib/book-rev
 import { contentQuotaBytes, contentUsage } from "~/lib/content-quota";
 import { catchUpCopies } from "~/lib/copy-revisions";
 import { originKey } from "~/lib/origin";
+import { textOriginalUsage } from "~/lib/originals/usage";
 import { checkLimit } from "~/lib/rate-limit";
 import { type StorageCopyPlace, storageCopyPlaces } from "~/lib/social/page-book-copy";
 import { withheldFrom } from "~/lib/sync-capability-gate";
@@ -174,6 +186,7 @@ function getUserSyncData(
 	sessionTombstonesSince: number | null = null,
 	capabilities: ReadonlySet<string> = new Set(),
 	haveRevs: ReadonlyMap<string, HaveRev> = new Map(),
+	havePictures: HavePictures | null = null,
 ): Promise<SyncResponse> {
 	return db.transaction(
 		(tx) =>
@@ -184,6 +197,7 @@ function getUserSyncData(
 				sessionTombstonesSince,
 				capabilities,
 				haveRevs,
+				havePictures,
 			),
 		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
@@ -240,6 +254,7 @@ function storagePlaceFields(
 		originUserId: string;
 		sourceConnectorId: string | null;
 		sourcePath: string | null;
+		placeUpdatedAt: Date | null;
 	},
 	userId: string,
 	storagePlaces: ReadonlyMap<string, StorageCopyPlace>,
@@ -250,11 +265,14 @@ function storagePlaceFields(
 	| "sourceConnectorLabel"
 	| "sourceOwnerId"
 	| "sourcePlaceWithheld"
+	| "placeUpdatedAt"
 > {
 	if (b.originUserId !== userId) return storagePlaces.get(b.bookId) ?? {};
+	// A moved-out place reaches other devices as its revision with no pair.
+	const revision = b.placeUpdatedAt ? { placeUpdatedAt: toMs(b.placeUpdatedAt) } : {};
 	return b.sourceConnectorId && b.sourcePath
-		? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
-		: {};
+		? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath, ...revision }
+		: revision;
 }
 
 async function readUserSyncData(
@@ -264,6 +282,7 @@ async function readUserSyncData(
 	sessionTombstonesSince: number | null,
 	capabilities: ReadonlySet<string>,
 	haveRevs: ReadonlyMap<string, HaveRev>,
+	havePictures: HavePictures | null,
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -279,6 +298,7 @@ async function readUserSyncData(
 		sourceUrl: syncBooks.sourceUrl,
 		sourceConnectorId: syncBooks.sourceConnectorId,
 		sourcePath: syncBooks.sourcePath,
+		placeUpdatedAt: syncBooks.placeUpdatedAt,
 		finishedAt: syncBooks.finishedAt,
 		finishedUpdatedAt: syncBooks.finishedUpdatedAt,
 		firstSittingAt: syncBooks.firstSittingAt,
@@ -311,6 +331,8 @@ async function readUserSyncData(
 		originalFormat: syncBooks.originalFormat,
 		pageOptions: syncBooks.pageOptions,
 		pageOptionsUpdatedAt: syncBooks.pageOptionsUpdatedAt,
+		customCover: syncBooks.customCover,
+		customCoverUpdatedAt: syncBooks.customCoverUpdatedAt,
 		mergedInto: syncBooks.mergedInto,
 		// Presence flag only. The content itself is fetched separately below, and
 		// only for books the client says it doesn't have.
@@ -376,6 +398,14 @@ async function readUserSyncData(
 		.from(syncBookmarks)
 		.where(eq(syncBookmarks.userId, userId));
 	const wishlistRows = await tx.select().from(syncWishlist).where(eq(syncWishlist.userId, userId));
+	const customThemeRows = await tx
+		.select()
+		.from(syncCustomThemes)
+		.where(eq(syncCustomThemes.userId, userId));
+	const savedMixRows = await tx
+		.select()
+		.from(syncSavedMixes)
+		.where(eq(syncSavedMixes.userId, userId));
 	const connectorRows = await tx
 		.select()
 		.from(syncConnectors)
@@ -385,6 +415,7 @@ async function readUserSyncData(
 		.from(syncSpeedTests)
 		.where(eq(syncSpeedTests.userId, userId));
 	const usedBytes = await contentUsage(tx, userId);
+	const yieldingBytes = await textOriginalUsage(tx, userId);
 	const storagePlaces = await storageCopyPlaces(tx, userId, new Date(asOf));
 
 	const withheld = withheldFrom(allBooks, capabilities, { viewerId: userId, storagePlaces });
@@ -478,7 +509,7 @@ async function readUserSyncData(
 		...withheldSummary(
 			allBooks.filter((b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId)),
 		),
-		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes() },
+		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes(), yieldingBytes },
 		books: books.map((b) => {
 			const content = contentMap.get(b.bookId);
 			const tombstoneOfWithheld = withheld.has(b.bookId);
@@ -501,8 +532,10 @@ async function readUserSyncData(
 				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,
 				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
 				textRev: tombstoneOfWithheld ? undefined : b.textRev,
-				...(!tombstoneOfWithheld && pageBookFields(b)),
+				...(!tombstoneOfWithheld &&
+					pageBookFields(b, capabilities.has(ORIGINAL_FORMATS_V2_CAPABILITY))),
 				...(!tombstoneOfWithheld && b.mergedInto && { mergedInto: b.mergedInto }),
+				...(!tombstoneOfWithheld && customCoverFields(b, havePictures)),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -542,6 +575,7 @@ async function readUserSyncData(
 		settings: settingsRows[0]
 			? ({
 					...pick(settingsRows[0], SYNCED_SETTING_KEYS),
+					ambienceMix: settingsRows[0].ambienceMix ?? undefined,
 					updatedAt: toMs(settingsRows[0].updatedAt),
 				} as SyncSettings)
 			: null,
@@ -572,6 +606,7 @@ async function readUserSyncData(
 					notes: e.notes,
 					color: e.color,
 					hideMarker: e.hideMarker,
+					...glossaryImageField(e, havePictures),
 					deleted: e.deleted,
 					createdAt: toMs(e.createdAt),
 					updatedAt: toMs(e.updatedAt),
@@ -745,6 +780,32 @@ async function readUserSyncData(
 					: {}),
 			}),
 		),
+		customThemes: customThemeRows.map(
+			(t): SyncCustomTheme => ({
+				themeId: t.themeId,
+				name: t.name,
+				mode: t.mode,
+				colors: {
+					background: t.background,
+					foreground: t.foreground,
+					surface: t.surface,
+					accent: t.accent,
+				},
+				deleted: t.deleted,
+				createdAt: toMs(t.createdAt),
+				updatedAt: toMs(t.updatedAt),
+			}),
+		),
+		savedMixes: savedMixRows.map(
+			(m): SyncSavedMix => ({
+				mixId: m.mixId,
+				name: m.name,
+				mix: m.mix,
+				deleted: m.deleted,
+				createdAt: toMs(m.createdAt),
+				updatedAt: toMs(m.updatedAt),
+			}),
+		),
 		speedTests: speedTestRows.map(
 			(t): SyncSpeedTest => ({
 				testId: t.testId,
@@ -762,6 +823,7 @@ async function readUserSyncData(
 /**
  * The answer to a pull. A client names the books it holds (`haveIds`) and the
  * revisions it holds them at (`haveRevs`, the `SYNC_HAVE_REVS_HEADER` format)
+ * and its picked pictures (`havePictures`, `SYNC_HAVE_PICTURES_HEADER`)
  * in the GET headers, or in the body of POST /api/sync/pull when the lists
  * outgrow a header.
  */
@@ -770,6 +832,7 @@ export async function answerPull(
 	request: Request,
 	haveIds: Set<string>,
 	haveRevs: string | null,
+	havePictures: string | null = null,
 ): Promise<Response> {
 	// Absent from older clients, which get no tombstones at all.
 	const sinceParam = new URL(request.url).searchParams.get("sessionTombstonesSince");
@@ -788,6 +851,7 @@ export async function answerPull(
 		Number.isSafeInteger(since) && since >= 0 ? since : null,
 		capabilities,
 		parseHaveRevs(haveRevs),
+		capabilities.has(PICTURES_CAPABILITY) ? parseHavePictures(havePictures) : null,
 	);
 	return Response.json({
 		...data,
@@ -796,21 +860,58 @@ export async function answerPull(
 	} satisfies SyncResponse);
 }
 
-/** Narrows PG `text` back to the unions (Zod on push and a CHECK enforce them); a stray value reads as the safe default. */
-function pageBookFields(b: {
-	positionUnit: string;
-	sourceSha256: string | null;
-	originalFormat: string | null;
-	pageOptions: PageOptions | null;
-	pageOptionsUpdatedAt: Date | null;
-}): Pick<
+/**
+ * Absent until a reader picks a cover, so an untouched book costs the pull
+ * nothing, and absent too when the client holds this revision already or
+ * reads no pictures (`havePictures` null).
+ */
+function customCoverFields(
+	b: { bookId: string; customCover: string | null; customCoverUpdatedAt: Date | null },
+	havePictures: HavePictures | null,
+): Pick<SyncResponseBook, "customCover" | "customCoverUpdatedAt"> {
+	if (!havePictures) return {};
+	// A null stamp tells a client that listed a cover the server lacks to push it;
+	// leaving the fields out would read as "held".
+	if (!b.customCoverUpdatedAt)
+		return havePictures.has(bookPictureKey(b.bookId)) ? { customCoverUpdatedAt: null } : {};
+	const rev = toMs(b.customCoverUpdatedAt);
+	if (havePictures.get(bookPictureKey(b.bookId)) === String(rev)) return {};
+	return { customCover: b.customCover, customCoverUpdatedAt: rev };
+}
+
+/** Absent when the client holds the same picture: an absent image keeps the client's. */
+function glossaryImageField(
+	e: { entryId: string; image: string | null },
+	havePictures: HavePictures | null,
+): Pick<SyncGlossaryEntry, "image"> {
+	if (!havePictures) return {};
+	const held = havePictures.get(glossaryPictureKey(e.entryId));
+	if (e.image && held !== undefined && held === pictureFingerprint(e.image)) return {};
+	return { image: e.image };
+}
+
+/**
+ * Narrows PG `text` back to the unions Zod enforces on push; a stray value
+ * reads as the safe default, and an original format the client would refuse
+ * (`readsAllFormats` false) as none.
+ */
+function pageBookFields(
+	b: {
+		positionUnit: string;
+		sourceSha256: string | null;
+		originalFormat: string | null;
+		pageOptions: PageOptions | null;
+		pageOptionsUpdatedAt: Date | null;
+	},
+	readsAllFormats: boolean,
+): Pick<
 	SyncResponseBook,
 	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
 > {
 	return {
 		positionUnit: b.positionUnit === "page" ? "page" : "word",
 		sourceSha256: b.sourceSha256,
-		originalFormat: isSyncedOriginalFormat(b.originalFormat) ? b.originalFormat : null,
+		originalFormat: originalFormatFor(b.originalFormat, readsAllFormats),
 		pageOptions: b.pageOptions,
 		pageOptionsUpdatedAt: b.pageOptionsUpdatedAt ? toMs(b.pageOptionsUpdatedAt) : null,
 	};

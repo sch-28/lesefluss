@@ -279,16 +279,33 @@ export const reader = {
 		await expect(page.locator(".appearance-popover-content")).toBeVisible();
 	},
 
-	openSearch: async (page: Page) => {
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("menuitem", { name: "Search" }).click();
+	/** An action's header icon, or its ⋯ entry (a menu with a mouse, a sheet on touch) where the row has no room for it. */
+	pickAction: async (page: Page, name: string) => {
+		const more = page.getByRole("button", { name: "More actions" });
+		await expect(more).toBeVisible();
+		const icon = page.locator("header").getByRole("button", { name, exact: true });
+		if (await icon.isVisible()) return icon.click();
+		await more.click();
+		await page
+			.getByRole("menuitem", { name, exact: true })
+			.or(page.getByRole("dialog").getByRole("button", { name, exact: true }))
+			.click();
+		// The closing menu's scroll lock still swallows wheel events.
+		await expect(page.getByRole("menu")).toBeHidden();
 	},
 
-	/** Contents is the first entry of the More menu. */
-	openContents: async (page: Page) => {
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("menuitem", { name: "Contents and annotations" }).click();
+	/** Ambient sound's icon, which says in its name what plays; it is in every header while sound is on. */
+	ambienceIcon: (page: Page) => page.locator('header [data-reader-action="ambience"]'),
+
+	openAmbience: async (page: Page) => {
+		await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
+		if (await reader.ambienceIcon(page).isVisible()) return reader.ambienceIcon(page).click();
+		await reader.pickAction(page, "Ambient sound");
 	},
+
+	openSearch: (page: Page) => reader.pickAction(page, "Search in book"),
+
+	openContents: (page: Page) => reader.pickAction(page, "Contents and annotations"),
 
 	/** Browse mode starts from the annotations sheet, which closes on the way. */
 	startBrowse: async (page: Page) => {
@@ -297,31 +314,12 @@ export const reader = {
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 	},
 
-	/** A narrow header row (see header-width.ts) folds Listen into More actions. */
-	startListening: async (page: Page) => {
-		const more = page.getByRole("button", { name: "More actions" });
-		await expect(more).toBeVisible();
-		const listen = page.getByRole("button", { name: "Listen", exact: true });
-		if (await listen.isVisible()) {
-			await listen.click();
-			return;
-		}
-		await more.click();
-		await page.getByRole("menuitem", { name: "Listen", exact: true }).click();
-		// The closing menu's scroll lock still swallows wheel events.
-		await expect(page.getByRole("menu")).toBeHidden();
-	},
+	startListening: (page: Page) => reader.pickAction(page, "Listen"),
 
-	/** The header's Stop listening, or its ⋯ item on a narrow header. */
 	stopListening: async (page: Page) => {
-		const stop = page.getByRole("button", { name: "Stop listening", exact: true });
-		if (await stop.isVisible()) {
-			await stop.click();
-			return;
-		}
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("menuitem", { name: "Stop listening", exact: true }).click();
-		await expect(page.getByRole("menu")).toBeHidden();
+		const controls = page.locator(".read-aloud-controls");
+		await controls.getByRole("button", { name: "Stop listening", exact: true }).click();
+		await expect(controls).toBeHidden();
 	},
 
 	tocJumpToChapter: async (page: Page, label: string) => {

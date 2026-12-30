@@ -3,8 +3,9 @@ import {
 	DEFAULT_SETTINGS,
 	type ReaderTheme,
 	SYNCED_SETTING_KEYS,
+	type ThemeSide,
 } from "@lesefluss/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Settings, settings } from "../schema";
@@ -33,6 +34,8 @@ export async function getSettings(): Promise<Settings> {
 	if (rows.length > 0) return rows[0];
 
 	// First run - seed defaults
+	const seededTheme = systemReaderTheme();
+	const seededSide: ThemeSide = seededTheme === "dark" ? "dark" : "light";
 	const defaults = {
 		id: SETTINGS_ID,
 		wpm: DEFAULT_SETTINGS.WPM,
@@ -49,11 +52,13 @@ export async function getSettings(): Promise<Settings> {
 		displayOffTimeout: DEFAULT_SETTINGS.DISPLAY_OFF_TIMEOUT,
 		deepSleepTimeout: DEFAULT_SETTINGS.DEEP_SLEEP_TIMEOUT,
 		brightness: DEFAULT_SETTINGS.BRIGHTNESS,
-		readerTheme: systemReaderTheme(),
+		readerTheme: seededTheme,
 		readerFontSize: DEFAULT_SETTINGS.READER_FONT_SIZE,
 		readerFontFamily: DEFAULT_SETTINGS.READER_FONT_FAMILY,
 		readerBold: DEFAULT_SETTINGS.READER_BOLD,
 		readerTextAlign: DEFAULT_SETTINGS.READER_TEXT_ALIGN,
+		readerHyphenation: null,
+		readerCustomFont: null,
 		readerRuler: DEFAULT_SETTINGS.READER_RULER,
 		readerRulerLines: DEFAULT_SETTINGS.READER_RULER_LINES,
 		readerLineSpacing: DEFAULT_SETTINGS.READER_LINE_SPACING,
@@ -78,6 +83,12 @@ export async function getSettings(): Promise<Settings> {
 		volumeKeyPageTurn: null,
 		volumeKeyInvert: DEFAULT_SETTINGS.VOLUME_KEY_INVERT,
 		themeMode: DEFAULT_SETTINGS.THEME_MODE,
+		themeLight: DEFAULT_SETTINGS.THEME_LIGHT,
+		themeDark: DEFAULT_SETTINGS.THEME_DARK,
+		themeManual: seededSide,
+		themeScheduleFrom: DEFAULT_SETTINGS.THEME_SCHEDULE_FROM,
+		themeScheduleTo: DEFAULT_SETTINGS.THEME_SCHEDULE_TO,
+		themeKept: "",
 		readerKeepScreenOn: DEFAULT_SETTINGS.READER_KEEP_SCREEN_ON,
 		readerOrientation: DEFAULT_SETTINGS.READER_ORIENTATION,
 		readerFullscreen: DEFAULT_SETTINGS.READER_FULLSCREEN,
@@ -87,6 +98,8 @@ export async function getSettings(): Promise<Settings> {
 		readerTextWidth: DEFAULT_SETTINGS.READER_TEXT_WIDTH,
 		readerStatusLine: DEFAULT_SETTINGS.READER_STATUS_LINE,
 		readerStatusItems: DEFAULT_SETTINGS.READER_STATUS_ITEMS,
+		tapZones: DEFAULT_SETTINGS.TAP_ZONES,
+		autoScrollSpeed: DEFAULT_SETTINGS.AUTO_SCROLL_SPEED,
 		useOwnStorage: DEFAULT_SETTINGS.USE_OWN_STORAGE,
 		ttsWpm: DEFAULT_SETTINGS.TTS_WPM,
 		ttsPitch: DEFAULT_SETTINGS.TTS_PITCH,
@@ -94,6 +107,12 @@ export async function getSettings(): Promise<Settings> {
 		ttsVoices: DEFAULT_SETTINGS.TTS_VOICES,
 		ttsFollow: DEFAULT_SETTINGS.TTS_FOLLOW,
 		rsvpAudio: DEFAULT_SETTINGS.RSVP_AUDIO,
+		ambienceMix: null,
+		ambienceOn: DEFAULT_SETTINGS.AMBIENCE_ON,
+		ambienceAutoStart: DEFAULT_SETTINGS.AMBIENCE_AUTO_START,
+		dictionaryOrder: "",
+		wiktionaryEnabled: true,
+		wikipediaEnabled: true,
 		// Per-resource sync opt-outs default on; local-only, never synced.
 		syncHighlights: true,
 		syncGlossary: true,
@@ -126,6 +145,14 @@ export async function saveSettings(
 		.update(settings)
 		.set(stamp === undefined ? patch : { ...patch, updatedAt: stamp })
 		.where(eq(settings.id, SETTINGS_ID));
+}
+
+/** Fills in a mix never set on this device; the settings revision stays, as nothing was edited. */
+export async function adoptUnsetAmbienceMix(ambienceMix: string): Promise<void> {
+	await db
+		.update(settings)
+		.set({ ambienceMix, ambienceOn: false })
+		.where(and(eq(settings.id, SETTINGS_ID), isNull(settings.ambienceMix)));
 }
 
 /** Moves the settings revision by `offsetMs`, never below 0; see `shiftBookStamps`. */

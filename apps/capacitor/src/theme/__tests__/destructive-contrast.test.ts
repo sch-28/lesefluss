@@ -83,6 +83,14 @@ describe("destructive contrast", () => {
 	});
 });
 
+describe("primary button contrast", () => {
+	it.each(themes)("%s: the primary button label reaches 4.5:1", (_, css, selector) => {
+		const primary = variable(css, selector, "--primary");
+		const label = variable(css, selector, "--primary-foreground");
+		expect(contrast(label, primary)).toBeGreaterThanOrEqual(4.5);
+	});
+});
+
 function tint(color: string, alpha: number, surface: string): string {
 	const [fg, bg] = [srgb(color), srgb(surface)];
 	return `#${fg

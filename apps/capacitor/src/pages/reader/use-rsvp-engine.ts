@@ -17,6 +17,7 @@ import {
 } from "@lesefluss/core";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pauseTextIndex } from "@/services/search/text-index-signals";
 import {
 	isSameWordStream,
 	nextSentenceIndex,
@@ -443,6 +444,11 @@ export function useRsvpEngine({
 		// showWord reads the words ref, not `words`: a rebuild in this same commit has already replaced it.
 		showWord(initialWord);
 	}, [initialWord, showWord]);
+
+	useEffect(() => {
+		pauseTextIndex(isPlaying);
+		return () => pauseTextIndex(false);
+	}, [isPlaying]);
 
 	// ── Auto-pause in background ─────────────────────────────────────────
 	useEffect(() => {

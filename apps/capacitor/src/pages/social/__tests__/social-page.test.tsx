@@ -70,6 +70,9 @@ vi.mock("../../../services/social/friends", () => ({
 	useRelationships: () => ({ data: state.relationships, isPending: false, isError: false }),
 	useRespondToRequest: () => idle,
 	useCancelRequest: () => idle,
+	useAddFriendByHandle: () => idle,
+	addByHandleMessage: () => "",
+	addByHandleErrorMessage: () => "",
 }));
 vi.mock("../../../services/social/buddy-reads", () => ({
 	useBuddyReads: () =>
@@ -140,6 +143,7 @@ describe("SocialPage", () => {
 		expect(
 			view.container.querySelector('input[aria-label="Invite link you received"]'),
 		).not.toBeNull();
+		expect(view.container.querySelector('input[aria-label="Friend\'s handle"]')).not.toBeNull();
 		expect(headings()).not.toContain("Buddy reads");
 		expect(headings()).not.toContain("Friends");
 		expect(headings()).not.toContain("Activity");
@@ -200,6 +204,7 @@ describe("SocialPage", () => {
 		// One way to invite, and progress as a bar rather than a ring that reads as a spinner.
 		expect(view.container.querySelectorAll('a[href="/tabs/social/invite-link"]')).toHaveLength(1);
 		expect(view.text()).toContain("Invite a friend");
+		expect(view.container.querySelector('input[aria-label="Friend\'s handle"]')).not.toBeNull();
 		// The card's counts lead to the full lists, so the sections carry no See all of their own (LESE-388).
 		expect(view.text()).not.toContain("See all");
 		expect(view.container.querySelector("[data-testid=me-hero-friends]")).not.toBeNull();

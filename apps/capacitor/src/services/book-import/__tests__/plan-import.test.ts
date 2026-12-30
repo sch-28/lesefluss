@@ -1,6 +1,6 @@
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { assertNotPlainZip, isCbr, routeOf } from "../sources/plan-import";
+import { assertNamedIfGeneric, assertNotPlainRar, isCbr, routeOf } from "../sources/plan-import";
 
 const large = TEXT_IMPORT_MAX_BYTES + 1;
 
@@ -40,15 +40,37 @@ describe("routeOf", () => {
 		);
 	});
 
-	it("refuses a zip not named .cbz before reading it, with its own code", () => {
-		expect(codeOf(() => assertNotPlainZip({ name: "Photos.ZIP", size: 10 }))).toBe("ZIP_NOT_COMIC");
+	it("lets a plain zip through to the parser, which tells a zipped FB2 from the rest", () => {
+		expect(codeOf(() => assertNotPlainRar({ name: "Novel.fb2.ZIP", size: 10 }))).toBeUndefined();
+		expect(codeOf(() => assertNotPlainRar({ name: "Photos.zip", size: 10 }))).toBeUndefined();
+	});
+
+	it("refuses a file of unknown type unless its name says what it is", () => {
+		const generic = "application/octet-stream";
 		expect(
-			codeOf(() => assertNotPlainZip({ name: "Saga.cbz", mimeType: "application/zip", size: 10 })),
+			codeOf(() => assertNamedIfGeneric({ name: "Book.fb2", mimeType: generic, size: 10 })),
+		).toBeUndefined();
+		expect(
+			codeOf(() => assertNamedIfGeneric({ name: "Book.fb2.zip", mimeType: generic, size: 10 })),
+		).toBeUndefined();
+		for (const name of ["Book.azw3", "Book.mobi", "Book.kfx"]) {
+			expect(
+				codeOf(() => assertNamedIfGeneric({ name, mimeType: generic, size: 10 })),
+				name,
+			).toBeUndefined();
+		}
+		expect(
+			codeOf(() => assertNamedIfGeneric({ name: "song.mp3", mimeType: generic, size: 10 })),
+		).toBe("FORMAT_UNSUPPORTED");
+		expect(
+			codeOf(() =>
+				assertNamedIfGeneric({ name: "download", mimeType: "application/pdf", size: 10 }),
+			),
 		).toBeUndefined();
 	});
 
 	it("refuses a RAR not named .cbr the same way, with its own code", () => {
-		expect(codeOf(() => assertNotPlainZip({ name: "Photos.rar", size: 10 }))).toBe("RAR_NOT_COMIC");
+		expect(codeOf(() => assertNotPlainRar({ name: "Photos.rar", size: 10 }))).toBe("RAR_NOT_COMIC");
 	});
 });
 

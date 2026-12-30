@@ -23,7 +23,17 @@ export type Candidate = {
 	/** What All / None last asked for; an untouched card is selected when this
 	 *  holds and it is no duplicate. */
 	wanted: boolean;
+	/** The file's fingerprint, once probed: the one the single-file import checks. */
+	sha256?: string;
+	/** The live book in the library that has this very file. */
+	libraryBookId?: string | null;
 };
+
+/** Why a card would add a book twice: it is in the library, or an earlier card of this scan is the same file. */
+export type DuplicateKind = "library" | "scan";
+
+/** What a probe learned about the file itself, besides its metadata. */
+export type ProbedFile = { sha256: string; libraryBookId: string | null };
 
 /** Identity within one scan. See `ScannedFile.id` for why the path won't do. */
 export function candidateKey(candidate: Candidate): string {
@@ -45,36 +55,94 @@ export function normalizeTitle(title: string): string {
 	return title.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export function isDuplicate(candidate: Candidate, existingTitles: ReadonlySet<string>): boolean {
-	return existingTitles.has(normalizeTitle(candidateTitle(candidate)));
+export function duplicateOf(
+	candidate: Candidate,
+	candidates: readonly Candidate[],
+	existingTitles: ReadonlySet<string>,
+): DuplicateKind | null {
+	if (candidate.libraryBookId || existingTitles.has(normalizeTitle(candidateTitle(candidate))))
+		return "library";
+	const { sha256 } = candidate;
+	if (!sha256) return null;
+	for (const other of candidates) {
+		if (other === candidate || candidateKey(other) === candidateKey(candidate)) return null;
+		if (other.sha256 === sha256) return "scan";
+	}
+	return null;
+}
+
+/**
+ * A duplicate stays unticked, except when the import joins a collection and the
+ * library has this very file: that book then joins without a second copy.
+ */
+function isSkipped(
+	candidate: Candidate,
+	candidates: readonly Candidate[],
+	existingTitles: ReadonlySet<string>,
+	joinsOwned: boolean,
+): boolean {
+	if (joinsOwned && candidate.libraryBookId) return false;
+	return duplicateOf(candidate, candidates, existingTitles) !== null;
+}
+
+/** Every duplicate card's kind, by its key. */
+export function duplicatesOf(
+	candidates: readonly Candidate[],
+	existingTitles: ReadonlySet<string>,
+): ReadonlyMap<string, DuplicateKind> {
+	const duplicates = new Map<string, DuplicateKind>();
+	for (const candidate of candidates) {
+		const kind = duplicateOf(candidate, candidates, existingTitles);
+		if (kind) duplicates.set(candidateKey(candidate), kind);
+	}
+	return duplicates;
+}
+
+/** Cards whose file another card of the scan also holds: each names its file, so the user can tell them apart (L-50). */
+export function twinFileKeys(candidates: readonly Candidate[]): ReadonlySet<string> {
+	const counts = new Map<string, number>();
+	for (const c of candidates) if (c.sha256) counts.set(c.sha256, (counts.get(c.sha256) ?? 0) + 1);
+	return new Set(
+		candidates
+			.filter((c) => c.sha256 && (counts.get(c.sha256) ?? 0) > 1)
+			.map((c) => candidateKey(c)),
+	);
 }
 
 export function toCandidates(
 	files: ScannedFile[],
 	existingTitles: ReadonlySet<string> = new Set(),
 ): Candidate[] {
-	return files.map((file) => {
-		const candidate: Candidate = { file, selected: true, touched: false, wanted: true };
-		return { ...candidate, selected: !isDuplicate(candidate, existingTitles) };
-	});
+	const candidates = files.map(
+		(file): Candidate => ({ file, selected: true, touched: false, wanted: true }),
+	);
+	return candidates.map((candidate) => ({
+		...candidate,
+		selected: !duplicateOf(candidate, candidates, existingTitles),
+	}));
 }
 
 /**
- * Attach a probe result to one candidate, deselecting it if the probed title
- * turns out to name a book already in the library. An untouched card follows
- * what the probe reveals; a touched one keeps whatever the reader chose.
+ * Attach a probe result to one candidate, deselecting it if the probe shows it
+ * to be a duplicate: a title or file already in the library, or the same file
+ * as an earlier card. An untouched card follows what the probe reveals; a
+ * touched one keeps whatever the reader chose.
  */
 export function applyProbe(
 	candidates: Candidate[],
 	key: string,
 	probe: BookProbe,
 	existingTitles: ReadonlySet<string>,
+	file?: ProbedFile,
+	joinsOwned = false,
 ): Candidate[] {
-	return candidates.map((candidate) => {
-		if (candidateKey(candidate) !== key) return candidate;
-		const probed: Candidate = { ...candidate, probe };
-		if (probed.touched) return probed;
-		return { ...probed, selected: probed.wanted && !isDuplicate(probed, existingTitles) };
+	const probed = candidates.map((candidate) =>
+		candidateKey(candidate) === key ? { ...candidate, probe, ...file } : candidate,
+	);
+	return probed.map((candidate) => {
+		if (candidateKey(candidate) !== key || candidate.touched) return candidate;
+		const skipped = isSkipped(candidate, probed, existingTitles, joinsOwned);
+		return { ...candidate, selected: candidate.wanted && !skipped };
 	});
 }
 
@@ -96,12 +164,13 @@ export function setSelection(
 	selected: boolean,
 	existingTitles: ReadonlySet<string>,
 	format?: BookFileFormat,
+	joinsOwned = false,
 ): Candidate[] {
 	return candidates.map((candidate) =>
 		format === undefined || candidate.file.format === format
 			? {
 					...candidate,
-					selected: selected && !isDuplicate(candidate, existingTitles),
+					selected: selected && !isSkipped(candidate, candidates, existingTitles, joinsOwned),
 					touched: false,
 					wanted: selected,
 				}

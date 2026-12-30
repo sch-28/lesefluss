@@ -1,6 +1,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "@/test/render";
+import { TapZones } from "@/utils/tap-zones";
 import { DOUBLE_TAP_MS } from "../click-pairs";
 import { useDoubleTap } from "../use-double-tap";
 import { useStripTaps } from "../use-strip-taps";
@@ -180,5 +181,35 @@ describe("a mouse in the scroll strip", () => {
 				);
 		});
 		expect(set).not.toHaveBeenCalled();
+	});
+});
+
+function EinkStrip({ onStep }: { onStep: (by: 1 | -1) => void }) {
+	const handlers = useStripTaps(true, () => {}, onStep);
+	return <div data-testid="strip" {...handlers} />;
+}
+
+describe("a tap on an e-ink strip", () => {
+	it("steps by the tap-zone preset, and as today without one", async () => {
+		const onStep = vi.fn();
+		const at = async (x: number) => {
+			const el = view?.container.querySelector<HTMLElement>("[data-testid=strip]") as HTMLElement;
+			el.getBoundingClientRect = () => ({ left: 0, width: 300 }) as DOMRect;
+			await tapAt(el, x);
+		};
+		view = await render(<EinkStrip onStep={onStep} />);
+		await at(20);
+		await at(280);
+		expect(onStep.mock.calls).toEqual([[-1], [1]]);
+		view.unmount();
+		onStep.mockClear();
+		view = await render(
+			<TapZones.Provider value="swapped">
+				<EinkStrip onStep={onStep} />
+			</TapZones.Provider>,
+		);
+		await at(20);
+		await at(280);
+		expect(onStep.mock.calls).toEqual([[1], [-1]]);
 	});
 });

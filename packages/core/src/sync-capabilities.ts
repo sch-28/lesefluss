@@ -1,4 +1,5 @@
 import { FIRST_CONTENT_REV, MAX_CONTENT_REV, textChangedSince } from "./book-revisions";
+import { PICTURE_DELTA_CAPABILITY, PICTURES_CAPABILITY } from "./sync-pictures";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -14,12 +15,19 @@ export type SyncCapability =
 	| typeof BOOK_REVISIONS_CAPABILITY
 	| typeof BOOK_FORMAT_CAPABILITY
 	| typeof PAGE_BOOKS_CAPABILITY
+	| typeof PAGE_MARKS_CAPABILITY
 	| typeof COLLECTION_ENTRIES_CAPABILITY
 	| typeof CONNECTORS_CAPABILITY
 	| typeof FOLDER_WATCH_CAPABILITY
 	| typeof PAGE_COMMENTS_CAPABILITY
 	| typeof CONNECTOR_SHARING_CAPABILITY
-	| typeof STORAGE_COPIES_CAPABILITY;
+	| typeof PLACE_MOVES_CAPABILITY
+	| typeof STORAGE_COPIES_CAPABILITY
+	| typeof ORIGINAL_FORMATS_V2_CAPABILITY
+	| typeof TEXT_ORIGINALS_YIELD_CAPABILITY
+	| typeof PICTURE_DELTA_CAPABILITY
+	| typeof PICTURES_CAPABILITY
+	| typeof HIGHLIGHT_SHARES_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -39,6 +47,13 @@ export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
  * never pushes it to a server without it.
  */
 export const PAGE_BOOKS_CAPABILITY = "page-books:v1";
+
+/**
+ * Sends and receives marks drawn on a page book's pages over /api/sync/page-marks.
+ * Only with `PAGE_BOOKS_CAPABILITY`: a client that cannot read a page book has no
+ * page to draw on.
+ */
+export const PAGE_MARKS_CAPABILITY = "page-marks:v1";
 
 /**
  * Stores and sends `collectionEntries`. A client pushes them only to a server
@@ -72,11 +87,40 @@ export const PAGE_COMMENTS_CAPABILITY = "page-comments:v1";
 export const CONNECTOR_SHARING_CAPABILITY = "connector-sharing";
 
 /**
+ * A server that re-points a book's storage place on a newer `placeUpdatedAt`.
+ * Only a server lists it: a client sends the revision, and offers a move that
+ * re-points, only to a server that has it.
+ */
+export const PLACE_MOVES_CAPABILITY = "place-moves";
+
+/**
  * Reads a storage copy: another account's page book whose storage place the
  * pull resolves from its owner's book. A client without it would open that
  * place through its own connection of the same id, so it is never sent one.
  */
 export const STORAGE_COPIES_CAPABILITY = "storage-copies";
+
+/**
+ * Reads every `originalFormat` in `SYNCED_ORIGINAL_FORMATS` (FB2, DOCX, MOBI
+ * and the rest), not only the first ones. Neither side sends another a format
+ * it would refuse: the pull sends such a book's `originalFormat` as null, a
+ * push leaves the field out.
+ */
+export const ORIGINAL_FORMATS_V2_CAPABILITY = "original-formats:v2";
+
+/**
+ * A server where an original sent unasked gives way when the account needs the
+ * room. Only a server lists it: a client sends a text book's original
+ * unasked only to a server that has it, as an older one would count it in full.
+ */
+export const TEXT_ORIGINALS_YIELD_CAPABILITY = "text-originals-yield";
+
+/**
+ * A server that shares highlights with friends (social highlight-shares).
+ * Only a server lists it: a client stops asking which highlights it shares once
+ * a pull found a server without it, so an older server is not asked on every page view.
+ */
+export const HIGHLIGHT_SHARES_CAPABILITY = "highlight-shares";
 
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
@@ -84,17 +128,24 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	BOOK_REVISIONS_CAPABILITY,
 	BOOK_FORMAT_CAPABILITY,
 	PAGE_BOOKS_CAPABILITY,
+	PAGE_MARKS_CAPABILITY,
 	COLLECTION_ENTRIES_CAPABILITY,
 	CONNECTORS_CAPABILITY,
 	FOLDER_WATCH_CAPABILITY,
 	PAGE_COMMENTS_CAPABILITY,
 	STORAGE_COPIES_CAPABILITY,
+	ORIGINAL_FORMATS_V2_CAPABILITY,
+	PICTURES_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
 export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...CLIENT_SYNC_CAPABILITIES,
 	CONNECTOR_SHARING_CAPABILITY,
+	PLACE_MOVES_CAPABILITY,
+	TEXT_ORIGINALS_YIELD_CAPABILITY,
+	PICTURE_DELTA_CAPABILITY,
+	HIGHLIGHT_SHARES_CAPABILITY,
 ];
 
 /**
@@ -111,6 +162,12 @@ export function serverTakesPageBooks(serverCapabilities: readonly string[] | und
 	return serverCapabilities?.includes(PAGE_BOOKS_CAPABILITY) ?? false;
 }
 
+/** Whether a client or a server, by the capabilities it lists, syncs page marks. */
+export function takesPageMarks(capabilities: Iterable<string> | undefined): boolean {
+	const caps = new Set(capabilities ?? []);
+	return caps.has(PAGE_MARKS_CAPABILITY) && caps.has(PAGE_BOOKS_CAPABILITY);
+}
+
 export function serverTakesCollectionEntries(
 	serverCapabilities: readonly string[] | undefined,
 ): boolean {
@@ -125,8 +182,28 @@ export function serverTakesFolderWatch(serverCapabilities: readonly string[] | u
 	return serverCapabilities?.includes(FOLDER_WATCH_CAPABILITY) ?? false;
 }
 
+export function serverReadsAllOriginalFormats(
+	serverCapabilities: readonly string[] | undefined,
+): boolean {
+	return serverCapabilities?.includes(ORIGINAL_FORMATS_V2_CAPABILITY) ?? false;
+}
+
 export function serverSharesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(CONNECTOR_SHARING_CAPABILITY) ?? false;
+}
+
+export function serverSharesHighlights(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(HIGHLIGHT_SHARES_CAPABILITY) ?? false;
+}
+
+export function serverMovesPlaces(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(PLACE_MOVES_CAPABILITY) ?? false;
+}
+
+export function serverYieldsTextOriginals(
+	serverCapabilities: readonly string[] | undefined,
+): boolean {
+	return serverCapabilities?.includes(TEXT_ORIGINALS_YIELD_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

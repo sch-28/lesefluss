@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
-import { ArrowDown, ArrowUp, BookOpen, Play, Plus, SearchX, Trash2 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, BookOpen, Info, Play, Plus, SearchX, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ActionSheet } from "../../components/action-sheet";
@@ -77,10 +78,11 @@ const OrderedCollectionView: React.FC<Props> = ({
 	view,
 	belowToolbar = false,
 }) => {
+	const navigate = useNavigate();
 	const members = queryHooks.useCollectionMembers(collection.id);
 	const entries = queryHooks.useCollectionEntries(collection.id);
 	const reorder = queryHooks.useReorderCollection();
-	const remove = queryHooks.useRemoveBooksFromCollection();
+	const removeFrom = queryHooks.useRemoveFromCollection();
 	const isSeries = collection.seriesKey !== null;
 	const noun = isSeries ? "series" : "collection";
 
@@ -277,6 +279,17 @@ const OrderedCollectionView: React.FC<Props> = ({
 						},
 					},
 					{
+						label: "Book details",
+						icon: Info,
+						onSelect: () => {
+							if (menuRow)
+								void navigate({
+									to: "/tabs/library/book/$id",
+									params: { id: menuRow.book.id },
+								});
+						},
+					},
+					{
 						label: "Move up",
 						icon: ArrowUp,
 						disabled: !canReorder || menuFor === null || menuFor <= 0,
@@ -298,7 +311,7 @@ const OrderedCollectionView: React.FC<Props> = ({
 						destructive: true,
 						onSelect: () => {
 							if (menuRow)
-								remove.mutate({ collectionId: collection.id, bookIds: [menuRow.book.id] });
+								removeFrom(collection, { title: menuRow.book.title, bookId: menuRow.book.id });
 						},
 					},
 				]}

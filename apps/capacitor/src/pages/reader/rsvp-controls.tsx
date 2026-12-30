@@ -87,7 +87,7 @@ const RsvpControls: React.FC<Props> = ({
 					range={range}
 					label={audio?.isOn ? "Voice speed" : "Speed"}
 					onChange={onWpmChange}
-					className="text-[var(--reader-text)] [&>button]:size-[44px]"
+					className="text-(--reading-text) [&>button]:size-[44px]"
 				/>
 			</div>
 		</div>

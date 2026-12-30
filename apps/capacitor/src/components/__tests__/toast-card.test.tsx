@@ -44,6 +44,11 @@ const undo = (onClick = vi.fn()): Content => ({
 });
 
 describe("ToastCard", () => {
+	it("draws a theme-safe toast in the default colours", async () => {
+		view = await render(card({ ...undo(), themeSafe: true }));
+		expect(q("toast-card")?.classList.contains("theme-safe")).toBe(true);
+	});
+
 	it("counts an Undo toast down in seconds and dismisses it when time runs out", async () => {
 		view = await render(card(undo()));
 		expect(q("toast-undo-seconds")?.textContent).toBe("6");
@@ -69,6 +74,26 @@ describe("ToastCard", () => {
 		});
 		await advance(6100);
 		expect(dismiss).toHaveBeenCalledWith("t1");
+	});
+
+	it("shows a countdown toast's time left and keeps counting while held, as the caller's timer does", async () => {
+		view = await render(
+			card({
+				kind: "warning",
+				message: "Keep this theme?",
+				action: { label: "Keep", onClick: vi.fn() },
+				duration: 15_000,
+				version: 1,
+				countdown: true,
+			}),
+		);
+		expect(q("toast-undo-seconds")?.textContent).toBe("15");
+		const pill = q("toast-card") as HTMLElement;
+		await act(async () => {
+			pill.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		});
+		await advance(5000);
+		expect(q("toast-undo-seconds")?.textContent).toBe("10");
 	});
 
 	it("runs Undo, ticks and closes on tap", async () => {

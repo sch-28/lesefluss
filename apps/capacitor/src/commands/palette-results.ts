@@ -17,7 +17,8 @@ export function paletteGroups(commands: readonly Command[], query: string): Pale
 	const isSearching = query.trim() !== "";
 	const scored: { command: Command; score: number; order: number }[] = [];
 	commands.forEach((command, order) => {
-		if (command.isHiddenInPalette || (command.isSearchOnly && !isSearching)) return;
+		if (command.isHiddenInPalette || command.isListedOnly || (command.isSearchOnly && !isSearching))
+			return;
 		const score = bestScore(query, [command.title, ...(command.keywords ?? [])]);
 		if (score !== null) scored.push({ command, score, order });
 	});

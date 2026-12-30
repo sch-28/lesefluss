@@ -20,6 +20,7 @@ import {
 	Plus,
 	RefreshCcw,
 	Rows3,
+	Search,
 	SearchX,
 	SquareCheck,
 	Trash2,
@@ -64,7 +65,11 @@ import { checkWatchedFolders, manualWatchToast } from "../../services/connectors
 import { queryHooks } from "../../services/db/hooks";
 import { bookImportMutationKey, bookKeys, serialKeys } from "../../services/db/hooks/query-keys";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
-import { isCardCollection, type MembershipDetail } from "../../services/db/queries/collections";
+import {
+	type ImportSlot,
+	isCardCollection,
+	type MembershipDetail,
+} from "../../services/db/queries/collections";
 import type { Book, Series } from "../../services/db/schema";
 import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
@@ -99,6 +104,7 @@ import { cardHint, scopeCards } from "./card-scope";
 import CollectionCard from "./collection-card";
 import { collectionCoverSrc } from "./collection-cover";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { collectionImportRequest, slotToParam, takeImportSlot } from "./collection-import-request";
 import CollectionShelfRow from "./collection-shelf-row";
 import { libraryCommands } from "./commands";
 import { filterToTree, matchesTree, serializeTree } from "./condition-tree";
@@ -109,6 +115,7 @@ import { displayOrder, groupLibrary, type SeriesMemberships, seriesBadge } from 
 import { headerControls, type LibraryViewMode, selectControl } from "./header-controls";
 import ImportSheet from "./import-sheet";
 import { isWithheldOnlyLibrary, libraryNotice } from "./library-notice";
+import { useLibraryRefreshLabel } from "./library-refresh-label";
 import LibraryTable from "./library-table";
 import OrderedCollectionView, { type OrderedCardOptions } from "./ordered-collection-view";
 import { PageBookMergeDialog } from "./page-book-merge-dialog";
@@ -129,6 +136,7 @@ import {
 	tagsInUse,
 } from "./sort-filter";
 import SortPopover, { type PopoverSortBy, SERIES_ORDER } from "./sort-popover";
+import { SyncFailingNotice, useSyncFailingNotice } from "./sync-failing-notice";
 import { type CellContext, headerSort } from "./table-columns";
 import TransferModal from "./transfer-modal";
 import { UpdateShelfAction } from "./update-shelf-action";
@@ -145,7 +153,6 @@ import { useReadingListImport } from "./use-reading-list-import";
 import { type ShelfEntry, useSmartShelves } from "./use-smart-shelves";
 import { ViewSheet } from "./view-sheet";
 import VirtualBookGrid from "./virtual-book-grid";
-import { useLibraryRefreshLabel } from "./watched-folder-note";
 
 const LOCAL_NOTICE_KEY = "lesefluss:local-notice-dismissed";
 const VIEW_MODE_KEY = "lesefluss:library-view-mode";
@@ -193,7 +200,7 @@ const Library: React.FC = () => {
 	const membershipDetailsQuery = queryHooks.useMembershipDetails();
 	const activeCollection = collectionsQuery.data?.find((c) => c.id === collectionId);
 	const isOrderedView = !!activeCollection?.ordered;
-	const removeFromCollection = queryHooks.useRemoveBooksFromCollection();
+	const removeFromCollection = queryHooks.useRemoveFromCollection();
 	const smart = useSmartShelves();
 	const activeShelf = shelfId ? smart.shelves.find((s) => s.id === shelfId) : undefined;
 	const updateShelf = queryHooks.useUpdateSmartShelf();
@@ -213,6 +220,7 @@ const Library: React.FC = () => {
 	} = useLibraryItems();
 	const withheld = useWithheldNotice();
 	const serverOlder = useServerOlderNotice();
+	const syncFailing = useSyncFailingNotice(isLoggedIn);
 	// The Collection facet and its pruning need both; mid-load every collection looks deleted.
 	const isPending =
 		isLibraryPending ||
@@ -223,7 +231,10 @@ const Library: React.FC = () => {
 		isFirstLoad(membershipDetailsQuery) ||
 		(!!shelfId && smart.isLoading);
 
-	const imports = useLibraryImports(collectionId);
+	// Set while the sheet was opened from an empty place of this collection.
+	const [askedSlot, setAskedSlot] = useState<ImportSlot | null>(null);
+	const importSlot = askedSlot && askedSlot.collectionId === collectionId ? askedSlot : undefined;
+	const imports = useLibraryImports(collectionId, importSlot);
 	const readingList = useReadingListImport();
 
 	const isGlobalImporting = useIsMutating({ mutationKey: bookImportMutationKey }) > 0;
@@ -411,10 +422,7 @@ const Library: React.FC = () => {
 							label: `Remove from ${activeCollection.name}`,
 							icon: FolderMinus,
 							onSelect: () =>
-								removeFromCollection.mutate({
-									collectionId: activeCollection.id,
-									bookIds: [book.id],
-								}),
+								removeFromCollection(activeCollection, { title: book.title, bookId: book.id }),
 						},
 					]
 				: []),
@@ -443,7 +451,12 @@ const Library: React.FC = () => {
 		navigate({ to: "/tabs/library/series/$id", params: { id: s.id } });
 	};
 
-	importRequest.useHandler(() => setImportSheetOpen(true));
+	const openImportSheet = (slot: ImportSlot | null = null) => {
+		setAskedSlot(slot);
+		setImportSheetOpen(true);
+	};
+	importRequest.useHandler(() => openImportSheet());
+	collectionImportRequest.useHandler(() => openImportSheet(takeImportSlot()));
 	const importKey = useCommandKey("global.import");
 	useRegisterCommands(
 		libraryCommands({
@@ -454,8 +467,15 @@ const Library: React.FC = () => {
 				navigate({ to: "/tabs/reader/$id", params: { id: book.id } });
 			},
 			openSeries: handleOpenSeries,
-			openUrlImport: () => setUrlModalOpen(true),
-			pasteFromClipboard: imports.importFromClipboard,
+			openUrlImport: () => {
+				setAskedSlot(null);
+				setUrlModalOpen(true);
+			},
+			openSearch: () => navigate({ to: "/tabs/library/search" }),
+			pasteFromClipboard: () => {
+				setAskedSlot(null);
+				imports.importFromClipboard({ isAtEnd: true });
+			},
 			isImporting: imports.isImporting || isTransferring,
 		}),
 	);
@@ -593,7 +613,10 @@ const Library: React.FC = () => {
 	const shelfIsEdited =
 		!!activeShelf?.filter &&
 		serializeTree(filterToTree(activeFilter)) !== serializeTree(filterToTree(activeShelf.filter));
-	const isNarrowed = filterCount > 0 || searchTextOf(search).trim() !== "";
+	const typedSearch = searchTextOf(search).trim();
+	const isNarrowed = filterCount > 0 || typedSearch !== "";
+	const openSearchEverywhere = (q: string) =>
+		navigate({ to: "/tabs/library/search", search: q ? { q } : {} });
 	const isCollectionEmpty = !!collectionId && membersQuery.isSuccess && scopedItems.length === 0;
 	const shownItems = useMemo(
 		() => displayOrder(visibleItems, groups, collapsedGroups),
@@ -714,21 +737,24 @@ const Library: React.FC = () => {
 		if (item.kind === "collection") {
 			const { collection } = item;
 			return (
-				<div
-					inert={selection.isSelecting}
-					className={selection.isSelecting ? "pointer-events-none opacity-40" : undefined}
-				>
-					<CollectionCard
-						name={collection.name}
-						owner={copyOwners.get(collection.id)}
-						books={item.books}
-						finished={item.finished}
-						covers={covers}
-						picture={collectionCoverSrc(collection, item.books, covers)}
-						surface={surface}
-						onOpen={() => openCollection(collection.id)}
-						onMenu={() => setCardMenuFor(collection.id)}
-					/>
+				// A tap on the dimmed card lands on this wrapper, not on the grid behind it.
+				<div data-keeps-selection>
+					<div
+						inert={selection.isSelecting}
+						className={selection.isSelecting ? "opacity-40" : undefined}
+					>
+						<CollectionCard
+							name={collection.name}
+							owner={copyOwners.get(collection.id)}
+							books={item.books}
+							finished={item.finished}
+							covers={covers}
+							picture={collectionCoverSrc(collection, item.books, covers)}
+							surface={surface}
+							onOpen={() => openCollection(collection.id)}
+							onMenu={() => setCardMenuFor(collection.id)}
+						/>
+					</div>
 				</div>
 			);
 		}
@@ -797,6 +823,7 @@ const Library: React.FC = () => {
 		isLocalNoticeDismissed: noticeDismissed,
 		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,
 		isServerOlder: serverOlder.isShown,
+		isSyncFailing: syncFailing.isShown,
 	});
 	const filterLabel = filterCount > 0 ? `Filter, ${filterCount} active` : "Filter";
 	const filterButton = (
@@ -853,6 +880,7 @@ const Library: React.FC = () => {
 						options={options}
 						inputRef={searchInputRef}
 						onEscape={closeSearch}
+						onSearchEverywhere={openSearchEverywhere}
 					/>
 				</div>
 			) : (
@@ -937,7 +965,7 @@ const Library: React.FC = () => {
 			{isDesktop && !selection.isSelecting && (activeCollection || !activeShelf) && (
 				<Button
 					size="sm"
-					onClick={collectionId ? openAddBooks : () => setImportSheetOpen(true)}
+					onClick={collectionId ? openAddBooks : () => openImportSheet()}
 					disabled={imports.isImporting || isTransferring}
 					title={collectionId ? addLabel : withKey(addLabel, importKey)}
 				>
@@ -1041,6 +1069,14 @@ const Library: React.FC = () => {
 						// 12px apart, so each icon's 44px hit area stays whole between its neighbours.
 						<div className="flex items-center gap-3">
 							<HeaderGoalRing />
+							<HeaderAction
+								onClick={() => openSearchEverywhere("")}
+								aria-label="Search everywhere"
+								title="Search everywhere: words inside books, highlights, bookmarks, glossary"
+								data-testid="library-search-everywhere"
+							>
+								<Search />
+							</HeaderAction>
 							{headerActions}
 							{!IS_WEB && <BLEIndicator />}
 							{showSync && (
@@ -1074,6 +1110,14 @@ const Library: React.FC = () => {
 				</NoticeBar>
 			)}
 			{notice === "server-older" && <ServerOlderNotice onDismiss={serverOlder.dismiss} />}
+			{notice === "sync-failing" && (
+				<SyncFailingNotice
+					lastSyncedAt={syncFailing.lastSyncedAt}
+					isSyncing={isSyncing}
+					onRetry={syncNow}
+					onDismiss={syncFailing.dismiss}
+				/>
+			)}
 			{notice === "app-update" && (
 				<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
 			)}
@@ -1201,7 +1245,7 @@ const Library: React.FC = () => {
 							</Button>
 							<Button
 								variant="ghost"
-								onClick={() => setImportSheetOpen(true)}
+								onClick={() => openImportSheet()}
 								disabled={imports.isImporting || isTransferring}
 							>
 								Import files
@@ -1230,7 +1274,7 @@ const Library: React.FC = () => {
 							{/* Outline: the header's Add book (the FAB on a phone) is the page's one primary action. */}
 							<Button
 								variant="outline"
-								onClick={() => setImportSheetOpen(true)}
+								onClick={() => openImportSheet()}
 								disabled={imports.isImporting || isTransferring}
 							>
 								<Plus className="size-4" />
@@ -1257,15 +1301,26 @@ const Library: React.FC = () => {
 						action={
 							isNarrowed &&
 							!activeShelf && (
-								<Button
-									variant="outline"
-									onClick={() => {
-										setFilter({});
-										closeSearch();
-									}}
-								>
-									Clear search and filters
-								</Button>
+								<>
+									{typedSearch && (
+										<Button
+											className="max-w-[calc(100vw-3rem)]"
+											onClick={() => openSearchEverywhere(typedSearch)}
+										>
+											<Search />
+											<span className="truncate">Search everywhere for “{typedSearch}”</span>
+										</Button>
+									)}
+									<Button
+										variant="outline"
+										onClick={() => {
+											setFilter({});
+											closeSearch();
+										}}
+									>
+										Clear search and filters
+									</Button>
+								</>
 							)
 						}
 					>
@@ -1334,7 +1389,7 @@ const Library: React.FC = () => {
 			<button
 				type="button"
 				hidden={!isAddButtonShown}
-				onClick={collectionId ? openAddBooks : () => setImportSheetOpen(true)}
+				onClick={collectionId ? openAddBooks : () => openImportSheet()}
 				disabled={imports.isImporting || isTransferring}
 				aria-label={collectionId ? "Add books" : "Add book"}
 				data-toast-clear
@@ -1354,11 +1409,22 @@ const Library: React.FC = () => {
 				onClose={() => setImportSheetOpen(false)}
 				onPickFile={imports.importFromFile}
 				onPickFolder={() => setBatchImportOpen(true)}
-				onPickClipboard={imports.importFromClipboard}
+				onPickClipboard={() => imports.importFromClipboard()}
 				onPickUrl={() => setUrlModalOpen(true)}
-				onPickReadingList={readingList.importReadingList}
-				onPickStorage={() => navigate({ to: "/tabs/library/storage" })}
+				onPickReadingList={() => readingList.importReadingList()}
+				onPickStorage={() =>
+					navigate({
+						to: "/tabs/library/storage",
+						search: collectionId
+							? {
+									into: collectionId,
+									...(importSlot ? { slot: slotToParam(importSlot) } : {}),
+								}
+							: {},
+					})
+				}
 			/>
+			{readingList.dialog}
 
 			{batchImportOpen && (
 				<BatchImportSheet
@@ -1366,6 +1432,7 @@ const Library: React.FC = () => {
 					existingTitles={existingTitles}
 					onClose={() => setBatchImportOpen(false)}
 					targetCollectionId={collectionId}
+					targetSlot={importSlot}
 				/>
 			)}
 

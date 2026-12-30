@@ -50,6 +50,8 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 
 const { pullSync } = await import("../index");
 const { holdBookText } = await import("../../book-text-holds");
+const { onTextIndexSignals } = await import("../../search/text-index-signals");
+const { textIndex } = await import("../../search/text-index");
 const { addServerBookWithContent, getBook, getBookContent, writeReaderPosition } = await import(
 	"../../db/queries/books"
 );
@@ -147,6 +149,21 @@ describe("a pull carrying a later revision", () => {
 		expect(raw.prepare("SELECT book_id FROM highlights").all()).toEqual([{ book_id: TAKEN }]);
 	});
 
+	it("tells the book text index which text it took in, and has it catch up", async () => {
+		const touched: string[] = [];
+		const stop = onTextIndexSignals({ touch: (ids) => touched.push(...ids), pause: () => {} });
+		const reconcile = vi.spyOn(textIndex, "reconcile").mockResolvedValue();
+		try {
+			await pullSync();
+			expect(touched).toContain(TAKEN);
+			expect(touched).not.toContain(HELD);
+			expect(reconcile).toHaveBeenCalled();
+		} finally {
+			stop();
+			reconcile.mockRestore();
+		}
+	});
+
 	it("merges nothing of a book it cannot take in, which keeps its text", async () => {
 		await pullSync();
 		expect(await getBook(HELD)).toMatchObject({ contentRev: 1, wordPosition: 5 });
@@ -197,7 +214,9 @@ describe("a pull carrying a later revision", () => {
 	it("states the revision it holds, and its text's hash, on the next pull", async () => {
 		await pullSync();
 		await pullSync();
-		const [, init] = authedFetch.mock.calls[1];
+		const [, init] = authedFetch.mock.calls.filter(([path]) =>
+			String(path).startsWith("/api/sync?"),
+		)[1];
 		const hash = revisionContentHash(REV2, 1).slice(0, HAVE_REV_HASH_CHARS);
 		expect(new Headers(init?.headers).get("X-Sync-Have-Revs")).toBe(`${TAKEN}@2:${hash}`);
 	});

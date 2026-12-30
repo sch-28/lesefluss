@@ -68,12 +68,15 @@ export type BookMergeUpdate = Partial<
 		| "seriesVolume"
 		| "positionUnit"
 		| "sourceSha256"
+		| "sourceReplaced"
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
+		| "customCoverUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
-	>
+		| "placeUpdatedAt"
+	> & { customCover: string | null }
 >;
 
 /**
@@ -86,20 +89,35 @@ export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit 
 	return serverBook.positionUnit === "page" && local.size === 0 ? "page" : "word";
 }
 
-/** The page-book fields a merge writes, each on its own rule and never on the position's stamp. */
+/** The page-book fields and the picked cover a merge writes, each on its own rule and never on the position's stamp. */
 function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMergeUpdate {
 	const update: BookMergeUpdate = {};
 	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
-	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
+	if (!local.sourceSha256 && !local.sourceReplaced && serverBook.sourceSha256) {
+		update.sourceSha256 = serverBook.sourceSha256;
+	}
 	if (!local.originalFormat && serverBook.originalFormat) {
 		update.originalFormat = serverBook.originalFormat;
 	}
-	// Set once at import, as a pair: a path means nothing under another connection.
-	// A copy's place is its owner's and lives in the copy fields (`copyPlaceOf`).
+	// A pair: a path means nothing under another connection. A newer move
+	// re-points or clears it; otherwise it is set once, at import, and never
+	// after a move (a cleared pair stays cleared). A copy's
+	// place is its owner's and lives in the copy fields (`copyPlaceOf`).
 	if (
 		!local.isCopy &&
 		!serverBook.isCopy &&
+		serverBook.placeUpdatedAt != null &&
+		serverBook.placeUpdatedAt > local.placeUpdatedAt
+	) {
+		const placed = !!serverBook.sourceConnectorId && !!serverBook.sourcePath;
+		update.sourceConnectorId = placed ? (serverBook.sourceConnectorId ?? null) : null;
+		update.sourcePath = placed ? (serverBook.sourcePath ?? null) : null;
+		update.placeUpdatedAt = serverBook.placeUpdatedAt;
+	} else if (
+		!local.isCopy &&
+		!serverBook.isCopy &&
 		!local.sourceConnectorId &&
+		local.placeUpdatedAt === 0 &&
 		serverBook.sourceConnectorId &&
 		serverBook.sourcePath
 	) {
@@ -113,7 +131,43 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMer
 		update.pageOptions = serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null;
 		update.pageOptionsUpdatedAt = serverBook.pageOptionsUpdatedAt;
 	}
+	if (
+		serverBook.customCoverUpdatedAt != null &&
+		serverBook.customCoverUpdatedAt > local.customCoverUpdatedAt
+	) {
+		update.customCover = serverBook.customCover ?? null;
+		update.customCoverUpdatedAt = serverBook.customCoverUpdatedAt;
+	}
 	return update;
+}
+
+/**
+ * Another device took on a file replaced in the storage. The server takes a
+ * page count at any revision, so a push from a device that had not pulled yet
+ * can put the old one back for a while: until this device took a new file on,
+ * another count at the revision it holds is news too. The fingerprint is the
+ * old file's then, unless that file is kept here.
+ */
+function replacedPagesUpdate(
+	local: Book,
+	serverBook: SyncResponseBook,
+	sameUnit: boolean,
+): BookMergeUpdate {
+	const wordCount = serverBook.wordCount ?? 0;
+	const isNews =
+		serverBook.updatedAt > local.updatedAt ||
+		(serverBook.updatedAt === local.updatedAt && !local.sourceReplaced);
+	if (
+		!sameUnit ||
+		unitOf(local) !== "page" ||
+		wordCount <= 0 ||
+		local.wordCount <= 0 ||
+		wordCount === local.wordCount ||
+		!isNews ||
+		positionPastText(local, serverBook)
+	)
+		return {};
+	return { wordCount, sourceReplaced: true, ...(!local.filePath && { sourceSha256: null }) };
 }
 
 /**
@@ -154,7 +208,8 @@ export function buildBookMergeUpdate(
 		sameUnit && local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
 			? serverBook.wordCount
 			: null;
-	const pageFields = pageBookMergeUpdate(local, serverBook);
+	const replacedPages = replacedPagesUpdate(local, serverBook, sameUnit);
+	const pageFields = { ...pageBookMergeUpdate(local, serverBook), ...replacedPages };
 	if (
 		!positionIsNewer &&
 		!metadataIsNewer &&

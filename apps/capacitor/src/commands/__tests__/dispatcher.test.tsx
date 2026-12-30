@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchCommandKey } from "../dispatcher";
 import { isShortcutAllowed } from "../guard";
+import { paletteGroups } from "../palette-results";
 import { activeCommands, type Command, registerCommands } from "../registry";
+import { shortcutGroups } from "../shortcut-groups";
 
 function press(
 	key: string,
@@ -169,6 +171,25 @@ describe("dispatchCommandKey", () => {
 		expect(dispatchCommandKey(open)).toBe(false);
 		expect(open.defaultPrevented).toBe(true);
 		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("leaves a listed-only key to the screen that handles it (LESE-432.11)", () => {
+		const run = vi.fn();
+		register([
+			{
+				id: "page.next",
+				title: "Next page",
+				scope: "page",
+				keys: ["End"],
+				isListedOnly: true,
+				run,
+			},
+		]);
+		const e = press("End");
+		expect(dispatchCommandKey(e)).toBe(false);
+		expect(e.defaultPrevented).toBe(false);
+		expect(paletteGroups(activeCommands(), "next page")).toEqual([]);
+		expect(shortcutGroups(activeCommands())[0]?.rows[0]?.title).toBe("Next page");
 	});
 
 	it("skips commands that are off", () => {

@@ -52,6 +52,13 @@ describe("PausableView on a page (LESE-409)", () => {
 		expect(onTap).not.toHaveBeenCalled();
 	});
 
+	it("a two-finger tap while drawing does not pause (LESE-439.1 ac-3)", async () => {
+		const { onTap, page } = await area(false);
+		page.dispatchEvent(touch("touchstart", [a, b], [a, b], 0));
+		page.dispatchEvent(touch("touchend", [], [a, b], 120));
+		expect(onTap).not.toHaveBeenCalled();
+	});
+
 	it("one finger does not pause", async () => {
 		const { onTap, page } = await area();
 		page.dispatchEvent(touch("touchstart", [a], [a], 0));

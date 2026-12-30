@@ -3,6 +3,7 @@ import {
 	type SentCollectionShare,
 	type SocialIdentity,
 } from "@lesefluss/core";
+import { BusyLabel } from "@lesefluss/ui/busy-label";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -18,14 +19,10 @@ import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-	LONGEST_FINGERPRINT_FAILURE,
-	needsStorageFingerprint,
-	StorageFingerprintNote,
-	useStorageFingerprints,
-} from "@/components/connectors/storage-fingerprint-note";
+import { needsStorageFingerprint } from "@/components/connectors/storage-fingerprint-note";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
+import { prioritiseFingerprints } from "@/services/connectors/storage-fingerprint-queue";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
@@ -37,6 +34,7 @@ import {
 import { useRelationships } from "@/services/social/friends";
 import { shareErrorReason } from "@/services/social/shares";
 import { formatCount } from "@/utils/format-number";
+import { ShareStorageNotes, type UnreadStorageBook } from "./share-storage-notes";
 
 function stopSharingConsequence(share: SentCollectionShare): string {
 	const name = share.recipient.name;
@@ -45,27 +43,6 @@ function stopSharingConsequence(share: SentCollectionShare): string {
 			? `${name} keeps their copy of the list as it is now, but gets no more updates from you. If you share it again and ${name} accepts, that copy is updated.`
 			: `The offer is withdrawn; ${name} can no longer add the list.`;
 	return share.together ? `${copy} Reading it together ends too.` : copy;
-}
-
-const withFingerprints = (
-	slots: readonly CollectionSlot[],
-	shas: ReadonlyMap<string, string>,
-): readonly CollectionSlot[] =>
-	slots.map((slot) => {
-		if (slot.kind !== "book" || slot.row.book.sourceSha256) return slot;
-		const sha = shas.get(slot.row.book.id);
-		if (!sha) return slot;
-		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: sha } } };
-	});
-
-function longestTitledBook(slots: readonly CollectionSlot[], ids: readonly string[]): string {
-	let longest = { id: "", length: -1 };
-	for (const s of slots) {
-		if (s.kind !== "book" || !ids.includes(s.row.book.id)) continue;
-		if (s.row.book.title.length > longest.length)
-			longest = { id: s.row.book.id, length: s.row.book.title.length };
-	}
-	return longest.id;
 }
 
 /** Shares a collection as a list, in the order it shows, with one friend, or sends them its newer state. */
@@ -93,38 +70,25 @@ export function ShareCollectionSheet({
 	const [includeStorage, setIncludeStorage] = useState(false);
 	const unfingerprinted = useMemo(
 		() =>
-			slots.flatMap((s) =>
-				s.kind === "book" && needsStorageFingerprint(s.row.book) ? [s.row.book.id] : [],
+			slots.flatMap((s): UnreadStorageBook[] =>
+				s.kind === "book" && needsStorageFingerprint(s.row.book)
+					? [
+							{
+								id: s.row.book.id,
+								title: s.row.book.title,
+								connectorId: s.row.book.sourceConnectorId,
+							},
+						]
+					: [],
 			),
 		[slots],
 	);
-	// A friend's copy matches a place only by its file's fingerprint, so books
-	// streamed from storage get theirs before the list goes out.
-	const fingerprints = useStorageFingerprints(unfingerprinted, isOpen);
-	// Books that got their fingerprint drop out of the list, but their read's height stays held.
-	const [readShapeCount, setReadShapeCount] = useState(0);
-	if (unfingerprinted.length > readShapeCount) setReadShapeCount(unfingerprinted.length);
-	const [readShapeBookId, setReadShapeBookId] = useState("");
-	const longestUnread = longestTitledBook(
-		slots,
-		readShapeBookId ? [...unfingerprinted, readShapeBookId] : unfingerprinted,
-	);
-	if (longestUnread !== readShapeBookId) setReadShapeBookId(longestUnread);
-	const failedLeadOf = (bookId: string) => {
-		const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
-		return slot?.kind === "book" ? `Couldn't read "${slot.row.book.title}".` : undefined;
-	};
-	const isFingerprinted = fingerprints.state.kind === "ready";
-	const sharedSlots = useMemo(
-		() => withFingerprints(slots, fingerprints.shas),
-		[slots, fingerprints.shas],
-	);
 	const withStorage = useMemo(
-		() => sharedEntriesOf(sharedSlots, ownConnectionIds),
-		[sharedSlots, ownConnectionIds],
+		() => sharedEntriesOf(slots, ownConnectionIds),
+		[slots, ownConnectionIds],
 	);
 	const canIncludeStorage = withStorage?.some((e) => e.storage) ?? false;
-	const plainEntries = useMemo(() => sharedEntriesOf(sharedSlots), [sharedSlots]);
+	const plainEntries = useMemo(() => sharedEntriesOf(slots), [slots]);
 	const entries = includeStorage && canIncludeStorage ? withStorage : plainEntries;
 	const relationships = useRelationships(isOpen && entries !== null);
 	const shares = useCollectionShares(isOpen && entries !== null);
@@ -147,7 +111,6 @@ export function ShareCollectionSheet({
 		setIncludeStorage(false);
 		setError(null);
 		setIsConfirmingStop(false);
-		setReadShapeCount(0);
 	}, [isOpen, collectionId]);
 
 	const friends = relationships.data?.friends ?? [];
@@ -160,11 +123,10 @@ export function ShareCollectionSheet({
 	const isBusy = share.isPending || revoke.isPending;
 	// An older server does not say; its 428 on the first share asks instead.
 	const asksConsent = needsConsent || shares.data?.rightsConfirmed === false;
-	const canSubmit =
-		recipient !== null && !isBusy && isFingerprinted && (!asksConsent || confirmRights);
+	const canSubmit = recipient !== null && !isBusy && (!asksConsent || confirmRights);
 	const canAskTogether = !existing?.together;
 	const missing =
-		isBusy || canSubmit || !isFingerprinted
+		isBusy || canSubmit
 			? null
 			: recipient === null
 				? "Pick a friend to share with."
@@ -184,6 +146,11 @@ export function ShareCollectionSheet({
 			},
 			{
 				onSuccess: () => {
+					// A friend's copy matches a place only by its file's fingerprint: these are read first.
+					void prioritiseFingerprints(
+						unfingerprinted.map((b) => b.id),
+						{ retry: false },
+					).catch(() => {});
 					toast.success(
 						existing
 							? `Update sent to ${recipient.name}.`
@@ -257,10 +224,12 @@ export function ShareCollectionSheet({
 						<>
 							<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-what">
 								Your friend gets the list: {formatCount(entries.length)}{" "}
-								{entries.length === 1 ? "title" : "titles"}, numbers and the order, plus a match key
-								per entry so their own files link up. No files, no pictures, and no storage links
-								unless you include them below. Later edits reach them only when you share again.
+								{entries.length === 1 ? "title" : "titles"}, numbers and the order. Books they
+								already own link up by themselves. No files and no pictures are sent, and no links
+								to your cloud storage unless you include them below. Later edits reach them only
+								when you share again.
 							</p>
+							<ShareStorageNotes unread={unfingerprinted} connections={connections.data ?? []} />
 							<RadioGroup
 								aria-label="Share with"
 								value={recipient?.userId ?? ""}
@@ -361,70 +330,10 @@ export function ShareCollectionSheet({
 									</span>
 								</label>
 							)}
-							{/* Kept in place while hidden, so picking a friend moves no row. */}
-							<Button
-								variant="outline"
-								size="sm"
-								className={existing ? "self-start" : "invisible self-start"}
-								aria-hidden={!existing}
-								tabIndex={existing ? undefined : -1}
-								disabled={isBusy || !existing}
-								onClick={() => setIsConfirmingStop(true)}
-							>
-								<span className="truncate">
-									{revoke.isPending
-										? "Stopping…"
-										: existing
-											? `Stop sharing with ${existing.recipient.name}`
-											: "Stop sharing"}
-								</span>
-							</Button>
-							{/* The hint line takes the read's note's place over its hidden shape, so the sheet keeps its height when the read ends. */}
-							<div className="grid *:col-start-1 *:row-start-1">
-								{readShapeCount > 0 && (
-									<div
-										aria-hidden="true"
-										inert
-										className="invisible grid *:col-start-1 *:row-start-1"
-										data-testid="share-collection-read-shape"
-									>
-										<StorageFingerprintNote
-											state={{
-												kind: "running",
-												percent: 0,
-												done: readShapeCount - 1,
-												count: readShapeCount,
-											}}
-											onRetry={() => {}}
-										/>
-										{/* A failed read adds its Retry; the longest title's failure holds that height too. */}
-										<StorageFingerprintNote
-											state={{
-												kind: "failed",
-												code: LONGEST_FINGERPRINT_FAILURE,
-												bookId: readShapeBookId,
-											}}
-											onRetry={() => {}}
-											failedLead={failedLeadOf}
-										/>
-									</div>
-								)}
-								{isFingerprinted ? (
-									<p
-										className="m-0 min-h-5 text-muted-foreground text-sm"
-										data-testid="share-collection-missing"
-										aria-live="polite"
-									>
-										{missing}
-									</p>
-								) : (
-									<StorageFingerprintNote
-										state={fingerprints.state}
-										onRetry={fingerprints.retry}
-										failedLead={failedLeadOf}
-									/>
-								)}
-							</div>
+							{/* Heard, not seen: a visible line would leave an empty row, or move the rows when it goes. */}
+							<p className="sr-only" data-testid="share-collection-missing" aria-live="polite">
+								{missing}
+							</p>
 							{error && (
 								<p className="m-0 text-destructive text-sm" role="alert">
 									{error}
@@ -437,16 +346,32 @@ export function ShareCollectionSheet({
 					<Button variant="outline" className="md:flex-none" disabled={isBusy} onClick={onClose}>
 						{entries === null || friends.length === 0 ? "Close" : "Cancel"}
 					</Button>
+					{existing && (
+						<Button
+							variant="ghost"
+							className="px-3 text-destructive hover:text-destructive md:flex-none"
+							disabled={isBusy}
+							onClick={() => setIsConfirmingStop(true)}
+						>
+							<BusyLabel isBusy={revoke.isPending} label="Stop sharing" busyLabel="Stopping…" />
+						</Button>
+					)}
 					{entries !== null && friends.length > 0 && (
 						<Button className="min-w-0 flex-1 md:flex-none" disabled={!canSubmit} onClick={submit}>
 							<span className="truncate">
-								{share.isPending
-									? "Sharing…"
-									: !recipient
-										? "Share"
-										: existing
-											? `Send update to ${recipient.name}`
-											: `Share with ${recipient.name}`}
+								{share.isPending ? (
+									"Sharing…"
+								) : !recipient ? (
+									"Share"
+								) : existing ? (
+									<>
+										Send update
+										{/* Beside Stop sharing a phone has no room for the name; the picked row shows it. */}
+										<span className="max-md:hidden"> to {recipient.name}</span>
+									</>
+								) : (
+									`Share with ${recipient.name}`
+								)}
 							</span>
 						</Button>
 					)}

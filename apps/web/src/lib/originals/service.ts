@@ -19,7 +19,12 @@ import { and, count, desc, eq, isNotNull, isNull, lt, not, or, sql } from "drizz
 import { z } from "zod";
 import { type DbExecutor, db, type Tx } from "~/db";
 import { syncBooks, syncOriginalFiles } from "~/db/schema";
-import { contentQuotaBytes, contentUsage, lockContentQuota } from "~/lib/content-quota";
+import {
+	contentQuotaBytes,
+	contentUsage,
+	lockContentQuota,
+	usageMakingRoom,
+} from "~/lib/content-quota";
 import { checkLimit } from "~/lib/rate-limit";
 import { originalReadableByCopy } from "~/lib/social/page-book-copy";
 import {
@@ -31,11 +36,14 @@ import {
 	sha256Base64,
 } from "./original-store";
 import {
+	evictAllTextOriginals,
 	isLiveReservation,
 	isReferenced,
 	liveTitle,
 	originalUsage,
 	RESERVATION_TTL_MS,
+	textOriginalUsage,
+	yieldsRoom,
 } from "./usage";
 
 /** Shorter than the reservation, so a live reservation always outlives every URL signed for it. */
@@ -117,6 +125,7 @@ const reserveBody = z
 			.max(ORIGINAL_MAX_PARTS * ORIGINAL_PART_BYTES),
 		partBytes: z.literal(ORIGINAL_PART_BYTES),
 		parts: z.array(sha256Hex).min(1).max(ORIGINAL_MAX_PARTS),
+		unasked: z.boolean().optional(),
 	})
 	.refine((body) => body.parts.length === originalPartCount(body.bytes))
 	// One part is the whole file, so its hash is the fingerprint; with more, the store can only
@@ -143,6 +152,22 @@ async function liveBookSha256(
 		)
 		.limit(1);
 	return book?.sha256 ?? null;
+}
+
+async function isPageFile(exec: DbExecutor, userId: string, sha256: string): Promise<boolean> {
+	const [book] = await exec
+		.select({ id: syncBooks.bookId })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, userId),
+				eq(syncBooks.sourceSha256, sha256),
+				eq(syncBooks.deleted, false),
+				eq(syncBooks.positionUnit, "page"),
+			),
+		)
+		.limit(1);
+	return Boolean(book);
 }
 
 function uploadOffer(row: OriginalRow): Response {
@@ -190,8 +215,11 @@ async function dropAndDiscard(
 			.delete(syncOriginalFiles)
 			.where(and(stillDroppable, noLiveRemoval(new Date())))
 			.returning();
-		if (dropped) await discardInStore(store, dropped);
-		return Boolean(dropped);
+		if (!dropped) return false;
+		// A stored file that was freed must not outlive its row: a failed delete keeps the row for the next sweep.
+		if (dropped.finishedAt) await store.remove(dropped.objectKey);
+		else await discardInStore(store, dropped);
+		return true;
 	});
 }
 
@@ -210,7 +238,7 @@ export async function reserveOriginal(
 ): Promise<Response> {
 	const parsed = reserveBody.safeParse(raw);
 	if (!parsed.success) return json({ error: "Invalid request" }, 400);
-	const { sha256, bytes, parts } = parsed.data;
+	const { sha256, bytes, parts, unasked = false } = parsed.data;
 	// A friend's copy reads the friend's file under the friend's rules; keeping it here would outlive them.
 	const ownSha256 = await liveBookSha256(db, userId, parsed.data.bookId, { originalOnly: true });
 	if (ownSha256 !== sha256) return notFound();
@@ -225,6 +253,16 @@ export async function reserveOriginal(
 			.from(syncOriginalFiles)
 			.where(and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.sha256, sha256)));
 		if (existing && isBeingRemoved(existing, now)) return busy();
+		const live =
+			(existing?.state === "ready" && existing.removingSince === null) ||
+			(existing?.expiresAt && existing.expiresAt > now);
+		// Asking for a file the account got unasked keeps it for good.
+		if (existing && live && existing.yields && !unasked) {
+			await tx
+				.update(syncOriginalFiles)
+				.set({ yields: false })
+				.where(eq(syncOriginalFiles.id, existing.id));
+		}
 		// A ready row with a stale claim lost its removal, maybe after the object went: upload it again.
 		if (existing?.state === "ready" && existing.removingSince === null) {
 			return json({ status: "have" } satisfies OriginalReserveResponse);
@@ -247,7 +285,11 @@ export async function reserveOriginal(
 			return json({ error: "Too many unfinished uploads" }, 429, { "Retry-After": "600" });
 		}
 		const quota = contentQuotaBytes();
-		const usedBytes = await contentUsage(tx, userId);
+		const yields = unasked && !(await isPageFile(tx, userId, sha256));
+		// The lower tier never pushes another file out; anything the user asked for may.
+		const usedBytes = yields
+			? await contentUsage(tx, userId)
+			: await usageMakingRoom(tx, userId, bytes, quota);
 		if (usedBytes + bytes > quota) return quotaExceeded(bytes, usedBytes, quota);
 
 		const [row] = await tx
@@ -259,6 +301,7 @@ export async function reserveOriginal(
 				state: "pending",
 				objectKey: originalKey(userId, sha256),
 				partSha256: parts,
+				yields,
 				// JS Dates, written in UTC like every comparison against them.
 				expiresAt: new Date(now.getTime() + RESERVATION_TTL_MS),
 				createdAt: now,
@@ -639,7 +682,12 @@ async function removeWithObject(
 /** What Cloud storage lists: the account's own stored files, largest first, and the quota as `contentUsage` has it. */
 export async function listOriginals(userId: string): Promise<Response> {
 	const files = await db
-		.select({ sha256: syncOriginalFiles.sha256, bytes: syncOriginalFiles.bytes, title: liveTitle })
+		.select({
+			sha256: syncOriginalFiles.sha256,
+			bytes: syncOriginalFiles.bytes,
+			title: liveTitle,
+			yields: sql<boolean>`${yieldsRoom}`,
+		})
 		.from(syncOriginalFiles)
 		.where(
 			and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.state, "ready"), isReferenced),
@@ -649,17 +697,22 @@ export async function listOriginals(userId: string): Promise<Response> {
 		usedBytes: await contentUsage(db, userId),
 		quotaBytes: contentQuotaBytes(),
 		originalBytes: await originalUsage(db, userId),
+		textOriginalBytes: await textOriginalUsage(db, userId),
 		files,
 	};
 	return json(body);
 }
 
-const removeBody = z.object({ sha256: sha256Hex, onlyPending: z.boolean().optional() });
+const removeBody = z.union([
+	z.object({ sha256: sha256Hex, onlyPending: z.boolean().optional() }),
+	z.object({ allTextBooks: z.literal(true) }),
+]);
 
 /**
  * Stop syncing one of the account's files, stored or still uploading. Books, positions and local files are untouched.
  * With `onlyPending`, a file that is already stored stays and the answer is 409 `{ stored: true }`: decided under
  * the file's lock, so an upload finishing meanwhile is never removed by a request meant for its reservation.
+ * `{ allTextBooks: true }` removes every text book's original at once (Settings' Remove all).
  */
 export async function removeOriginal(
 	store: OriginalStore,
@@ -668,6 +721,13 @@ export async function removeOriginal(
 ): Promise<Response> {
 	const parsed = removeBody.safeParse(raw);
 	if (!parsed.success) return json({ error: "Invalid request" }, 400);
+	if ("allTextBooks" in parsed.data) {
+		await db.transaction(async (tx) => {
+			await lockContentQuota(tx, userId);
+			await evictAllTextOriginals(tx, userId);
+		});
+		return new Response(null, { status: 204, headers: NO_STORE });
+	}
 	const [row] = await db
 		.select({
 			id: syncOriginalFiles.id,

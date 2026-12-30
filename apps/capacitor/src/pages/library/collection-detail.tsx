@@ -30,11 +30,7 @@ import { entryTitle } from "@/utils/entry-title";
 import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet";
 import { CARD_TITLE } from "../../components/card";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
-import {
-	needsStorageFingerprint,
-	StorageFingerprintNote,
-	useStorageFingerprints,
-} from "../../components/connectors/storage-fingerprint-note";
+import { needsStorageFingerprint } from "../../components/connectors/storage-fingerprint-note";
 import CoverImage from "../../components/cover-image";
 import { useDownloadSizeConfirm } from "../../components/download-size-confirm";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../../components/list-row";
@@ -43,6 +39,7 @@ import { CollectionReadCards } from "../../components/social/collection-read-car
 import { TintedCover } from "../../components/tinted-cover";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
+import { prioritiseFingerprints } from "../../services/connectors/storage-fingerprint-queue";
 import { hasStoragePlace, storageReachOf } from "../../services/connectors/streamed-book";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
@@ -55,7 +52,8 @@ import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import CardMoreButton from "./card-more-button";
 import { collectionCoverSrc } from "./collection-cover";
-import { CollectionOfflineCard } from "./collection-offline-card";
+import { useCollectionDownloadAll } from "./collection-download-all";
+import { requestSlotImport, usePassImportToLibrary } from "./collection-import-request";
 import { isKeepBusy, keepOffline, keepOfflineRuns } from "./keep-offline-row";
 import {
 	type CollectionSlot,
@@ -77,7 +75,6 @@ import {
 import { useCollectionSharing } from "./use-collection-sharing";
 import { useLibraryItems } from "./use-library-items";
 import { useSharedListPlaces } from "./use-shared-list-places";
-import { WatchedFolderNote } from "./watched-folder-note";
 
 type EntriesView = "covers" | "list";
 const ENTRIES_VIEW_KEY = "collection-page-view";
@@ -106,8 +103,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const isSeries = collection?.seriesKey != null;
 	const entriesQuery = queryHooks.useCollectionEntries(collection ? id : null);
 	const reorder = queryHooks.useReorderCollection();
-	const removeBooks = queryHooks.useRemoveBooksFromCollection();
-	const removeEntry = queryHooks.useRemoveCollectionEntry();
+	const removeFrom = queryHooks.useRemoveFromCollection();
 	const canMouseDrag = useMediaQuery(MOUSE_QUERY);
 	const [view, setView] = usePersistentString(ENTRIES_VIEW_KEY, isEntriesView, "covers");
 	const [isReordering, setReordering] = useState(false);
@@ -142,10 +138,20 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const movable = useMemo(() => movableSlots(slots), [slots]);
 	const shown = isReordering ? movable : slots;
 	const sharing = useCollectionSharing(collection, slots);
+	const downloadAll = useCollectionDownloadAll(collection, memberBooks);
+	usePassImportToLibrary(id);
 	// Reading the list together matches both readers' books by their files' fingerprints.
-	const unfingerprinted =
-		sharing.together.length > 0 ? memberBooks.filter(needsStorageFingerprint).map((b) => b.id) : [];
-	const fingerprints = useStorageFingerprints(unfingerprinted, unfingerprinted.length > 0);
+	const unfingerprintedKey =
+		sharing.together.length > 0
+			? memberBooks
+					.filter(needsStorageFingerprint)
+					.map((b) => b.id)
+					.join("\n")
+			: "";
+	useEffect(() => {
+		if (unfingerprintedKey)
+			void prioritiseFingerprints(unfingerprintedKey.split("\n"), { retry: false }).catch(() => {});
+	}, [unfingerprintedKey]);
 	const listPlaces = useSharedListPlaces(sharing.heldShare, entries);
 	const senderName = sharing.heldShare?.sender?.name ?? "your friend";
 
@@ -169,7 +175,12 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		else navigate({ to: "/tabs/reader/$id", params: { id: bookId }, search: { collection: id } });
 	};
 	const openAddBooks = () => navigate({ to: "/tabs/library/collections/$id/add", params: { id } });
-	const openImport = () => navigate({ to: "/tabs/library/import" });
+	const importFor = (slot: Exclude<CollectionSlot, { kind: "book" }>) =>
+		requestSlotImport(
+			slot.kind === "entry"
+				? { collectionId: id, kind: "entry", entryId: slot.entry.id, index: slot.index }
+				: { collectionId: id, kind: "number", index: slot.index },
+		);
 
 	const commit = (next: MovableSlot[]) => {
 		const writes = renumberSlots(next);
@@ -236,6 +247,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		...(primaryAction.label === "Add books"
 			? []
 			: [{ label: "Add books", icon: Plus, onClick: openAddBooks }]),
+		...downloadAll.actions,
 		...sharing.togetherActions,
 	];
 
@@ -288,14 +300,14 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 					label: `Remove from ${isSeries ? "series" : "collection"}`,
 					icon: Trash2,
 					destructive: true,
-					onSelect: () => removeBooks.mutate({ collectionId: id, bookIds: [slot.row.book.id] }),
+					onSelect: () => removeFrom(collection, { title: book.title, bookId: book.id }),
 				},
 			];
 		}
 		const place = slot.kind === "entry" ? listPlaces.placeOf(slot.entry.id) : null;
 		return [
 			...(slot.kind === "entry" ? placeActions(slot.entry, place) : []),
-			{ label: "Import", icon: Download, onSelect: openImport },
+			{ label: "Import", icon: Download, onSelect: () => importFor(slot) },
 			...moves,
 			...(slot.kind === "entry"
 				? [
@@ -303,7 +315,8 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 							label: "Remove entry",
 							icon: Trash2,
 							destructive: true,
-							onSelect: () => removeEntry.mutate(slot.entry.id),
+							onSelect: () =>
+								removeFrom(collection, { title: slot.entry.title, entryId: slot.entry.id }),
 						},
 					]
 				: []),
@@ -343,7 +356,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const onSlot = (slot: CollectionSlot) => {
 		if (slot.kind === "book" && !isReordering) openBook(slot.row.book);
 		// A gap has nothing to remove or move: its one action runs at once.
-		else if (slot.kind === "gap") openImport();
+		else if (slot.kind === "gap") importFor(slot);
 		else setMenuFor(slot);
 	};
 
@@ -438,23 +451,11 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 					onClick: () => navigate({ to: "/tabs/library/collections/$id/edit", params: { id } }),
 				},
 			]}
-			description={{ text: collection.description }}
+			descriptionBelow={collection.description}
 		>
 			{sharing.updateBanner}
-			<WatchedFolderNote collection={collection} />
-			<CollectionOfflineCard collection={collection} books={memberBooks} />
-			{fingerprints.state.kind !== "ready" && (
-				<div className="mt-6" data-testid="collection-read-fingerprint">
-					<StorageFingerprintNote
-						state={fingerprints.state}
-						onRetry={fingerprints.retry}
-						failedLead={(bookId) => {
-							const title = memberBooks.find((b) => b.id === bookId)?.title;
-							return title ? `For reading together, "${title}" couldn't be read.` : undefined;
-						}}
-					/>
-				</div>
-			)}
+			{downloadAll.status}
+			{downloadAll.dialog}
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}
@@ -465,8 +466,9 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			<section className="mt-6" data-testid="collection-entries">
 				<SectionHeader
 					title="Entries"
+					className="flex-wrap items-center"
 					aside={
-						<div className="flex items-center gap-2">
+						<div className="flex flex-wrap items-center gap-2">
 							{isOrdered && movable.length > 1 && (
 								<Button
 									variant={isReordering ? "default" : "ghost"}

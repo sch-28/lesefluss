@@ -25,7 +25,6 @@ import { ChevronRight, FileUp, ListOrdered, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARD } from "@/components/card";
-import { importRequest } from "../../commands/global";
 import { NotFound } from "../../components/app-shell/not-found";
 import { BookSelection, type QuickFilter } from "../../components/collections/book-selection";
 import { CollectionDeleteConfirm } from "../../components/collections/collection-delete-confirm";
@@ -44,8 +43,10 @@ import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
 import { CollectionCoverPicker } from "./collection-cover-picker";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { CollectionStreamAllRow } from "./collection-download-all";
+import { collectionImportRequest } from "./collection-import-request";
+import { useLibraryRefreshLabel, watchCheckWhen } from "./library-refresh-label";
 import { useReadingListImport } from "./use-reading-list-import";
-import { useLibraryRefreshLabel, watchCheckWhen } from "./watched-folder-note";
 
 type Display = "shelf" | "card";
 
@@ -80,7 +81,8 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 		memberships.isPending ||
 		(collectionId !== null && (members.isPending || isStale(members) || isStale(collections)))
 	) {
-		return <CollectionBooksLoading mode={mode} />;
+		const cachedName = collections.data?.find((c) => c.id === collectionId)?.name;
+		return <CollectionBooksLoading mode={mode} name={cachedName} />;
 	}
 	formShown.current = true;
 	const collection = collections.data?.find((c) => c.id === collectionId) ?? null;
@@ -107,8 +109,12 @@ const CollectionBooksPage: React.FC<{ mode: CollectionPageMode }> = ({ mode }) =
 	);
 };
 
-/** The form's frame with its actions held off, so the page never flashes a bare line. */
-const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode }> = ({ mode }) => {
+/** The form's frame with its actions held off, so the page never flashes a bare line.
+ *  Without the name yet the title stays blank: a generic one would swap to the name. */
+const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode; name?: string }> = ({
+	mode,
+	name,
+}) => {
 	const router = useRouter();
 	return (
 		<BookEditLayout
@@ -117,9 +123,11 @@ const CollectionBooksLoading: React.FC<{ mode: CollectionPageMode }> = ({ mode }
 					? mode.series
 						? "New series"
 						: "New collection"
-					: mode.kind === "add"
-						? "Add books"
-						: "Edit collection"
+					: name === undefined
+						? ""
+						: mode.kind === "add"
+							? `Add to ${name}`
+							: `Edit “${name}”`
 			}
 			cancelLabel="Cancel"
 			saveLabel={
@@ -225,6 +233,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	}, [members, mode.kind]);
 	const create = queryHooks.useCreateCollectionWithBooks();
 	const edit = queryHooks.useEditCollection();
+	const restore = queryHooks.useRestoreBooksToCollection();
 	const isSaving = create.isPending || edit.isPending;
 
 	const added = useMemo(
@@ -248,6 +257,10 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		mode.kind === "edit" && description.trim() !== (collection?.description ?? "");
 	const coverChanged = mode.kind === "edit" && !sameCover(cover, storedCover);
 	const watchChanged = mode.kind === "edit" && !!folder && watched !== storedWatched;
+	const memberBooks = useMemo(
+		() => library.filter((b) => memberIds.has(b.id)),
+		[library, memberIds],
+	);
 	const coverBooks = useMemo(
 		() => library.filter((b) => selected.has(b.id) && covers?.has(b.id)),
 		[library, selected, covers],
@@ -288,12 +301,12 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		},
 	});
 
-	// Raised on unmount rather than on tap: the library answers it, and a
-	// "keep editing" in the discard prompt must not open the import sheet later.
+	// Raised on unmount rather than on tap: a "keep editing" in the discard
+	// prompt must not open the import sheet later.
 	const importOnLeaveRef = useRef(false);
 	useEffect(
 		() => () => {
-			if (importOnLeaveRef.current) importRequest.raise();
+			if (importOnLeaveRef.current) collectionImportRequest.raise();
 		},
 		[],
 	);
@@ -360,6 +373,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		}
 		isLeavingRef.current = true;
 		leave();
+		if (collection && removed.length > 0) {
+			toast.success(`Removed ${books(removed.length)} from ${trimmed || collection.name}`, {
+				action: {
+					label: "Undo",
+					onClick: () => restore.mutate({ collection, bookIds: removed }),
+				},
+			});
+		}
 		if (displayChanged) {
 			const id = mode.id;
 			const isCard = display === "card";
@@ -399,9 +420,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 			? `New ${noun}`
 			: mode.kind === "add"
 				? `Add to ${collection?.name}`
-				: collection?.seriesKey
-					? "Edit series"
-					: "Edit collection";
+				: `Edit “${collection?.name}”`;
 	const saveLabel =
 		mode.kind === "create"
 			? existingSeries
@@ -526,6 +545,9 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 										<Switch id="collection-watch" checked={watched} onCheckedChange={setWatched} />
 									</div>
 								)}
+								{folder && collection && (
+									<CollectionStreamAllRow collection={collection} books={memberBooks} />
+								)}
 							</>
 						)}
 						{mode.kind === "create" && !isNewSeries && (
@@ -546,15 +568,15 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 				{mode.kind === "create" && !isNewSeries && (
 					<button
 						type="button"
-						onClick={readingList.importReadingList}
+						onClick={() => readingList.importReadingList(name)}
 						// ui-rules-allow: card-surface -- the same dashed action as "Import new files" below
 						className="flex items-center gap-3 rounded-xl border border-border border-dashed bg-card p-3 text-left hover:bg-muted"
 					>
 						<ListOrdered className="size-5 shrink-0 text-muted-foreground" />
 						<span className="min-w-0 flex-1">
-							<span className="block font-medium text-sm">Import reading list</span>
+							<span className="block font-medium text-sm">Import reading order</span>
 							<span className="block text-muted-foreground text-xs">
-								A ComicRack .cbl, as an ordered collection
+								Paste a list, load a link or pick a .cbl, as an ordered collection
 							</span>
 						</span>
 						<ChevronRight className="size-4 text-muted-foreground" />
@@ -590,6 +612,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					showOrder={mode.kind === "create" && ordered}
 					firstIds={mode.kind === "edit" ? memberIds : undefined}
 					covers={covers}
+					boxed={mode.kind === "edit"}
 				/>
 				{mode.kind === "edit" && collection && (
 					<DangerZone className="mt-6">
@@ -644,6 +667,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					void router.navigate({ to: "/tabs/library", search: {}, replace: true });
 				}}
 			/>
+			{readingList.dialog}
 		</BookEditLayout>
 	);
 };

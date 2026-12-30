@@ -2,6 +2,7 @@ import type { SyncPayload, SyncResponse } from "@lesefluss/core";
 import {
 	CONNECTOR_SHARING_CAPABILITY,
 	CONNECTORS_CAPABILITY,
+	HIGHLIGHT_SHARES_CAPABILITY,
 	SERVER_SYNC_CAPABILITIES,
 } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +69,8 @@ vi.mock("../../db/queries", () => ({
 		getAllCollectionBooksForSync: vi.fn(async () => []),
 		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllConnectorsForSync: vi.fn(async () => localRows),
+		getAllCustomThemesForSync: vi.fn(async () => []),
+		getAllSavedMixesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -95,7 +98,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { pullSync, pushSync } = await import("../index");
-const { getServerSharesConnectors } = await import("../server-shares");
+const { getServerSharesConnectors, getServerSharesHighlights } = await import("../server-shares");
 const { recordServerTime } = await import("../server-clock");
 // A clock compared with the server's already, so a push does not pull first.
 recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
@@ -131,6 +134,18 @@ describe("connections in a sync round", () => {
 		);
 		await pullSync();
 		expect(await getServerSharesConnectors()).toBe(false);
+	});
+
+	it("friends see highlight sharing only after a pull from a server that has it (LESE-421.1)", async () => {
+		expect(await getServerSharesHighlights()).toBeNull();
+		pullResponse.serverCapabilities = [...SERVER_SYNC_CAPABILITIES];
+		await pullSync();
+		expect(await getServerSharesHighlights()).toBe(true);
+		pullResponse.serverCapabilities = SERVER_SYNC_CAPABILITIES.filter(
+			(c) => c !== HIGHLIGHT_SHARES_CAPABILITY,
+		);
+		await pullSync();
+		expect(await getServerSharesHighlights()).toBe(false);
 	});
 
 	it("go out only after a pull from a server that takes them", async () => {

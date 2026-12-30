@@ -42,6 +42,8 @@ vi.mock("../../db/queries", () => ({
 		getAllCollectionBooksForSync: vi.fn(async () => []),
 		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllConnectorsForSync: vi.fn(async () => []),
+		getAllCustomThemesForSync: vi.fn(async () => []),
+		getAllSavedMixesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -67,9 +69,9 @@ import { recordServerTime } from "../server-clock";
 import {
 	clearAccountScopedState,
 	hasAdoptedServerSettings,
-	LAST_SYNCED_KEY,
 	markServerSettingsAdopted,
 } from "../session";
+import { LAST_SYNCED_KEY } from "../sync-health";
 
 // A clock compared with the server's already, so a push does not pull first.
 recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });

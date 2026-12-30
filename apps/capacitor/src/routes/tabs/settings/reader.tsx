@@ -18,12 +18,15 @@ import {
 	WRAPPING_SEGMENTS,
 } from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
+import { ReaderInputSection } from "@/components/settings/reader-input-section";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { StatusLineRows } from "@/components/settings/status-line-rows";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { TextSpacingRows } from "@/components/settings/text-spacing-rows";
 import {
+	FONT_FAMILIES,
+	hyphenates,
 	PAGE_TURN_REDUCE_MOTION_HINT,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
@@ -55,8 +58,10 @@ function ReaderSettings() {
 	const {
 		fontSize,
 		fontFamily,
+		fontChoices,
 		isBold,
 		textAlign,
+		hyphenation,
 		readingRuler,
 		lineSpacing,
 		margin,
@@ -79,6 +84,7 @@ function ReaderSettings() {
 		setFontFamily,
 		setBold,
 		setTextAlign,
+		setHyphenation,
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,
@@ -101,7 +107,18 @@ function ReaderSettings() {
 
 				<SettingsSection title="Text">
 					<SettingsRow stacked>
-						<FontCards value={fontFamily} onChange={setFontFamily} />
+						<FontCards
+							value={fontFamily}
+							onChange={setFontFamily}
+							fonts={fontChoices}
+							canAdd
+							canRemove
+						/>
+						{fontChoices.length > FONT_FAMILIES.length && (
+							<span className="text-muted-foreground text-xs">
+								Added fonts stay on this device.
+							</span>
+						)}
 					</SettingsRow>
 					<ToggleRow
 						id="reader-bold"
@@ -112,15 +129,22 @@ function ReaderSettings() {
 					<ToggleRow
 						id="reader-justify"
 						title="Justify text"
-						subtitle="Straight edges on both sides. Hyphenates long words."
+						subtitle="Straight edges on both sides."
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
+					/>
+					<ToggleRow
+						id="reader-hyphenation"
+						title="Hyphenate"
+						subtitle="Breaks long words at the end of a line."
+						checked={hyphenates(hyphenation, textAlign === "justify")}
+						onCheckedChange={setHyphenation}
 					/>
 					<BookFormattingRow />
 					<StepperRow
 						label="Text size"
 						value={fontSize}
-						display={`${fontSize}px`}
+						display={String(fontSize)}
 						min={READER_FONT_SIZE.min}
 						max={READER_FONT_SIZE.max}
 						step={READER_FONT_SIZE.step}
@@ -254,6 +278,8 @@ function ReaderSettings() {
 				</SettingsSection>
 
 				<ScreenSection />
+
+				<ReaderInputSection />
 
 				{IS_VOLUME_KEYS_SUPPORTED && (
 					<SettingsSection title="Hardware buttons">

@@ -5,6 +5,12 @@ import { click, type Rendered, render } from "../../../test/render";
 const appearance = vi.hoisted(() => ({
 	fontSize: 18,
 	fontFamily: "literata",
+	font: { value: "literata", label: "Literata", stack: "Literata, serif" },
+	fontChoices: [
+		{ value: "literata", label: "Literata", stack: "Literata, serif" },
+		{ value: "sans", label: "Sans", stack: "sans-serif" },
+	] as { value: string; label: string; name?: string; stack: string }[],
+	hyphenation: null,
 	isBold: false,
 	textAlign: "left",
 	readingRuler: { isOn: false, lines: 1 },
@@ -41,14 +47,19 @@ vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 }));
 const themeState = vi.hoisted(() => ({
 	theme: "light",
-	storedTheme: "light",
-	themeMode: "manual",
+	activeSide: "light",
+	appearanceMode: "system",
+	customThemes: [] as unknown[],
+	systemThemes: [] as unknown[],
 	setTheme: vi.fn(),
-	setThemeMode: vi.fn(),
+	setAppearanceMode: vi.fn(),
 }));
-vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => themeState,
+vi.mock("../../../contexts/theme-context", async (importActual) => ({
+	...(await importActual<typeof import("../../../contexts/theme-context")>()),
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 
 const platform = vi.hoisted(() => ({ hasReaderWindow: false }));
 vi.mock("../../../services/reader-window", async (importActual) => ({
@@ -72,7 +83,12 @@ afterEach(() => {
 	platform.hasReaderWindow = false;
 	appearance.isEinkMode = false;
 	appearance.paginationStyle = "scroll";
-	Object.assign(themeState, { theme: "light", storedTheme: "light", themeMode: "manual" });
+	Object.assign(themeState, {
+		theme: "light",
+		activeSide: "light",
+		appearanceMode: "system",
+		customThemes: [],
+	});
 });
 
 const onOpenAllSettings = vi.fn();
@@ -82,6 +98,7 @@ async function mount(
 		viewRow?: React.ReactNode;
 		hasTextRows?: boolean;
 		pageOptions?: React.ReactNode;
+		pageOrder?: { label: string; summary: string; rows: React.ReactNode };
 		hasLayoutView?: boolean;
 	} = {},
 ) {
@@ -106,23 +123,115 @@ function buttonByText(body: HTMLElement, text: string) {
 }
 
 describe("AppearancePopover", () => {
-	it("offers System in the theme row and marks the theme the system picks while it is on", async () => {
-		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
-		const body = await mount();
-		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
-		const system = theme?.querySelector<HTMLElement>("[role=switch][aria-label='System theme']");
-		expect(system?.getAttribute("aria-checked")).toBe("true");
-		const pressed = [...(theme?.querySelectorAll("button[aria-pressed=true]") ?? [])];
-		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Dark"]);
-		if (!system) throw new Error("no System switch");
-		await click(system);
-		expect(themeState.setThemeMode).toHaveBeenCalledWith("manual");
+	it("offers the current side's themes in one tap, and More themes opens Settings > Appearance", async () => {
+		Object.assign(themeState, { theme: "polar-night", activeSide: "dark" });
+		const onOpenChange = vi.fn();
+		view = await render(
+			<AppearancePopover
+				open
+				onOpenChange={onOpenChange}
+				anchor={<span />}
+				onOpenAllSettings={onOpenAllSettings}
+			/>,
+		);
+		const theme = document.body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const cards = [...(theme?.querySelectorAll("button[aria-pressed]") ?? [])];
+		expect(cards.map((b) => b.getAttribute("aria-label"))).toEqual([
+			"Dark",
+			"Polar Night",
+			"Solarized Dark",
+			"Terminal",
+			"High contrast",
+		]);
+		const pressed = cards.filter((b) => b.getAttribute("aria-pressed") === "true");
+		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Polar Night"]);
+		await click(cards[3] as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("terminal");
+		const more = theme?.querySelector<HTMLElement>("[data-testid=appearance-more-themes]");
+		if (!more) throw new Error("no More themes");
+		await click(more);
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/appearance" });
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
-	it("hides System on e-ink, which sets its own look", async () => {
+	it("switches Light, Dark and System in one tap, and offers the side's custom themes", async () => {
+		const custom = (id: string, mode: string, name: string) => ({
+			id,
+			mode,
+			name,
+			colors: {
+				background: "#101010",
+				foreground: "#eeeeee",
+				surface: "#202020",
+				accent: "#ff8800",
+			},
+		});
+		Object.assign(themeState, {
+			theme: "dark",
+			activeSide: "dark",
+			customThemes: [custom("custom-a", "dark", "Night owl"), custom("custom-b", "light", "Paper")],
+		});
+		const body = await mount();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const modes = [
+			...(theme?.querySelectorAll<HTMLElement>("[data-testid=mode-switch] button") ?? []),
+		];
+		expect(modes.map((b) => b.textContent)).toEqual(["Light", "Dark", "System"]);
+		await click(modes[0] as HTMLElement);
+		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("light");
+
+		const cards = [...(theme?.querySelectorAll<HTMLElement>("button[aria-pressed]") ?? [])];
+		expect(cards.map((b) => b.getAttribute("aria-label"))).toContain("Night owl");
+		expect(cards.map((b) => b.getAttribute("aria-label"))).not.toContain("Paper");
+		await click(cards.find((b) => b.getAttribute("aria-label") === "Night owl") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("custom-a");
+	});
+
+	it("keeps the theme grid the same size on either side, so a mode switch moves no row", async () => {
+		const cellsOn = async (side: "light" | "dark") => {
+			Object.assign(themeState, {
+				theme: side,
+				activeSide: side,
+				customThemes: [
+					{
+						id: "custom-a",
+						mode: "dark",
+						name: "Night owl",
+						colors: {
+							background: "#101010",
+							foreground: "#eeeeee",
+							surface: "#202020",
+							accent: "#ff8800",
+						},
+					},
+				],
+			});
+			const body = await mount();
+			const grid = body.querySelector("[data-appearance-row=theme] .grid");
+			const count = grid?.children.length;
+			const cells = [...(grid?.children ?? [])];
+			// Every cell's label reserves two lines, so long names change no row's height.
+			for (const cell of cells) {
+				const label = cell.lastElementChild;
+				expect(label?.className, cell.textContent ?? "").toContain("min-h-[2lh]");
+			}
+			view?.unmount();
+			view = undefined;
+			return count;
+		};
+		const light = await cellsOn("light");
+		expect(light).toBe(await cellsOn("dark"));
+		expect(light).toBe(7);
+	});
+
+	it("disables the themes on e-ink, which sets its own look", async () => {
 		appearance.isEinkMode = true;
 		const body = await mount();
-		expect(body.querySelector("[aria-label='System theme']")).toBeNull();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const cards = [...(theme?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? [])];
+		expect(cards.length).toBeGreaterThan(0);
+		expect(cards.every((b) => b.disabled)).toBe(true);
+		expect(body.textContent).toContain("set by E-ink display");
 	});
 
 	it("holds five rows: theme, font and size, spacing, layout, more settings", async () => {
@@ -226,6 +335,27 @@ describe("AppearancePopover", () => {
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
 	});
 
+	it("opens a page book's Page order from More page options and comes back there (LESE-284)", async () => {
+		const body = await mount({
+			hasTextRows: false,
+			pageOptions: <div data-appearance-row="rotation" />,
+			pageOrder: {
+				label: "Page order",
+				summary: "",
+				rows: <div data-appearance-row="direction" />,
+			},
+		});
+		await click(buttonByText(body, "More page options"));
+		expect(body.querySelector('[data-appearance-row="direction"]')).toBeNull();
+		await click(buttonByText(body, "Page order"));
+		const order = body.querySelector('[data-testid="appearance-page-order"]');
+		expect(order?.querySelector('[data-appearance-row="direction"]')).not.toBeNull();
+		const back = body.querySelector<HTMLElement>('[data-testid="appearance-page-order"] button');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-page-options"]')).not.toBeNull();
+	});
+
 	it("picks a font from the font list and returns to the rows", async () => {
 		const body = await mount();
 		const fontButton = body.querySelector<HTMLElement>('[aria-label^="Font: "]');
@@ -238,6 +368,60 @@ describe("AppearancePopover", () => {
 		await click(serif);
 		expect(appearance.setFontFamily).toHaveBeenCalledTimes(1);
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("offers Remove on an added font only and Add font at row size (LESE-416.3)", async () => {
+		const choices = appearance.fontChoices;
+		appearance.fontChoices = [
+			...choices,
+			{
+				value: "font:abc",
+				label: "My Font",
+				name: "My Font",
+				stack: '"LF Custom abc", sans-serif',
+			},
+		];
+		try {
+			const body = await mount();
+			const fontButton = body.querySelector<HTMLElement>('[aria-label^="Font: "]');
+			if (!fontButton) throw new Error("no font button");
+			await click(fontButton);
+			const list = body.querySelector('[data-testid="appearance-fonts"]');
+			const removes = [...(list?.querySelectorAll("[aria-label^='Remove ']") ?? [])];
+			expect(removes.map((b) => b.getAttribute("aria-label"))).toEqual(["Remove My Font"]);
+			const add = [...(list?.querySelectorAll("button") ?? [])].find(
+				(b) => b.textContent === "Add font",
+			);
+			expect(add?.querySelector("span")?.className).toContain("text-sm");
+		} finally {
+			appearance.fontChoices = choices;
+		}
+	});
+
+	it("shows a long added font name whole, in its row and in the font list (LESE-416.3)", async () => {
+		const name = "Adwaita Sans Extended Condensed Display";
+		const custom = { value: "font:long", label: name, name, stack: '"LF Custom long", sans-serif' };
+		const { font, fontFamily, fontChoices } = appearance;
+		Object.assign(appearance, {
+			font: custom,
+			fontFamily: custom.value,
+			fontChoices: [...fontChoices, custom],
+		});
+		try {
+			const body = await mount();
+			const fontButton = body.querySelector<HTMLElement>(`[aria-label="Font: ${name}"]`);
+			if (!fontButton) throw new Error("no font button");
+			const label = [...fontButton.querySelectorAll("span")].find((s) => s.textContent === name);
+			expect(label?.className).toContain("break-words");
+			expect(label?.className).not.toContain("truncate");
+			await click(fontButton);
+			const row = body.querySelector(`[data-testid="appearance-fonts"] [aria-label="${name}"]`);
+			const listed = [...(row?.querySelectorAll("span") ?? [])].find((s) => s.textContent === name);
+			expect(listed?.className).toContain("break-words");
+			expect(listed?.className).not.toContain("truncate");
+		} finally {
+			Object.assign(appearance, { font, fontFamily, fontChoices });
+		}
 	});
 
 	it("below 600 px keeps the Scroll/Page switch and offers no Columns or Text width (LESE-296)", async () => {

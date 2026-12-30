@@ -13,7 +13,7 @@ const EXPANDED_ROW = "h-12 gap-3 rounded-lg px-2 hover:bg-sidebar-foreground/5";
 const COLLAPSED_ROW = "h-11 w-16 justify-center hover:bg-sidebar-foreground/5";
 
 /**
- * The own avatar at the top of the sidebar footer: opens the own profile, or Cloud sync
+ * The own avatar at the top of the sidebar footer: opens the own profile, or Lesefluss cloud
  * to sign in. Builds without a sync server have no accounts, so it renders nothing.
  */
 export function SidebarProfile({ isCollapsed }: { isCollapsed: boolean }) {

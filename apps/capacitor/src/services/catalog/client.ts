@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { webNovelCoverProvider } from "@lesefluss/core";
 
 export const CATALOG_URL = (
 	import.meta.env.VITE_CATALOG_URL ?? "https://catalog.lesefluss.app"
@@ -7,20 +8,22 @@ export const CATALOG_URL = (
 export const CATALOG_ENABLED = !!CATALOG_URL;
 
 /**
- * Wrap an upstream image URL through the catalog `/proxy/image` endpoint on web
- * builds, where the strict CSP allows `img-src` only for `self` and the catalog
- * origin. Native WebView loads remote images directly with no CSP enforcement,
- * so we return the URL unchanged there to skip the extra hop.
+ * Where an upstream image loads from. A web-novel cover comes from the catalog's
+ * cover cache on every platform, so it loads once from the provider and survives
+ * a slow or blocking provider. Any other image goes through the catalog
+ * `/proxy/image` endpoint on web builds, where the strict CSP allows `img-src`
+ * only for `self` and the catalog origin; native WebView loads it directly.
  *
  * Pass-through cases (no proxy needed): empty/null, `data:` URIs, `blob:` URIs,
  * and any URL already pointed at the catalog origin.
  */
 export function proxyImageUrl(url: string | null | undefined): string | null {
 	if (!url) return null;
-	if (Capacitor.isNativePlatform()) return url;
 	if (url.startsWith("data:") || url.startsWith("blob:")) return url;
-	if (CATALOG_URL && url.startsWith(CATALOG_URL)) return url;
-	if (!CATALOG_URL) return url;
+	if (!CATALOG_URL || url.startsWith(CATALOG_URL)) return url;
+	const provider = webNovelCoverProvider(url);
+	if (provider) return `${CATALOG_URL}/covers/web/${provider}?url=${encodeURIComponent(url)}`;
+	if (Capacitor.isNativePlatform()) return url;
 	return `${CATALOG_URL}/proxy/image?url=${encodeURIComponent(url)}`;
 }
 

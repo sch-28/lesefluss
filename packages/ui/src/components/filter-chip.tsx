@@ -12,10 +12,11 @@ import {
 } from "./dropdown-menu";
 import { SELECTED_TINT } from "./segmented-control";
 
+/** `chip` and `chip-selected` are the hooks for the themes that draw an edge on unselected chips. */
 export const CHIP_BASE =
-	"inline-flex h-11 shrink-0 items-center gap-2 rounded-full [&_svg:not([class*='size-'])]:size-4 bg-muted px-4 font-medium text-foreground text-sm outline-none transition-colors hover:bg-muted/70 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+	"chip inline-flex h-11 shrink-0 items-center gap-2 rounded-full [&_svg:not([class*='size-'])]:size-4 bg-muted px-4 font-medium text-foreground text-sm outline-none transition-colors hover:bg-muted/70 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
 
-export const CHIP_SELECTED = `${SELECTED_TINT} hover:bg-[color-mix(in_oklab,var(--primary)_22%,transparent)]`;
+export const CHIP_SELECTED = `chip-selected ${SELECTED_TINT} hover:bg-[color-mix(in_oklab,var(--primary)_22%,transparent)]`;
 
 /**
  * The one chip: a 44px pill, tinted when selected. A 0 count is never shown.
@@ -24,6 +25,7 @@ export const CHIP_SELECTED = `${SELECTED_TINT} hover:bg-[color-mix(in_oklab,var(
 export function FilterChip({
 	selected,
 	count,
+	isCountCapped = false,
 	action = false,
 	className,
 	children,
@@ -31,6 +33,8 @@ export function FilterChip({
 }: Omit<React.ComponentProps<"button">, "type"> & {
 	selected: boolean;
 	count?: number;
+	/** The count is a cap: at least that many. */
+	isCountCapped?: boolean;
 	action?: boolean;
 }) {
 	return (
@@ -43,7 +47,10 @@ export function FilterChip({
 		>
 			{children}
 			{count !== undefined && count > 0 && (
-				<span className="text-muted-foreground text-xs tabular-nums">{formatCount(count)}</span>
+				<span className="text-muted-foreground text-xs tabular-nums">
+					{formatCount(count)}
+					{isCountCapped && "+"}
+				</span>
 			)}
 		</button>
 	);
@@ -85,7 +92,7 @@ export function FilterMenuChip<T extends string>({
 						type="button"
 						className={cn(
 							CHIP_BASE,
-							"min-w-0 gap-1",
+							"min-w-0 shrink gap-1",
 							isActive && CHIP_SELECTED,
 							isActive && onClear && "rounded-r-none pr-2",
 						)}
@@ -98,7 +105,7 @@ export function FilterMenuChip<T extends string>({
 						}}
 					>
 						<span className="min-w-0 truncate">{label}</span>
-						<ChevronDown />
+						<ChevronDown className="shrink-0" />
 					</button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start" className="max-h-80 min-w-48 overflow-y-auto">

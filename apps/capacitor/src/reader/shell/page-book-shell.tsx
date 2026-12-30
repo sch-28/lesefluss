@@ -3,7 +3,6 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
-import { createPageZoom } from "../pages/page-zoom-store";
 import { usePageEnd } from "./collection-next";
 import { FilePages } from "./file-pages";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -14,21 +13,29 @@ import { PageChrome } from "./page-chrome";
 import { usePageDiscussion } from "./page-discussion";
 import { LoadingHeader } from "./reader-opening";
 import { useBookFile } from "./use-book-file";
+import { useBookZoom } from "./use-book-zoom";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
+import { type JumpRequest, useJumpStart } from "./use-jump-start";
 import { useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
 import { useSessionPause } from "./use-session-pause";
 
+type Props = { book: Book; filePath: string | null; jumpRequest?: JumpRequest };
+
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device or in reach in the user's storage. */
-export function PageBookShell({ book, filePath }: { book: Book; filePath: string | null }) {
+export function PageBookShell({ book, filePath, jumpRequest }: Props) {
 	const file = useBookFile(book, filePath);
-	const session = useHeldSession(`${book.id}:${book.contentRev}:pages`, book, () => ({
-		pages: () => pageSourceFor(book),
-	}));
+	const session = useHeldSession(
+		`${book.id}:${book.contentRev}:${book.wordCount}:pages`,
+		book,
+		() => ({
+			pages: () => pageSourceFor(book),
+		}),
+	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
-	const zoom = useMemo(createPageZoom, []);
+	const zoom = useBookZoom(book.id);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
 	const { isScroll, spreads, spread, isLayoutKnown } = layout;
@@ -59,10 +66,11 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 			setView(null);
 		};
 	}, [controller, positions, isScroll, pastEnd, isLayoutKnown]);
+	useJumpStart(jumpRequest, view?.api.goToWord ?? null);
 	if (!session || !outline || !isLayoutKnown)
 		return (
 			<>
-				<LoadingHeader book={book} />
+				<LoadingHeader book={book} hasComment={!!discussion.header} />
 				<ReaderAnnouncer />
 			</>
 		);
@@ -84,7 +92,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				direction={isScroll ? "ltr" : direction}
 				spread={spread}
 				spreadWidthPx={layout.spreadWidthPx}
-				pageComment={file.pages ? discussion.header : null}
+				pageComment={discussion.header && { ...discussion.header, isReady: !!file.pages }}
 				isScroll={isScroll}
 				pause={pause}
 			>

@@ -30,7 +30,7 @@ export function RsvpWordStage({
 	return (
 		<button
 			type="button"
-			className={cn("rsvp-preview-card", `reader-theme-${theme}`, className)}
+			className={cn("rsvp-preview-card", className)}
 			style={
 				{
 					"--rsvp-focal-color": focalLetterColorFor(settings.focalLetterColor, theme),

@@ -24,7 +24,7 @@ The set of books on a given surface. The app has a library (in its local SQLite 
 - **Collection display**: how a collection shows in the library: as a *shelf* (the default for every collection, auto-formed ones too) or as one *card* that opens its collection page while its books leave the library list (they stay in search, shelves and other cards). Card is only ever the reader's choice. _Avoid_: hidden.
 - **Series collection**: an ordered collection with a series key. It forms by itself once two books name the same series in their files, or when the reader makes a new series. Later books of that series join it, unless the reader took the book out of it (a dismissal, which no import or sync undoes). Group by Series and the #N cover badge read only series collections.
 - **Collection entry**: a place in a collection for a book the library does not have (`collection_entries`); "missing entry" in the UI. It has a title, the book's own series, number and volume (`bookSeriesName`, `bookSeriesNumber`, `bookSeriesVolume`), an optional file fingerprint, and its place (#N or position) as a membership has. When a matching book is in the library (same file fingerprint, else same series and number, and the same volume where both name one), it takes the entry's place once and the entry becomes a tombstone that names the book. Synced and kept in backups. _Avoid_: placeholder, missing book.
-- **Reading list**: a ComicRack `.cbl` file naming issues by series, number and volume in a reading order. Importing one makes a new ordered collection with one collection entry per issue; issues the library has take their place at once, the rest link up when they arrive or when a book is put in that series with that number, however it got its series (its file or Edit).
+- **Reading list**: issues by series, number and volume in a reading order: a ComicRack `.cbl` file, pasted lines ("Avengers Vol. 5 #1-3", "Infinity (Event)"), or a reading-order page from an allowlisted site, which the server fetches for a signed-in user. Every source shows a preview first, naming the lines that are not issues; importing one makes a new ordered collection with one collection entry per issue; issues the library has take their place at once, the rest link up when they arrive or when a book is put in that series with that number, however it got its series (its file or Edit).
 - **Smart shelf**: a saved library filter and search shown as a shelf with a live count. Three built-ins (Reading, Finished, Unrated) are not stored; the reader's own shelves sync.
 - **Shelf view**: a collection's or smart shelf's own group-by and table columns, stored on it and synced, so opening it restores how it was arranged.
 - **Selection**: a set of books picked for one bulk action. It survives filter and search changes, so it can be built across several views; *Select all N* adds every book in the current view, rendered or not.
@@ -83,6 +83,20 @@ Shown to users as **Listen**.
 
 The phone's own speech engine reading the book out loud, from the current [position](#position) on (Android only, free and offline once a voice is downloaded). The original text is spoken, sentence by sentence, not the word index's folded tokens. While it is on, the voice owns the position: the reader saves the spoken word, follows it on screen, and a [listen session](#session) records the time. Scrolling or turning a page stops following without stopping the voice ("Back to voice" / "Listen from here"); tapping a word or jumping moves the voice there. After an interruption (a call, a navigation prompt, a Bluetooth disconnect) it resumes a few words back. In RSVP the voice paces the words. Leaving the reader stops it. Speed is set in words per minute, like everything else; the app learns each voice's pace to hit it. Voice, speed, pitch and rewind are device-local settings.
 
+### Ambience
+
+Shown to users as **Ambient sound**.
+
+Background sounds under an open book: looping sounds and piano pieces. It plays while a book is open in the foreground, or, from a tap, while its settings page is, and keeps silent under [read aloud](#read-aloud), playing or paused, under a session pause and at master volume 0. On Android, unplugged headphones or a lost Bluetooth output stop it as Stop does. Started or stopped stays on the device, and so does whether a mix left on starts by itself with a book (it fades in then) or waits for a tap; what plays is the *mix*, which syncs with the settings. A mix that arrives from another device while one plays waits for the next book or Start.
+
+- **Mix**: the layers that play, each with its own volume, and the master volume over all of them. There is one current mix. Adding a sound or picking a mix while ambience is stopped starts it (piano that joins by its download starts only an empty mix, and only on the page it was asked for); an empty mix cannot be started.
+- **Layer**: one sound in a mix: a recorded loop, a generated noise or the piano. The UI says "sound". A layer id this version does not know is kept in the mix and plays nothing.
+- **Master volume**: shown as "Volume".
+- **Starter mix**: a mix the app ships with. Picking one replaces the other layers and keeps the piano and the master volume; it shows as selected only while the mix holds exactly its sounds, at any master volume.
+- **Piano**: one layer that plays short classical pieces one after another. The pieces are downloaded on demand and kept on the device, and Piano joins the mix with the first one; a mix with Piano stays as it is on a device without them, and the other sounds play.
+- **Withdrawn piece**: a piano piece the catalog no longer offers; the app deletes it from the device the next time it asks.
+- **Saved mix**: a mix the reader named and kept. Picking one restores it exactly, with or without the piano and with its master volume; it can be updated with the current sounds. Each is its own synced row, so mixes saved on two devices both stay.
+
 ### Browse mode
 
 A reader state for looking around without moving the [position](#position). It starts on a jump that only previews (contents, search, a link, the scrub bar) or on a manual scroll too fast to be reading. The *anchor* is the position at entry. While browsing, nothing is persisted (no DB, sync or device write) and the [session](#session) is paused; in Scroll a row under the header shows it, in Page view the header's title and a row on the bottom bar. Back returns to the anchor; "Read here" makes the current spot the position and, if it moved, starts a new session. A device position update moves the anchor, not the view. Reading on at the browsed spot (three forward reading-paced settles over a minute) saves it and ends browse. Leaving the book while browsing asks first: Save this place, Keep N% (the anchor), or Stay in the book; a background or kill asks nothing and keeps the anchor. RSVP never browses: its saves always land, and switching to it reads from the browsed spot. The full rules are §17 of `docs/reader-position-design/part-3.md` (I12, I17).
@@ -113,6 +127,10 @@ A one-minute measurement in two rounds, offered in onboarding and from the Speed
 ### Bookmark
 
 A named [word position](#word-position) in one book (a page position, read as Page N of M, in a [page book](#page-book)) (`bookmarks`, label optional). It syncs with sync on, not behind the highlights or stats toggles. A delete is sticky: the server keeps the tombstone (until an admin purges tombstones, once every device has pulled) and no later push revives it, a server tombstone removes the local row whatever its stamp, and a local delete beats a live server row until it is pushed. Deleting a book or a serial takes its bookmarks along, on the server too for clients that send none. Delete reading stats keeps them.
+
+### Drawing
+
+One shape drawn on one page of a [page book](#page-book) or PDF: a pen or marker stroke, a rectangle, circle or arrow, or a typed note, in unrotated page units 0..10000, kept beside the file, which never changes. The UI calls a drawn one a "drawing" and a typed one a "note" (the Note tool, "2 drawings, 1 note", Delete drawing, Delete note), and "drawings" for all of them together (the Drawings tab, Hide drawings); a note on selected PDF text is a highlight's note and belongs to the highlight. Code and storage keep the older name `page_marks` / `PageMark` / `marks`, and the tools `highlighter` (Marker in the UI) and `ellipse` (Circle). The colours are black, red, blue, green, yellow and pink, blue until the reader picks one; a colour this version does not know (from a later release) is kept as it is and shown grey. On a page shown dark, black is drawn light and the Marker lightens the paper instead of darkening it. With a drawing picked in Select, a colour or width changes that drawing. Turning pages from the drawing tools or the keyboard is the reader's own turn and saves the [position](#position); strokes, taps and swipes while drawing never do. Undo and redo reach drawings on every page drawn on since drawing began; one that changes a page not in view names that page and never turns to it. The Marker draws freehand; a highlight ([anchor](#highlight-anchor)) marks a PDF's text and is a different thing. Hiding drawings is a page option, so it applies on all the reader's devices. _Avoid_: page mark, mark, annotation, text box (in UI copy). Deleting a page in the Drawings tab deletes each drawing and note on it; as a delete is final, Undo, there and in the drawing tools, brings them back as new rows with new ids. One row per drawing. It syncs with sync on to clients with both `page-marks:v1` and `page-books:v1`, through its own delta route (`/api/sync/page-marks`): a device pushes only marks changed since the server took them (`pushed_at`) and pulls only what changed since its last pull. The later change to a mark wins, a delete is final on the server and on every device, and a mark past the per-page, per-book or size limits is dropped. A backup carries the live marks in `data/pageMarks.json`; a backup without it restores without marks.
 
 ### Finished
 
@@ -146,7 +164,8 @@ The mode can be switched at any time. A switch, or a new target date or daily pe
 A user's unique, human-readable social identity, shown as `@handle`. 3 to 20 characters from
 `[a-z0-9_]`, stored lowercase, unique case-insensitively (the `social_handle` primary key). A user
 without a handle is invisible to every other user and cannot use social features. Handles are not
-searchable and appear in no URL; people connect only through invite links and in-app requests.
+searchable and appear in no URL; people connect only through invite links and in-app requests,
+including one sent to an exact handle the sender already knows.
 Changeable once every 30 days. A released handle (change, account deletion, admin reset) is held for
 90 days, during which only the previous owner may reclaim it, and not even they after an admin reset.
 
@@ -162,7 +181,10 @@ A user's server-side setting for everything beyond the [identity card](#identity
 (default: bio and profile sections visible only to the owner) or `friends` (accepted friends see the
 bio and the sections whose per-section toggle is on: currently reading, finished books, reading
 stats, shared highlights, [milestones](#milestone)). There is no public level. A section is shown only if both the visibility
-and its toggle allow it; milestones also need the reading stats toggle.
+and its toggle allow it; milestones also need the reading stats toggle. Reading stats show friends only the
+*selected stats* (any of books finished, words read, reading time, reading speed, current streak; books and words by
+default) for *this year* or *all time*, counted on the server in the owner's stored time zone; selecting none is
+the reading stats toggle off.
 
 ### Friend
 
@@ -173,8 +195,9 @@ gate; there is no follow relationship and no public friend list.
 
 ### Friend request
 
-A pending ask from one user to another, sent only to a co-participant of a shared active buddy
-read. Expires 30 days after it was sent. Declining is silent: the sender keeps seeing "pending"
+A pending ask from one user to another, sent to a co-participant of a shared active buddy read or
+to an exact handle the sender typed (no search, no suggestions; an unknown, blocked or banned handle
+reads as "No one with that handle"). Both ways share one rate limit. Expires 30 days after it was sent. Declining is silent: the sender keeps seeing "pending"
 until expiry and a repeat request within 90 days of the decline is accepted but never shown to the
 addressee. Mutual requests become a friendship without an accept.
 
@@ -190,8 +213,8 @@ share stay with their recipient.
 A user's single personal URL (`/invite/<token>`) that anyone can open to become their friend.
 Multi-use, expires after 14 days, revocable, and replaced whenever a new one is created. Opening it
 shows only the owner's [identity card](#identity-card); confirming creates an accepted friendship
-at once, because the owner consented by handing the link out. It is the only way to reach a user
-outside a shared buddy read: there is no search and no directory.
+at once, because the owner consented by handing the link out. Besides a request to an exact handle,
+it is the only way to reach a user outside a shared buddy read: there is no search and no directory.
 
 ### Inbox
 
@@ -246,6 +269,12 @@ An image of a sitting, a finished book or the Speed tab's year (cover, title, te
 owner's @handle unless toggled off), in Story or Square format, handed to the device's share sheet
 or downloaded on the web. Not a [Share](#share): nothing is offered to a friend.
 
+### Card period
+
+The window a stats share card counts: *this month*, *this year* or *all time*, from local midnight on the
+first day in the device's own time zone. Card periods are the device's, independent of the profile's
+selected-stats period and its stored time zone.
+
 ### Milestone
 
 A tier a reader has reached in words read, hours read, books finished, day streak or best RSVP
@@ -293,12 +322,19 @@ It ends when either leaves it, the share ends, the two are no longer friends, or
 
 ### Shared highlight
 
-A reader's own highlight made visible to others. In a buddy read it is a reference to the
-author's highlight (`buddy_read_shared_highlight`), shared one by one or all at once with the
-per-read "share all my highlights" setting, and always shown with its note. Edits and deletes of
-the highlight through sync show up there; unsharing removes it and its reactions. A takedown
-removes the share, never the highlight, and bars sharing it again. Profile sections (TASK-61)
-use the same term.
+A reader's own synced highlight made visible to others, always as a reference, never a copy:
+edits and deletes of the highlight through sync show up wherever it is shared, and a takedown
+removes the share, never the highlight. Two places use it:
+
+- **In a buddy read** (`buddy_read_shared_highlight`): shared one by one or all at once with the
+  per-read "share all my highlights" setting, uncapped, always shown with its note, seen only by
+  the read's group. Unsharing removes it and its reactions; a takedown bars sharing it again.
+- **On the profile** (`social_profile_highlight`): shared one at a time, at most 20 per book and
+  300 characters of text, the note only when the reader includes it, optionally marked as a
+  spoiler. Friends see it in the profile's highlights section and, with the feed on, as a
+  `highlight` [feed event](#feed-event) (only for clients that ask with `?include=highlight`).
+  Hidden while its book is hidden from the profile; gone when the highlight or its book is
+  deleted, on Clear cloud data and on account deletion. Not for articles imported from the web.
 
 ### Activity feed
 
@@ -438,7 +474,7 @@ clears it. See ADR-0006.
 ### Book-format importer
 
 The importer that writes [book markup](#book-markup) and an import report beside the canonical
-text, for EPUB, TXT, Markdown, HTML and PDF files and for articles fetched by URL
+text, for EPUB, FB2, DOCX, MOBI/AZW3, TXT, Markdown, HTML and PDF files and for articles fetched by URL
 (`BookFormatOptions` in `@lesefluss/book-import`). An EPUB section is styled in a sandboxed frame,
 so class-only styling survives; a section the styled pass fails on keeps its text as plain
 paragraphs. Every file and URL import in the app runs it; only pasted text goes through the legacy
@@ -492,12 +528,69 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 
 ## Storage
 
+### Lesefluss cloud
+
+The account's own storage on the Lesefluss server: synced books, progress and settings, and the
+files kept there (Settings → Lesefluss cloud, its **Space** section). The one name for it in every
+screen, doc and message. _Avoid_: Cloud sync, Cloud storage, Synced files, cloud account. Its file
+list is **Book files** (each with Remove, which keeps the file on the devices that have it) and
+**Originals** (below).
+
 ### Connection
 
 A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
 display host) syncs; the address and keys live only in the device's secure store, so another
-device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
-with GET and HEAD.
+device shows it as "not connected here" until set up there. Lesefluss reads a connection with GET
+and HEAD; an S3 connection whose key may write can also store books (put, multipart upload and
+delete of one object, signed for a key under the connection's own bucket and folder). OPDS and
+shared connections are never written to.
+
+### Storing test
+
+**Test storing books** in a connection's ⋯ menu, the one name wherever the UI asks for it: the on-demand check whether an S3 connection can store books: it puts `.lesefluss-write-test` in
+the connection's folder and deletes it again. The result is one of can store books here, can store
+but not remove, or read only, and is kept on this device only; saving or forgetting the connection
+resets it to untested.
+
+### Place
+
+Where a book's own file is stored: this device, Lesefluss cloud, or an S3 connection and a path
+in it (`sourceConnectorId` + `sourcePath`), shown as **Original file** in Book details (`storedPlaceOf`).
+A friend's copy and a text without a file have none. **Move** writes the file to the new place,
+checks its fingerprint there, re-points the book and only then frees the old copy, so a failed or
+cut-off move leaves the old place as the truth. A move is refused before it starts when a friend
+who reads the book's file could not reach the new place.
+
+### Place revision
+
+`placeUpdatedAt` (server `place_updated_at`): the time a book's place last moved. The server takes
+a pushed place, a cleared one included, only with a newer revision; a push without one keeps the
+stored place. A client sends the revision only to a server that has the `place-moves` capability;
+it remembers that across restarts, so a push before the first pull still sends it.
+
+### Pending removal
+
+An old copy a move frees later, kept on this device: the Lesefluss cloud copy always, the device
+file only when not kept, a file in a connection only when the user ticked it. It runs only once
+the server's push answer lists the book as placed (`placedBookIds`: it kept the pushed place, not
+another device's newer one); a server that lists none frees nothing. A file another live book
+still reads stays. A
+**pending leave** is the same for a move out of a connection into Lesefluss cloud: the place is
+cleared once the cloud holds the file.
+
+### Originals
+
+A text book's kept original (EPUB, PDF, Markdown, HTML, FB2, DOCX, MOBI, AZW3) sent to Lesefluss cloud unasked on import.
+It is a lower tier inside the content quota (`yields`): it never takes space text, images or a page
+book's file need, and is freed first when they need room. Settings → Lesefluss cloud shows its total
+with Remove all. _Avoid_: Original files.
+Moving it to the cloud on purpose makes it full tier.
+
+### Default place
+
+**New books go to** (Settings → Your storage): where a book imported from a file on this device is
+moved after import, on this device only. A refused move leaves the book on this device with the
+reason on its row; a removed or read-only connection falls back to this device.
 
 ### Connect another device
 
@@ -527,12 +620,15 @@ A page book imported from a connection without a copy on the device: the reader 
 file's parts by range as pages need them (`services/connectors/streamed-book.ts`), or page by page
 from an OPDS catalog that offers page streaming. The book keeps its connection id, its path in
 the storage and its fingerprint; on a device without the connection it reads as "not connected
-here".
+here". A file replaced at the same path is taken on when the book is opened, or when its watched
+folder is checked and the storage lists file sizes (`services/connectors/replaced-file.ts`): the book
+counts the new file's pages and keeps its [position](#position), clamped to the last page; its
+[drawings](#drawing) stay on their page numbers.
 
 ### Keep offline
 
-A streamed book's whole file downloaded once and attached to the book like a picked file, on
-this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
+A streamed book's whole file, or a text book's original from a connection, downloaded once and
+kept on this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
 pages for a book without one. Turning it off drops the device copy; the file in the user's
 storage is never touched either way.
 
@@ -540,7 +636,8 @@ storage is never touched either way.
 
 A collection tied to a folder in a connection (`source_connector_id`, `source_path`, `watched`).
 Each device with the connection lists the folder and imports what is new; a path or a
-fingerprint already in the library is skipped. The pair syncs and is kept in backups, never a
+fingerprint already in the library is skipped, and a [streamed book](#streamed-book) whose file was
+replaced takes the new one on. The pair syncs and is kept in backups, never a
 key.
 
 ### Chunked column

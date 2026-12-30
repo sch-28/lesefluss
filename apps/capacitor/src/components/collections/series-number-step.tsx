@@ -64,23 +64,25 @@ export const SeriesNumberStep: React.FC<Props> = ({
 	const duplicates = duplicateNumbers(numbers, members);
 	const labels: Record<NumberingMode, string> = {
 		append: highest > 0 ? `After ${formatSeriesNumber(highest)}` : "In view order",
-		fromOne: `Number 1..${books.length}`,
-		clear: "Clear #N",
+		fromOne: `Number 1 to ${books.length}`,
+		clear: "No number",
 	};
 
 	return (
 		<div className="flex min-h-0 flex-col" data-testid="series-number-step">
-			<div className="px-4 pt-0 pb-3">
-				<SegmentedControl
-					aria-label="Numbering"
-					value={mode}
-					onValueChange={(m) => {
-						setMode(m);
-						setTyped(new Map());
-					}}
-					options={MODES.map((m) => ({ value: m, label: labels[m] }))}
-				/>
-			</div>
+			{books.length > 1 && (
+				<div className="px-4 pt-0 pb-3">
+					<SegmentedControl
+						aria-label="Numbering"
+						value={mode}
+						onValueChange={(m) => {
+							setMode(m);
+							setTyped(new Map());
+						}}
+						options={MODES.map((m) => ({ value: m, label: labels[m] }))}
+					/>
+				</div>
+			)}
 			<ol className="m-0 max-h-[45vh] list-none overflow-y-auto px-4 pb-2" aria-label={name}>
 				{books.map((book) => {
 					const index = numbers.get(book.id) ?? null;

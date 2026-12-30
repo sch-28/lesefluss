@@ -59,8 +59,9 @@ describe("the reader's first paint (LESE-370)", () => {
 		expect(view.container.querySelector("h1")?.textContent).toBe("Fantastic Four");
 		expect(buttons()).toEqual([
 			{ name: "Back", disabled: false },
-			{ name: "Appearance", disabled: true },
+			{ name: "Contents and annotations", disabled: true },
 			{ name: "Switch to RSVP reader", disabled: true },
+			{ name: "Appearance", disabled: true },
 			{ name: "More", disabled: true },
 		]);
 		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).not.toBeNull();
@@ -71,26 +72,86 @@ describe("the reader's first paint (LESE-370)", () => {
 		view = await render(<ReaderOpening book={textBook} />);
 		expect(buttons().map((b) => b.name)).toEqual([
 			"Back",
-			"Appearance",
+			"Ambient sound",
+			"Search in book",
 			"Listen",
-			"Switch to RSVP reader",
 			"Bookmark",
+			"Contents and annotations",
+			"Switch to RSVP reader",
+			"Appearance",
 			"More",
 		]);
 	});
 
-	it("holds a page book's bookmark slot and leaves the loader to its pages", async () => {
+	it("holds a page book's Draw and Contents slots and leaves the loader to its pages", async () => {
 		view = await render(<ReaderOpening book={pageBook} />);
-		expect(buttons().map((b) => b.name)).toEqual(["Back", "Appearance", "Bookmark", "More"]);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Contents and annotations",
+			"Draw on pages",
+			"Appearance",
+			"More",
+		]);
 		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
+	});
+
+	it("holds a page book's ambient sound at a wide row", async () => {
+		headerWidth = 1200;
+		view = await render(<ReaderOpening book={pageBook} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Ambient sound",
+			"Bookmark",
+			"Contents and annotations",
+			"Draw on pages",
+			"Appearance",
+			"More",
+		]);
+	});
+
+	it("holds a PDF opening as pages like a page book, its row known or not (LESE-440.1)", async () => {
+		for (const book of [textBook, undefined]) {
+			view = await render(<ReaderOpening book={book} isPdfPages />);
+			expect(buttons().map((b) => b.name)).toEqual([
+				"Back",
+				"Contents and annotations",
+				"Draw on pages",
+				"Appearance",
+				"More",
+			]);
+			expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
+			view.unmount();
+			view = undefined;
+		}
+	});
+
+	it("holds a serial's chapter arrows and folds for them, as the loaded header does (LESE-440.1)", async () => {
+		const serial = { ...textBook, seriesId: "s" } as Book;
+		// Room for five icons beside a title, three of them once the arrows are in.
+		headerWidth = 480;
+		view = await render(<ReaderOpening book={serial} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Previous chapter",
+			"Next chapter",
+			"Contents and annotations",
+			"Switch to RSVP reader",
+			"Appearance",
+			"More",
+		]);
+		expect(buttons().every((b) => b.disabled || b.name === "Back")).toBe(true);
+		view.unmount();
+		view = await render(<ReaderOpening book={textBook} />);
+		expect(buttons().map((b) => b.name)).toContain("Bookmark");
 	});
 
 	it("has the full row before the book row is known", async () => {
 		view = await render(<ReaderOpening book={undefined} />);
 		expect(buttons().map((b) => b.name)).toEqual([
 			"Back",
-			"Appearance",
+			"Contents and annotations",
 			"Switch to RSVP reader",
+			"Appearance",
 			"More",
 		]);
 	});

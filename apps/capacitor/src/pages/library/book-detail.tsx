@@ -36,7 +36,6 @@ import { catalogKeys } from "../../services/catalog/query-keys";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
 import { useCloudStorage, useSyncedFiles } from "../../services/db/hooks/use-cloud-storage";
-import { queries } from "../../services/db/queries";
 import { hasWords, isPageBook } from "../../services/page-books";
 import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import { finishedCardData } from "../../services/share-card/card-data";
@@ -70,12 +69,11 @@ import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
 import { pagesFact } from "./card-fields";
 import { CopyPlaceRow } from "./copy-place-row";
-import { FileLocationRow } from "./file-location-row";
-import { FileSyncRow } from "./file-sync-row";
 import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
 import { isReadFromStorage, StorageReadNote, useStorageReadBlocker } from "./storage-read-note";
+import { StoredInRow } from "./stored-in-row";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
 import { useAuthorSeriesSuggestion } from "./use-book-series";
@@ -92,14 +90,11 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 
 	const { data: book, isPending } = queryHooks.useBook(id);
 	const { data: content } = queryHooks.useBookContent(id);
+	const { data: customCover } = queryHooks.useBookCustomCover(id);
 	const { chapters, isResolved: areChaptersResolved } = useBookChapters(id);
 	const { data: allBooks } = queryHooks.useBooks();
 	const { data: speedModel } = queryHooks.useStatsSpeedModel();
-	const { data: highlights = [], isLoading: isHighlightsLoading } = useQuery({
-		queryKey: bookKeys.highlights(id),
-		queryFn: () => queries.getHighlightsByBook(id),
-		enabled: !!id,
-	});
+	const { data: highlights = [], isLoading: isHighlightsLoading } = queryHooks.useHighlights(id);
 
 	const { data: catalogMeta, isPending: isCatalogPending } = useQuery({
 		queryKey: book?.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],
@@ -247,11 +242,8 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		);
 	}
 
-	const cover = content?.coverImage
-		? content.coverImage
-		: book.catalogId
-			? getCoverUrl(book.catalogId)
-			: null;
+	const cover =
+		customCover || content?.coverImage || (book.catalogId ? getCoverUrl(book.catalogId) : null);
 	const externalUrl = book.sourceUrl
 		? book.sourceUrl
 		: book.catalogId
@@ -417,12 +409,13 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			>
 				{isLoggedIn && !isSyncEligible(book) && (
 					<div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
-						Stored on this device only. Too large to sync to the cloud.
+						Stored on this device only. Too large to sync to Lesefluss cloud.
 					</div>
 				)}
 				{isLoggedIn && isNotBackedUp && (
 					<div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
-						Not backed up: not enough cloud storage, so this book stays on this device only.
+						Not backed up: not enough space in Lesefluss cloud, so this book stays on this device
+						only.
 					</div>
 				)}
 				<BookUpgradeCard book={book} />
@@ -450,10 +443,10 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				{canShare && <BookShares bookId={book.id} enabled={!book.seriesId} />}
 				{canBuddyRead && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
 				<BookJourney book={book} />
-				<BookFileCard book={book} />
+				<BookFileCard book={book}>
+					<StoredInRow book={book} isLoggedIn={isLoggedIn && SYNC_ENABLED} />
+				</BookFileCard>
 				<KeepOfflineRow book={book} />
-				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
-				<FileLocationRow book={book} isLoggedIn={isLoggedIn} />
 				<CopyPlaceRow book={book} />
 				<BookChapters
 					chapters={chapters}

@@ -1,6 +1,6 @@
 import { computeSpeedModel } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { finishedCardData, speedCardData } from "../card-data";
+import { finishedCardData, speedCardData, statsCardData } from "../card-data";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -78,5 +78,56 @@ describe("speedCardData", () => {
 		if (card.kind !== "speed") throw new Error("speed card expected");
 		expect(card.tiles.map((t) => t.label)).toEqual(["Read", "Words"]);
 		expect(card.tiles.some((t) => t.value === "0")).toBe(false);
+	});
+});
+
+describe("statsCardData", () => {
+	const base = {
+		stats: ["booksFinished", "wordsRead", "readingTime"] as const,
+		totals: { minutes: 125, words: 31_000, booksFinished: 2 },
+		readingWpm: 280,
+		currentStreakDays: 4,
+		titles: [] as string[],
+		kicker: "Reading · 2026",
+	};
+
+	it("leads with the first chosen stat and keeps the chosen order", () => {
+		const card = statsCardData({ ...base, stats: ["readingTime", "booksFinished"] });
+		if (card?.kind !== "stats") throw new Error("expected a stats card");
+		expect(card.hero?.label).toBe("Books finished");
+		expect(card.tiles).toEqual([{ label: "Time", value: "2h 5m" }]);
+		expect(card.titles).toEqual([]);
+	});
+
+	it("leaves out a stat with nothing to show instead of drawing zero", () => {
+		const card = statsCardData({
+			...base,
+			stats: ["booksFinished", "wordsRead", "readingSpeed", "currentStreak"],
+			totals: { ...base.totals, booksFinished: 0 },
+			readingWpm: null,
+			currentStreakDays: 0,
+		});
+		if (card?.kind !== "stats") throw new Error("expected a stats card");
+		expect(card.hero?.label).toBe("Words read");
+		expect(card.tiles).toEqual([]);
+	});
+
+	it("labels speed as reading speed and carries titles only when given", () => {
+		const card = statsCardData({
+			...base,
+			stats: ["readingSpeed"],
+			titles: ["Morning Star", "The Serial"],
+		});
+		if (card?.kind !== "stats") throw new Error("expected a stats card");
+		expect(card.hero).toEqual({ label: "Reading speed · wpm", value: "280" });
+		expect(card.titles).toEqual(["Morning Star", "The Serial"]);
+	});
+
+	it("is null for a period without reading, or when no chosen stat has a value", () => {
+		expect(
+			statsCardData({ ...base, totals: { minutes: 0, words: 0, booksFinished: 0 } }),
+		).toBeNull();
+		expect(statsCardData({ ...base, stats: [] })).toBeNull();
+		expect(statsCardData({ ...base, stats: ["readingSpeed"], readingWpm: null })).toBeNull();
 	});
 });

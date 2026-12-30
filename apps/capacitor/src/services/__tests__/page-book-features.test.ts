@@ -2,7 +2,7 @@ import { wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { buildLibraryItems } from "../../pages/library/sort-filter";
 import { pageBookmarkRows } from "../../reader/shell/page-bookmark-rows";
-import { pageSpan } from "../../reader/shell/use-page-bookmarks";
+import { pageSpan } from "../../reader/shell/page-span";
 import { makeBook } from "../../test/book-fixture";
 import type { Bookmark } from "../db/schema";
 import { pageCountOf, pageProgressLabel, sourceFormatOf } from "../page-books";
@@ -45,6 +45,11 @@ describe("a page book's names", () => {
 describe("a page book's bookmarks", () => {
 	it("are found anywhere on their page", () => {
 		expect(pageSpan(11)).toEqual({ from: 11_000, to: 11_999 });
+	});
+
+	it("are not listed past the last page of a shorter file", () => {
+		const rows = pageBookmarkRows([mark("a", 1_000), mark("b", 2_000)], [], 2);
+		expect(rows.map((r) => r.word)).toEqual([1_000]);
 	});
 
 	it("are each named by their page and open at it", () => {

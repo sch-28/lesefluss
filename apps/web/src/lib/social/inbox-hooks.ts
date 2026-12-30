@@ -1,4 +1,6 @@
-import { socialHooks } from "./hooks";
+import type { Tx } from "~/db";
+import type { SocialFriendRequest } from "~/db/schema";
+import type { RequestRemovalReason } from "./hooks";
 import {
 	createNotification,
 	deleteNotificationsBetween,
@@ -6,19 +8,23 @@ import {
 	markSubjectRead,
 } from "./inbox";
 
-socialHooks.onRequestCreated.push(async (tx, request) => {
+export async function notifyRequestReceived(tx: Tx, request: SocialFriendRequest): Promise<void> {
 	await createNotification(tx, {
 		recipientId: request.addresseeId,
 		actorId: request.requesterId,
 		type: "friend_request_received",
 		subjectId: request.id,
 	});
-});
+}
 
 // The recipient's own decision stays in their inbox as a read item; a cancel or
 // block leaves nothing to show. Only an accept tells the sender anything, which
 // keeps declines, cancels and blocks silent.
-socialHooks.onRequestRemoved.push(async (tx, request, reason) => {
+export async function settleRequestItems(
+	tx: Tx,
+	request: SocialFriendRequest,
+	reason: RequestRemovalReason,
+): Promise<void> {
 	if (reason === "cancelled" || reason === "blocked") {
 		await deleteNotificationsForSubject(tx, "friend_request_received", request.id);
 		return;
@@ -32,17 +38,21 @@ socialHooks.onRequestRemoved.push(async (tx, request, reason) => {
 			subjectId: request.id,
 		});
 	}
-});
+}
 
-socialHooks.onBlock.push(async (tx, blockerId, blockedId) => {
+export async function clearItemsOnBlock(
+	tx: Tx,
+	blockerId: string,
+	blockedId: string,
+): Promise<void> {
 	await deleteNotificationsBetween(tx, blockerId, blockedId);
-});
+}
 
-socialHooks.onInviteRedeemed.push(async (tx, ownerId, redeemerId) => {
+export async function notifyInviteUsed(tx: Tx, ownerId: string, redeemerId: string): Promise<void> {
 	await createNotification(tx, {
 		recipientId: ownerId,
 		actorId: redeemerId,
 		type: "friend_joined_via_invite",
 		subjectId: redeemerId,
 	});
-});
+}

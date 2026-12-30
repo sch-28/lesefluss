@@ -7,6 +7,7 @@ import {
 	DEFAULT_RSVP_DELIVERED_RATIO,
 	estimateMinutes,
 	isMeasuredPace,
+	measuredReadingSpeed,
 	modeSpeed,
 	rsvpTimeSavedMs,
 	type SpeedRow,
@@ -313,5 +314,25 @@ describe("skimmed sittings in the speed model", () => {
 		expect(model.books.b1?.wpm).toBe(250);
 		expect(model.sittings).toBe(5);
 		expect(speedWindowRows([...steady, skim], "all", NOW)).toHaveLength(5);
+	});
+});
+
+describe("measuredReadingSpeed", () => {
+	it("is the measured pace, RSVP included", () => {
+		const model = computeSpeedModel(
+			[
+				row({ mode: "scroll", wordsRead: 3000, durationMs: 10 * MIN }),
+				row({ mode: "rsvp", wordsRead: 6000, durationMs: 10 * MIN, wpmAvg: 800 }),
+			],
+			{ now: NOW, speedTest: { wpm: 180, takenAt: NOW - DAY } },
+		);
+		expect(measuredReadingSpeed(model)).toBe(model.pace.wpm);
+		expect(measuredReadingSpeed(model)).toBe(450);
+	});
+
+	it("is null while only a speed test or the default stands in", () => {
+		const tested = computeSpeedModel([], { now: NOW, speedTest: { wpm: 310, takenAt: NOW - DAY } });
+		expect(measuredReadingSpeed(tested)).toBeNull();
+		expect(measuredReadingSpeed(computeSpeedModel([], { now: NOW }))).toBeNull();
 	});
 });

@@ -1,9 +1,4 @@
-import {
-	bookStatus,
-	type DeleteAccountRefusal,
-	DeleteAccountRequestSchema,
-	hasWords,
-} from "@lesefluss/core";
+import { bookStatus, type DeleteAccountRefusal, DeleteAccountRequestSchema } from "@lesefluss/core";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { and, count, desc, eq, isNotNull, max, or } from "drizzle-orm";
@@ -17,6 +12,8 @@ import {
 } from "./account-reauth";
 import { auth } from "./auth";
 import { checkLimit } from "./rate-limit";
+import { ownerWordsRead } from "./social/profile-stats";
+import { servedBookCover } from "./social/profile-view";
 
 async function requireSession() {
 	const request = getRequest();
@@ -59,7 +56,7 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 				bookId: syncBooks.bookId,
 				title: syncBooks.title,
 				author: syncBooks.author,
-				coverImage: syncBooks.coverImage,
+				coverImage: servedBookCover,
 				wordPosition: syncBooks.wordPosition,
 				fileSize: syncBooks.fileSize,
 				wordCount: syncBooks.wordCount,
@@ -134,10 +131,8 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 	const lastSynced = candidates.length ? Math.max(...candidates.map((d) => d.getTime())) : null;
 
 	let booksFinished = 0;
-	let wordsRead = 0;
 	for (const b of books) {
 		if (bookStatus({ ...b, wordCount: b.wordCount ?? 0 }) === "finished") booksFinished++;
-		if (b.wordCount && hasWords(b)) wordsRead += b.wordPosition;
 	}
 
 	return {
@@ -146,7 +141,7 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 		glossaryCount: glossaryResult[0]?.count ?? 0,
 		lastSynced,
 		booksFinished,
-		wordsRead,
+		wordsRead: await ownerWordsRead(db, userId, books),
 		books: books.map((b) => ({
 			...b,
 			finishedAt: b.finishedAt?.getTime() ?? null,

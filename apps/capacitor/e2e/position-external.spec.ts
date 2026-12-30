@@ -233,7 +233,11 @@ test("browsing without having moved, the adopt moves only the spot Back returns 
 	// A search hit browses there.
 	await reader.openSearch(page);
 	await page.getByPlaceholder("Search in book\u2026").fill("Paragraph 20 contains");
-	await page.locator("ul li button", { hasText: "Paragraph 20 contains" }).first().click();
+	await page
+		.getByTestId("search-result")
+		.filter({ hasText: "Paragraph 20 contains" })
+		.first()
+		.click();
 	await expect(reader.browseBar(page)).toBeVisible();
 	await reader.wheel(page, 1200);
 	await reader.waitPositionQuiet(page);

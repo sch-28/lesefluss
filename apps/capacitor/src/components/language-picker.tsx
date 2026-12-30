@@ -22,6 +22,14 @@ type Props = {
 	onChange: (code: string | null) => void;
 	/** The language the file declared, offered first. */
 	fileLanguage?: string | null;
+	/** What no language means here, e.g. "Any language". */
+	noneLabel?: string;
+	/** No language is a real choice ("Any language"), drawn like a picked value, not a placeholder. */
+	isNoneAChoice?: boolean;
+	/** What the language is used for. */
+	hint?: string;
+	"aria-label"?: string;
+	className?: string;
 };
 
 function baseCode(tag: string | null | undefined): string | null {
@@ -29,7 +37,17 @@ function baseCode(tag: string | null | undefined): string | null {
 }
 
 /** A sheet on touch, a popover on a wide screen with a mouse, like EntryDialog. */
-export const LanguagePicker: React.FC<Props> = ({ id, value, onChange, fileLanguage }) => {
+export const LanguagePicker: React.FC<Props> = ({
+	id,
+	value,
+	onChange,
+	fileLanguage,
+	noneLabel = "Not set",
+	isNoneAChoice = false,
+	hint = "Used for hyphenation and RSVP",
+	"aria-label": ariaLabel,
+	className,
+}) => {
 	const isDesktop = useDesktopOverlay();
 	const [open, setOpen] = useState(false);
 
@@ -41,14 +59,22 @@ export const LanguagePicker: React.FC<Props> = ({ id, value, onChange, fileLangu
 	const trigger = (
 		<PickerTrigger
 			id={id}
+			aria-label={ariaLabel}
+			className={className}
 			onClick={isDesktop ? undefined : () => setOpen(true)}
-			value={value ? languageOption(value).name : null}
-			placeholder="Not set"
-			trailing={value && <span className="text-muted-foreground text-xs">{value}</span>}
+			value={value ? languageOption(value).name : isNoneAChoice ? noneLabel : null}
+			placeholder={noneLabel}
 		/>
 	);
 
-	const list = <LanguageList value={value} fileLanguage={fileLanguage ?? null} onSelect={select} />;
+	const list = (
+		<LanguageList
+			value={value}
+			fileLanguage={fileLanguage ?? null}
+			noneLabel={noneLabel}
+			onSelect={select}
+		/>
+	);
 
 	if (isDesktop) {
 		return (
@@ -57,7 +83,7 @@ export const LanguagePicker: React.FC<Props> = ({ id, value, onChange, fileLangu
 				<PopoverContent align="start" className="w-80 p-0">
 					<div className="px-3 pt-3">
 						<p className="m-0 font-medium text-sm">Language</p>
-						<p className="m-0 text-muted-foreground text-xs">Used for hyphenation and RSVP</p>
+						<p className="m-0 text-muted-foreground text-xs">{hint}</p>
 					</div>
 					{list}
 				</PopoverContent>
@@ -72,7 +98,7 @@ export const LanguagePicker: React.FC<Props> = ({ id, value, onChange, fileLangu
 				<DrawerContent>
 					<DrawerHeader>
 						<DrawerTitle>Language</DrawerTitle>
-						<DrawerDescription>Used for hyphenation and RSVP</DrawerDescription>
+						<DrawerDescription>{hint}</DrawerDescription>
 					</DrawerHeader>
 					{list}
 				</DrawerContent>
@@ -84,8 +110,9 @@ export const LanguagePicker: React.FC<Props> = ({ id, value, onChange, fileLangu
 const LanguageList: React.FC<{
 	value: string | null;
 	fileLanguage: string | null;
+	noneLabel: string;
 	onSelect: (code: string | null) => void;
-}> = ({ value, fileLanguage, onSelect }) => {
+}> = ({ value, fileLanguage, noneLabel, onSelect }) => {
 	const [query, setQuery] = useState("");
 	const [showAll, setShowAll] = useState(false);
 
@@ -149,7 +176,7 @@ const LanguageList: React.FC<{
 						onClick={() => onSelect(null)}
 						className="rounded-md px-2 py-2 text-left text-muted-foreground text-sm hover:bg-muted"
 					>
-						Not set
+						{noneLabel}
 					</button>
 				)}
 			</div>

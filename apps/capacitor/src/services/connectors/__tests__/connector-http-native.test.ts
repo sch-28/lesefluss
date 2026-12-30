@@ -23,9 +23,23 @@ const plugin = vi.hoisted(() => ({
 			data: btoa("hello"),
 		}),
 	),
+	hashFile: vi.fn(
+		async (_: Record<string, unknown>): Promise<Record<string, unknown>> => ({
+			status: 206,
+			contentRange: "bytes 0-99/100",
+			sha256: "ab".repeat(32),
+			bytesRead: 100,
+			overflow: false,
+		}),
+	),
 	cancelDownload: vi.fn(async (_: { id: string }) => {}),
+	cancelHash: vi.fn(async (_: { id: string }) => {}),
 	discard: vi.fn(async (_: { path: string }) => {}),
-	addListener: vi.fn(async () => ({ remove: async () => {} })),
+	addListener: vi.fn(
+		async (_event: string, _listener: (data: { id: string; bytes: number }) => void) => ({
+			remove: async () => {},
+		}),
+	),
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -33,13 +47,22 @@ vi.mock("@capacitor/core", () => ({
 	registerPlugin: () => plugin,
 }));
 
-import { connectorDownload, connectorReadBytes, connectorRequest } from "../connector-http";
+import {
+	connectorDownload,
+	connectorHashFile,
+	connectorReadBytes,
+	connectorRequest,
+	hashesNatively,
+} from "../connector-http";
 
 beforeEach(() => {
 	plugin.confirmPlainHttp.mockClear();
 	plugin.request.mockClear();
 	plugin.download.mockClear();
 	plugin.cancelDownload.mockClear();
+	plugin.hashFile.mockClear();
+	plugin.cancelHash.mockClear();
+	plugin.addListener.mockClear();
 	plugin.discard.mockClear();
 });
 
@@ -182,5 +205,80 @@ describe("connector downloads on Android", () => {
 		plugin.readBytes.mockRejectedValueOnce(new Error("timeout at https://s3.example.com/b/a.pdf"));
 		const failed = await connectorReadBytes(req).catch((err: Error) => err);
 		expect(String(failed)).not.toContain("s3.example.com");
+	});
+});
+
+describe("whole-file hashes on Android (LESE-425)", () => {
+	const req = {
+		url: "https://s3.example.com/b/a.cbz",
+		headers: { authorization: "AWS4-HMAC-SHA256 x" },
+		connection: { id: "c1" },
+		plainHttpHost: null,
+		total: 100,
+	};
+
+	it("are hashed natively: only the digest comes back, never the file's bytes", async () => {
+		expect(hashesNatively).toBe(true);
+		const answer = await connectorHashFile(req);
+		const sent = plugin.hashFile.mock.calls[0][0];
+		expect(sent).toMatchObject({ url: req.url, headers: req.headers, total: 100, progress: false });
+		expect(sent).not.toHaveProperty("plainHttpHost");
+		expect(answer).toEqual({
+			status: 206,
+			contentRange: "bytes 0-99/100",
+			sha256: "ab".repeat(32),
+			bytesRead: 100,
+			overflow: false,
+			body: "",
+		});
+	});
+
+	it("refuse an empty, fractional or too large size before asking native code", async () => {
+		for (const total of [0, -1, 2 * 1024 ** 3 + 1, 1.5])
+			await expect(connectorHashFile({ ...req, total })).rejects.toThrow("Read refused");
+		expect(plugin.hashFile).not.toHaveBeenCalled();
+	});
+
+	it("stop the native read when aborted, before it starts or while it runs", async () => {
+		const early = new AbortController();
+		early.abort();
+		await expect(connectorHashFile({ ...req, signal: early.signal })).rejects.toThrow("CANCELLED");
+		expect(plugin.hashFile).not.toHaveBeenCalled();
+
+		const stop = new AbortController();
+		plugin.hashFile.mockImplementationOnce(async () => {
+			stop.abort();
+			throw Object.assign(new Error("x"), { code: "CANCELLED" });
+		});
+		await expect(connectorHashFile({ ...req, signal: stop.signal })).rejects.toThrow("CANCELLED");
+		const id = plugin.hashFile.mock.calls[0][0].id;
+		expect(plugin.cancelHash).toHaveBeenCalledWith({ id });
+	});
+
+	it("name a native stop without an abort as cancelled, and a failure without the address", async () => {
+		plugin.hashFile.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "CANCELLED" }));
+		await expect(connectorHashFile(req)).rejects.toThrow("CANCELLED");
+		plugin.hashFile.mockRejectedValueOnce(new Error(`timeout at ${req.url}`));
+		const failed = await connectorHashFile(req).catch((err: Error) => err);
+		expect(String(failed)).not.toContain("s3.example.com");
+	});
+
+	it("report progress only when asked, and only this hash's", async () => {
+		const seen: number[] = [];
+		plugin.hashFile.mockImplementationOnce(async (options) => {
+			const listener = plugin.addListener.mock.calls[0][1];
+			listener({ id: "someone-else", bytes: 5 });
+			listener({ id: options.id as string, bytes: 50 });
+			return {
+				status: 206,
+				contentRange: "bytes 0-99/100",
+				sha256: "ab".repeat(32),
+				bytesRead: 100,
+			};
+		});
+		await connectorHashFile({ ...req, onBytes: (bytes) => seen.push(bytes) });
+		expect(plugin.addListener.mock.calls[0][0]).toBe("hashProgress");
+		expect(plugin.hashFile.mock.calls[0][0]).toMatchObject({ progress: true });
+		expect(seen).toEqual([50]);
 	});
 });

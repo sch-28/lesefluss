@@ -12,10 +12,13 @@ export type ChangelogIcon =
 	| "archive-restore"
 	| "refresh-cw"
 	| "hard-drive"
-	| "users";
+	| "users"
+	| "audio-waveform"
+	| "pencil";
 
-/** Show me target: an app route with its search, or `rsvp` for RSVP in the last book read. */
-export type ChangelogLink = `/${string}` | "rsvp";
+/** Show me target: an app route with its search, `rsvp` for RSVP in the last book read, or
+ *  `ambient-sound` for the mixer: over an open book, else its settings page. */
+export type ChangelogLink = `/${string}` | "rsvp" | "ambient-sound";
 
 export type ChangelogEntry = {
 	date: string;
@@ -34,6 +37,112 @@ export type ChangelogEntry = {
 export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${entry.title}`;
 
 export const changelog: ChangelogEntry[] = [
+	{
+		date: "2026-12-26",
+		title: "Ambient sound and piano pieces",
+		tags: ["App"],
+		highlight: true,
+		icon: "audio-waveform",
+		summary: "Mix rain, a fire, a café or piano to play while you read.",
+		link: "ambient-sound",
+		changes: [
+			"Mix up to five recorded sounds with noise and piano, each at its own volume, and save the mixes you like",
+			"Once it is on, it plays while you read and starts with your book; a switch in Settings turns that off",
+			"In a book, open it from the header or its ⋯ menu; it keeps silent while you listen",
+			"Piano pieces download when you ask for them and then play offline",
+			"Your mixes sync; whether sound plays stays with each device",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Drawing on pages",
+		tags: ["App"],
+		highlight: true,
+		icon: "pencil",
+		summary: "Draw and write on PDF and comic pages.",
+		link: "/tabs/library",
+		changes: [
+			"In a book shown as pages, tap the pen at the top, or hold a page to add a note right there",
+			"Pen, marker, shapes and notes in six colours, with undo, on top of the page: your file never changes",
+			"The Drawings tab lists the pages you drew on, takes you there and deletes a page's drawings",
+			"Hide them at any time, or export a copy with the drawings in it",
+			"Drawings and notes sync to your other devices",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "A tidier reader header",
+		tags: ["App"],
+		changes: [
+			"The reader's header and ⋯ menu are in a new order, Listen has a Stop button, and its settings open from the voice sheet",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Search your whole library",
+		tags: ["App"],
+		highlight: true,
+		icon: "library-big",
+		summary: "One search across your books, their text, highlights, bookmarks and glossary.",
+		link: "/tabs/library",
+		changes: [
+			"Library search finds books, highlights, bookmarks and glossary entries, and text inside your books",
+			"Search inside a PDF's pages, with hits marked on the page",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Themes",
+		tags: ["App"],
+		highlight: true,
+		icon: "type",
+		summary: "Six new themes, your own from four colours, and a night schedule.",
+		link: "/tabs/settings/appearance",
+		changes: [
+			"Six new themes, and one pick for light and one for dark",
+			"Make your own theme from four colours, and share or import one",
+			"A night schedule switches for you; on Android, Material You follows your wallpaper",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "PDFs as pages, with text",
+		tags: ["App"],
+		changes: [
+			"Select, copy, highlight and look up words on a PDF page",
+			"Pages stay sharp when zoomed far in, and white margins can be cropped per book",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "More formats and offline dictionaries",
+		tags: ["App"],
+		changes: [
+			"Import FB2, DOCX and DRM-free MOBI, AZW3 and PRC books",
+			"Add StarDict dictionaries to look up words offline; the lookup also shows a Wikipedia summary",
+			"Translate or search a selection from the selection bar",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Reader options",
+		tags: ["App"],
+		changes: [
+			"Tap-zone presets, auto-scroll, and back and forward through your jumps",
+			"Your own reader fonts, larger text and a hyphenation switch",
+		],
+	},
+	{
+		date: "2026-12-26",
+		title: "Library and friends",
+		tags: ["App"],
+		changes: [
+			"Share a highlight or your reading stats with friends or as an image card, and add a friend by handle",
+			"Move a book's file into your own storage or back, from Book details",
+			"Import a reading order into a collection from text, a link or a .cbl file",
+			"Change a book's cover",
+		],
+	},
 	{
 		date: "2026-12-09",
 		title: "Profiles you can find your way around",

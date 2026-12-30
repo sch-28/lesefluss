@@ -34,7 +34,7 @@ export function PercentGoTo({ wordCount, onGoTo }: Props) {
 				onGoTo(goTo.word);
 			}}
 		>
-			<div className="flex items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				<label htmlFor={inputId} className="text-muted-foreground text-sm">
 					Go to
 				</label>

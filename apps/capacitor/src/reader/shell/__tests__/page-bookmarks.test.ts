@@ -26,6 +26,7 @@ const key = (k: string) => new KeyboardEvent("keydown", { key: k, cancelable: tr
 
 const bookmarks = (toggle: (() => void) | null): PageBookmarks => ({
 	rows: [],
+	ofPage: () => null,
 	currentId: null,
 	isOnScreen: false,
 	toggle,

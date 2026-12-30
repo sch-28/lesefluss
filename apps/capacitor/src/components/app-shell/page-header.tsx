@@ -25,7 +25,7 @@ export function PageHeader({
 	isPacked = false,
 	isWindowBar = false,
 }: {
-	title?: string;
+	title?: ReactNode;
 	/** Too narrow a row for a readable title: screen readers still get it. */
 	isTitleHidden?: boolean;
 	/** The page's content width, so back, title and actions line up with the content column. */

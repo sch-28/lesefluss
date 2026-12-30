@@ -1,4 +1,5 @@
 import type {
+	AddFriendByHandleResult,
 	InviteInfo,
 	InvitePreview,
 	RelationshipState,
@@ -8,6 +9,8 @@ import type {
 } from "@lesefluss/core";
 import { SOCIAL_API, socialActionErrorMessage } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "../../components/toast";
+import { noAnswerMessage, UNREACHABLE_MESSAGE } from "../../utils/network-error";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { socialKeys } from "../db/hooks/query-keys";
 import { offerPushAfterFriendship } from "../push/offer";
@@ -28,6 +31,8 @@ async function postJson<T>(path: string, body: unknown = {}): Promise<T> {
 
 export const friendsClient = {
 	relationships: () => getJson<SocialRelationships>(SOCIAL_API.relationships),
+	addByHandle: (handle: string) =>
+		postJson<AddFriendByHandleResult>(SOCIAL_API.friendRequestByHandle, { handle }),
 	respond: (body: RespondToRequestBody) =>
 		postJson<{ state: RelationshipState }>(SOCIAL_API.friendRequestRespond, body),
 	cancel: (requestId: string) =>
@@ -49,7 +54,7 @@ export function socialErrorMessage(err: unknown): string {
 			err.status === 429 ? "rate_limited" : socialErrorBody(err).reason,
 		);
 	}
-	if (err instanceof TypeError) return "You're offline. Check your connection and try again.";
+	if (err instanceof TypeError) return noAnswerMessage();
 	return socialActionErrorMessage(undefined);
 }
 
@@ -62,12 +67,15 @@ export function useRelationships(enabled = true) {
 	});
 }
 
-function useRelationshipMutation<TVariables>(run: (variables: TVariables) => Promise<unknown>) {
+function useRelationshipMutation<TVariables, TResult = unknown>(
+	run: (variables: TVariables) => Promise<TResult>,
+) {
 	const client = useQueryClient();
 	return useMutation({
 		mutationFn: run,
 		onSuccess: () => {
 			void client.invalidateQueries({ queryKey: socialKeys.relationships });
+			void client.invalidateQueries({ queryKey: socialKeys.profileViews });
 			// Ending a friendship hides the other person's feed events.
 			void client.invalidateQueries({ queryKey: socialKeys.feed });
 		},
@@ -81,6 +89,46 @@ export function useRespondToRequest() {
 		return result;
 	});
 }
+export function useAddFriendByHandle() {
+	return useRelationshipMutation(async (handle: string) => {
+		const result = await friendsClient.addByHandle(handle);
+		if (result.outcome === "now_friends") {
+			// A toast, because the field that sent it may unmount as the page
+			// swaps its first-run hero for the friends list.
+			toast.success(addByHandleMessage(result));
+			void offerPushAfterFriendship();
+		}
+		return result;
+	});
+}
+
+/** What the add-by-handle field says after a send. */
+export function addByHandleMessage(result: AddFriendByHandleResult): string {
+	if (result.outcome === "own_handle") return "That's your own handle.";
+	const name = `@${result.handle}`;
+	switch (result.outcome) {
+		case "sent":
+			return `Friend request sent to ${name}.`;
+		case "already_pending":
+			return `You already sent ${name} a request.`;
+		case "already_friends":
+			return `You're already friends with ${name}.`;
+		case "now_friends":
+			return `${name} had asked you too. You're now friends.`;
+	}
+}
+
+/** Every way a handle can fail to reach someone reads the same, so a guess learns nothing. */
+export function addByHandleErrorMessage(err: unknown): string {
+	if (err instanceof AuthedFetchError) {
+		const reason = socialErrorBody(err).reason;
+		if (reason === "not_found" || reason === "invalid") return "No one with that handle.";
+		// A server without the route answers 404 with no reason of its own.
+		if (err.status === 404) return UNREACHABLE_MESSAGE;
+	}
+	return socialErrorMessage(err);
+}
+
 export function useCancelRequest() {
 	return useRelationshipMutation(friendsClient.cancel);
 }

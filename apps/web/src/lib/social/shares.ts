@@ -15,7 +15,6 @@ import { SocialError } from "./errors";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
 import { areFriends, identityOf, isSociallyVisible, loadSocialUsers } from "./relationship";
 import { isShareExpired, shareExpiryCutoff } from "./share-items";
-import "./share-hooks";
 
 const DAY_MS = 86_400_000;
 

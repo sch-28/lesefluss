@@ -1,5 +1,5 @@
 import { SplashScreen } from "@capacitor/splash-screen";
-import { createRootRoute, Outlet } from "@tanstack/react-router";
+import { createRootRoute, Outlet, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useCommandDispatcher } from "@/commands/dispatcher";
 import { useGlobalCommands } from "@/commands/global";
@@ -34,6 +34,7 @@ export const Route = createRootRoute({
 function RootLayout() {
 	const isFullScreen = useIsFullScreen();
 	const { theme } = useTheme();
+	const router = useRouter();
 	useDeepLinks();
 	usePushNotifications();
 	useGoalReminders();
@@ -59,7 +60,9 @@ function RootLayout() {
 				<Toaster dark={isDarkTheme(theme)} />
 				<WhatsNewModal />
 				<PushOfferDialog />
-				<CommandPalette />
+				<CommandPalette
+					onSearchEverywhere={(q) => router.navigate({ to: "/tabs/library/search", search: { q } })}
+				/>
 				<ShortcutSheet />
 				<MiniHost />
 				<SessionSummarySheet />

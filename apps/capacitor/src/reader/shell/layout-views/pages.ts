@@ -8,7 +8,10 @@ import { pastEndPage } from "./past-end";
 
 export type PagesView = ReturnType<typeof attachPagesView>;
 /** What the chrome drives: a page view's or a strip's. */
-export type PageNav = Omit<PagesView, "setSpreads" | "isPastEndOffered">;
+export type PageNav = Omit<PagesView, "setSpreads" | "isPastEndOffered" | "jumpTo"> & {
+	/** `spot`: how far down the page, as a fraction, the strip brings into view; a page view shows its whole page. */
+	jumpTo(index: number, spot?: number): void;
+};
 
 /** The page view's side of the controller: only `turnTo` onto a linked page, the user's turn, reports. */
 export function attachPagesView(

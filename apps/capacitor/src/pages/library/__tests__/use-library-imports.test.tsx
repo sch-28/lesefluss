@@ -1,5 +1,6 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ImportSlot } from "../../../services/db/queries/collections";
 import { type Rendered, render } from "../../../test/render";
 
 const parsed = { payload: { title: "Dune" }, extras: {} };
@@ -34,8 +35,8 @@ const { useLibraryImports } = await import("../use-library-imports");
 
 let imports: ReturnType<typeof useLibraryImports>;
 let rendered: Rendered;
-const Probe = ({ target }: { target?: string }) => {
-	imports = useLibraryImports(target);
+const Probe = ({ target, slot }: { target?: string; slot?: ImportSlot }) => {
+	imports = useLibraryImports(target, slot);
 	return null;
 };
 afterEach(() => {
@@ -49,6 +50,19 @@ describe("useLibraryImports", () => {
 		rendered = await render(<Probe target="c1" />);
 		await act(async () => imports.importFromFile());
 		expect(stage).toHaveBeenCalledWith({ ...parsed, targetCollectionId: "c1" });
+	});
+
+	it("a paste command after an empty place was asked for joins at the end (LESE-432.9)", async () => {
+		const slot: ImportSlot = { kind: "number", collectionId: "c1", index: 3 };
+		rendered = await render(<Probe target="c1" slot={slot} />);
+		await act(async () => imports.importFromClipboard());
+		expect(stage).toHaveBeenLastCalledWith({
+			...parsed,
+			targetCollectionId: "c1",
+			targetSlot: slot,
+		});
+		await act(async () => imports.importFromClipboard({ isAtEnd: true }));
+		expect(stage).toHaveBeenLastCalledWith({ ...parsed, targetCollectionId: "c1" });
 	});
 
 	it("stages an import from the whole library without a target", async () => {

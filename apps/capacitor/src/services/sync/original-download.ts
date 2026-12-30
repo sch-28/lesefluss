@@ -7,12 +7,14 @@ import {
 	withDeadline,
 } from "../authed-fetch";
 import { type AttachOutcome, attachOriginalToPageBook } from "../book-import/page-book-link";
+import { landTextOriginal } from "../book-import/text-original";
 import { bookKeys, syncKeys } from "../db/hooks/query-keys";
 import { getBook } from "../db/queries/books";
 import type { Book } from "../db/schema";
 import { adoptPart, platformBackend, releaseOriginal } from "../originals";
 import type { OriginalsBackend, PartWriter } from "../originals/paths";
 import { freeBytes, type StreamedPart } from "../originals/stream";
+import { isPageBook } from "../page-books";
 import { queryClient } from "../query-client";
 import { SYNC_URL } from "./auth-client";
 import { isOnline } from "./original-upload";
@@ -59,10 +61,11 @@ type DownloadOptions = {
 };
 
 /**
- * "Download" on a page book whose file this device lacks: the account's synced
+ * "Download" on a book whose file this device lacks: the account's synced
  * copy, or for a buddy-read copy the friend's file, is streamed to a part file,
  * hashed whole off the UI thread, and lands on the book only when it is the
- * book's fingerprint. Throws `CANCELLED`,
+ * book's fingerprint. A text book keeps it as its original, which Upgrade book
+ * reads; its text stays as it is. Throws `CANCELLED`,
  * `PAGE_FILES_UNSUPPORTED` or a `DownloadStop`; the book, its place and any
  * file it has are never changed by a stop.
  */
@@ -102,7 +105,8 @@ export async function downloadOriginalFile(
 		await releaseOriginal(kept.filePath, null, backend).catch(() => {});
 		throw cancelled();
 	}
-	return attachOriginalToPageBook(book, kept, format);
+	if (isPageBook(book)) return attachOriginalToPageBook(book, kept, format);
+	return landTextOriginal(book.id, kept, format, backend);
 }
 
 async function askForDownload(

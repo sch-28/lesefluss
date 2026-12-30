@@ -12,10 +12,12 @@ import { getSecretStore } from "../secure-store";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
 import { type TrackedDriver, trackCalls } from "./driver/track-calls";
+import { hasOpfsApi, MUSIC_DIR, removeMusicDirectory } from "./driver/web/opfs-layout";
 import type { Ownership } from "./driver/web/ownership";
 import { runMigrations } from "./migrations";
 import { backfillAddedAt } from "./queries/books";
 import { reconcilePendingPositions } from "./reconcile-positions";
+import { finishDeletes } from "./unfinished-deletes";
 
 let _driver: DbDriver | null = null;
 /** Set only after migrations ran; the Drizzle instance refuses queries until then. */
@@ -97,6 +99,7 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 		// Idempotent, and only touches rows that are wrong, so it is cheap on every
 		// start after the first.
 		await backfillAddedAt();
+		await finishDeletes();
 		// Without them a pulled own row may be taken for another device's, which the
 		// reader survives; a start that fails here would leave no app at all.
 		await loadOwnRevisions().catch((err) =>
@@ -134,6 +137,8 @@ const adapter = createDrizzleAdapter(() => _ready);
 export const db = adapter.db;
 
 export const writeTransaction = adapter.writeTransaction;
+
+export const vacuumDb = adapter.vacuum;
 
 // Recovery wipe — each step is independent so a partial failure still leaves the app launchable.
 export async function resetAppData(): Promise<void> {
@@ -197,10 +202,16 @@ export async function resetAppData(): Promise<void> {
 		} catch (err) {
 			log.warn("db", "removing the stored originals failed:", err);
 		}
+		// The desktop driver deletes only the database file, not the browser storage beside it.
+		try {
+			if (hasOpfsApi()) await removeMusicDirectory();
+		} catch (err) {
+			log.warn("db", "removing the stored music failed:", err);
+		}
 	}
 
 	if (Capacitor.isNativePlatform()) {
-		for (const path of ["books", "originals"]) {
+		for (const path of ["books", "originals", "dictionaries", MUSIC_DIR]) {
 			try {
 				await Filesystem.rmdir({ path, directory: Directory.Data, recursive: true });
 			} catch (err) {

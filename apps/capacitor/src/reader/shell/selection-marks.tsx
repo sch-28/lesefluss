@@ -1,11 +1,9 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { HANDLE_V_PAD, placeToolbar } from "@/pages/reader/toolbar-position";
+import { placeHandle, placeToolbar } from "@/pages/reader/toolbar-position";
 import type { Highlight } from "@/services/db/schema";
 import type { SelectionEdge, WordSelection } from "../input/selection";
 import type { WordSpan } from "../layouts/layout";
 import type { LayoutView } from "./use-layout-view";
-
-const HANDLE_H_HALF = 22;
 
 export type MarksView = Pick<LayoutView, "rectsFor" | "decorations" | "input" | "onMoved">;
 
@@ -33,15 +31,6 @@ const onScreen = (rects: DOMRect[], box: DOMRect) =>
 		(r) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom,
 	);
 
-function placeHandle(el: HTMLElement | null, rect: DOMRect | undefined, edge: SelectionEdge) {
-	if (!el) return;
-	el.style.display = rect ? "block" : "none";
-	if (!rect) return;
-	el.style.left = `${(edge === "start" ? rect.left : rect.right) - HANDLE_H_HALF}px`;
-	el.style.top = `${rect.top - HANDLE_V_PAD}px`;
-	el.style.setProperty("--bar-height", `${rect.height}px`);
-}
-
 /**
  * The selection's tint, its two handles and its toolbar, kept on its words
  * through scrolls, page turns and resizes. `isOnScreen` places them anew and
@@ -53,6 +42,7 @@ export function useSelectionMarks(
 	words: WordSelection,
 	highlights: readonly Highlight[] | undefined,
 	toolbarRef: RefObject<HTMLElement | null>,
+	toolbarStep: string,
 ) {
 	const startRef = useRef<HTMLDivElement>(null);
 	const endRef = useRef<HTMLDivElement>(null);
@@ -85,7 +75,7 @@ export function useSelectionMarks(
 	placeRef.current = place;
 	const isOnScreen = useCallback(() => placeRef.current(), []);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: new words are placed at once, not on the next move
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new words and a toolbar of another width are placed at once, not on the next move
 	useLayoutEffect(() => {
 		placeRef.current();
 		const place = () => placeRef.current();
@@ -105,7 +95,7 @@ export function useSelectionMarks(
 			window.removeEventListener("scroll", place, { capture: true });
 			window.removeEventListener("resize", later);
 		};
-	}, [view, words]);
+	}, [view, words, toolbarStep]);
 
 	const handle = (edge: SelectionEdge, ref: RefObject<HTMLDivElement | null>) => (
 		<div

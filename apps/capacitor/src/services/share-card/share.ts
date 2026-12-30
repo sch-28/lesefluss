@@ -57,3 +57,22 @@ export async function shareCardImage(blob: Blob, filename: string): Promise<Shar
 		throw err;
 	}
 }
+
+/** Hands text to the system share sheet; without one it goes to the clipboard. */
+export async function shareText(text: string): Promise<ShareOutcome | "copied"> {
+	try {
+		if (!IS_WEB) {
+			await Share.share({ text });
+			return "shared";
+		}
+		if (!IS_DESKTOP && typeof navigator.share === "function") {
+			await navigator.share({ text });
+			return "shared";
+		}
+		await navigator.clipboard.writeText(text);
+		return "copied";
+	} catch (err) {
+		if (isCancel(err)) return "cancelled";
+		throw err;
+	}
+}

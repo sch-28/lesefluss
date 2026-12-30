@@ -32,6 +32,12 @@ export type OriginalReserveRequest = {
 	partBytes: number;
 	/** SHA-256 hex of each part in order; with one part, the file's own `sha256`. */
 	parts: string[];
+	/**
+	 * Sent without the user asking (a text book's original after import): the
+	 * file gives way when the account needs the room. A request without it
+	 * keeps the file for good, also one first sent unasked.
+	 */
+	unasked?: true;
 };
 
 /** `have`: the account already stores this file. `upload`: fetch part URLs for `uploadId`, then complete it. */
@@ -75,13 +81,17 @@ export type OriginalQuotaExceeded = {
  * Cloud storage: the account's stored files, largest first, each with the
  * title of a live book that has it. `usedBytes` and `quotaBytes` are the
  * content quota's; `originalBytes` is the share of `usedBytes` original files
- * (and their open reservations) take.
+ * (and their open reservations) take. `textOriginalBytes`, the stored originals
+ * of text books, is the part of it that gives way first; absent from a server
+ * that predates it.
  */
 export type OriginalListResponse = {
 	usedBytes: number;
 	quotaBytes: number;
 	originalBytes: number;
-	files: { sha256: string; bytes: number; title: string }[];
+	textOriginalBytes?: number;
+	/** `yields`: a text book's original sent unasked, which Settings counts apart and removes all at once. */
+	files: { sha256: string; bytes: number; title: string; yields?: boolean }[];
 };
 
 /**
@@ -89,4 +99,7 @@ export type OriginalListResponse = {
  * `onlyPending` drops only a reservation: a stored file stays and the answer is 409 with `stored: true`.
  * A server that predates it ignores the field.
  */
-export type OriginalRemoveRequest = { sha256: string; onlyPending?: boolean };
+export type OriginalRemoveRequest =
+	| { sha256: string; onlyPending?: boolean }
+	/** Every text book's stored original, the "Remove all" of Settings. */
+	| { allTextBooks: true };

@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { SyncBook } from "@lesefluss/core";
 import { and, eq } from "drizzle-orm";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
 import { socialTakedown, syncBookCopy, syncBooks } from "~/db/schema";
@@ -18,6 +18,7 @@ import {
 	bookUpsertTarget,
 	upsertSyncBooks,
 } from "./sync-book-upsert";
+import { answerPull } from "./sync-pull";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 
@@ -236,6 +237,163 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 			sourceConnectorId: "c0ffee01",
 			sourcePath: "comics/1.cbz",
 		});
+	});
+
+	test("a newer place revision re-points the pair, and a null pair with one clears it", async () => {
+		const bookId = "5007ce01";
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee02",
+				sourcePath: "moved/1.cbz",
+				placeUpdatedAt: 5_000,
+			}),
+		);
+		expect(await read(bookId)).toMatchObject({
+			sourceConnectorId: "c0ffee02",
+			sourcePath: "moved/1.cbz",
+		});
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
+		await push(
+			makeBook({ bookId, sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 6_000 }),
+		);
+		expect(await read(bookId)).toMatchObject({ sourceConnectorId: null, sourcePath: null });
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(6_000);
+		// Other devices learn of the move-out only through the revision in the pull.
+		expect(await pulled(bookId)).toMatchObject({ placeUpdatedAt: 6_000 });
+		expect(await pulled(bookId)).not.toHaveProperty("sourceConnectorId");
+	});
+
+	async function pulled(bookId: string) {
+		vi.stubEnv("ORIGIN_KEY_SECRET", "test");
+		const res = await answerPull(userId, new Request("http://test/api/sync"), new Set(), null);
+		const body = (await res.json()) as { books: SyncBook[] };
+		return body.books.find((b) => b.bookId === bookId);
+	}
+
+	test("the pull carries a moved book's pair with its revision", async () => {
+		const bookId = "5007ce05";
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee02",
+				sourcePath: "moved/5.cbz",
+				placeUpdatedAt: 5_000,
+			}),
+		);
+		expect(await pulled(bookId)).toMatchObject({
+			sourceConnectorId: "c0ffee02",
+			sourcePath: "moved/5.cbz",
+			placeUpdatedAt: 5_000,
+		});
+	});
+
+	test("an older or missing place revision never re-points or clears the pair", async () => {
+		const bookId = "5007ce02";
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee02",
+				sourcePath: "moved/1.cbz",
+				placeUpdatedAt: 5_000,
+			}),
+		);
+		// A device that has not pulled the move yet still holds the old place.
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee01",
+				sourcePath: "comics/1.cbz",
+				placeUpdatedAt: 4_000,
+			}),
+		);
+		await push(
+			makeBook({ bookId, sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 5_000 }),
+		);
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(makeLegacyBook({ bookId, updatedAt: 3_000_000 }));
+		expect(await read(bookId)).toMatchObject({
+			sourceConnectorId: "c0ffee02",
+			sourcePath: "moved/1.cbz",
+		});
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
+	});
+
+	test("lists a pushed place as placed only while the server keeps it (LESE-413.2)", async () => {
+		const bookId = "5007ce07";
+		const upsert = (book: SyncBook) =>
+			db.transaction((tx) => upsertSyncBooks(tx, userId, [book], new Map()));
+		const toCloud = makeBook({
+			bookId,
+			sourceConnectorId: null,
+			sourcePath: null,
+			placeUpdatedAt: 6_000,
+		});
+		expect((await upsert(toCloud)).placed).toEqual([bookId]);
+		// Another device's older move to c1 loses: its old copies must stay.
+		const olderMove = makeBook({
+			bookId,
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/7.cbz",
+			placeUpdatedAt: 5_000,
+		});
+		expect((await upsert(olderMove)).placed).toEqual([]);
+		expect((await upsert(makeBook({ bookId, sourceConnectorId: "c0ffee01" }))).placed).toEqual([]);
+	});
+
+	test("a pair a move cleared stays cleared against an older or unversioned push", async () => {
+		const bookId = "5007ce06";
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(
+			makeBook({ bookId, sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 5_000 }),
+		);
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee01",
+				sourcePath: "comics/1.cbz",
+				placeUpdatedAt: 4_000,
+			}),
+		);
+		expect(await read(bookId)).toMatchObject({ sourceConnectorId: null, sourcePath: null });
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBe(5_000);
+	});
+
+	test("a place revision from a clock ahead is clamped to now", async () => {
+		const bookId = "5007ce03";
+		const before = Date.now();
+		await push(
+			makeBook({
+				bookId,
+				sourceConnectorId: "c0ffee01",
+				sourcePath: "a.cbz",
+				placeUpdatedAt: before + 10 * 86_400_000,
+			}),
+		);
+		expect((await read(bookId)).placeUpdatedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+	});
+
+	test("a copy never stores a place, whatever revision it pushes", async () => {
+		const bookId = "5007ce04";
+		const origin = { originUserId: `test-upsert-owner-${randomUUID()}`, originBookId: "0a0b0c0d" };
+		const copy = makeBook({
+			bookId,
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "a.cbz",
+			placeUpdatedAt: 5_000,
+		});
+		await db
+			.insert(syncBooks)
+			.values(bookInsertValues(userId, copy, origin))
+			.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(copy) });
+		await db
+			.insert(syncBooks)
+			.values(bookInsertValues(userId, { ...copy, placeUpdatedAt: 9_000 }, origin))
+			.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(copy) });
+		const row = await read(bookId);
+		expect(row).toMatchObject({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: null });
 	});
 
 	test("the first sitting keeps the earliest value, and a push without it keeps what is stored", async () => {

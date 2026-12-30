@@ -1,9 +1,17 @@
 import { type BookMarkup, checkBookMarkup, MARKUP_LIMITS, storableText } from "@lesefluss/core";
 import { countUnknownElements, emptyImportReport, type ImportReport } from "../import-report";
-import type { BookPayload, Chapter, DomParserLike, ImportImageAnchor, ImportLink } from "../types";
+import type {
+	BookPayload,
+	Chapter,
+	DomParserLike,
+	ImportImage,
+	ImportImageAnchor,
+	ImportLink,
+} from "../types";
 import type { ImportDeadline } from "../utils/import-limits";
-import { assemble, legacyColumns, type TocTarget } from "./assemble";
+import { assemble, legacyColumns, type SectionResult, type TocTarget } from "./assemble";
 import { convertSection } from "./convert";
+import { type ImageStore, sizeFigures } from "./image-store";
 import { type ParsedSection, sanitizeSection } from "./sanitize";
 import { declaredSectionHost } from "./section-host";
 
@@ -13,6 +21,8 @@ export interface ConvertedDocument {
 	chapters: Chapter[];
 	linkRanges: ImportLink[];
 	imageAnchors: ImportImageAnchor[];
+	/** The images the markup names, when the document was given an image store. */
+	images: ImportImage[];
 	report: ImportReport;
 }
 
@@ -25,15 +35,17 @@ const CHAPTER_HEADING_DEPTH = 3;
 /**
  * Converts one standalone document (a TXT, Markdown, HTML or PDF file turned
  * into HTML) with the declared cascade, the same converter EPUB sections go
- * through. It has no archive, so nothing outside the document is read and
- * every image is left out; `toc` names chapters by element id, and without
- * one the headings are the chapters.
+ * through. It has no archive, so nothing outside the document is read: an
+ * image is kept only when `images` holds it under its `src` (a format that
+ * embeds its pictures), else left out. `toc` names chapters by element id,
+ * and without one the headings are the chapters.
  */
 export async function convertDocument(
 	parsed: ParsedSection,
 	options: {
 		toc?: readonly { title: string; level: number; id: string }[];
 		deadline: ImportDeadline;
+		images?: ImageStore;
 	},
 ): Promise<ConvertedDocument> {
 	options.deadline.check();
@@ -52,7 +64,17 @@ export async function convertDocument(
 	const report = emptyImportReport();
 	countUnknownElements(report, converted.unknownElements);
 	report.linksDropped = converted.droppedLinks;
-	report.imagesDropped = converted.images.length;
+	const store = options.images;
+	const images: SectionResult["images"] = [];
+	for (const image of converted.images) {
+		if (store && image.src && ((await store.load(image.src)) || store.isTooLarge(image.src))) {
+			images.push({
+				at: image.at,
+				key: image.src,
+				alt: storableText(image.alt).slice(0, MARKUP_LIMITS.imageAltChars),
+			});
+		} else report.imagesDropped++;
+	}
 
 	const toc: TocTarget[] = (options.toc ?? []).map((entry) => ({
 		title: chapterTitle(entry.title),
@@ -61,7 +83,7 @@ export async function convertDocument(
 		fragment: entry.id,
 	}));
 	const assembled = assemble(
-		[{ path: DOCUMENT_PATH, converted, images: [] }],
+		[{ path: DOCUMENT_PATH, converted, images }],
 		toc.filter((entry) => entry.title),
 		[],
 		DOCUMENT_PATH,
@@ -74,8 +96,19 @@ export async function convertDocument(
 		);
 		if (check.ok) markup = check.markup;
 	}
+	if (store) {
+		sizeFigures(markup, (key) => store.sizeOf(key));
+		report.imagesDropped += assembled.imagesDropped;
+		report.imagesScaled += store.scaled;
+	}
 	report.structuresDropped = assembled.structuresDropped;
-	return { text: assembled.text, markup, ...legacyColumns(assembled.text, markup), report };
+	return {
+		text: assembled.text,
+		markup,
+		...legacyColumns(assembled.text, markup),
+		images: store?.list() ?? [],
+		report,
+	};
 }
 
 function chapterTitle(raw: string): string {

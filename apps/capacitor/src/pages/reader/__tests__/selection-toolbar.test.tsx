@@ -13,12 +13,11 @@ afterEach(() => {
 });
 
 const noop = () => {};
-const mount = (isSingleWord: boolean, onLookup = noop, onCopy = noop) =>
+const mount = (onLookup = noop, onCopy = noop) =>
 	render(
 		<SelectionToolbar
 			step="actions"
 			selectedColor={null}
-			isSingleWord={isSingleWord}
 			onHighlight={noop}
 			onCopy={onCopy}
 			onColorChange={noop}
@@ -34,18 +33,11 @@ const action = (v: Rendered, label: string) =>
 const lookUp = (v: Rendered) => action(v, "Look up");
 
 describe("SelectionToolbar Look up", () => {
-	it("says on tap why it can't look up a phrase, since touch shows no tooltip", async () => {
+	// The bar does not know the selection's length: a word, a phrase or a passage all open the lookup drawer (LESE-292).
+	it("is always enabled and looks the selection up", async () => {
 		const onLookup = vi.fn();
-		view = await mount(false, onLookup);
-		expect(lookUp(view).getAttribute("aria-disabled")).toBe("true");
-		await click(lookUp(view));
-		expect(onLookup).not.toHaveBeenCalled();
-		expect(toastInfo).toHaveBeenCalledWith("Look up works on one word");
-	});
-
-	it("looks up a single word", async () => {
-		const onLookup = vi.fn();
-		view = await mount(true, onLookup);
+		view = await mount(onLookup);
+		expect(lookUp(view).getAttribute("aria-disabled")).toBeNull();
 		await click(lookUp(view));
 		expect(onLookup).toHaveBeenCalledOnce();
 		expect(toastInfo).not.toHaveBeenCalled();
@@ -55,7 +47,7 @@ describe("SelectionToolbar Look up", () => {
 describe("SelectionToolbar Copy", () => {
 	it("offers Copy for an unsaved selection", async () => {
 		const onCopy = vi.fn();
-		view = await mount(false, noop, onCopy);
+		view = await mount(noop, onCopy);
 		await click(action(view, "Copy"));
 		expect(onCopy).toHaveBeenCalledOnce();
 	});

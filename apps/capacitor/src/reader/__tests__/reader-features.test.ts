@@ -8,8 +8,10 @@ import {
 	chaptersOf,
 	lastIndexAtOrBefore,
 } from "../shell/book-outline";
+import { currentMarks } from "../shell/hit-jump";
+import { stepHit } from "../shell/hit-steps";
 import { type BackState, backStep } from "../shell/reader-back";
-import { searchHits, stepHit } from "../shell/search-hits";
+import { searchHits } from "../shell/search-hits";
 
 /** Three paragraphs of ten words `p<i>w<j>`, each paragraph a chapter after the first. */
 function book() {
@@ -31,24 +33,64 @@ function book() {
 }
 
 describe("search hits", () => {
-	it("marks each match's words, a match across words spanning them all", () => {
+	it("marks the current hit's own words apart (LESE-416.1)", () => {
 		const model = book();
-		const across = searchHits(model.text, model.wordChars, "p1w8 p1w9", -1);
-		expect(across?.spans).toEqual([{ start: 18, end: 20 }]);
-		const part = searchHits(model.text, model.wordChars, "w3", -1);
-		expect(part?.spans.map((s) => s.start)).toEqual([3, 13, 23]);
-		expect(part?.spans.every((s) => s.end === s.start + 1)).toBe(true);
+		const apart = searchHits(model.text, model.wordChars, "p1w2 p1w7", -1);
+		const hits = searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p1w3"));
+		if (!apart || !hits) throw new Error("no hits");
+		expect(currentMarks(apart)).toEqual(apart.marks);
+		expect(currentMarks(hits)).toEqual([{ start: 13, end: 14 }]);
+		expect(currentMarks(stepHit(hits, 1))).toEqual([{ start: 14, end: 15 }]);
 	});
 
-	it("starts at the match the search list opened, and steps round both ends", () => {
+	it("marks each hit's words, a hit of several words spanning them all", () => {
 		const model = book();
-		const at = model.text.indexOf("p1w3") + 2;
-		const hits = searchHits(model.text, model.wordChars, "w3", at);
-		expect(hits?.index).toBe(1);
+		const across = searchHits(model.text, model.wordChars, "p1w9 P1W8", -1);
+		expect(across?.spans).toEqual([{ start: 18, end: 20 }]);
+		expect(across?.marks).toEqual([
+			{ start: 18, end: 19 },
+			{ start: 19, end: 20 },
+		]);
+		const apart = searchHits(model.text, model.wordChars, "p1w2 p1w7", -1);
+		expect(apart?.spans).toEqual([{ start: 12, end: 18 }]);
+		expect(apart?.marks).toEqual([
+			{ start: 12, end: 13 },
+			{ start: 17, end: 18 },
+		]);
+		const prefix = searchHits(model.text, model.wordChars, "p1", -1);
+		expect(prefix?.spans.map((s) => s.start)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+		expect(searchHits(model.text, model.wordChars, "w3", -1)).toBeNull();
+	});
+
+	it("starts at the hit the search list opened, and steps round both ends", () => {
+		const model = book();
+		const hits = searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p1w3"));
+		expect(hits?.index).toBe(3);
 		if (!hits) return;
-		expect(stepHit(stepHit(hits, 1), 1).index).toBe(0);
-		expect(stepHit({ ...hits, index: 0 }, -1).index).toBe(2);
-		expect(hits.isCapped).toBe(false);
+		expect(stepHit({ ...hits, index: 9 }, 1).index).toBe(0);
+		expect(stepHit({ ...hits, index: 0 }, -1).index).toBe(9);
+		expect(hits.all).toBeUndefined();
+	});
+
+	it("counts on past its limit only once a step or the place needs it (LESE-432.10)", () => {
+		const model = book();
+		const capped = searchHits(model.text, model.wordChars, "p1", -1, 4);
+		expect(capped?.spans).toHaveLength(4);
+		if (!capped) return;
+		const next = stepHit({ ...capped, index: 3 }, 1);
+		expect(next.index).toBe(4);
+		expect(next.spans).toHaveLength(10);
+		const far = model.text.indexOf("p1w7");
+		expect(searchHits(model.text, model.wordChars, "p1", far, 4)).toMatchObject({ index: 7 });
+	});
+
+	it("starts a jump from inside or past the hits at the next hit, else the last", () => {
+		const model = book();
+		const inside = model.text.indexOf("p1w3") + 2;
+		expect(searchHits(model.text, model.wordChars, "p1", inside)?.index).toBe(3);
+		expect(searchHits(model.text, model.wordChars, "p1", model.text.indexOf("p2w0"))?.index).toBe(
+			9,
+		);
 	});
 
 	it("has no hits without a match", () => {

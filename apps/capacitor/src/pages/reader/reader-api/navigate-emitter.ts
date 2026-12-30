@@ -18,6 +18,7 @@ const IS_USER_INTENT: { [S in SaveSource]: S extends UserNavigateSource ? true :
 	unmount: false,
 	pagehide: false,
 	"foreign-scroll": true,
+	"auto-scroll": true,
 };
 
 function isUserNavigateSource(source: SaveSource): source is UserNavigateSource {

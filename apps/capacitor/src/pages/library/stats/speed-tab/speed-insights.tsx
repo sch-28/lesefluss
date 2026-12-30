@@ -206,7 +206,7 @@ function SpeedTestRow() {
 					? `${formatDate(latest.createdAt)} · ${latest.readingWpm} wpm`
 					: "Not taken yet · 1 minute"
 			}
-			action={<SpeedTestButton className="w-auto" />}
+			action={<SpeedTestButton className="ml-auto w-auto max-w-full" />}
 		/>
 	);
 }

@@ -33,6 +33,12 @@ export type DrizzleAdapter = {
 	 * `tx` it is given: a statement on `db` inside it never runs.
 	 */
 	writeTransaction: <T>(fn: (tx: AppDatabase) => Promise<T>) => Promise<T>;
+	/**
+	 * Rewrites the file so pages freed by big deletes go back to the disk. Queued
+	 * like a write, and run without the transaction a `run` would get: VACUUM
+	 * refuses to run inside one.
+	 */
+	vacuum: () => Promise<void>;
 };
 
 /**
@@ -126,5 +132,7 @@ export function createDrizzleAdapter(getDriver: () => DbDriver | null): DrizzleA
 			}
 		});
 
-	return { db, writeTransaction };
+	const vacuum = () => enqueueWrite(() => activeDriver().execute("VACUUM"));
+
+	return { db, writeTransaction, vacuum };
 }

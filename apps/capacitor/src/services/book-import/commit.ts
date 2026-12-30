@@ -82,7 +82,11 @@ export function buildImportedBookRow(
 		id,
 		title: overrides?.title ?? payload.title,
 		author: overrides ? overrides.author : (payload.author ?? null),
-		description: overrides?.description ?? null,
+		description:
+			(overrides ? overrides.description : (payload.description ?? null))?.slice(
+				0,
+				FIELD_LIMITS.description,
+			) ?? null,
 		// Same shape as `author` above: when the Add book page was shown, its value
 		// wins outright, including a deliberate clearing to null. Only an import
 		// that skipped the sheet falls back to the service, then the file itself.
@@ -132,11 +136,13 @@ export function buildImportedBookRow(
 }
 
 /** Both or neither, and only what sync takes: an over-long path would fail the whole push. */
-function connectorSource(extras: ImportExtras): Pick<NewBook, "sourceConnectorId" | "sourcePath"> {
-	const { sourceConnectorId, sourcePath } = extras;
+function connectorSource(
+	extras: ImportExtras,
+): Pick<NewBook, "sourceConnectorId" | "sourcePath" | "sourceSize"> {
+	const { sourceConnectorId, sourcePath, sourceSize = null } = extras;
 	return sourceConnectorId && sourcePath && sourcePath.length <= BOOK_SOURCE_PATH_MAX
-		? { sourceConnectorId, sourcePath }
-		: { sourceConnectorId: null, sourcePath: null };
+		? { sourceConnectorId, sourcePath, sourceSize }
+		: { sourceConnectorId: null, sourcePath: null, sourceSize: null };
 }
 
 /**
@@ -187,8 +193,8 @@ export async function commitBook(
 	const blobs = await toBlobImages(parsed);
 	const payload = blobs?.payload ?? parsed;
 	const pageFile =
-		!options.stored && payload.pageCount && payload.original
-			? await keepPageFile(payload.original)
+		!options.stored && payload.original && (payload.pageCount || blobs?.blobs.length)
+			? await keepFileFirst(payload.original)
 			: null;
 	const startedAt = performance.now();
 	try {
@@ -198,13 +204,18 @@ export async function commitBook(
 				addedAt,
 				size,
 				stored: options.stored ?? pageFile?.stored,
-				fingerprint: pageFile?.fingerprint,
+				fingerprint: payload.pageCount ? pageFile?.fingerprint : undefined,
 			}),
 			payload.content,
 			coverImage,
 			payload.chapters ?? null,
 			payload.linkRanges ?? null,
-			payload.fileFormat === "epub" ? (payload.imageAnchors ?? []) : null,
+			payload.fileFormat === "epub" ||
+				payload.fileFormat === "fb2" ||
+				payload.fileFormat === "docx" ||
+				payload.fileFormat === "mobi"
+				? (payload.imageAnchors ?? [])
+				: null,
 			payload.markup ? serializeBookMarkup(payload.markup) : null,
 			payload.importReport ? serializeImportReport(payload.importReport) : null,
 		);
@@ -214,7 +225,7 @@ export async function commitBook(
 		throw err;
 	}
 	pageFile?.done();
-	if (pageFile && !pageFile.stored) {
+	if (payload.pageCount && pageFile && !pageFile.stored) {
 		const title = await liveTitle(id);
 		if (title !== null) options.onPageFileNotKept?.(title);
 	}
@@ -224,15 +235,29 @@ export async function commitBook(
 		`committed ${id}: ${size} bytes in ${Math.round(performance.now() - startedAt)} ms`,
 	);
 
-	// The book is readable now. A text book's original file copy and the image rows are
-	// megabytes over the native bridge, so they land after the Add book page
+	// The book is readable now. An imageless text book's original file copy and the image rows
+	// are megabytes over the native bridge, so they land after the Add book page
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload, blobs).then(() =>
-		linkImportedPages(id, payload.pageLeads),
-	);
+	const fromDeviceFile = isFromDeviceFile(extras);
+	const backgroundWork = finishImportInBackground(
+		id,
+		payload,
+		blobs,
+		fromDeviceFile,
+		!!pageFile?.stored,
+	).then(() => linkImportedPages(id, payload.pageLeads));
 	if (options.awaitBackgroundWork) await backgroundWork;
+	if (fromDeviceFile)
+		void backgroundWork
+			.catch(() => {})
+			// Lazily: the moves pull in the sync client and the connectors, which an import does not need otherwise.
+			.then(() => import("../files/default-place"))
+			.then((places) => places.placeNewImport(id))
+			.catch((err) =>
+				log.warn("book-import", "moving the new book to its default place failed:", err),
+			);
 
 	if (options.series) {
 		const hint = {
@@ -313,10 +338,10 @@ type PageFile = { stored?: StoredOriginal; fingerprint?: string; done: () => voi
 
 /**
  * Kept before the row exists, so a reload or kill never leaves a page book
- * without its file; a kill before the insert leaves only an unnamed file for
+ * without its file, nor a book with pictures without the file they are repaired from; a kill before the insert leaves only an unnamed file for
  * the start-up sweep. `done` lifts the sweep's hold once the row names the file.
  */
-async function keepPageFile(original: NonNullable<BookPayload["original"]>): Promise<PageFile> {
+async function keepFileFirst(original: NonNullable<BookPayload["original"]>): Promise<PageFile> {
 	const backend = platformBackend();
 	if (backend) {
 		try {
@@ -326,7 +351,7 @@ async function keepPageFile(original: NonNullable<BookPayload["original"]>): Pro
 				done: kept.done,
 			};
 		} catch (err) {
-			log.warn("book-import", "Failed to keep a page book's file; keeping book without it:", err);
+			log.warn("book-import", "Failed to keep the file before the row:", err);
 		}
 	}
 	return { fingerprint: await sha256OfBytes(original.bytes), done: () => {} };
@@ -338,15 +363,28 @@ async function openNewPdfAsPages(id: string): Promise<void> {
 	if (defaultReaderMode !== "rsvp") setReaderView(id, "pages");
 }
 
-/** Everything but a page book's file, which `keepPageFile` kept before the insert. */
+/** Picked, shared or scanned here; not from the catalog, the web or the user's own storage. */
+function isFromDeviceFile(extras: ImportExtras): boolean {
+	return !extras.source && !extras.catalogId && !extras.sourceUrl && !extras.sourceConnectorId;
+}
+
+/** Everything but the file when `isKept`: `keepFileFirst` kept it before the insert. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
+	fromDeviceFile: boolean,
+	isKept: boolean,
 ): Promise<void> {
 	if (payload.original && !payload.pageCount) {
-		const kept = await saveOriginalFile(id, payload.original);
+		const kept = isKept || (await saveOriginalFile(id, payload.original));
 		if (kept && payload.fileFormat === "pdf") await openNewPdfAsPages(id);
+		// Lazily: the upload pulls in the sync client, which an import does not need otherwise.
+		// A file from this device waits for its default place (`placeNewImport`), which queues it when that is this device.
+		if (kept && !fromDeviceFile)
+			void import("../sync/original-upload")
+				.then((uploads) => uploads.queueTextOriginalUpload(id))
+				.catch((err) => log.warn("book-import", "could not queue the original's upload:", err));
 	}
 	if (blobImages) {
 		const startedAt = performance.now();
@@ -485,6 +523,10 @@ export async function removeBook(
 	// be opened nor re-parsed. A file left behind by a failed delete is wasted
 	// space until the start-up sweep takes it.
 	await queries.deleteBook(book.id, mergedInto);
+	// Lazily: the moves pull in the sync client and the connectors.
+	void import("../files/moves")
+		.then(({ forgetMoveNotices }) => forgetMoveNotices(book.id))
+		.catch((err) => log.warn("book-import", "forgetting the move notices failed:", err));
 
 	if (filePath) {
 		try {

@@ -15,6 +15,7 @@ const BUDGETS: Record<string, number> = {
 	"scroll-spacers.ts": 70,
 	"scroll-words.ts": 40,
 	"jump-target.ts": 40,
+	"jump-context.ts": 33,
 	"mouse-presses.ts": 100,
 	"touch-presses.ts": 70,
 	"page-layout.ts": 325,

@@ -154,7 +154,7 @@ export function HandleClaimStep({
 							autoCapitalize="none"
 							autoCorrect="off"
 							spellCheck={false}
-							className="pl-7"
+							className="pl-[1.75em]"
 							placeholder="yourname"
 						/>
 					</InputHitArea>

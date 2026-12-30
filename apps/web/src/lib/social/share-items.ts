@@ -21,7 +21,13 @@ export function isShareExpired(share: Pick<SocialShare, "createdAt">, now: Date)
 	return share.createdAt <= shareExpiryCutoff(now);
 }
 
-type SourceRow = { userId: string; bookId: string; catalogId: string | null; hasCover: boolean };
+type SourceRow = {
+	userId: string;
+	bookId: string;
+	catalogId: string | null;
+	hasCover: boolean;
+	hasCustomCover: boolean;
+};
 
 /**
  * The live state and book card for a page of received-share items. Every
@@ -46,6 +52,7 @@ export async function shareSubjectsFor(
 				bookId: syncBooks.bookId,
 				catalogId: syncBooks.catalogId,
 				hasCover: sql<boolean>`${syncBooks.coverImage} IS NOT NULL`,
+				hasCustomCover: sql<boolean>`${syncBooks.customCover} IS NOT NULL`,
 			})
 			.from(syncBooks)
 			.where(
@@ -58,7 +65,11 @@ export async function shareSubjectsFor(
 				),
 			);
 		for (const r of rows)
-			sources.set(`${r.userId}:${r.bookId}`, { ...r, hasCover: Boolean(r.hasCover) });
+			sources.set(`${r.userId}:${r.bookId}`, {
+				...r,
+				hasCover: Boolean(r.hasCover),
+				hasCustomCover: Boolean(r.hasCustomCover),
+			});
 	}
 
 	for (const share of shares) {
@@ -88,7 +99,7 @@ export async function shareSubjectsFor(
 				wordCount: share.wordCount,
 				cover:
 					source && isFriend && state !== "unavailable"
-						? coverFor(viewerId, source.catalogId, source.hasCover, {
+						? coverFor(viewerId, source, {
 								kind: "book",
 								ownerId: share.senderId,
 								id: share.bookId,

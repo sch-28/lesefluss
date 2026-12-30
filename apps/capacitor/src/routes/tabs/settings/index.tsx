@@ -1,8 +1,10 @@
 import { Capacitor } from "@capacitor/core";
-import { DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
+import { ambienceLayers, DEFAULT_SETTINGS, type SpeedWindow } from "@lesefluss/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+	AudioWaveform,
 	Bell,
+	BookA,
 	BookOpen,
 	Cloud,
 	CloudCheck,
@@ -17,16 +19,19 @@ import {
 	Megaphone,
 	MessageCircle,
 	Monitor,
+	Palette,
 	Scale,
 	ShieldCheck,
 	SlidersHorizontal,
 	Sparkles,
 	SquarePlus,
 	Target,
+	TextSearch,
 	Users,
 	Zap,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { mixLabel } from "@/components/ambience/sounds";
 import { TabHeader } from "@/components/app-shell/tab-header";
 import BLEIndicator from "@/components/ble-indicator";
 import { PageBody } from "@/components/page-body";
@@ -37,10 +42,12 @@ import { OnTheWebCard } from "@/components/web-limitations";
 import { SHOW_WHATS_NEW_EVENT } from "@/components/whats-new-modal";
 import { useBLE } from "@/contexts/ble-context";
 import { useSyncContext } from "@/contexts/sync-context";
-import { useTheme } from "@/contexts/theme-context";
-import { FONT_FAMILIES, THEMES, useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { APPEARANCE_MODE_LABELS, useTheme } from "@/contexts/theme-context";
+import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useSavedAmbience } from "@/services/ambience/use-ambience";
 import { BLEConnectionState } from "@/services/ble";
 import { queryHooks } from "@/services/db/hooks";
+import { lookupSummary } from "@/services/dictionaries/order";
 import { areRemindersSupported } from "@/services/goal-reminders";
 import { isPushSupported } from "@/services/push";
 import { SYNC_ENABLED } from "@/services/sync";
@@ -51,6 +58,7 @@ import {
 } from "@/services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { READ_ALOUD_MISSING_NOTE, useIsReadAloudMissing } from "@/services/tts/availability";
+import { isHardToRead } from "@/theme/custom-theme";
 import { openLink } from "@/utils/open-link";
 import { IS_BROWSER, IS_DESKTOP, IS_WEB, installGuideKind } from "@/utils/platform";
 
@@ -67,9 +75,14 @@ const SPEED_SUBTITLES: Record<SpeedWindow, string> = {
 function SettingsLanding() {
 	const navigate = useNavigate();
 	const { data: settings, isPending } = queryHooks.useSettings();
+	const dictionariesSubtitle = lookupSummary(
+		queryHooks.useLookupSources(),
+		settings?.wikipediaEnabled ?? true,
+	);
 	const isReadAloudMissing = useIsReadAloudMissing();
 	const { connectionState, connectedDevice } = useBLE();
-	const { theme, themeMode } = useTheme();
+	const { themeLabel, appearanceMode, isEinkMode, customTheme } = useTheme();
+	const isThemeHardToRead = !!customTheme && isHardToRead(customTheme.colors);
 	const { isLoggedIn, userEmail } = useSyncContext();
 	const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
 
@@ -79,7 +92,7 @@ function SettingsLanding() {
 			.catch(() => {});
 	}, []);
 
-	const { paginationStyle } = useAppearanceSettings();
+	const { paginationStyle, font } = useAppearanceSettings();
 
 	const isConnected = connectionState === BLEConnectionState.CONNECTED;
 	const isTransitioning =
@@ -89,16 +102,21 @@ function SettingsLanding() {
 	const rsvpSubtitle = settings
 		? `${settings.wpm} wpm · Comma ${settings.delayComma.toFixed(1)}× · Period ${settings.delayPeriod.toFixed(1)}×`
 		: "Loading...";
-	const themeLabel =
-		themeMode === "system" ? "System" : (THEMES.find((t) => t.value === theme)?.label ?? theme);
+	const appearanceSubtitle = isEinkMode
+		? "E-ink display"
+		: `${APPEARANCE_MODE_LABELS[appearanceMode]} mode · ${/\btheme$/i.test(themeLabel) ? themeLabel : `${themeLabel} theme`}`;
 	const readerSubtitle = settings
-		? `${FONT_FAMILIES.find((f) => f.value === settings.readerFontFamily)?.label ?? "Sans"} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
+		? `${font.label} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
 		: "Loading...";
 	const deviceSubtitle = isConnected
 		? connectedDevice?.name || "Connected"
 		: isTransitioning
 			? "Connecting..."
 			: "No device";
+	const { isRunning: isAmbienceRunning, mix } = useSavedAmbience();
+	const ambienceMixLabel = mixLabel(ambienceLayers(mix));
+	const ambienceSubtitle =
+		ambienceMixLabel && !isAmbienceRunning ? "Stopped" : ambienceMixLabel || "No sounds chosen";
 	const syncSubtitle = isLoggedIn ? (userEmail ?? "Connected") : "Not signed in";
 
 	const showWhatsNew = () => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT));
@@ -159,10 +177,22 @@ function SettingsLanding() {
 						/>
 					)}
 					<NavRow
+						icon={AudioWaveform}
+						title="Ambient sound"
+						subtitle={ambienceSubtitle}
+						to="/tabs/settings/ambient-sound"
+					/>
+					<NavRow
 						icon={Gauge}
 						title="Speed & estimates"
 						subtitle={SPEED_SUBTITLES[settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW]}
 						to="/tabs/settings/speed"
+					/>
+					<NavRow
+						icon={BookA}
+						title="Dictionaries"
+						subtitle={dictionariesSubtitle}
+						to="/tabs/settings/dictionaries"
 					/>
 				</SettingsSection>
 
@@ -173,13 +203,30 @@ function SettingsLanding() {
 						subtitle="Backup · Restore · Highlights"
 						to="/tabs/settings/export"
 					/>
+					<NavRow
+						icon={TextSearch}
+						title="Search"
+						subtitle="Search inside book text"
+						to="/tabs/settings/search"
+					/>
 				</SettingsSection>
 
 				<SettingsSection title="App">
+					{/* A theme too faint to read would hide the way to Reset. */}
+					<div
+						className={isThemeHardToRead ? "theme-safe bg-background text-foreground" : undefined}
+					>
+						<NavRow
+							icon={Palette}
+							title="Appearance"
+							subtitle={appearanceSubtitle}
+							to="/tabs/settings/appearance"
+						/>
+					</div>
 					<NavRow
 						icon={SlidersHorizontal}
 						title="General"
-						subtitle={`${themeLabel} theme · Startup · Reading mode`}
+						subtitle="App text · Startup · Reading mode"
 						to="/tabs/settings/general"
 					/>
 					{IS_DESKTOP && (
@@ -214,7 +261,7 @@ function SettingsLanding() {
 							<NavRow
 								icon={isLoggedIn ? CloudCheck : Cloud}
 								iconClassName="size-5 text-muted-foreground"
-								title="Cloud sync"
+								title="Lesefluss cloud"
 								subtitle={syncSubtitle}
 								to="/tabs/settings/sync"
 							/>
@@ -296,7 +343,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={Scale}
 						title="Open source licenses"
-						subtitle="Fonts bundled with the reader"
+						subtitle="Fonts, sounds, piano recordings and code"
 						to="/tabs/settings/licenses"
 					/>
 					<AppVersionLine />

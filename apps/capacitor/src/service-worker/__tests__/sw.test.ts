@@ -65,7 +65,7 @@ function loadWorker(
 		files?: [string, string][];
 		version?: string;
 		caches?: FakeCaches;
-		lazy?: string;
+		lazy?: string[];
 	} = {},
 ) {
 	const handlers = new Map<string, Handler>();
@@ -81,7 +81,7 @@ function loadWorker(
 			version: options.version ?? "v1",
 			base: "/app/",
 			files: options.files ?? FILES,
-			lazy: options.lazy ?? "/app/pdfjs/6.5.438/",
+			lazy: options.lazy ?? ["/app/pdfjs/6.5.438/", "/app/ambience/v1/"],
 		},
 	};
 	new Function("self", "caches", "fetch", template)(self, caches, server);
@@ -258,13 +258,34 @@ describe("service worker lazy files", () => {
 	});
 
 	it("drops files of an older pdf.js on activate", async () => {
-		const first = loadWorker({ lazy: "/app/pdfjs/5.6.205/" });
+		const first = loadWorker({ lazy: ["/app/pdfjs/5.6.205/"] });
 		await first.dispatch("fetch", { request: first.request("/app/pdfjs/5.6.205/cmaps/a.bcmap") });
 		const next = loadWorker({ caches: first.caches });
 		await next.dispatch("fetch", { request: next.request(CMAP) });
 		await next.dispatch("activate", {});
 		expect([...(first.caches.stores.get("lesefluss-lazy")?.entries.keys() ?? [])]).toEqual([
 			`${ORIGIN}${CMAP}`,
+		]);
+	});
+
+	it("serves a re-encoded ambient sound after an update and drops the old one", async () => {
+		const played = async (sw: ReturnType<typeof loadWorker>, url: string) =>
+			(await sw.dispatch("fetch", { request: sw.request(url) }))?.text();
+		const first = loadWorker();
+		first.server.mockImplementation(async () => response("old rain", "audio/mpeg"));
+		expect(await played(first, "/app/ambience/v1/rain.mp3")).toBe("old rain");
+		await first.dispatch("fetch", { request: first.request(CMAP) });
+
+		const next = loadWorker({
+			caches: first.caches,
+			lazy: ["/app/pdfjs/6.5.438/", "/app/ambience/v2/"],
+		});
+		next.server.mockImplementation(async () => response("new rain", "audio/mpeg"));
+		expect(await played(next, "/app/ambience/v2/rain.mp3")).toBe("new rain");
+		await next.dispatch("activate", {});
+		expect([...(first.caches.stores.get("lesefluss-lazy")?.entries.keys() ?? [])]).toEqual([
+			`${ORIGIN}${CMAP}`,
+			`${ORIGIN}/app/ambience/v2/rain.mp3`,
 		]);
 	});
 });

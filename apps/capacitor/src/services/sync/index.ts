@@ -1,32 +1,42 @@
 import { Preferences } from "@capacitor/preferences";
 import {
+	BOOK_CUSTOM_COVER_MAX_CHARS,
+	bookPictureKey,
 	type ContentQuotaExceeded,
 	DELETE_ACCOUNT_REFUSAL_MESSAGES,
 	DELETE_SESSIONS_BATCH_MAX,
 	type DeleteAccountRefusal,
 	type DeleteAccountRequest,
 	DeletedSessionIdsSchema,
+	formatHavePictures,
 	formatHaveRevs,
 	formatSyncCapabilities,
+	GLOSSARY_IMAGE_MAX_CHARS,
+	type HavePictures,
 	isDeleteAccountRefusal,
+	isInlineImage,
 	isRevisionRefusal,
 	isSyncEligible,
-	isSyncedOriginalFormat,
 	MAX_SYNCED_CONTENT_BYTES,
 	MAX_SYNCED_COVER_CHARS,
 	MAX_SYNCED_JSON_CHARS,
 	MAX_SYNCED_MARKUP_CHARS,
+	originalFormatFor,
 	pageBookEntryIssue,
 	parsePageOptions,
 	pick,
 	type RevisionRefusal,
 	SHA256_HEX,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_PICTURES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncGlossaryEntry,
 	type SyncHighlight,
+	type SyncPageMark,
+	type SyncPageMarksPage,
+	type SyncPageMarksPushAnswer,
 	type SyncPayload,
 	type SyncPullBody,
 	type SyncPushStamps,
@@ -39,15 +49,22 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverMovesPlaces,
+	serverReadsAllOriginalFormats,
+	serverSendsPictureDelta,
 	serverSharesConnectors,
+	serverSharesHighlights,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesFolderWatch,
 	serverTakesPageBooks,
+	serverYieldsTextOriginals,
+	takesPageMarks,
 	unitOf,
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
+import { isNetworkError } from "../../utils/network-error";
 import { AuthedFetchError, type AuthedFetchOptions, authedFetch } from "../authed-fetch";
 import { blobBackend } from "../blobs";
 import { stopImports } from "../connectors/running-imports";
@@ -64,6 +81,7 @@ import type {
 	Settings,
 } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
+import { fillMissingHighlightTexts } from "../highlight-text";
 import { shiftPendingStamps } from "../pending-position";
 import { flushOpenPositions } from "../position-flush";
 import { reportLoweredRevision } from "../position-revisions";
@@ -71,6 +89,7 @@ import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
+import { textIndex } from "../search/text-index";
 import { getSecretStore } from "../secure-store";
 import { reportEvent } from "../telemetry";
 import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
@@ -88,6 +107,7 @@ import {
 	reconcileQuotaBlock,
 	recordQuotaRejection,
 } from "./content-quota";
+import { pushableCustomThemes } from "./custom-theme-sync";
 import {
 	hasReadyLocalRevisions,
 	isLocalRevisionReady,
@@ -96,8 +116,10 @@ import {
 	markLocalRevisionRefused,
 } from "./local-revisions";
 import { getMergedLists, setMergedLists } from "./merged-lists";
+import { pullPageMarks, pushPageMarks } from "./page-mark-sync";
 import { type BookRevise, revisePayload, takeInRevision } from "./revise";
 import { pullWhenHeldBookFreed, takeInPushedLocalRevision } from "./revision-intake";
+import { pushableSavedMixes } from "./saved-mix-sync";
 import {
 	aheadOnFirstMeasurement,
 	isClockUnmeasured,
@@ -110,7 +132,23 @@ import {
 	setServerContentIds,
 } from "./server-content-cache";
 import { ServerOlderError, setServerOlder } from "./server-older";
-import { setServerSharesConnectors } from "./server-shares";
+import {
+	getServerPictures,
+	getServerSendsPictureDelta,
+	localPictures,
+	serverPicturesAfterPull,
+	serverPicturesAfterPush,
+	setServerPictures,
+	setServerSendsPictureDelta,
+	withoutHeldPictures,
+} from "./server-pictures";
+import {
+	getServerMovesPlaces,
+	serverMovesPlacesNow,
+	setServerMovesPlaces,
+} from "./server-place-moves";
+import { setServerSharesConnectors, setServerSharesHighlights } from "./server-shares";
+import { setServerYieldsTextOriginals } from "./server-text-originals";
 import {
 	clearToken,
 	endUnstoredSession,
@@ -121,15 +159,15 @@ import {
 	hasAdoptedServerSettings,
 	hasCompletedPull,
 	isSyncReady,
-	LAST_SYNCED_KEY,
 	markPullCompleted,
 	SESSIONS_PUSHED_KEY,
 	SYNC_ENABLED,
 } from "./session";
 import { pushableSmartShelves } from "./smart-shelf-sync";
 import { pushableSpeedTests } from "./speed-test-sync";
+import { recordSyncFailure, recordSyncSuccess, SyncRequestError } from "./sync-health";
 import { pushableWishlist } from "./wishlist-sync";
-import { setWithheldBooks } from "./withheld-books";
+import { getWithheldBooks, setWithheldBooks } from "./withheld-books";
 
 export {
 	buildBookRowFromServer,
@@ -174,7 +212,6 @@ export {
 	consumeAuthLoginHandoffState,
 	consumeAuthLoginVerifier,
 	finalizeVerifiedAuthLoginHandoff,
-	getLastSynced,
 	getToken,
 	getUserEmail,
 	IS_WEB_BUILD,
@@ -424,29 +461,53 @@ function pullFetch(
 	tombstonesSince: number,
 	have: string[],
 	haveRevs: string,
+	havePictures: string,
 	signal?: AbortSignal,
 ): Promise<Response> {
 	const query = `sessionTombstonesSince=${tombstonesSince}`;
 	const capabilities = { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() };
 	const haveHeader = have.join(",");
-	if (haveHeader.length + haveRevs.length <= HAVE_HEADERS_BUDGET) {
+	if (haveHeader.length + haveRevs.length + havePictures.length <= HAVE_HEADERS_BUDGET) {
 		return syncFetch(`/api/sync?${query}`, {
-			headers: { "X-Sync-Have": haveHeader, [SYNC_HAVE_REVS_HEADER]: haveRevs, ...capabilities },
+			headers: {
+				"X-Sync-Have": haveHeader,
+				[SYNC_HAVE_REVS_HEADER]: haveRevs,
+				...(havePictures && { [SYNC_HAVE_PICTURES_HEADER]: havePictures }),
+				...capabilities,
+			},
 			signal,
 		});
 	}
 	return syncFetch(`/api/sync/pull?${query}`, {
 		method: "POST",
 		headers: capabilities,
-		body: JSON.stringify({ have, haveRevs } satisfies SyncPullBody),
+		body: JSON.stringify({ have, haveRevs, havePictures } satisfies SyncPullBody),
 		signal,
 	});
 }
 
+function fetchPageMarksPage(since: number | null, after: string | null) {
+	const query = new URLSearchParams();
+	if (since !== null) query.set("since", String(since));
+	if (after !== null) query.set("after", after);
+	return syncFetch(`/api/sync/page-marks?${query}`, {
+		headers: { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() },
+	}).then((res) => res.json() as Promise<SyncPageMarksPage>);
+}
+
+function postPageMarks(marks: SyncPageMark[]) {
+	return syncFetch("/api/sync/page-marks", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+		},
+		body: JSON.stringify({ marks }),
+	}).then((res) => res.json() as Promise<SyncPageMarksPushAnswer>);
+}
+
 function toSyncError(err: unknown): unknown {
-	return err instanceof AuthedFetchError
-		? new Error(`Sync failed (${err.status}): ${err.text}`)
-		: err;
+	return err instanceof AuthedFetchError ? new SyncRequestError(err.status, err.text) : err;
 }
 
 /** The server refused the deletion (wrong or missing password, stale sign-in); nothing was deleted. */
@@ -597,7 +658,12 @@ function withinSyncLimit(value: string | null, max: number): string | null {
 	return value;
 }
 
-export function bookToSync(book: Book, contentData?: BookContent | null): SyncBook {
+/** `customCover`: the picked picture to send, null for a reset; left out, no cover goes. */
+export function bookToSync(
+	book: Book,
+	contentData?: BookContent | null,
+	customCover?: string | null,
+): SyncBook {
 	return {
 		bookId: book.id,
 		title: book.title,
@@ -608,9 +674,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		source: book.source,
 		catalogId: book.catalogId,
 		sourceUrl: book.sourceUrl,
-		...(book.sourceConnectorId && book.sourcePath
-			? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath }
-			: {}),
+		...storagePlaceToSync(book),
 		seriesId: book.seriesId,
 		chapterIndex: book.chapterIndex,
 		chapterSourceUrl: book.chapterSourceUrl,
@@ -663,11 +727,74 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
 		...pageBookToSync(book),
+		...customCoverToSync(book, customCover),
 		...(book.deleted && book.mergedInto && unitOf(book) === "page"
 			? { mergedInto: book.mergedInto }
 			: {}),
 		updatedAt: book.updatedAt,
 	};
+}
+
+/** Each book whose place the push carried with its revision, and that place's connection (null: cleared). */
+type PushedPlaces = ReadonlyMap<string, string | null>;
+
+/** Lazily: the removals reach into connectors and originals, which import sync. */
+function freeMovedBooksOldCopies(pushed: PushedPlaces): void {
+	void import("../files/pending-removals")
+		.then((removals) => removals.runPendingRemovals(pushed))
+		.catch((err) => log.warn("sync", "freeing moved books' old copies failed:", err));
+	void import("../files/move-out")
+		.then((moves) => moves.finishPendingLeaves())
+		.catch((err) => log.warn("sync", "finishing moves into Lesefluss cloud failed:", err));
+}
+
+/** A moved place travels with its revision, a cleared one as a null pair, only to a server that takes them. */
+function storagePlaceToSync(
+	book: Book,
+): Pick<SyncBook, "sourceConnectorId" | "sourcePath" | "placeUpdatedAt"> {
+	const placed = !!book.sourceConnectorId && !!book.sourcePath;
+	if (serverMovesPlacesNow() && book.placeUpdatedAt > 0 && !book.isCopy) {
+		return {
+			sourceConnectorId: placed ? book.sourceConnectorId : null,
+			sourcePath: placed ? book.sourcePath : null,
+			placeUpdatedAt: book.placeUpdatedAt,
+		};
+	}
+	return placed ? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath } : {};
+}
+
+/**
+ * The reader's picked cover, only once picked or reset. One the schema would refuse
+ * stays local rather than failing the whole push; a tombstone sends no picture.
+ */
+export function customCoverToSync(
+	book: Pick<Book, "customCoverUpdatedAt" | "deleted">,
+	cover: string | null | undefined,
+): Pick<SyncBook, "customCover" | "customCoverUpdatedAt"> {
+	if (cover === undefined || book.deleted || !(book.customCoverUpdatedAt > 0)) return {};
+	if (cover !== null && !isInlineImage(cover, BOOK_CUSTOM_COVER_MAX_CHARS)) return {};
+	return { customCover: cover, customCoverUpdatedAt: book.customCoverUpdatedAt };
+}
+
+/**
+ * The picked covers the server does not hold at this device's revision, read
+ * only for those: null for a reset. The rest stay out of the push.
+ */
+export async function coversToPush(
+	books: readonly Book[],
+	held: ReadonlyMap<string, string>,
+): Promise<Map<string, string | null>> {
+	const ids = books
+		.filter(
+			(book) =>
+				!book.deleted &&
+				book.customCoverUpdatedAt > 0 &&
+				held.get(bookPictureKey(book.id)) !== String(book.customCoverUpdatedAt),
+		)
+		.map((book) => book.id);
+	if (ids.length === 0) return new Map();
+	const images = await queries.getCustomCovers(ids);
+	return new Map(ids.map((id) => [id, images.get(id) ?? null]));
 }
 
 /** The page-book fields, each only when the server would take it: one bad field refuses the whole push. */
@@ -677,7 +804,10 @@ function pageBookToSync(
 	SyncBook,
 	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
 > {
-	const format = book.originalFormat?.toLowerCase();
+	const format = originalFormatFor(
+		book.originalFormat?.toLowerCase(),
+		_serverReadsAllOriginalFormats,
+	);
 	const options = parsePageOptions(book.pageOptions);
 	// Unreadable local options would reach the server as a reset of every device's options.
 	const sendsOptions = book.pageOptionsUpdatedAt > 0 && (options !== null || !book.pageOptions);
@@ -686,7 +816,7 @@ function pageBookToSync(
 		...(book.sourceSha256 && SHA256_HEX.test(book.sourceSha256)
 			? { sourceSha256: book.sourceSha256 }
 			: {}),
-		...(isSyncedOriginalFormat(format) ? { originalFormat: format } : {}),
+		...(format ? { originalFormat: format } : {}),
 		...(sendsOptions
 			? {
 					pageOptions: options,
@@ -703,11 +833,25 @@ export function _setServerTakesPageBooksForTests(value: boolean): void {
 	_serverTakesPageBooks = value;
 }
 
+/** As `_serverTakesPageBooks`: an older server refuses the whole push for one format it doesn't know. */
+let _serverReadsAllOriginalFormats = false;
+
+export function _setServerReadsAllOriginalFormatsForTests(value: boolean): void {
+	_serverReadsAllOriginalFormats = value;
+}
+
 /** As `_serverTakesPageBooks`: an older server would take the push and drop the entries. */
 let _serverTakesCollectionEntries = false;
 
 export function _setServerTakesCollectionEntriesForTests(value: boolean): void {
 	_serverTakesCollectionEntries = value;
+}
+
+/** As `_serverTakesCollectionEntries`: an older server has no page marks route. */
+let _serverTakesPageMarks = false;
+
+export function _setServerTakesPageMarksForTests(value: boolean): void {
+	_serverTakesPageMarks = value;
 }
 
 /** As `_serverTakesCollectionEntries`. */
@@ -716,6 +860,8 @@ let _serverTakesConnectors = false;
 export function _setServerTakesConnectorsForTests(value: boolean): void {
 	_serverTakesConnectors = value;
 }
+
+export { _setServerMovesPlacesForTests } from "./server-place-moves";
 
 /** As `_serverTakesCollectionEntries`. */
 let _serverTakesFolderWatch = false;
@@ -770,7 +916,12 @@ if (import.meta.env.DEV) {
 export function settingsToSync(s: Settings): SyncSettings {
 	// Cast: SQLite columns widen enum fields to `string`; SyncSettings narrows
 	// them to literal unions. Values originate from validated UI/Zod input.
-	return { ...pick(s, SYNCED_SETTING_KEYS), updatedAt: s.updatedAt } as SyncSettings;
+	return {
+		...pick(s, SYNCED_SETTING_KEYS),
+		// Left out while never set, so this device cannot blank the mix another one made.
+		ambienceMix: s.ambienceMix ?? undefined,
+		updatedAt: s.updatedAt,
+	} as SyncSettings;
 }
 
 export function highlightToSync(h: Highlight): SyncHighlight {
@@ -817,6 +968,10 @@ export function entryToSync(e: GlossaryEntry): SyncGlossaryEntry {
 		notes: e.notes,
 		color: e.color,
 		hideMarker: e.hideMarker,
+		// One the schema would refuse stays local rather than failing the whole push.
+		...(e.image === null || isInlineImage(e.image, GLOSSARY_IMAGE_MAX_CHARS)
+			? { image: e.image }
+			: {}),
 		deleted: false,
 		createdAt: e.createdAt,
 		updatedAt: e.updatedAt,
@@ -886,9 +1041,10 @@ export async function pullSync(): Promise<Set<string>> {
 		log("sync", "pulling...");
 
 		// Tell server which books we already have (including local tombstones — server can skip content)
-		let [localBooks, hasAdoptedSettings] = await Promise.all([
+		let [localBooks, hasAdoptedSettings, localEntries] = await Promise.all([
 			queries.getBooksForSync(),
 			hasAdoptedServerSettings(),
+			queries.getAllEntries(),
 		]);
 
 		// Only standalone books carry content the server might omit; chapter rows
@@ -899,11 +1055,24 @@ export async function pullSync(): Promise<Set<string>> {
 		const haveBooks = localBooks.filter((b) => !b.seriesId && !b.deleted);
 		const have = haveBooks.map((b) => b.id);
 		const haveRevs = formatHaveRevs(haveBooks, new Set((await localRevisions()).keys()));
-		log("sync", `pull request haveCount=${have.length} haveRevsBytes=${haveRevs.length}`);
+		const listedPictures: HavePictures = (await getServerSendsPictureDelta())
+			? localPictures(localBooks, localEntries)
+			: new Map();
+		const havePictures = formatHavePictures(listedPictures);
+		log(
+			"sync",
+			`pull request haveCount=${have.length} haveRevsBytes=${haveRevs.length} havePicturesBytes=${havePictures.length}`,
+		);
 
 		const tombstonesSince = await getSessionTombstoneWatermark();
 		const sentAt = Date.now();
-		const res = await pullFetch(tombstonesSince, have, haveRevs);
+		const res = await pullFetch(tombstonesSince, have, haveRevs, havePictures).catch(
+			async (err: unknown) => {
+				// A server rolled back to 3.0 refuses the header at preflight, so no later pull could clear the flag.
+				if (havePictures && isNetworkError(err)) await setServerSendsPictureDelta(false);
+				throw err;
+			},
+		);
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();
 		// Before anything of the answer lands: an older server's positions and texts count other words.
@@ -915,8 +1084,10 @@ export async function pullSync(): Promise<Set<string>> {
 		}
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
 		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
+		_serverTakesPageMarks = takesPageMarks(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
+		_serverReadsAllOriginalFormats = serverReadsAllOriginalFormats(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -933,6 +1104,18 @@ export async function pullSync(): Promise<Set<string>> {
 			() => {},
 		);
 		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
+		await setServerSharesHighlights(serverSharesHighlights(data.serverCapabilities)).catch(
+			() => {},
+		);
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesHighlights });
+		await setServerMovesPlaces(serverMovesPlaces(data.serverCapabilities)).catch(() => {});
+		await setServerYieldsTextOriginals(serverYieldsTextOriginals(data.serverCapabilities)).catch(
+			() => {},
+		);
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverMovesPlaces });
+		await setServerSendsPictureDelta(serverSendsPictureDelta(data.serverCapabilities)).catch(
+			() => {},
+		);
 
 		// The server tells us outright which books it stores content for. Older
 		// servers omit the field; fall back to inferring it per book below.
@@ -957,13 +1140,28 @@ export async function pullSync(): Promise<Set<string>> {
 		// Persist so a debounced push that runs before the next pull still knows what
 		// the server holds. Without this every push re-uploads the whole library.
 		await setServerContentIds(serverHasContent);
+		await setServerPictures(serverPicturesAfterPull(listedPictures, data));
 		await reconcileQuotaBlock(data.contentQuota, serverHasContent, liveBookIds);
+		const wasWithheld = await getWithheldBooks();
 		await setWithheldBooks(data.withheldBookCount, data.withheldBookIds);
 		queryClient.invalidateQueries({ queryKey: syncKeys.all });
+		if (_serverTakesPageMarks) {
+			const nowWithheld = new Set(data.withheldBookIds ?? []);
+			const isBookFreed =
+				wasWithheld.ids.some((id) => !nowWithheld.has(id)) ||
+				(data.withheldBookCount ?? 0) < wasWithheld.count;
+			// Marks never fail the pull: they come again with the next one.
+			await pullPageMarks(fetchPageMarksPage, isBookFreed).catch((err) =>
+				log.warn("sync", "page marks pull failed:", err),
+			);
+		}
 
 		// Invalidate React Query cache so UI reflects pulled changes
 		if (changed) {
 			invalidateMergedData();
+			textIndex
+				.reconcile()
+				.catch((err) => log.warn("sync", "book text index reconcile failed:", err));
 		}
 
 		markPullCompleted();
@@ -999,6 +1197,7 @@ export async function fetchAccountTombstones(
 			0,
 			have.map((b) => b.id),
 			formatHaveRevs(have),
+			"",
 			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
 			AbortSignal.timeout(15_000),
 		);
@@ -1208,6 +1407,18 @@ async function push(
 	serverHasContent?: Set<string>,
 	revise?: PendingRevise,
 ): Promise<NotBackedUpBook[]> {
+	try {
+		return await pushOnce(serverHasContent, revise);
+	} catch (err) {
+		recordSyncFailure(err);
+		throw err;
+	}
+}
+
+async function pushOnce(
+	serverHasContent?: Set<string>,
+	revise?: PendingRevise,
+): Promise<NotBackedUpBook[]> {
 	if (!(await isSyncReady())) return [];
 	// A push before this sign-in's first pull would send positions the account has
 	// moved past meanwhile, so it waits for one. A clock never compared with the
@@ -1239,6 +1450,7 @@ async function push(
 	heldPushRetryMs = HELD_PUSH_RETRY_MS;
 
 	let notBackedUp: NotBackedUpBook[] = [];
+	let reachedServer: PushedPlaces | null = null;
 	await withSyncLock(async () => {
 		log("sync", "pushing...");
 
@@ -1250,6 +1462,11 @@ async function push(
 		// defaults; pushing it would overwrite what the account holds.
 		const hasAdoptedSettings = await hasAdoptedServerSettings();
 		const mergedLists = await getMergedLists();
+		// Loads the remembered place-moves flag, so a push before this run's first pull sends place revisions.
+		await getServerMovesPlaces().catch(() => false);
+		await fillMissingHighlightTexts(await queries.getAllHighlights()).catch((err) =>
+			log.warn("sync", "highlight text fill failed:", err),
+		);
 
 		const [
 			books,
@@ -1267,6 +1484,8 @@ async function push(
 			speedTestRows,
 			collectionEntryRows,
 			connectorRows,
+			customThemeRows,
+			savedMixRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1283,6 +1502,8 @@ async function push(
 			queries.getSpeedTests(),
 			queries.getAllCollectionEntriesForSync(),
 			_serverTakesConnectors ? queries.getAllConnectorsForSync() : Promise.resolve([]),
+			queries.getAllCustomThemesForSync(),
+			queries.getAllSavedMixesForSync(),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1312,12 +1533,14 @@ async function push(
 		// yields no content, and recording it as uploaded would tell every later push
 		// the server has a body it never received.
 		const uploadedContentIds = new Set<string>();
+		const covers = await coversToPush(booksForPush, await getServerPictures());
 		const booksWithContent = await Promise.all(
 			booksForPush.map(async (book) => {
-				if (!needContent.has(book.id)) return bookToSync(book);
+				const cover = covers.get(book.id);
+				if (!needContent.has(book.id)) return bookToSync(book, undefined, cover);
 				const contentData = await queries.getBookContent(book.id);
 				if (contentData) uploadedContentIds.add(book.id);
-				return bookToSync(book, contentData);
+				return bookToSync(book, contentData, cover);
 			}),
 		);
 
@@ -1384,6 +1607,16 @@ async function push(
 			log("sync", `push: dropped ${wishlistForPush.rejected} malformed wishlist item(s)`);
 		}
 
+		const customThemesForPush = pushableCustomThemes(customThemeRows);
+		if (customThemesForPush.rejected > 0) {
+			log("sync", `push: dropped ${customThemesForPush.rejected} malformed custom theme(s)`);
+		}
+
+		const savedMixesForPush = pushableSavedMixes(savedMixRows);
+		if (savedMixesForPush.rejected > 0) {
+			log("sync", `push: dropped ${savedMixesForPush.rejected} malformed saved mix(es)`);
+		}
+
 		const payload: SyncPayload = {
 			books: booksWithContent,
 			settings: hasAdoptedSettings ? settingsToSync(settings) : null,
@@ -1412,6 +1645,8 @@ async function push(
 			wishlist: wishlistForPush.wishlist,
 			// Omitted with stats sync off, so the server keeps what it holds.
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
+			customThemes: customThemesForPush.customThemes,
+			savedMixes: savedMixesForPush.savedMixes,
 			connectors: connectorsForPush?.connectors,
 		};
 
@@ -1445,7 +1680,8 @@ async function push(
 			.sort((a, b) => b[1] - a[1])
 			.slice(0, 5)
 			.map(([id, n]) => `${id}:${n}`);
-		const body = JSON.stringify(payload);
+		const sent = withoutHeldPictures(payload, await getServerPictures());
+		const body = JSON.stringify(sent);
 		log(
 			"sync",
 			`push payload books=${booksWithContent.length} standalone=${standaloneCount} chapterRows=${chapterRowCount} contentUploads=${uploadedContentIds.size} highlights=${payload.highlights?.length ?? "off"} glossaryEntries=${payload.glossaryEntries?.length ?? "off"} series=${payload.series?.length ?? 0} readingSessions=${payload.readingSessions?.length ?? 0} readingGoals=${goalsForPush.pushable.length} collections=${collectionsForPush.collections.length} collectionBooks=${collectionsForPush.collectionBooks.length} bookmarks=${bookmarksForPush.bookmarks.length} wishlist=${wishlistForPush.wishlist.length} bodyBytes=${body.length} topSeries=[${topSeries.join(",")}]`,
@@ -1465,6 +1701,19 @@ async function push(
 				log.error("sync", "push: could not adopt the server's stamps", err),
 			);
 		}
+		const refusedGlossaryImageIds = stamps?.refusedGlossaryImageIds ?? [];
+		if (refusedGlossaryImageIds.length > 0) {
+			log.warn(
+				"sync",
+				`push: glossary pictures over the quota [${refusedGlossaryImageIds.join(",")}]`,
+			);
+		}
+		await setServerPictures(
+			serverPicturesAfterPush(await getServerPictures(), sent, {
+				bookIds: quotaRejection?.rejectedContentBookIds ?? [],
+				glossaryEntryIds: refusedGlossaryImageIds,
+			}),
+		).catch((err) => log.error("sync", "push: could not record the pushed pictures", err));
 		await reportRefusedCollectionCovers(
 			stamps?.refusedCollectionCoverIds ?? [],
 			collectionRows,
@@ -1516,15 +1765,26 @@ async function push(
 			});
 		}
 
-		await Preferences.set({
-			key: LAST_SYNCED_KEY,
-			value: String(Date.now()),
-		});
+		if (_serverTakesPageMarks) {
+			await pushPageMarks(postPageMarks, pushedBookIds).catch((err) =>
+				log.warn("sync", "page marks push failed:", err),
+			);
+		}
+
+		await recordSyncSuccess();
 
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
+		// Only a place the server says it kept: another device's newer move wins there.
+		const placed = new Set(stamps?.placedBookIds ?? []);
+		reachedServer = new Map(
+			booksWithContent
+				.filter((b) => b.placeUpdatedAt != null && placed.has(b.bookId))
+				.map((b) => [b.bookId, b.sourceConnectorId ?? null]),
+		);
 	});
 	scheduleBlobUpload(blobBackend());
+	if (reachedServer) freeMovedBooksOldCopies(reachedServer);
 	return notBackedUp;
 }
 
@@ -1574,7 +1834,7 @@ async function withLocalRevisions(
 			continue;
 		}
 		payload.books[index] = {
-			...bookToSync(book, content),
+			...bookToSync(book, content, payload.books[index]?.customCover),
 			contentRev: own.fromRev + 1,
 			revisionMap: { fromRev: own.fromRev, runs: own.runs },
 		};
@@ -1669,7 +1929,10 @@ export function pullWithRetries(): Promise<Set<string>> {
 				return await pullSync();
 			} catch (err) {
 				const delay = pullRetryDelaysMs[attempt];
-				if (delay === undefined || err instanceof ServerOlderError) throw err;
+				if (delay === undefined || err instanceof ServerOlderError) {
+					recordSyncFailure(err);
+					throw err;
+				}
 				log.warn("sync", `pull failed, retrying in ${delay}ms:`, err);
 				await new Promise((resolve) => setTimeout(resolve, delay));
 			}
@@ -1710,7 +1973,10 @@ function schedulePull(reason: string, delayMs: number): void {
 	if (_pullTimer) clearTimeout(_pullTimer);
 	_pullTimer = setTimeout(() => {
 		_pullTimer = null;
-		pullSync().catch((err) => log.error("sync", `pull ${reason} failed:`, err));
+		pullSync().catch((err) => {
+			recordSyncFailure(err);
+			log.error("sync", `pull ${reason} failed:`, err);
+		});
 	}, delayMs);
 }
 

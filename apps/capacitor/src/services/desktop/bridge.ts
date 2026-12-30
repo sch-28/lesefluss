@@ -15,6 +15,8 @@ export type WindowControls = {
 	close(): Promise<void>;
 	isMaximized(): Promise<boolean>;
 	onMaximizeChange(handler: (isMaximized: boolean) => void): () => void;
+	/** The page's background (`#rrggbb`); the window opens in it next time. Absent from a preload older than LESE-298.1. */
+	setBackground?(color: string): Promise<void>;
 };
 
 /** One call per DbDriver method; runs in the main process's database worker (LESE-126.2). */
@@ -173,7 +175,18 @@ export type DesktopConnectors = {
 	/** The next chunk of the body, null at its end. Main reads on only when asked. */
 	read(stream: string): Promise<Uint8Array | null>;
 	cancel(stream: string): Promise<void>;
+	/** One S3 write op (LESE-397.1); main builds and signs it. Absent from a preload older than LESE-397.1. */
+	write?(call: DesktopConnectorWriteCall): Promise<DesktopConnectorWriteAnswer>;
 };
+
+/** Mirrors ConnectorWriteCall in apps/desktop/src/shared/ipc-contract.ts. */
+export type DesktopConnectorWriteCall = {
+	connection: { id: string };
+	op: unknown;
+	body: Uint8Array | { original: { name: string; offset: number; length: number } } | null;
+};
+
+export type DesktopConnectorWriteAnswer = { status: number; etag: string | null; body: string };
 
 /** Mirrors SerialFetchCall in apps/desktop/src/shared/ipc-contract.ts. */
 export type DesktopSerialFetchCall = {

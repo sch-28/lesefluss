@@ -60,7 +60,7 @@ export function Activity() {
 				<div ref={frameRef}>
 					<svg
 						viewBox={`0 0 ${width} ${HEIGHT}`}
-						className="block w-full"
+						className="block w-full overflow-visible"
 						style={{ height: HEIGHT }}
 						role="img"
 						aria-label={`${Math.round(total)} hours read in the last ${weeks.length} weeks`}

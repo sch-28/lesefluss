@@ -1,6 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Page, Route } from "@playwright/test";
+import { visitBlank } from "./library";
 
 const CATALOG = "https://catalog.lesefluss.app";
+const MUSIC = join(dirname(__filename), "../../apps/catalog/music");
 
 type Entry = { id: string; title: string; author: string; words: number; subjects: string[] };
 
@@ -193,6 +197,29 @@ export async function stubCatalog(page: Page): Promise<void> {
 		return json === null
 			? route.fulfill({ status: 404, body: "" })
 			: route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(json) });
+	});
+}
+
+/** Serves the real piano pieces to a device that has none yet; the rest of the catalog stays as it is. */
+export async function stubMusic(page: Page): Promise<void> {
+	await visitBlank(page);
+	// The shared context keeps the pieces an earlier screen downloaded.
+	await page.evaluate(async () => {
+		const root = await navigator.storage.getDirectory();
+		const app = await root.getDirectoryHandle("lesefluss");
+		await app.removeEntry("music", { recursive: true }).catch(() => {});
+	});
+	const headers = { "access-control-allow-origin": "*" };
+	const files = readdirSync(MUSIC).filter((name) => name.endsWith(".mp3"));
+	await page.route(`${CATALOG}/music/*`, (route: Route) => {
+		const name = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+		if (name === "index.json") {
+			const index = { files: files.map((file) => file.replace(".mp3", "")), withdrawn: [] };
+			return route.fulfill({ headers, json: index });
+		}
+		return files.includes(name)
+			? route.fulfill({ headers, contentType: "audio/mpeg", body: readFileSync(join(MUSIC, name)) })
+			: route.fulfill({ status: 404, headers });
 	});
 }
 

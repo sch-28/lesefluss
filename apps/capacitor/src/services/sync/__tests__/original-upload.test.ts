@@ -28,6 +28,10 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@capacitor/network", () => ({
 	Network: { getStatus: async () => ({ connected: true }) },
 }));
+const serverYields = vi.hoisted(() => ({ value: true }));
+vi.mock("../server-text-originals", () => ({
+	getServerYieldsTextOriginals: async () => serverYields.value,
+}));
 const cached = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("../../query-client", () => ({
 	queryClient: {
@@ -53,6 +57,7 @@ const server = vi.hoisted(() => ({
 	>(),
 	freeBytes: Number.POSITIVE_INFINITY,
 	calls: [] as string[],
+	reserves: [] as OriginalReserveRequest[],
 	puts: [] as number[],
 	nextUploadId: 1,
 	/** Before the call `path` is answered: throw to stand for a dropped connection or a lost session. */
@@ -79,6 +84,7 @@ authedFetch.mockImplementation(async (path: string, options?: { body?: string })
 	switch (path) {
 		case "/api/sync/originals/reserve": {
 			const req = body as OriginalReserveRequest;
+			server.reserves.push(req);
 			if (server.liveBooks.get(req.bookId) !== req.sha256)
 				return answer(404, { error: "Not found" });
 			if (server.stored.has(req.sha256)) return answer(200, { status: "have" });
@@ -124,6 +130,7 @@ authedFetch.mockImplementation(async (path: string, options?: { body?: string })
 			return answer(200, { status: "stored" });
 		}
 		case "/api/sync/originals/remove": {
+			if (body.allTextBooks) return answer(204, null);
 			const had = server.reservations.delete(body.sha256) || server.stored.delete(body.sha256);
 			return had ? answer(204, null) : answer(404, { error: "Not found" });
 		}
@@ -171,10 +178,13 @@ vi.mock("../../originals", () => ({
 	}),
 }));
 
+const finishPendingLeaves = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../files/move-out", () => ({ finishPendingLeaves }));
+
 const logged = vi.hoisted(() => [] as string[]);
 vi.mock("../../../utils/log", () => {
 	const record = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
-	return { log: { warn: record, error: record, info: record, debug: record } };
+	return { log: Object.assign(record, { warn: record, error: record }) };
 });
 
 const upload = await import("../original-upload");
@@ -237,6 +247,8 @@ beforeEach(async () => {
 	server.reservations.clear();
 	server.freeBytes = Number.POSITIVE_INFINITY;
 	server.calls.length = 0;
+	server.reserves.length = 0;
+	serverYields.value = true;
 	server.puts.length = 0;
 	server.before = () => {};
 	server.beforePut = async () => {};
@@ -277,6 +289,15 @@ describe("Sync this file: the upload", () => {
 			expect(part).toBe(hex(file.bytes.slice(from, from + originalPartBytes(FILE_BYTES, i + 1))));
 		});
 		expect(await getBook(book.id)).toEqual(book);
+	});
+
+	it("finishes a move out of the user's storage once stored, not before", async () => {
+		finishPendingLeaves.mockClear();
+		const book = await addPageBook();
+		server.beforePut = async () => expect(finishPendingLeaves).not.toHaveBeenCalled();
+		await upload.startOriginalUpload(book);
+		await upload._settledForTests();
+		await vi.waitFor(() => expect(finishPendingLeaves).toHaveBeenCalledTimes(1));
 	});
 
 	it("reads the file in part-sized ranges, never whole", async () => {
@@ -491,6 +512,7 @@ describe("Sync this file: the upload", () => {
 			filePath: "originals/x.cbz",
 			size: 1,
 			isCopy: false,
+			originalFormat: null,
 		};
 		expect(upload.canSyncFile({ ...base, originalSha256: "a", sourceSha256: "a" })).toBe(true);
 		expect(
@@ -504,6 +526,21 @@ describe("Sync this file: the upload", () => {
 		expect(
 			upload.canSyncFile({ ...base, positionUnit: "word", originalSha256: "a", sourceSha256: "a" }),
 		).toBe(false);
+	});
+
+	it("syncs a text book's FB2, DOCX, MOBI or AZW3 original like an EPUB one (LESE-412.4)", () => {
+		const textBook = {
+			positionUnit: "word" as const,
+			deleted: false,
+			size: 1,
+			isCopy: false,
+			originalSha256: "a",
+			sourceSha256: "a",
+		};
+		for (const format of ["epub", "fb2", "fbz", "docx", "mobi", "azw3", "azw"]) {
+			const book = { ...textBook, filePath: `originals/a.${format}`, originalFormat: format };
+			expect(upload.canSyncFile(book), format).toBe(true);
+		}
 	});
 
 	it("takes the size from the file, never from the book's text length", async () => {
@@ -859,5 +896,184 @@ describe("Sync this file: the upload", () => {
 		await upload.clearOriginalUploads();
 		await loading;
 		expect(upload.getUploadView("b-old")).toBeNull();
+	});
+});
+
+describe("A text book's original, sent by default (LESE-397.6)", () => {
+	const text = {
+		positionUnit: "word" as const,
+		fileFormat: "epub" as const,
+		originalFormat: "epub",
+	};
+
+	it("counts a text book's kept original, never a pasted text or a friend's copy", () => {
+		const base = {
+			...text,
+			deleted: false,
+			filePath: "originals/x.epub",
+			size: 1,
+			isCopy: false,
+			originalSha256: "a",
+			sourceSha256: "a",
+		};
+		expect(upload.canSyncFile(base)).toBe(true);
+		expect(upload.canSyncFile({ ...base, originalFormat: "EPUB" })).toBe(true);
+		expect(upload.canSyncFile({ ...base, originalFormat: null }), "pasted or web text").toBe(false);
+		expect(upload.canSyncFile({ ...base, originalFormat: "exe" })).toBe(false);
+		expect(upload.canSyncFile({ ...base, isCopy: true })).toBe(false);
+		expect(upload.canSyncFile({ ...base, originalSha256: "b" }), "after an upgrade").toBe(false);
+	});
+
+	it("uploads the original once queued, unasked, with no row left and no view to show", async () => {
+		const book = await addPageBook(text);
+		cached.set("sync/cloud-storage/synced-files", { files: [], usedBytes: 0, quotaBytes: 500 });
+		const seen: unknown[] = [];
+		const unsubscribe = upload.subscribeUploads(() => seen.push(upload.getUploadView(book.id)));
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		unsubscribe();
+		expect(server.stored.has(book.sourceSha256 ?? "")).toBe(true);
+		expect(server.reserves).toMatchObject([{ unasked: true }]);
+		expect(await rows()).toEqual([]);
+		expect(seen.filter(Boolean)).toEqual([]);
+		expect(upload.getUploadView(book.id)).toBeNull();
+		expect(cached.get("sync/cloud-storage/synced-files")).toMatchObject({
+			files: [{ sha256: book.sourceSha256, yields: true }],
+		});
+	});
+
+	it("sends nothing to a server where it would count in full, nor for a book kept in the user's storage", async () => {
+		serverYields.value = false;
+		const book = await addPageBook(text);
+		await upload.queueTextOriginalUpload(book.id);
+		serverYields.value = true;
+		const placed = await addPageBook({
+			...text,
+			id: "placed01",
+			sourceConnectorId: "c1",
+			sourcePath: "/books/x.epub",
+		});
+		await upload.queueTextOriginalUpload(placed.id);
+		await upload._settledForTests();
+		expect(await rows()).toEqual([]);
+		expect(server.calls).toEqual([]);
+	});
+
+	it("waits offline without a view, then sends it", async () => {
+		const timers = captureRetryTimers();
+		const book = await addPageBook(text);
+		let down = true;
+		server.before = (path) => {
+			if (down && path.endsWith("/reserve")) throw new TypeError("Failed to fetch");
+		};
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		expect(upload.getUploadView(book.id)).toBeNull();
+		expect(await rows()).toMatchObject([{ state: "auto" }]);
+
+		down = false;
+		timers.fire();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await upload._settledForTests();
+		expect(server.stored.has(book.sourceSha256 ?? "")).toBe(true);
+		expect(upload.getUploadView(book.id)).toBeNull();
+		timers.restore();
+	});
+
+	it("leaves the original here when the server won't take it, and tries again when it is busy", async () => {
+		const rejected = await addPageBook(text);
+		server.before = (path) => {
+			if (path.endsWith("/reserve"))
+				throw new AuthedFetchError(400, "{}", { error: "Invalid request" });
+		};
+		await upload.queueTextOriginalUpload(rejected.id);
+		await upload._settledForTests();
+		expect(await rows()).toEqual([]);
+
+		const busy = await addPageBook({ ...text, id: "busy0001" });
+		server.before = (path) => {
+			if (path.endsWith("/reserve")) throw new AuthedFetchError(409, "{}", { error: "busy" });
+		};
+		await upload.queueTextOriginalUpload(busy.id);
+		await upload._settledForTests();
+		expect(await rows()).toMatchObject([{ bookId: busy.id, state: "auto" }]);
+		expect(upload.getUploadView(busy.id)).toBeNull();
+	});
+
+	it("never queues a page book's file, which the user sends on purpose", async () => {
+		const book = await addPageBook();
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		expect(await rows()).toEqual([]);
+		expect(server.calls).toEqual([]);
+	});
+
+	it("leaves the original on this device without a refusal when the space is not there", async () => {
+		const book = await addPageBook(text);
+		server.freeBytes = 10;
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		expect(server.calls).toContain("/api/sync/originals/reserve");
+		expect(await rows()).toEqual([]);
+		expect(upload.getUploadView(book.id)).toBeNull();
+		expect(server.stored.size).toBe(0);
+	});
+
+	it("waits quietly for a book the server doesn't know yet, and sends it after the next sync", async () => {
+		const book = await addPageBook(text);
+		server.liveBooks.clear();
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		expect(await rows()).toMatchObject([{ bookId: book.id, state: "auto" }]);
+		expect(upload.getUploadView(book.id)).toBeNull();
+
+		server.liveBooks.set(book.id, book.sourceSha256 ?? "");
+		await upload.resumeOriginalUploads();
+		await upload._settledForTests();
+		expect(server.stored.has(book.sourceSha256 ?? "")).toBe(true);
+		expect(await rows()).toEqual([]);
+	});
+
+	it("keeps a waiting row out of the views after a restart", async () => {
+		const book = await addPageBook(text);
+		server.liveBooks.clear();
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		upload._resetOriginalUploadsForTests();
+		await upload.loadOriginalUploads();
+		expect(upload.getUploadView(book.id)).toBeNull();
+	});
+
+	it("leaves an open upload the user started as it is", async () => {
+		const book = await addPageBook(text);
+		server.freeBytes = 10;
+		await upload.startOriginalUpload(book);
+		await upload._settledForTests();
+		await upload.queueTextOriginalUpload(book.id);
+		await upload._settledForTests();
+		expect(await rows()).toMatchObject([{ state: "refused" }]);
+		expect(upload.getUploadView(book.id)).toMatchObject({ phase: "refused" });
+	});
+
+	it("Remove all forgets this device's unsent ones before the server removes the rest", async () => {
+		const waiting = await addPageBook(text);
+		server.liveBooks.clear();
+		await upload.queueTextOriginalUpload(waiting.id);
+		await upload._settledForTests();
+		const chosen = await addPageBook({ ...text, id: "chosen01" });
+		await db.insert(originalUploads).values({
+			bookId: chosen.id,
+			sha256: chosen.sourceSha256 ?? "",
+			bytes: 1,
+			state: "failed",
+			error: "network",
+			nextPart: 1,
+			updatedAt: 1,
+		});
+		server.calls.length = 0;
+
+		await upload.removeAllTextOriginals();
+		expect((await rows()).map((row) => row.bookId)).toEqual([chosen.id]);
+		expect(server.calls).toEqual(["/api/sync/originals/remove"]);
 	});
 });

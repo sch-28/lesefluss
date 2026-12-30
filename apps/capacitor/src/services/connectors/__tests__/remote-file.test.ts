@@ -1,9 +1,20 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { BytesAnswer } from "../connector-http";
-import { checkedRange, fingerprintRemoteFile, openStreamedFile, sniffFormat } from "../remote-file";
-import type { ReadBytesOptions, StorageFile, StorageSource } from "../storage-source";
+import type { BytesAnswer, HashAnswer } from "../connector-http";
+import {
+	checkedHash,
+	checkedRange,
+	fingerprintRemoteFile,
+	openStreamedFile,
+	sniffFormat,
+} from "../remote-file";
+import type {
+	HashFileOptions,
+	ReadBytesOptions,
+	StorageFile,
+	StorageSource,
+} from "../storage-source";
 
 const MB = 1024 * 1024;
 
@@ -92,6 +103,11 @@ describe("a file's format by its first bytes", () => {
 		expect(sniffFormat(enc("hello"), "x.pdf")).toBeNull();
 	});
 
+	it("tells a zipped FB2 by its first entry's name", () => {
+		const head = `PK\x03\x04${"\0".repeat(22)}\x08\0\0\0book.fb2<?xml`;
+		expect(sniffFormat(new TextEncoder().encode(head), "book.zip")).toBe("fbz");
+	});
+
 	it("tells an EPUB by its mimetype entry", () => {
 		const head = `PK\x03\x04${"\0".repeat(26)}mimetypeapplication/epub+zip`;
 		expect(sniffFormat(new TextEncoder().encode(head), "book.zip")).toBe("epub");
@@ -132,6 +148,13 @@ describe("a file streamed from the user's storage", () => {
 		const { source, asked } = storage(pdf(64 * 1024), { claimedTotal: 50_000 * MB });
 		await expect(fingerprintRemoteFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");
 		expect(asked).toHaveLength(1);
+	});
+
+	it("downloads a zipped FB2 instead of streaming it", async () => {
+		const zip = new Uint8Array(64 * 1024);
+		zip.set(new TextEncoder().encode(`PK\x03\x04${"\0".repeat(22)}\x08\0\0\0book.fb2`));
+		const book: StorageFile = { ...FILE, key: "a.fbz", name: "a.fbz", href: "a.fbz" };
+		await expect(openStreamedFile(storage(zip).source, book)).rejects.toThrow("STREAM_TEXT_BOOK");
 	});
 
 	it("refuses a storage that sends whole files, and a CBR, before reading on", async () => {
@@ -177,5 +200,77 @@ describe("a file streamed from the user's storage", () => {
 		await streamed.bytes.read(0, MB);
 		await settle();
 		expect(prints).toEqual([]);
+	});
+});
+
+/** The same vector and digest as RangeHasherTest.java: native and JS hashes must agree. */
+const VECTOR_BYTES = 20 * MB + 3;
+const VECTOR_SHA256 = "860fa6e9aa28eb415cecbf0ccf1ada3b5a22b44fece9d65df1a71fafd9a007ff";
+const vector = () => Uint8Array.from({ length: VECTOR_BYTES }, (_, i) => (i * 31 + 7) & 255);
+
+const hashAnswer = (over: Partial<HashAnswer>): HashAnswer => ({
+	status: 206,
+	contentRange: `bytes 0-${VECTOR_BYTES - 1}/${VECTOR_BYTES}`,
+	sha256: VECTOR_SHA256,
+	bytesRead: VECTOR_BYTES,
+	overflow: false,
+	body: "",
+	...over,
+});
+
+describe("a file's fingerprint (LESE-425)", () => {
+	it("is the shared vector's digest when read in parts here", async () => {
+		const { source } = storage(vector());
+		expect((await fingerprintRemoteFile(source, FILE)).sha256).toBe(VECTOR_SHA256);
+	});
+
+	it("is hashed where it is read when the source can, with no more than the head crossing into the page", async () => {
+		const { source, asked } = storage(vector());
+		const hashed: Array<{ href: string; options: HashFileOptions }> = [];
+		source.hashFile = async (href, options) => {
+			hashed.push({ href, options });
+			return hashAnswer({});
+		};
+		const progress: Array<[number, number]> = [];
+		const signal = new AbortController().signal;
+		const print = await fingerprintRemoteFile(source, FILE, {
+			signal,
+			onBytes: (read, total) => progress.push([read, total]),
+		});
+		expect(print.sha256).toBe(VECTOR_SHA256);
+		expect(asked.reduce((sum, range) => sum + range.length, 0)).toBeLessThanOrEqual(64 * 1024);
+		expect(hashed).toEqual([
+			{ href: "a.pdf", options: expect.objectContaining({ total: VECTOR_BYTES, signal }) },
+		]);
+		hashed[0].options.onBytes?.(4 * MB);
+		expect(progress.at(-1)).toEqual([4 * MB, VECTOR_BYTES]);
+	});
+
+	it("still refuses a file past every import limit before hashing", async () => {
+		const { source } = storage(pdf(64 * 1024), { claimedTotal: 50_000 * MB });
+		let hashes = 0;
+		source.hashFile = async () => {
+			hashes++;
+			return hashAnswer({});
+		};
+		await expect(fingerprintRemoteFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");
+		expect(hashes).toBe(0);
+	});
+
+	it("names a whole file sent instead of the range", () => {
+		expect(() =>
+			checkedHash(hashAnswer({ status: 200, contentRange: null }), VECTOR_BYTES),
+		).toThrow("SOURCE_NO_RANGES");
+	});
+
+	it.each([
+		["another range", { contentRange: `bytes 1-${VECTOR_BYTES - 1}/${VECTOR_BYTES}` }],
+		["another total", { contentRange: `bytes 0-${VECTOR_BYTES - 1}/${VECTOR_BYTES + 1}` }],
+		["fewer bytes than the file", { bytesRead: VECTOR_BYTES - 1 }],
+		["more bytes than asked for", { overflow: true }],
+		["no digest", { sha256: null }],
+		["a digest that is no sha256", { sha256: "ABC" }],
+	])("refuses a hash of %s", (_, over) => {
+		expect(() => checkedHash(hashAnswer(over), VECTOR_BYTES)).toThrow("SOURCE_BAD_ANSWER");
 	});
 });

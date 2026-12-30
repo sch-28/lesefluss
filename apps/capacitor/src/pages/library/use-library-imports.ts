@@ -4,6 +4,7 @@ import { useToast } from "../../components/toast";
 import { useImportStaging } from "../../contexts/import-staging-context";
 import type { StagedImport } from "../../services/book-import";
 import { queryHooks } from "../../services/db/hooks";
+import type { ImportSlot } from "../../services/db/queries/collections";
 import { isSerialUrl } from "../../services/serial-scrapers";
 import { ALERT_SUPPRESSED, ERROR_TOASTS, urlImportErrorText } from "./import-errors";
 
@@ -28,7 +29,8 @@ type UseLibraryImports = {
 	/** Stop a running file import; nothing it copied is kept. */
 	cancelFileImport: () => void;
 	/** Read the clipboard → import. On the web an empty or blocked clipboard opens `pasteTextOpen` instead. */
-	importFromClipboard: () => void;
+	/** `isAtEnd`: not started from an empty place, whatever `targetSlot` still says. */
+	importFromClipboard: (options?: { isAtEnd: boolean }) => void;
 	/** The text box the web falls back to when it can't read the clipboard. */
 	pasteTextOpen: boolean;
 	closePasteText: () => void;
@@ -46,10 +48,14 @@ type UseLibraryImports = {
  * that throws a known code gets the same UX, regardless of which mutation
  * surfaced it.
  *
- * A book imported while `targetCollectionId` is set joins that collection.
+ * A book imported while `targetCollectionId` is set joins that collection, at
+ * `targetSlot` when the import was started from an empty place in it.
  * Serials are not books and stay out of it.
  */
-export function useLibraryImports(targetCollectionId?: string): UseLibraryImports {
+export function useLibraryImports(
+	targetCollectionId?: string,
+	targetSlot?: ImportSlot,
+): UseLibraryImports {
 	const importFile = queryHooks.useImportBook();
 	const importClipboard = queryHooks.useImportBookFromClipboard();
 	const importText = queryHooks.useImportBookFromText();
@@ -57,6 +63,13 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 	const importSerial = queryHooks.useImportSerialFromUrl();
 	const { showToast } = useToast();
 	const { stage } = useImportStaging();
+
+	const stageForTarget = (staged: StagedImport, slot: ImportSlot | null = targetSlot ?? null) =>
+		stage({
+			...staged,
+			...(targetCollectionId ? { targetCollectionId } : {}),
+			...(slot ? { targetSlot: slot } : {}),
+		});
 
 	const [progress, setProgress] = useState(0);
 	const [urlError, setUrlError] = useState<string | null>(null);
@@ -106,7 +119,7 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 	): Promise<boolean> => {
 		try {
 			const staged = await mutation.mutateAsync(vars);
-			stage(targetCollectionId ? { ...staged, targetCollectionId } : staged);
+			stageForTarget(staged);
 			mutation.reset();
 			if (staged.mayBeCleared) showToast("This browser may clear stored files", "warning");
 			return true;
@@ -149,10 +162,10 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 		},
 		isCancellable,
 		cancelFileImport: () => fileImport.current?.abort(),
-		importFromClipboard: async () => {
+		importFromClipboard: async (options) => {
 			try {
 				const staged = await importClipboard.mutateAsync();
-				stage(targetCollectionId ? { ...staged, targetCollectionId } : staged);
+				stageForTarget(staged, options?.isAtEnd ? null : targetSlot);
 				importClipboard.reset();
 			} catch (err) {
 				// A browser may refuse the clipboard without asking; a text box still works there.
@@ -180,7 +193,7 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 					await importSerial.mutateAsync({ url });
 				} else {
 					const staged = await importUrl.mutateAsync({ url });
-					stage(targetCollectionId ? { ...staged, targetCollectionId } : staged);
+					stageForTarget(staged);
 				}
 				mutation.reset();
 				opts?.onSuccess?.();

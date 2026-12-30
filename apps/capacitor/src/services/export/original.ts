@@ -16,7 +16,7 @@ const MIMES: Record<string, string> = {
 	epub: "application/epub+zip",
 };
 
-function exportName(book: Pick<Book, "title">, extension: string): string {
+export function exportName(book: Pick<Book, "title">, extension: string): string {
 	const title = book.title
 		.replace(/[\\/:*?"<>|\p{Cc}]+/gu, " ")
 		.trim()

@@ -49,19 +49,34 @@ vi.mock("@/contexts/sync-context", () => ({
 }));
 const themeState = vi.hoisted(() => ({
 	theme: "dark",
-	storedTheme: "dark",
-	themeMode: "manual",
+	themeLabel: "Dark",
+	customThemes: [],
+	systemThemes: [],
+	activeSide: "dark",
+	themeLight: "light",
+	themeDark: "dark",
+	appearanceMode: "dark",
 	isEinkMode: false,
-	setTheme: () => {},
-	setThemeMode: () => {},
+	customTheme: null as unknown,
+	setTheme: vi.fn(),
+	setAppearanceMode: vi.fn(),
+	resetTheme: vi.fn(),
+}));
+const APPEARANCE_MODE_LABELS = vi.hoisted(() => ({
+	light: "Light",
+	dark: "Dark",
+	system: "System",
+	scheduled: "Scheduled",
 }));
 vi.mock("@/contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 	focalLetterColorFor: () => "#ff0000",
+	APPEARANCE_MODE_LABELS,
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => themeState,
+	useTheme: () => ({ ...themeState, selectedTheme: themeState.theme }),
 	focalLetterColorFor: () => "#ff0000",
+	APPEARANCE_MODE_LABELS,
 }));
 const updateSetting = vi.fn();
 vi.mock("@/hooks/use-auto-save-settings", () => ({
@@ -86,7 +101,7 @@ vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: platf
 vi.mock("@/components/read-aloud/voice-sheet", () => ({ VoiceSheet: () => null }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useAppearanceSettings: () => ({ paginationStyle: "scroll" }),
+	useAppearanceSettings: () => ({ paginationStyle: "scroll", font: { label: "Literata" } }),
 }));
 vi.mock("@/services/telemetry", () => ({
 	getDeviceDiagnostics: () => Promise.resolve(null),
@@ -121,6 +136,13 @@ vi.mock("@/utils/platform", () => ({
 	},
 	installGuideKind: () => platform.installGuide,
 }));
+const noisy = vi.hoisted(() => ({ unplug: () => {} }));
+vi.mock("@/services/noisy-audio", () => ({
+	subscribeNoisyAudio: (handler: () => void) => {
+		noisy.unplug = handler;
+		return () => {};
+	},
+}));
 vi.mock("@/services/backup", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useBackupJob: () => state.backupJob,
@@ -129,6 +151,7 @@ vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: state.settings, isPending: false }),
 		useSaveSettings: () => ({ mutate, ...state.saving }),
+		useCustomThemeMutations: () => ({ add: {}, update: {}, setDeleted: {} }),
 		useStatsSpeedModel: () => ({ data: state.model }),
 		useBooks: () => ({ data: { books: state.books, covers: new Map() } }),
 		useActiveGoalPlans: () => ({ data: state.plans }),
@@ -136,6 +159,9 @@ vi.mock("@/services/db/hooks", () => ({
 		useLastReadBookId: () => ({ data: null, isPending: false }),
 		useSeriesList: () => ({ data: [] }),
 		useHighlightCounts: () => ({ data: state.highlightCounts }),
+		useLookupSources: () => [],
+		useSavedMixes: () => ({ data: [], isSuccess: true }),
+		useSavedMixMutations: () => ({ add: {}, rename: {}, setDeleted: {} }),
 	},
 }));
 
@@ -148,15 +174,28 @@ const listenPage = (await import("../../../routes/tabs/settings/read-aloud"))
 	.Route as unknown as Page;
 const exportPage = (await import("../../../routes/tabs/settings/export")).Route as unknown as Page;
 const { SIDEBAR_QUERY } = await import("../../../hooks/use-media-query");
+const { toast } = await import("@/components/toast");
 const { sidebarShowsCounts } = await import("../../../components/app-shell/sidebar-prefs");
 const generalPage = (await import("../../../routes/tabs/settings/general"))
+	.Route as unknown as Page;
+const appearancePage = (await import("../../../routes/tabs/settings/appearance"))
+	.Route as unknown as Page;
+const ambientPage = (await import("../../../routes/tabs/settings/ambient-sound"))
 	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
 // Loaded at collection: a code-split page loaded inside a test can outlast its timeout under load (LESE-336).
 await Promise.all(
-	[settingsRoot, speedPage, goalsPage, diagnosticsPage, listenPage, exportPage, generalPage].map(
-		(route) => route.options.component.preload?.(),
-	),
+	[
+		settingsRoot,
+		speedPage,
+		goalsPage,
+		diagnosticsPage,
+		listenPage,
+		exportPage,
+		generalPage,
+		appearancePage,
+		ambientPage,
+	].map((route) => route.options.component.preload?.()),
 );
 
 const book = (id: string, over: Record<string, unknown> = {}) => ({
@@ -210,7 +249,21 @@ beforeEach(() => {
 	platform.readAloud = false;
 	platform.voices = [];
 	platform.installGuide = null;
-	Object.assign(themeState, { theme: "dark", storedTheme: "dark", themeMode: "manual" });
+	Object.assign(themeState, {
+		theme: "dark",
+		themeLabel: "Dark",
+		customThemes: [],
+		systemThemes: [],
+		activeSide: "dark",
+		themeLight: "light",
+		themeDark: "dark",
+		appearanceMode: "dark",
+		isEinkMode: false,
+		customTheme: null,
+	});
+	themeState.setTheme.mockClear();
+	themeState.setAppearanceMode.mockClear();
+	themeState.resetTheme.mockClear();
 });
 afterEach(() => {
 	view?.unmount();
@@ -291,6 +344,37 @@ describe("Settings root", () => {
 		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
 	});
 
+	it("lists Ambient sound right after Listen", async () => {
+		platform.readAloud = true;
+		view = await renderPage(settingsRoot);
+		const pages = [...view.container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+		expect(pages[pages.indexOf("/tabs/settings/read-aloud") + 1]).toBe(
+			"/tabs/settings/ambient-sound",
+		);
+	});
+
+	it("names the ambient mix, or says it is stopped or empty", async () => {
+		const shown = async (settings: object) => {
+			Object.assign(state.settings, settings);
+			view?.unmount();
+			view = await renderPage(settingsRoot);
+			return link("/tabs/settings/ambient-sound")?.textContent;
+		};
+		expect(await shown({})).toBe("Ambient soundNo sounds chosen");
+		expect(await shown({ ambienceOn: true })).toBe("Ambient soundNo sounds chosen");
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.5,"cafe":0.3}}';
+		expect(await shown({ ambienceMix })).toBe("Ambient soundRain · Café");
+		expect(await shown({ ambienceOn: false })).toBe("Ambient soundStopped");
+	});
+
+	it("stops the mix on the Ambient sound page when headphones are unplugged (LESE-438.4)", async () => {
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.5}}';
+		Object.assign(state.settings, { ambienceMix, ambienceOn: true });
+		view = await renderPage(ambientPage);
+		await act(async () => noisy.unplug());
+		expect(updateSetting).toHaveBeenCalledWith("ambienceOn", false);
+	});
+
 	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {
 		platform.readAloud = true;
 		view = await renderPage(settingsRoot);
@@ -298,22 +382,193 @@ describe("Settings root", () => {
 	});
 });
 
-describe("General page", () => {
-	const pressedThemes = () =>
-		[...(view?.container.querySelectorAll<HTMLElement>("button[aria-pressed=true]") ?? [])]
-			.map((b) => b.getAttribute("aria-label"))
-			.filter((label) => ["Light", "Dark", "Sepia", "Black"].includes(label ?? ""));
-
-	it("marks the theme the system picks while the theme follows it (LESE-299)", async () => {
-		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
-		view = await renderPage(generalPage);
-		expect(pressedThemes()).toEqual(["Dark"]);
+describe("Appearance page", () => {
+	it("opens from the Settings root, which names the mode and the theme", async () => {
+		Object.assign(themeState, {
+			theme: "polar-night",
+			themeLabel: "Polar Night",
+			appearanceMode: "system",
+		});
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.textContent).toContain(
+			"System mode · Polar Night theme",
+		);
+		view.unmount();
+		Object.assign(themeState, { themeLabel: "My theme" });
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.textContent).toContain("System mode · My theme");
+		expect(link("/tabs/settings/appearance")?.textContent).not.toContain("theme theme");
 	});
 
-	it("marks the picked theme while it does not follow the system", async () => {
-		Object.assign(themeState, { theme: "sepia", storedTheme: "sepia", themeMode: "manual" });
-		view = await renderPage(generalPage);
-		expect(pressedThemes()).toEqual(["Sepia"]);
+	it("shows one picker per side, each marking its chosen theme once; a tap on the showing side picks it", async () => {
+		const success = vi.spyOn(toast, "success");
+		Object.assign(themeState, { theme: "terminal", themeDark: "terminal", themeLight: "ivory" });
+		view = await renderPage(appearancePage);
+		const side = (s: string) =>
+			view?.container.querySelector<HTMLElement>(`[data-testid=appearance-side-${s}]`);
+		const cardsOf = (s: string) => [
+			...(side(s)?.querySelectorAll<HTMLElement>("[data-theme-card]") ?? []),
+		];
+		expect(cardsOf("light").map((c) => c.dataset.themeCard)).toEqual([
+			"light",
+			"ivory",
+			"solarized-light",
+			"polar-day",
+			"sepia",
+		]);
+		expect(cardsOf("dark").map((c) => c.dataset.themeCard)).toEqual([
+			"dark",
+			"polar-night",
+			"solarized-dark",
+			"terminal",
+			"high-contrast",
+		]);
+		const pressed = (s: string) =>
+			cardsOf(s)
+				.filter((c) => c.getAttribute("aria-pressed") === "true")
+				.map((c) => c.dataset.themeCard);
+		expect(pressed("light")).toEqual(["ivory"]);
+		expect(pressed("dark")).toEqual(["terminal"]);
+		expect(view.container.querySelector("[data-testid^=theme-filter]")).toBeNull();
+		expect(side("dark")?.textContent).toContain("Showing now");
+		expect(side("light")?.textContent).not.toContain("Showing now");
+		await click(side("dark")?.querySelector("[data-theme-card=polar-night]") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("polar-night", undefined);
+		expect(success).not.toHaveBeenCalled();
+		success.mockRestore();
+	});
+
+	it("says what a pick on the side not showing did, and offers to switch to it", async () => {
+		const success = vi.spyOn(toast, "success");
+		view = await renderPage(appearancePage);
+		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
+		expect(light?.textContent).toContain("Shows when Mode is Light.");
+		await click(light?.querySelector("[data-theme-card=polar-day]") as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("polar-day", undefined);
+		expect(success).toHaveBeenCalledTimes(1);
+		const [message, opts] = success.mock.calls[0];
+		expect(message).toBe("Light theme: Polar Day. Shows when Mode is Light.");
+		expect(opts?.action?.label).toBe("Switch to Light");
+		opts?.action?.onClick();
+		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("light");
+		success.mockRestore();
+	});
+
+	it("lists custom themes on their side, with New theme per side and Import always there", async () => {
+		const dusk = {
+			id: "custom:dusk",
+			name: "Dusk",
+			mode: "dark",
+			colors: {
+				background: "#101418",
+				foreground: "#e6e1d8",
+				surface: "#1a2026",
+				accent: "#7fb0d8",
+			},
+		};
+		Object.assign(themeState, { customThemes: [dusk], themeDark: dusk.id });
+		view = await renderPage(appearancePage);
+		const dark = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-dark]");
+		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
+		const card = dark?.querySelector<HTMLElement>("[data-custom-theme-card='custom:dusk'] button");
+		expect(card?.getAttribute("aria-pressed")).toBe("true");
+		// The section heading names the side; the card repeats only a warning.
+		expect(card?.textContent).toBe("Call me Ishmael. Some years ago…Dusk");
+		expect(light?.querySelector("[data-custom-theme-card]")).toBeNull();
+		expect(dark?.querySelector("[data-testid=new-theme-card-dark]")).not.toBeNull();
+		expect(light?.querySelector("[data-testid=new-theme-card-light]")).not.toBeNull();
+		expect(view.text()).toContain("Import theme");
+		expect(view.container.querySelector("[data-testid=theme-import-file]")).not.toBeNull();
+		await click(card as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith(dusk.id, undefined);
+	});
+
+	it("offers Material You on each side where the device has its colours, after the built-in themes", async () => {
+		const materialYou = (mode: "light" | "dark") => ({
+			id: `material-you-${mode}`,
+			name: "Material You",
+			mode,
+			colors: {
+				background: mode === "light" ? "#fefbff" : "#1a1b20",
+				foreground: mode === "light" ? "#1a1b20" : "#e2e2e9",
+				surface: mode === "light" ? "#f1f0f7" : "#2f3036",
+				accent: mode === "light" ? "#475d92" : "#b0c6ff",
+			},
+		});
+		Object.assign(themeState, {
+			systemThemes: [materialYou("light"), materialYou("dark")],
+			themeDark: "material-you-dark",
+		});
+		view = await renderPage(appearancePage);
+		const dark = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-dark]");
+		const light = view.container.querySelector<HTMLElement>("[data-testid=appearance-side-light]");
+		const darkCards = [...(dark?.querySelectorAll<HTMLElement>("[data-theme-card]") ?? [])];
+		expect(darkCards.at(-1)?.dataset.themeCard).toBe("material-you-dark");
+		expect(darkCards.at(-1)?.getAttribute("aria-pressed")).toBe("true");
+		const lightCard = light?.querySelector<HTMLElement>("[data-theme-card='material-you-light']");
+		expect(lightCard?.getAttribute("aria-label")).toBe(
+			"Material You, light theme, colours from your device",
+		);
+		expect(lightCard?.getAttribute("aria-pressed")).toBe("false");
+		await click(lightCard as HTMLElement);
+		expect(themeState.setTheme).toHaveBeenCalledWith("material-you-light", undefined);
+	});
+
+	it("offers no Material You where the device gives no colours", async () => {
+		view = await renderPage(appearancePage);
+		expect(view.container.querySelector("[data-theme-card^='material-you']")).toBeNull();
+	});
+
+	it("sets the mode from the segmented control", async () => {
+		view = await renderPage(appearancePage);
+		const system = [...view.container.querySelectorAll<HTMLElement>("[role=radio], button")].find(
+			(b) => b.textContent === "System",
+		);
+		if (!system) throw new Error("no System option");
+		await click(system);
+		expect(themeState.setAppearanceMode).toHaveBeenCalledWith("system");
+	});
+
+	it("draws Reset like the other rows, in the default colours only under a hard-to-read theme", async () => {
+		const resetButton = () =>
+			[...(view?.container.querySelectorAll<HTMLElement>("button") ?? [])].find((b) =>
+				b.textContent?.includes("Reset theme to default"),
+			);
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).toBeNull();
+		view.unmount();
+		view = await renderPage(appearancePage);
+		expect(resetButton()?.closest(".theme-safe")).toBeNull();
+		await click(resetButton() as HTMLElement);
+		expect(themeState.resetTheme).toHaveBeenCalledTimes(1);
+		view.unmount();
+
+		const faint = {
+			id: "custom:faint",
+			name: "Faint",
+			mode: "dark",
+			colors: {
+				background: "#101010",
+				foreground: "#202020",
+				surface: "#181818",
+				accent: "#303030",
+			},
+		};
+		Object.assign(themeState, { customThemes: [faint], themeDark: faint.id, customTheme: faint });
+		view = await renderPage(appearancePage);
+		expect(resetButton()?.closest(".theme-safe")).not.toBeNull();
+		view.unmount();
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/appearance")?.closest(".theme-safe")).not.toBeNull();
+	});
+
+	it("disables the mode and the themes on e-ink, as before", async () => {
+		Object.assign(themeState, { isEinkMode: true, theme: "light" });
+		view = await renderPage(appearancePage);
+		const cards = [...view.container.querySelectorAll<HTMLButtonElement>("[data-theme-card]")];
+		expect(cards.length).toBeGreaterThan(0);
+		expect(cards.every((c) => c.disabled)).toBe(true);
+		expect(view.container.textContent).toContain("E-ink display is on");
 	});
 });
 

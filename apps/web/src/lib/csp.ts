@@ -1,5 +1,7 @@
 // By path: vite.config.ts imports this file, and Vite leaves a workspace package to Node, which loads no .ts.
+import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
+import { WIKIPEDIA_SUMMARY_SOURCE } from "../../../../packages/core/src/wikipedia";
 import { storageOriginFromEnv } from "./storage/s3-config";
 
 export type CspOrigins = {
@@ -45,7 +47,8 @@ export function cspOriginsFromEnv(env: Record<string, string | undefined>): {
 // wasm-unsafe-eval for SQLite WASM (its database worker gets the same header)
 // and unsafe-eval for the sql.js fallback. The book importer styles each EPUB
 // section in a blob: frame, which carries its own stricter policy. Reader word
-// lookups go to the catalog origin, which is already in connect-src below.
+// lookups go to the catalog origin, which is already in connect-src below, and
+// to Wikipedia's summary path (/app only).
 function buildCsp(
 	origins: CspOrigins,
 	scriptSrc: string,
@@ -81,6 +84,6 @@ export const appCsp = (origins: CspOrigins) =>
 	buildCsp(
 		origins,
 		" 'wasm-unsafe-eval' 'unsafe-eval'",
-		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC],
+		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC, EXPORT_FONT_SOURCE, WIKIPEDIA_SUMMARY_SOURCE],
 		["worker-src 'self'", "frame-src 'self' blob:", "object-src 'none'"],
 	);

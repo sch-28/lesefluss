@@ -329,6 +329,18 @@ describe("Keep offline", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 		expect(originals.releaseOriginal).not.toHaveBeenCalled();
 	});
+
+	it("off frees the copy of a book that left for Lesefluss cloud, once the caller saw it stored (D10)", async () => {
+		db.getBook.mockResolvedValue({ ...book, sourceConnectorId: null, filePath: "originals/a.pdf" });
+		await stopKeepingOffline("atlas", { heldByCloud: true });
+		expect(db.updateBook).toHaveBeenCalledWith(
+			"atlas",
+			{ filePath: null, originalSha256: null },
+			undefined,
+			{ isDeviceLocal: true },
+		);
+		expect(originals.releaseOriginal).toHaveBeenCalledWith("originals/a.pdf", "atlas");
+	});
 });
 
 describe("a book streamed from the user's storage", () => {

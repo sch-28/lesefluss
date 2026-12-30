@@ -33,6 +33,7 @@ import { IS_WEB } from "./utils/platform";
 // order. See theme/legacy.css for why this file exists.
 import "./theme/legacy.css";
 import "./theme/variables.css";
+import "./theme/themes.css";
 
 async function bootstrap() {
 	shortenBridgeLog();
@@ -40,6 +41,9 @@ async function bootstrap() {
 	installStaleChunkReload(router);
 	registerReaderFonts();
 	await bootstrapCapacitor();
+	if (import.meta.env.DEV || import.meta.env.VITE_PERF_HOOKS === "1") {
+		void import("./test-hooks/fingerprint-perf").then((m) => m.exposeFingerprintPerf());
+	}
 	if (import.meta.env.DEV) {
 		exposeRangeReadTiming(async (id) => (await queries.getBook(id))?.filePath ?? null);
 		exposeBookRowRead(async (id) => {

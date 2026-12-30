@@ -1,12 +1,17 @@
 import type { ImportPipelineOptions, Parser, RawInput } from "../types";
 import {
 	canParseCbz,
+	canParseDocx,
 	canParseEpub,
+	canParseFb2,
 	canParseHtml,
+	canParseKfx,
 	canParseMarkdown,
+	canParseMobi,
 	canParsePdf,
 	canParseText,
 	canParseTxt,
+	canParseZip,
 } from "./matchers";
 
 const CBZ_LOADER = {
@@ -65,6 +70,26 @@ const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
 	{
 		canParse: canParsePdf,
 		load: async () => (await import("./pdf-format")).pdfFormatParser,
+	},
+	{
+		canParse: canParseFb2,
+		load: async () => (await import("./fb2")).fb2FormatParser,
+	},
+	{
+		canParse: canParseDocx,
+		load: async () => (await import("./docx")).docxFormatParser,
+	},
+	{
+		canParse: canParseMobi,
+		load: async () => (await import("./mobi/parser")).mobiFormatParser,
+	},
+	{
+		canParse: canParseKfx,
+		load: async () => (await import("./mobi/parser")).kfxFormatParser,
+	},
+	{
+		canParse: canParseZip,
+		load: async () => (await import("./zip-format")).zipFormatParser,
 	},
 	CBZ_LOADER,
 	{

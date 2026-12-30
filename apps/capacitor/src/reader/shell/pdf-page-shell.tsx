@@ -3,8 +3,8 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
-import { createPageZoom } from "../pages/page-zoom-store";
 import { keptFile } from "../pages/pages-file";
+import { useWordTops } from "../pages/word-top";
 import { usePageEnd } from "./collection-next";
 import { FileView } from "./file-view";
 import { attachLayoutView } from "./layout-views/layout-view";
@@ -17,13 +17,14 @@ import { PagesStatus, useReadAsText } from "./pages-status";
 import { linkedPageSpan } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
+import { useBookZoom } from "./use-book-zoom";
 import { useHeldSession } from "./use-held-session";
-import { useHereWord } from "./use-here-word";
 import { useLinkedPdfOutline } from "./use-linked-pdf-outline";
 import { usePageLinking } from "./use-page-linking";
 import { pageOptionsOf } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 import { usePageSpreads } from "./use-page-spreads";
+import { usePdfWords } from "./use-page-text";
 import { useSessionPause } from "./use-session-pause";
 import { useShownPages } from "./use-shown-pages";
 
@@ -55,7 +56,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 		pdfWords: book.wordCount,
 	}));
 	const { pageCount } = file;
-	const zoom = useMemo(createPageZoom, []);
+	const zoom = useBookZoom(book.id);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(
@@ -80,6 +81,8 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	const end = usePageEnd(book, view, controller, map ? positions : null);
 	const { direction } = pageOptionsOf(book);
 	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
+	const { search, ...words } = usePdfWords(file, book, { rotation, map, shown, positions });
+	const wordTops = useWordTops(words.text, renderer);
 	useEffect(() => {
 		if (!controller || !positions || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept word: nothing is saved.
@@ -88,14 +91,14 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			onLocal: (anchor) => setPageAnchor(book.id, anchor),
 			resumeAt: pageAnchorOf(book.id),
 			pastEnd: end.pastEnd,
+			wordTops,
 		});
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown]);
-	const here = useHereWord(shown, positions, book.tokenizerVersion);
+	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown, wordTops]);
 	if (!controller || !isLayoutKnown) return <PagesStatus book={book} reason={null} />;
 	const page = shown?.page ?? 0;
 	return (
@@ -109,12 +112,13 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
 			pages={renderer}
-			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, page)}
+			bookmarkSpanOf={(p) => linkedPageSpan(map ?? null, book.wordCount, p)}
 			zoom={zoom}
 			direction={isScroll ? "ltr" : direction}
 			spread={layout.spread}
 			spreadWidthPx={layout.spreadWidthPx}
 			isScroll={isScroll}
+			search={search}
 			pause={pause}
 		>
 			<PageLinkingStatus linking={linking} />
@@ -132,7 +136,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 					onPlan={layout.onPlan}
 					onLink={onLink}
 					stripEnd={end.stripEnd}
-					textPdf={{ onReadAsText: readAsText, here }}
+					textPdf={{ onReadAsText: readAsText, ...words }}
 				/>
 			)}
 			{end.ui}

@@ -10,11 +10,8 @@
     <style>
       /* Paint themed background immediately so the WebView doesn't flash white
          before React mounts and theme-context applies the user's saved theme. */
-      html, body { margin: 0; background: #fdfcfb; }
-      html.dark, body.dark { background: #0c0d0e; }
-      html.theme-sepia, body.theme-sepia { background: #c4b081; }
-      html.high-contrast, body.high-contrast { background: #000000; }
-      html.eink, body.eink { background: #ffffff; }
+      html, body { margin: 0; }
+      /* %THEME_BACKGROUNDS% */
       /* Unlayered, so they apply on every engine. The notice is styled inline
          because engines 99-110 still apply the app's layered reset. */
       #engine-notice, #engine-notice [data-platform] { display: none; }

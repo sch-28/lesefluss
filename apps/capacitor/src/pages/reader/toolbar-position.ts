@@ -71,6 +71,22 @@ export function placeToolbar(toolbar: HTMLElement, startRect: WordRect, endRect:
 	toolbar.style.left = `${left}px`;
 }
 
+const HANDLE_H_HALF = 22;
+
+/** A `.selection-handle` at the start or end of `rect` (client px); hidden without one. */
+export function placeHandle(
+	el: HTMLElement | null,
+	rect: DOMRect | undefined,
+	edge: "start" | "end",
+) {
+	if (!el) return;
+	el.style.display = rect ? "block" : "none";
+	if (!rect) return;
+	el.style.left = `${(edge === "start" ? rect.left : rect.right) - HANDLE_H_HALF}px`;
+	el.style.top = `${rect.top - HANDLE_V_PAD}px`;
+	el.style.setProperty("--bar-height", `${rect.height}px`);
+}
+
 /** The reader's browse strip stays uncovered: the toolbar goes below the selection instead. */
 function browseStripBottom() {
 	return document.querySelector("[data-browse-strip]")?.getBoundingClientRect().bottom ?? 0;

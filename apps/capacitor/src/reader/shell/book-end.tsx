@@ -4,14 +4,21 @@ import { Check, ChevronLeft } from "lucide-react";
 import type React from "react";
 import { useRef } from "react";
 import type { Book } from "@/services/db/schema";
+import type { BookEndEdits } from "./book-end-edits";
+import { EndRating } from "./book-end-rating";
 import { EndStats } from "./book-end-stats";
 import type { BookFinish } from "./book-finish";
 import type { CollectionNext } from "./collection-next";
 import { OfferBody, offerTitle } from "./collection-next-offer";
 import { EndCover } from "./end-cover";
 
-/** What the end of a book offers: Mark as finished, and the next book of its ordered collection. */
-export type BookEnd = { book: Book; finish: BookFinish; offer: CollectionNext | null };
+/** What the end of a book offers: a rating and note, Mark as finished, and the next book of its ordered collection. */
+export type BookEnd = {
+	book: Book;
+	finish: BookFinish;
+	edits: BookEndEdits;
+	offer: CollectionNext | null;
+};
 
 /** The end as a block after the last line of the text or the strip's last image: it covers nothing. */
 export function BookEndBlock({ end }: { end: BookEnd }) {
@@ -92,7 +99,7 @@ const EndPageBody: React.FC<PageProps> = ({ end, onBack }) => (
 	</div>
 );
 
-const EndBody: React.FC<{ end: BookEnd }> = ({ end: { book, finish, offer } }) => {
+const EndBody: React.FC<{ end: BookEnd }> = ({ end: { book, finish, edits, offer } }) => {
 	const author = book.author ? displayAuthor(book.author) : null;
 	return (
 		<div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
@@ -107,6 +114,7 @@ const EndBody: React.FC<{ end: BookEnd }> = ({ end: { book, finish, offer } }) =
 				</h2>
 			</div>
 			<EndStats book={book} />
+			<EndRating edits={edits} />
 			<div className="flex w-full flex-col items-center gap-2" data-testid="book-end-finish">
 				<Button
 					variant={finish.isFinished ? "outline" : "default"}

@@ -10,7 +10,7 @@ export function dispatchCommandKey(
 ): boolean {
 	if (e.defaultPrevented || e.isComposing) return false;
 	for (const command of commands) {
-		if (!command.keys?.some((key) => matchesKey(e, key))) continue;
+		if (command.isListedOnly || !command.keys?.some((key) => matchesKey(e, key))) continue;
 		if (command.when && !command.when()) continue;
 		if (!isShortcutAllowed(e, { inControls: command.inControls })) {
 			if (command.claimsKeys) e.preventDefault();

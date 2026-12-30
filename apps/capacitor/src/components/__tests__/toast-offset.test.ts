@@ -70,6 +70,15 @@ describe("toast offset", () => {
 		expect(measureToastLift()).toBe(VH - 80);
 	});
 
+	it("LESE-439: stays at the bottom beside a side panel that reaches under its column", () => {
+		Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+		const panel = bar({ top: 0, left: 576, width: 448, height: VH }, true);
+		panel.setAttribute("data-vaul-drawer-direction", "right");
+		expect(measureToastLift()).toBe(0);
+		panel.setAttribute("data-vaul-drawer-direction", "bottom");
+		expect(measureToastLift()).toBe(VH - 80);
+	});
+
 	it("follows a bar that goes away", () => {
 		const tabs = bar({ top: VH - 56, left: 0, width: VW, height: 56 });
 		updateToastBottom();

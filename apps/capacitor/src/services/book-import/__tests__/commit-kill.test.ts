@@ -64,6 +64,15 @@ vi.mock("../../series-collections", () => ({
 	scheduleCollectionReconcile: vi.fn(async () => {}),
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
+vi.mock("../../blobs", () => ({
+	blobBackend: () => ({}),
+	hashImages: async (images: { key: string }[]) => ({
+		blobs: images.map(() => ({ sha256: "f".repeat(64) })),
+		shaOf: new Map(images.map(({ key }) => [key, "f".repeat(64)])),
+	}),
+	storeBookBlobs: () => step("store pictures"),
+	releaseBlobs: vi.fn(async () => {}),
+}));
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
 vi.mock("../../page-maps", () => ({
 	buildPageMapFor: vi.fn(async () => {
@@ -147,5 +156,26 @@ describe("LESE-305: a page book import killed at any step", () => {
 		const [row] = world.rows.values();
 		expect(row).toMatchObject({ filePath: null, sourceSha256: sha(BYTES) });
 		expect(lost).toHaveBeenCalledExactlyOnceWith("Saga");
+	});
+});
+
+describe("LESE-432.10: a book with pictures killed while they are stored", () => {
+	const illustrated: BookPayload = {
+		title: "Atlas",
+		content: "one",
+		fileFormat: "epub",
+		markup: { version: 1, imageAnchors: [{ image: "a.png" }] } as unknown as BookPayload["markup"],
+		images: [{ key: "a.png" }] as BookPayload["images"],
+		imageAnchors: [{ key: "a.png", startByte: 0, alt: "" }],
+		original: { bytes: BYTES, extension: "epub" },
+	};
+
+	it("already names its kept file, so the next open can repair from it", async () => {
+		world.killAt = "store pictures";
+		void commitBook(illustrated, {}, undefined, { awaitBackgroundWork: true });
+		await vi.waitUntil(() => world.steps.includes("store pictures"));
+		expect(world.steps).toEqual(["keep file", "insert", "hold lifted", "store pictures"]);
+		expectNothingHalfMade();
+		expect(world.rows.size).toBe(1);
 	});
 });

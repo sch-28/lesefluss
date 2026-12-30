@@ -10,8 +10,12 @@ export const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 export const READER_THEMES = ["dark", "sepia", "light", "high-contrast"] as const;
 export type ReaderTheme = (typeof READER_THEMES)[number];
 
-/** Kept apart from the theme: "system" picks dark or light, the stored theme stays the manual choice. */
-export type ThemeMode = "manual" | "system";
+/**
+ * "manual" shows the theme of `ThemeSide` the user fixed; "system" follows the device's light or
+ * dark; "scheduled" shows dark between the two set times and light outside them.
+ */
+export type ThemeMode = "manual" | "system" | "scheduled";
+export type ThemeSide = "light" | "dark";
 
 export const READER_ORIENTATIONS = ["auto", "portrait", "landscape"] as const;
 export type ReaderOrientation = (typeof READER_ORIENTATIONS)[number];
@@ -27,6 +31,10 @@ export type ReaderTextWidth = (typeof READER_TEXT_WIDTHS)[number];
 /** How a dragged page follows the finger. Page: it lies over the next one, as in a book. Slide: both move together. */
 export const PAGE_TURN_STYLES = ["page", "slide"] as const;
 export type PageTurnStyle = (typeof PAGE_TURN_STYLES)[number];
+
+/** What a tap on a side third of a page does. Swapped: the left side goes on. Forward: both sides go on. */
+export const TAP_ZONE_PRESETS = ["default", "swapped", "forward"] as const;
+export type TapZonePreset = (typeof TAP_ZONE_PRESETS)[number];
 
 /** What the reader's status line can show, in the order Settings lists and stores them. */
 export const READER_STATUS_ITEMS = [
@@ -70,7 +78,7 @@ export const DEFAULT_SETTINGS = {
 	BRIGHTNESS: 100, // Backlight brightness % (10-100)
 	// Reader appearance (stored in DB, applied in-app only)
 	READER_THEME: "dark", // 'dark' | 'sepia' | 'light' | 'high-contrast'
-	READER_FONT_SIZE: 16, // px (12–28)
+	READER_FONT_SIZE: 16, // px (12–40)
 	READER_FONT_FAMILY: "sans", // 'sans' | 'serif' | 'atkinson' | 'opendyslexic' | 'literata'
 	READER_BOLD: false, // bold body text in the scroll and page reader
 	READER_TEXT_ALIGN: "left", // 'left' | 'justify'
@@ -97,7 +105,12 @@ export const DEFAULT_SETTINGS = {
 	SHOW_SESSION_SUMMARY: true, // summary sheet after a real sitting (1 min or more); device-local
 	EINK_MODE: false, // static, high-contrast UI with instant page turns for e-ink screens; device-local
 	VOLUME_KEY_INVERT: false, // volume up turns forward instead of down; device-local
-	THEME_MODE: "manual", // 'manual' | 'system' - 'system' follows the device's light or dark; device-local
+	THEME_MODE: "manual", // 'manual' | 'system' | 'scheduled'; device-local
+	THEME_LIGHT: "light", // the theme shown while light: a registry id or custom:<uuid>; synced
+	THEME_DARK: "dark", // the theme shown while dark: a registry id or custom:<uuid>; synced
+	THEME_SCHEDULE_FROM: "21:00", // 'HH:MM' local time the scheduled mode turns dark; device-local
+	THEME_SCHEDULE_TO: "07:00", // 'HH:MM' local time the scheduled mode turns light again; device-local
+	THEME_MANUAL: "dark", // 'light' | 'dark' - which of the two the manual mode shows; device-local
 	READER_KEEP_SCREEN_ON: false, // screen stays awake while a book is open; device-local
 	READER_ORIENTATION: "auto", // 'auto' | 'portrait' | 'landscape' while a book is open (Android); device-local
 	READER_FULLSCREEN: false, // system bars hidden while a book is open (Android); device-local
@@ -107,6 +120,8 @@ export const DEFAULT_SETTINGS = {
 	READER_TEXT_WIDTH: "medium", // 'narrow' | 'medium' | 'wide' | 'full' on windows 600px and wider; device-local
 	READER_STATUS_LINE: false, // a line of reading facts under the text while the bars are hidden; device-local
 	READER_STATUS_ITEMS: "page,percent,chapterLeft,clock", // comma list of READER_STATUS_ITEMS; device-local
+	TAP_ZONES: "default", // a TAP_ZONE_PRESETS id for the page side taps; device-local
+	AUTO_SCROLL_SPEED: 20, // auto-scroll lines per minute in scroll layout; device-local
 	USE_OWN_STORAGE: false, // the opt-in to S3/OPDS connections; device-local
 	// Read aloud (device-local: voices belong to the phone's speech engine)
 	TTS_WPM: 180, // read-aloud speed in words per minute
@@ -115,6 +130,8 @@ export const DEFAULT_SETTINGS = {
 	TTS_VOICES: "{}", // JSON: primary language → chosen voice name
 	TTS_FOLLOW: true, // keep the spoken word in view
 	RSVP_AUDIO: false, // RSVP plays with the voice instead of the timer
+	AMBIENCE_ON: false, // ambient sound while reading; device-local (the mix itself syncs)
+	AMBIENCE_AUTO_START: true, // a mix left on starts with the next book; device-local
 } as const;
 
 /**
@@ -131,7 +148,7 @@ export const SETTING_CONSTRAINTS = {
 	DISPLAY_OFF_TIMEOUT: { min: 10, max: 300, step: 10 },
 	DEEP_SLEEP_TIMEOUT: { min: 10, max: 300, step: 10 },
 	BRIGHTNESS: { min: 10, max: 100, step: 5 },
-	READER_FONT_SIZE: { min: 12, max: 28, step: 2 },
+	READER_FONT_SIZE: { min: 12, max: 40, step: 2 },
 	READER_LINE_SPACING: { min: 1.2, max: 2.4, step: 0.1 },
 	READER_MARGIN: { min: 8, max: 48, step: 4 },
 	// Grids put WCAG 1.4.12's text spacing (0.12 / 0.16 / 2 em) exactly on a step.
@@ -144,6 +161,7 @@ export const SETTING_CONSTRAINTS = {
 	TTS_WPM: { min: 80, max: 500, step: 10 },
 	TTS_PITCH: { min: 0.5, max: 2.0, step: 0.1 },
 	TTS_REWIND_WORDS: { min: 0, max: 30, step: 1 },
+	AUTO_SCROLL_SPEED: { min: 4, max: 80, step: 2 },
 } as const;
 
 /**
@@ -161,10 +179,13 @@ export const SYNCED_SETTING_KEYS = [
 	"focalLetterColor",
 	"wordOffset",
 	"readerTheme",
+	"themeLight",
+	"themeDark",
 	"readerFontSize",
 	"readerFontFamily",
 	"readerBold",
 	"readerTextAlign",
+	"readerHyphenation",
 	"readerRuler",
 	"readerRulerLines",
 	"readerLineSpacing",
@@ -179,6 +200,7 @@ export const SYNCED_SETTING_KEYS = [
 	"readerGlossaryUnderline",
 	"defaultReaderMode",
 	"paginationStyle",
+	"ambienceMix",
 ] as const satisfies readonly (keyof Omit<SyncSettings, "updatedAt">)[];
 
 /**

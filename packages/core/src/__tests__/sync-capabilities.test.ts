@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { originalFormatFor } from "../page-files";
 import { SyncBookSchema } from "../sync";
 import {
 	CLIENT_SYNC_CAPABILITIES,
@@ -9,7 +10,10 @@ import {
 	parseSyncCapabilities,
 	SERVER_SYNC_CAPABILITIES,
 	STORAGE_COPIES_CAPABILITY,
+	serverMovesPlaces,
+	serverReadsAllOriginalFormats,
 	serverSharesConnectors,
+	serverSharesHighlights,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesPageBooks,
@@ -37,6 +41,8 @@ describe("parseSyncCapabilities", () => {
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("tokenizer:v2");
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-revisions");
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-format:v1");
+		// Without it the server sends no customCover or glossary image.
+		expect(CLIENT_SYNC_CAPABILITIES).toContain("pictures:v1");
 		expect(parseSyncCapabilities(formatSyncCapabilities())).toEqual(
 			new Set(CLIENT_SYNC_CAPABILITIES),
 		);
@@ -178,6 +184,16 @@ describe("page books", () => {
 		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);
 	});
 
+	it("a kept original's newer formats go only to a peer that reads them", () => {
+		expect(serverReadsAllOriginalFormats(undefined)).toBe(false);
+		expect(serverReadsAllOriginalFormats(["page-books"])).toBe(false);
+		expect(serverReadsAllOriginalFormats(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+		expect(originalFormatFor("pdf", false)).toBe("pdf");
+		expect(originalFormatFor("fb2", false)).toBeNull();
+		expect(originalFormatFor("fbz", true)).toBe("fbz");
+		expect(originalFormatFor("exe", true)).toBeNull();
+	});
+
 	it("collection entries go only to a server that takes them", () => {
 		expect(serverTakesCollectionEntries(undefined)).toBe(false);
 		expect(serverTakesCollectionEntries(["page-books"])).toBe(false);
@@ -197,6 +213,19 @@ describe("page books", () => {
 		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain(
 			"connector-sharing",
 		);
+	});
+
+	it("only the server lists highlight sharing (LESE-421.1)", () => {
+		expect(serverSharesHighlights(undefined)).toBe(false);
+		expect(serverSharesHighlights(CLIENT_SYNC_CAPABILITIES)).toBe(false);
+		expect(serverSharesHighlights(SERVER_SYNC_CAPABILITIES)).toBe(true);
+		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain("highlight-shares");
+	});
+
+	it("only the server lists place moves", () => {
+		expect(serverMovesPlaces(undefined)).toBe(false);
+		expect(serverMovesPlaces(CLIENT_SYNC_CAPABILITIES)).toBe(false);
+		expect(serverMovesPlaces(SERVER_SYNC_CAPABILITIES)).toBe(true);
 	});
 
 	const entry = {

@@ -1,5 +1,7 @@
 import {
 	isMeasurableSitting,
+	PROFILE_STAT_KEYS,
+	type ProfileStatKey,
 	type ReachedMilestone,
 	rsvpTimeSavedMs,
 	type SpeedModel,
@@ -188,5 +190,89 @@ export function speedCardData(input: {
 		trend: [...input.trend],
 		tiles,
 		handle: null,
+	};
+}
+
+export type StatsCardInput = {
+	stats: readonly ProfileStatKey[];
+	totals: { minutes: number; words: number; booksFinished: number };
+	/** The measured reading speed, null until measured. */
+	readingWpm: number | null;
+	currentStreakDays: number;
+	titles: readonly string[];
+	kicker: string;
+};
+
+/** Whether the period has any reading to put on a card. */
+export function hasPeriodActivity(totals: StatsCardInput["totals"]): boolean {
+	return totals.minutes > 0 || totals.words > 0 || totals.booksFinished > 0;
+}
+
+/**
+ * The stats card for one period: the first chosen stat with a value is the hero,
+ * the rest are tiles. A stat with nothing to show is left out rather than drawn
+ * as zero; null when none is left.
+ */
+export function statsCardData(input: StatsCardInput): ShareCardData | null {
+	const { totals } = input;
+	// The hero's caption has the card's width; a tile's label gets a quarter of it, so tiles take the short name.
+	const values: Record<ProfileStatKey, { hero: ShareCardTile; tile: ShareCardTile } | null> = {
+		booksFinished:
+			totals.booksFinished > 0
+				? {
+						hero: {
+							label: totals.booksFinished === 1 ? "Book finished" : "Books finished",
+							value: String(totals.booksFinished),
+						},
+						tile: {
+							label: totals.booksFinished === 1 ? "Book" : "Books",
+							value: String(totals.booksFinished),
+						},
+					}
+				: null,
+		wordsRead:
+			totals.words > 0
+				? {
+						hero: { label: "Words read", value: formatCompactCount(totals.words) },
+						tile: { label: "Words", value: formatCompactCount(totals.words) },
+					}
+				: null,
+		readingTime:
+			totals.minutes > 0
+				? {
+						hero: { label: "Reading time", value: formatDuration(totals.minutes * 60_000) },
+						tile: { label: "Time", value: formatDuration(totals.minutes * 60_000) },
+					}
+				: null,
+		readingSpeed:
+			input.readingWpm !== null
+				? {
+						hero: { label: "Reading speed · wpm", value: String(input.readingWpm) },
+						tile: { label: "Speed", value: `${input.readingWpm} wpm` },
+					}
+				: null,
+		currentStreak:
+			input.currentStreakDays > 0
+				? {
+						hero: { label: "Day streak", value: String(input.currentStreakDays) },
+						tile: {
+							label: "Streak",
+							value: `${input.currentStreakDays} ${input.currentStreakDays === 1 ? "day" : "days"}`,
+						},
+					}
+				: null,
+	};
+	const shown = PROFILE_STAT_KEYS.filter((k) => input.stats.includes(k)).flatMap((k) => {
+		const value = values[k];
+		return value ? [value] : [];
+	});
+	if (!hasPeriodActivity(totals) || shown.length === 0) return null;
+	const [hero, ...rest] = shown;
+	return {
+		kind: "stats",
+		kicker: input.kicker,
+		hero: hero.hero,
+		tiles: rest.map((v) => v.tile),
+		titles: [...input.titles],
 	};
 }

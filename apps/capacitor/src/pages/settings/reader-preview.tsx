@@ -1,5 +1,4 @@
 import { type CSSProperties, useRef } from "react";
-import { useTheme } from "../../contexts/theme-context";
 import {
 	effectiveTextAlign,
 	readerFontStack,
@@ -17,12 +16,12 @@ const MORE = ["By noon the tea had gone cold beside her.", "She turned the page.
 
 /** Static sample paragraphs rendered with the reader's own `.reader-paragraph` styles. */
 export default function ReaderPreview() {
-	const { theme } = useTheme();
 	const {
 		fontSize,
 		fontFamily,
 		isBold,
 		textAlign,
+		hyphenation,
 		lineSpacing,
 		margin,
 		letterSpacing,
@@ -42,7 +41,7 @@ export default function ReaderPreview() {
 		<div
 			// A fixed window onto the text: cutting it off is the point (e2e layout check).
 			data-clips-text
-			className={`reader-theme-${theme} flex h-52 flex-col overflow-hidden rounded-lg border border-border bg-(--reader-bg)`}
+			className="flex h-52 flex-col overflow-hidden rounded-lg border border-border bg-background"
 			data-testid="reader-preview"
 		>
 			<span
@@ -69,7 +68,7 @@ export default function ReaderPreview() {
 							word: wordSpacing,
 							paragraph: paragraphSpacing,
 						}),
-						...textAlignVars(align),
+						...textAlignVars(align, hyphenation),
 					} as CSSProperties
 				}
 			>

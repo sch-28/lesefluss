@@ -57,4 +57,10 @@ describe("volumesAgree", () => {
 		expect(volumesAgree(undefined, "2013")).toBe(true);
 		expect(volumesAgree("", "2013")).toBe(true);
 	});
+
+	it("lets a start year and a volume ordinal pass, they are different conventions", () => {
+		expect(volumesAgree("5", "2012")).toBe(true);
+		expect(volumesAgree("2012", "5")).toBe(true);
+		expect(volumesAgree("5", "3")).toBe(false);
+	});
 });

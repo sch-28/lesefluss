@@ -9,7 +9,9 @@ html.eink *::after {
 
 /* The effective theme is `light` while e-ink mode is on, so only the light
  * palette needs overriding. Greys are kept to levels a 16-grey panel renders
- * without dithering text. */
+ * without dithering text. `.theme-safe` re-declares the default palette on its
+ * own element (the way back from a hard-to-read theme), so it is named too. */
+html.eink .theme-safe,
 html.eink {
 	--background: #ffffff;
 	--foreground: #000000;
@@ -51,55 +53,53 @@ html.eink {
 	--heat: #000000;
 	--heat-foreground: #ffffff;
 	--mark: #d9d9d9;
-}
-
-.eink .reader-theme-light {
-	--reader-text: #000000;
-	--reader-heading: #000000;
-	--reader-progress-bg: #d9d9d9;
-	--reader-progress-fill: #000000;
-	--reader-progress-label: #000000;
+	--reading-text: #000000;
+	--reading-heading: #000000;
+	--reading-muted: #000000;
+	--progress-track: #d9d9d9;
+	--progress-fill: #000000;
+	--placeholder: #6e6e6e;
 }
 
 /* Rings are box-shadows, which are off; keep keyboard focus visible. */
 html.eink :focus-visible {
-	outline: 2px solid #000000 !important;
+	outline: 2px solid var(--foreground) !important;
 	outline-offset: 2px !important;
 }
 
 /* The same goes for rings that mark a state rather than focus. */
 html.eink .ring-1 {
-	outline: 1px solid #000000;
+	outline: 1px solid var(--foreground);
 }
 
 html.eink .ring-2 {
-	outline: 2px solid #000000;
+	outline: 2px solid var(--foreground);
 	outline-offset: 1px;
 }
 
 .eink .reader-buddy-marker--live {
-	outline: 2px solid #000000;
+	outline: 2px solid var(--foreground);
 	outline-offset: 1px;
 }
 
 .eink .selection-color-swatch::after {
-	outline: 1px solid #000000;
+	outline: 1px solid var(--foreground);
 }
 
 .eink .selection-color-swatch--active::after {
-	outline: 3px solid #000000;
+	outline: 3px solid var(--foreground);
 	outline-offset: 2px;
 }
 
 /* Muted text is black here, so a placeholder would read as a typed value. */
 html.eink ::placeholder,
 html.eink [data-placeholder] {
-	color: #6e6e6e !important;
+	color: var(--placeholder) !important;
 }
 
 /* The switch thumb is white on a grey track once its shadow is gone. */
 html.eink [data-slot="switch"] {
-	border-color: #000000 !important;
+	border-color: var(--foreground) !important;
 }
 
 /* Floating reader controls were separated from the text by their shadow. */
@@ -115,14 +115,14 @@ html.eink
 	.rsvp-voice-button,
 	.rsvp-sleep-button
 ) {
-	border-color: #000000 !important;
+	border-color: var(--foreground) !important;
 }
 
 /* The strip is told apart from the text by its rule. */
 html.eink .reader-browse-strip {
-	border-color: #000000;
+	border-color: var(--foreground);
 	border-bottom-width: 2px;
-	background: #ffffff;
+	background: var(--background);
 }
 
 html.eink .reader-browse-strip--bar {
@@ -131,12 +131,16 @@ html.eink .reader-browse-strip--bar {
 }
 
 html.eink .reader-browse-strip button {
-	border-color: #000000;
+	border-color: var(--foreground);
 }
 
 /* The frozen indeterminate bar spans the track (motion.css); stripes mark it as no amount. */
 html.eink [class*="indeterminate-progress"] {
-	background: repeating-linear-gradient(90deg, #000000 0 6px, #ffffff 6px 12px) !important;
+	background: repeating-linear-gradient(
+		90deg,
+		var(--foreground) 0 6px,
+		var(--background) 6px 12px
+	) !important;
 }
 
 /* Translucent chrome relied on the blur behind it to stay legible. */
@@ -161,19 +165,20 @@ html.eink [data-slot="popover-content"],
 html.eink [data-slot="dropdown-menu-content"],
 html.eink [data-slot="dropdown-menu-sub-content"],
 html.eink [data-slot="select-content"] {
-	border: 2px solid #000000 !important;
+	border: 2px solid var(--foreground) !important;
 }
 
 /* With one ink colour, "selected" cannot be a tint. */
-html.eink button[aria-pressed="true"] {
-	outline: 3px solid #000000;
+html.eink button[aria-pressed="true"],
+html.eink [data-reader-action][data-active="true"] {
+	outline: 3px solid var(--foreground);
 	outline-offset: -3px;
 }
 
 html.eink [data-slot="toggle-group-item"][data-state="on"],
 html.eink [data-slot="tabs-trigger"][data-state="active"] {
-	background-color: #000000 !important;
-	color: #ffffff !important;
+	background-color: var(--foreground) !important;
+	color: var(--background) !important;
 }
 
 html.eink nav a[data-active="true"] {
@@ -190,15 +195,15 @@ html.eink nav a[data-active="true"] {
 /* A tinted background ghosts on e-ink; a solid underline refreshes cleanly. */
 html.eink ::highlight(tts-word) {
 	background-color: transparent;
-	text-decoration: underline 3px #000000;
+	text-decoration: underline 3px var(--foreground);
 }
 
 /* Primary is black here, the same as the text beside it, so a tint or a primary
  * colour alone does not mark the selected item. */
 html.eink .selected-tint,
 html.eink [data-slot="tabs-list"][data-variant="default"] [data-state="active"] {
-	background-color: #000000;
-	color: #ffffff;
+	background-color: var(--foreground);
+	color: var(--background);
 }
 html.eink .selected-tint *,
 html.eink [data-slot="tabs-list"][data-variant="default"] [data-state="active"] * {
@@ -208,4 +213,14 @@ html.eink [data-slot="tab-bar"] [data-active="true"] {
 	font-weight: 700;
 	text-decoration: underline;
 	text-underline-offset: 3px;
+}
+
+/* A 1 px grey dash between cropped pages barely shows on a panel; full black at 2 px does. */
+html.eink [data-page-break] {
+	border-top: 2px dashed var(--foreground);
+}
+
+/* A secondary button's fill is the page white here, so it keeps an edge (LESE-421.2). */
+html.eink [data-slot="button"][data-variant="secondary"] {
+	border-color: var(--border);
 }

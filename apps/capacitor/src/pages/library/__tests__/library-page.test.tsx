@@ -8,6 +8,7 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import type React from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { flush, type Rendered, render } from "../../../test/render";
@@ -113,6 +114,7 @@ vi.mock("../../../services/db/hooks", () => ({
 }));
 
 const { default: Library } = await import("..");
+const { collectionImportRequest } = await import("../collection-import-request");
 
 let view: Rendered | undefined;
 afterEach(() => {
@@ -141,8 +143,14 @@ function libraryRouter() {
 		}),
 		component: Library,
 	});
+	const storage = createRoute({
+		getParentRoute: () => library,
+		path: "/storage",
+		validateSearch: (s: Record<string, unknown>) => ({ into: s.into as string | undefined }),
+		component: () => <p>storage browser</p>,
+	});
 	return createRouter({
-		routeTree: root.addChildren([tabs.addChildren([library.addChildren([index])])]),
+		routeTree: root.addChildren([tabs.addChildren([library.addChildren([index, storage])])]),
 		history: createBrowserHistory(),
 	});
 }
@@ -153,8 +161,10 @@ async function openLibrary(collection?: string) {
 		"",
 		collection ? `/tabs/library/?collection=${collection}` : "/tabs/library/",
 	);
-	view = await render(<RouterProvider router={libraryRouter()} />);
+	const router = libraryRouter();
+	view = await render(<RouterProvider router={router} />);
 	await flush();
+	return router;
 }
 
 const shownBookIds = () =>
@@ -174,5 +184,18 @@ describe("Library page", () => {
 	it("shows every book of the whole library once", async () => {
 		await openLibrary();
 		expect(shownBookIds().sort()).toEqual(["b1", "b2", "b3", "b4"]);
+	});
+
+	it("an import passed on from a collection opens the sheet, and From your storage keeps the collection (LESE-426)", async () => {
+		collectionImportRequest.raise();
+		const router = await openLibrary("o1");
+		const storage = [...document.body.querySelectorAll("button, [role=menuitem]")].find((el) =>
+			el.textContent?.includes("From your storage"),
+		) as HTMLElement | undefined;
+		expect(storage).toBeDefined();
+		await act(async () => storage?.click());
+		await flush();
+		expect(router.state.location.pathname).toBe("/tabs/library/storage");
+		expect(router.state.location.search).toEqual({ into: "o1" });
 	});
 });

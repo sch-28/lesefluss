@@ -51,13 +51,14 @@ export function SignedOutSocial({
 		<TrailerCard isDemoBook={isDemoBook}>
 			{person && <div className="mt-6">{person}</div>}
 			{/* ui-rules-allow: font-size -- the signed-out hero headline, kept until LESE-215 d-2 decides the social hero */}
-			<h2 className="m-0 mt-6 font-semibold text-3xl text-foreground leading-[1.08] tracking-tight">
+			<h2 className="wrap-break-word m-0 mt-6 font-semibold text-[min(1.875rem,12vw)] text-foreground leading-[1.08] tracking-tight">
 				{title}
 			</h2>
 			<p className="m-0 mt-3 text-base text-muted-foreground leading-relaxed">{message}</p>
 			{SYNC_ENABLED ? (
 				<>
 					<Button
+						wrapLabel
 						className="mt-6 w-full md:mx-auto md:flex md:w-fit"
 						onClick={signIn}
 						disabled={isStarting}
@@ -80,7 +81,8 @@ export function SignedOutSocial({
 			)}
 			<p className="m-0 mt-4 flex items-start gap-2 text-muted-foreground text-xs leading-snug">
 				<Lock className="mt-px size-3.5 shrink-0" />
-				Private by design: no public search, people find you only through your invite link.
+				Private by design: no public search, people can add you only with your invite link or your
+				exact handle.
 			</p>
 		</TrailerCard>
 	);

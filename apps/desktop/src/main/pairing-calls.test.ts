@@ -12,7 +12,7 @@ import {
 	KEY_TEST_WINDOW_MS,
 	KEY_TESTS_PER_WINDOW,
 } from "./key-test-budget";
-import { createPairCallHandler } from "./pairing-calls";
+import { createPairCallHandler, markingSharedSaves } from "./pairing-calls";
 
 const SECRET_KEY = "wJalrXUtnFEMI-K7MDENG-bPxRfiCYEXAMPLEKEY";
 const ID = "a1b2c3d4e5f60001";
@@ -30,13 +30,19 @@ const s3: ConnectorConfig = {
 
 function side(held: Record<string, ConnectorConfig>, answer = true) {
 	const saved: Array<{ id: string; config: unknown }> = [];
+	const shared: string[] = [];
 	const confirmSend = vi.fn(async (_q: PairSendQuestion) => answer);
 	const handler = createPairCallHandler(
 		createPairEngine({
 			loadConfig: async (id) => held[id] ?? null,
-			saveConfig: async (id, config) => {
-				saved.push({ id, config });
-			},
+			saveConfig: markingSharedSaves(
+				async (id, config) => {
+					saved.push({ id, config });
+				},
+				async (id) => {
+					shared.push(id);
+				},
+			),
 			confirmSend,
 		}),
 	);
@@ -47,7 +53,7 @@ function side(held: Record<string, ConnectorConfig>, answer = true) {
 		seen.push(result);
 		return result as never;
 	};
-	return { call, saved, confirmSend, seen };
+	return { call, saved, shared, confirmSend, seen };
 }
 
 async function paired(answer = true) {
@@ -97,6 +103,7 @@ describe("pair:call (LESE-364)", () => {
 		expect(opened.kind).toBe("connections");
 		await p.b.call("saveReceived", p.hb, ID, { plainHttpConfirmed: false, remember: false });
 		expect(p.b.saved).toEqual([{ id: ID, config: s3 }]);
+		expect(p.b.shared).toEqual([]);
 		// The page side of both devices never saw a key, only handles, blobs and summaries.
 		expect(JSON.stringify([...p.a.seen, ...p.b.seen])).not.toContain(SECRET_KEY);
 	});
@@ -111,6 +118,8 @@ describe("pair:call (LESE-364)", () => {
 		});
 		const opened: { items: unknown[] } = await p.b.call("open", p.hb, blob);
 		expect(opened.items).toMatchObject([{ ok: true, connection: { sharedFrom } }]);
+		await p.b.call("saveReceived", p.hb, ID, { plainHttpConfirmed: false, remember: false });
+		expect(p.b.shared).toEqual([ID]);
 	});
 
 	it("the native dialog shows each label on one line, with main's own host", async () => {
@@ -238,6 +247,7 @@ describe("pair:call between two accounts (LESE-368)", () => {
 			saveAs: "0123456789abcdef",
 		});
 		expect(p.b.saved).toEqual([{ id: "0123456789abcdef", config: { ...s3, ...OTHER } }]);
+		expect(p.b.shared).toEqual(["0123456789abcdef"]);
 		expect(JSON.stringify([...p.a.seen, ...p.b.seen])).not.toContain(SECRET_KEY);
 	});
 

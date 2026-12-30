@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { smallComic } from "./helpers/page-book-fixtures";
+import { shortComic, smallComic } from "./helpers/page-book-fixtures";
 import { importAndOpen } from "./helpers/page-view-perf";
 
 /**
@@ -13,10 +13,10 @@ import { importAndOpen } from "./helpers/page-view-perf";
 const BUCKET = "https://s3.mock.test/bucket/";
 const PATH = "comics/small-comic.cbz";
 
-type Bucket = { ranged: string[]; whole: number; sendsRanges: boolean };
+type Bucket = { file: Buffer; ranged: string[]; whole: number; sendsRanges: boolean };
 
 async function serveBucket(page: Page, file: Buffer, sendsRanges = true): Promise<Bucket> {
-	const bucket: Bucket = { ranged: [], whole: 0, sendsRanges };
+	const bucket: Bucket = { file, ranged: [], whole: 0, sendsRanges };
 	const cors = {
 		"access-control-allow-origin": "*",
 		"access-control-allow-headers": "*",
@@ -24,6 +24,7 @@ async function serveBucket(page: Page, file: Buffer, sendsRanges = true): Promis
 	};
 	await page.route(`${BUCKET}**`, async (route: Route) => {
 		const request = route.request();
+		const { file } = bucket;
 		if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
 		const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers().range ?? "");
 		if (range && bucket.sendsRanges) {
@@ -128,6 +129,41 @@ for (const viewport of [
 			await goTo(page, "/tabs/reader/$id", bookId);
 			await expect(drawnPage(page)).toBeVisible({ timeout: 30_000 });
 			expect(bucket.ranged.length).toBeGreaterThan(before);
+		});
+
+		test("a file replaced by a shorter one opens at its last page and says so (LESE-437)", async ({
+			page,
+		}) => {
+			const comic = smallComic();
+			const bucket = await serveBucket(page, readFileSync(comic.path));
+			const { bookId } = await importAndOpen(page, comic, true);
+			await moveToStorage(page, bookId);
+			await expect(drawnPage(page)).toBeVisible({ timeout: 30_000 });
+			const slider = page.locator("[role=slider][aria-label='Page']");
+			// A press while the view still settles is lost.
+			await expect(async () => {
+				await page.keyboard.press("ArrowRight");
+				await expect(slider).toHaveAttribute("aria-valuetext", "Page 6 of 6", { timeout: 700 });
+			}).toPass({ timeout: 30_000 });
+			await goTo(page, "/tabs/library/book/$id", bookId);
+
+			bucket.file = readFileSync(shortComic().path);
+			await goTo(page, "/tabs/reader/$id", bookId);
+			await expect(
+				page.getByText("This book's file changed in your storage. It now has 4 pages."),
+			).toBeVisible({ timeout: 30_000 });
+			const lastPage = page.locator('[data-status="drawn"][aria-label="Page 4 of 4"]');
+			await expect(lastPage).toBeInViewport();
+			await expect(slider).toHaveAttribute("aria-valuetext", "Page 4 of 4");
+			await expect(page.getByRole("alert")).toHaveCount(0);
+			await page.screenshot({ path: test.info().outputPath("replaced.png") });
+
+			const again = page.getByText("This book's file changed in your storage");
+			await expect(again).toHaveCount(0, { timeout: 20_000 });
+			await goTo(page, "/tabs/library/book/$id", bookId);
+			await goTo(page, "/tabs/reader/$id", bookId);
+			await expect(lastPage).toBeInViewport({ timeout: 30_000 });
+			await expect(again).toHaveCount(0);
 		});
 
 		test("a storage that only sends whole files offers Keep offline", async ({ page }) => {

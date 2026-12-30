@@ -195,8 +195,28 @@ export async function probePdf(
 const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
+/** Widest line spacing, in line heights, still read as one paragraph's lines: double spacing. */
+const MAX_LINE_SPACING = 2.4;
+/** How far past the page's own line spacing a gap must be to part two paragraphs. */
+const SPACED_GAP_FACTOR = 1.2;
+/** A widely spaced line that ends before this share of the text's width ends its paragraph. */
+const SHORT_LINE = 0.75;
+/** Gap before a line's last run, in line heights, that marks a contents or table row. */
+const ROW_GAP = 3;
+const DOT_LEADER = /(?:\.\s?){4,}\s*\S{1,8}$/;
+const SENTENCE_END = /[.!?…:]["'”’»)]*$/;
 
-export type PageTextLine = { y: number; height: number; text: string };
+/** Fraction of a line's height that a gap between two runs must pass to part their words. */
+const WORD_GAP = 0.2;
+
+/**
+ * A glyph run in the PDF's own units: `x` its left edge, `width` its advance, `font` pdf.js's name
+ * for its font, `spaced` where a gap without a space character parts it from the run before, as
+ * between two columns or table cells.
+ */
+export type PageTextRun = { x: number; width: number; text: string; font: string; spaced?: true };
+
+export type PageTextLine = { y: number; height: number; text: string; runs: PageTextRun[] };
 
 /**
  * A page's text as lines, top first: glyph runs on one baseline (within half an
@@ -221,16 +241,35 @@ export function pageTextLines(items: readonly object[]): PageTextLine[] {
 		}
 	}
 	lines.sort((a, b) => b.y - a.y);
-	return lines.map((line) => ({
-		y: line.y,
-		height: line.height,
-		text: line.items
-			.sort((a, b) => a.transform[4] - b.transform[4])
-			.map((it) => it.str)
-			.join("")
-			.replace(/\s+/g, " ")
-			.trim(),
-	}));
+	return lines.map((line) => {
+		const runs: PageTextRun[] = [];
+		for (const it of line.items.sort((a, b) => a.transform[4] - b.transform[4])) {
+			const run: PageTextRun = {
+				x: it.transform[4],
+				width: it.width,
+				text: it.str,
+				font: it.fontName,
+			};
+			const before = runs.at(-1);
+			if (before && isWordGap(before, run, line.height)) run.spaced = true;
+			runs.push(run);
+		}
+		return {
+			y: line.y,
+			height: line.height,
+			text: runs
+				.map((run) => (run.spaced ? ` ${run.text}` : run.text))
+				.join("")
+				.replace(/\s+/g, " ")
+				.trim(),
+			runs,
+		};
+	});
+}
+
+function isWordGap(before: PageTextRun, run: PageTextRun, height: number): boolean {
+	if (/\s$/.test(before.text) || /^\s/.test(run.text)) return false;
+	return run.x - (before.x + before.width) > height * WORD_GAP;
 }
 
 /**
@@ -248,7 +287,7 @@ export async function extractPageText(page: PDFPageProxy): Promise<string> {
 	// Compute inter-line gaps for paragraph detection.
 	const lineHeights = lines.map((l) => l.height).filter((h) => h > 0);
 	const medianLineHeight = median(lineHeights) || 12;
-	const paragraphThreshold = medianLineHeight * PARAGRAPH_GAP_FACTOR;
+	const startsParagraph = paragraphStarts(lines, medianLineHeight);
 
 	let out = "";
 	for (let i = 0; i < lineStrings.length; i++) {
@@ -260,10 +299,7 @@ export async function extractPageText(page: PDFPageProxy): Promise<string> {
 			continue;
 		}
 
-		const gap = lines[i - 1].y - lines[i].y;
-		const isParagraphBreak = gap > paragraphThreshold;
-
-		if (isParagraphBreak) {
+		if (startsParagraph(i)) {
 			out += `\n\n${current}`;
 			continue;
 		}
@@ -277,6 +313,49 @@ export async function extractPageText(page: PDFPageProxy): Promise<string> {
 	}
 
 	return out.trim();
+}
+
+/**
+ * Whether line `i` starts a paragraph. A page set with 1.5 or double line
+ * spacing has every gap past the usual threshold, so there a gap is measured
+ * against the page's own spacing, and a paragraph also ends at a line that stops
+ * short, at a contents or table row, and before a first-line indent.
+ */
+function paragraphStarts(
+	lines: readonly PageTextLine[],
+	lineHeight: number,
+): (i: number) => boolean {
+	const gapBefore = (i: number) => lines[i - 1].y - lines[i].y;
+	const threshold = lineHeight * PARAGRAPH_GAP_FACTOR;
+	const gaps = lines
+		.slice(1)
+		.map((_, i) => gapBefore(i + 1))
+		.sort((a, b) => a - b);
+	// Low, not the median: on a page of short dialogue most gaps part paragraphs.
+	const spacing = gaps[Math.floor(gaps.length / 5)] ?? 0;
+	if (spacing <= threshold || spacing > lineHeight * MAX_LINE_SPACING) {
+		return (i) => gapBefore(i) > threshold;
+	}
+	const ends = lines.map((line) => Math.max(...line.runs.map((run) => run.x + run.width)));
+	const left = Math.min(...lines.map((line) => line.runs[0].x));
+	const shortOf = left + (Math.max(...ends) - left) * SHORT_LINE;
+	const isIndentAfterSentence = (i: number) =>
+		SENTENCE_END.test(lines[i - 1].text) &&
+		lines[i].runs[0].x - lines[i - 1].runs[0].x > lineHeight * 0.8;
+	return (i) =>
+		gapBefore(i) > spacing * SPACED_GAP_FACTOR ||
+		ends[i - 1] < shortOf ||
+		isRow(lines[i - 1]) ||
+		isIndentAfterSentence(i);
+}
+
+/** A title and its page number, or the cells of a table, apart on one line. */
+function isRow({ runs, height, text }: PageTextLine): boolean {
+	const inked = runs.filter((run) => run.text.trim());
+	const last = inked.at(-1);
+	const before = inked.at(-2);
+	if (!last || !before) return DOT_LEADER.test(text);
+	return last.x - (before.x + before.width) > height * ROW_GAP || DOT_LEADER.test(text);
 }
 
 type OutlineNode = {

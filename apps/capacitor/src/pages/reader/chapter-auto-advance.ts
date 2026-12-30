@@ -9,9 +9,8 @@ import { log } from "../../utils/log";
  *
  * `tryAdvance` is called automatically by RSVP `onFinished` and scroll-settle
  * when the user reaches end-of-content; it's also wired to the explicit
- * "Next chapter" footer button and the header's right chevron. `tryRetreat`
- * is the manual-only counterpart, fired by the header's left chevron — there
- * is no automatic path backwards.
+ * "Next chapter" controls. `tryRetreat` is the manual-only counterpart —
+ * there is no automatic path backwards.
  *
  * A single re-entrancy guard covers both directions: the auto + manual
  * advance paths can fire back-to-back during the navigation transition,

@@ -17,8 +17,6 @@ import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 export type ReaderMenuItem = ActionSheetItem & {
 	/** The command whose shortcut the desktop menu shows beside the label. */
 	commandId?: string;
-	/** A rule above this item in the desktop menu. */
-	separated?: boolean;
 };
 
 const TriggerContent: React.FC = () => (

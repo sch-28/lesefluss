@@ -15,9 +15,7 @@ test("search result click jumps the reader to the matching word", async ({ page 
 	const phrase = "Chapter 2 sixth";
 	await input.fill(phrase);
 
-	// Click first result. The search modal renders results as <ul><li><button>
-	// snippets containing the matched phrase; the button bubbles to handleResultTap.
-	const firstResult = page.locator("ul li button", { hasText: phrase }).first();
+	const firstResult = page.getByTestId("search-result").filter({ hasText: phrase }).first();
 	await firstResult.click();
 	await expect(reader.browseBar(page)).toBeVisible();
 
@@ -48,11 +46,10 @@ test.describe("on a phone", () => {
 		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(reader.selectionToolbar(page)).toBeVisible();
 
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("button", { name: "Search in book" }).click();
+		await reader.openSearch(page);
 		const phrase = "Chapter 2 sixth";
 		await page.getByPlaceholder("Search in book…").fill(phrase);
-		await page.locator("ul li button", { hasText: phrase }).first().click();
+		await page.getByTestId("search-result").filter({ hasText: phrase }).first().click();
 
 		await expect(
 			reader.text(page).locator("p", {

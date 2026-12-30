@@ -96,6 +96,9 @@ test("a comment on a selection in the reader reaches the other member's ticks, m
 	await toolbar.getByRole("button", { name: "Highlight", exact: true }).click();
 	const styled = cy.page.getByRole("toolbar", { name: "Highlight" });
 	await styled.getByRole("button", { name: "Share" }).click();
+	const shareHighlight = cy.page.getByRole("dialog", { name: "Share highlight" });
+	await shareHighlight.getByRole("button", { name: "Share in buddy read" }).click();
+	await expect(shareHighlight).toHaveCount(0);
 	const share = cy.page.getByRole("dialog", { name: "Share to the buddy read" });
 	await expect(share).toContainText("Paragraph 3 walks");
 	await expect(styled).toHaveCount(0);

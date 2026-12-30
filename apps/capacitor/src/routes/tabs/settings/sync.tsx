@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { NewBooksPlaceSection } from "@/components/connectors/new-books-place";
 import { PageBody } from "@/components/page-body";
 import { Section } from "@/components/section-header";
 import { NavRow } from "@/components/settings/settings-row";
@@ -12,6 +13,7 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { CloudStorageSection } from "@/components/sync/cloud-storage";
 import { DangerZone } from "@/components/sync/danger-zone";
 import { DeleteAccountRow } from "@/components/sync/delete-account";
+import { HighlightsSyncToggle } from "@/components/sync/highlights-sync-toggle";
 import { SignInPanel } from "@/components/sync/sign-in-panel";
 import { toast } from "@/components/toast";
 import { useSyncContext } from "@/contexts/sync-context";
@@ -22,7 +24,7 @@ import { getCloudStorage, IS_WEB_BUILD } from "@/services/sync";
 import { formatAgo } from "@/utils/date-utils";
 
 export const Route = createFileRoute("/tabs/settings/sync")({
-	// Cloud storage renders nothing until its query resolves; warming it keeps the page from shifting.
+	// The Space section renders nothing until its query resolves; warming it keeps the page from shifting.
 	loader: () =>
 		queryClient.prefetchQuery({ queryKey: syncKeys.cloudStorage, queryFn: getCloudStorage }),
 	component: SyncSettings,
@@ -42,7 +44,7 @@ function SyncSettings() {
 
 	return (
 		<div className="bg-background">
-			<PageHeader width="text" title="Cloud sync" icon={isLoggedIn ? CloudCheck : Cloud} />
+			<PageHeader width="text" title="Lesefluss cloud" icon={isLoggedIn ? CloudCheck : Cloud} />
 			<PageBody width="text">
 				{isLoggedIn ? (
 					<>
@@ -91,17 +93,14 @@ function SyncSettings() {
 
 						<CloudStorageSection />
 
+						<NewBooksPlaceSection />
+
 						<SettingsSection title="What syncs">
 							<p className="px-4 py-3 text-muted-foreground text-xs">
 								Toggle off to stop this device from syncing that data. Existing cloud data stays
 								put. To wipe data, use the Danger zone below.
 							</p>
-							<ToggleRow
-								title="Highlights"
-								subtitle="Highlights and notes inside books"
-								checked={settings?.syncHighlights ?? true}
-								onCheckedChange={(v) => saveSettings.mutate({ syncHighlights: v })}
-							/>
+							<HighlightsSyncToggle />
 							<ToggleRow
 								title="Glossary entries"
 								subtitle="Per-book and global glossary terms"

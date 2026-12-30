@@ -8,6 +8,7 @@ import {
 	SYNCED_SETTING_KEYS,
 	SyncBookmarkSchema,
 	SyncBookSchema,
+	SyncPageMarkSchema,
 	SyncReadingSessionSchema,
 } from "@lesefluss/core";
 import JSZip from "jszip";
@@ -105,6 +106,7 @@ async function seed() {
 	);
 	await addBookWithContent(book("deaddead", { deleted: true }), CONTENT, null, null, null, null);
 	raw.exec(`
+		INSERT INTO settings (id, ambience_mix, updated_at) VALUES (1, '{"master":0.5,"layers":{"rain":0.6}}', 1);
 		INSERT INTO series (id, title, source_url, toc_url, provider, created_at, updated_at) VALUES
 			('s1', 'Serial', 'https://x', 'https://x/toc', 'rss', 1, 1),
 			('s0', 'Dropped', 'https://y', 'https://y/toc', 'rss', 1, 1);
@@ -121,6 +123,10 @@ async function seed() {
 		INSERT INTO bookmarks (id, book_id, word, deleted, created_at, updated_at) VALUES ('bm0', 'b1b1b1b1', 4, 1, 1, 1);
 		INSERT INTO wishlist (id, kind, ref, title, created_at, updated_at) VALUES ('w1', 'catalog', 'gutenberg:1', 'Wish', 1, 1);
 		INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 250, 'p1', 1, 1);
+		INSERT INTO custom_themes (id, name, mode, background, foreground, surface, accent, deleted, created_at, updated_at) VALUES ('custom:00000000-0000-4000-8000-000000000001', 'Dusk', 'dark', '#101820', '#e0e0e0', '#1a2430', '#ff9900', 0, 1, 1);
+		INSERT INTO custom_themes (id, name, mode, background, foreground, surface, accent, deleted, created_at, updated_at) VALUES ('custom:00000000-0000-4000-8000-000000000002', 'Gone', 'light', '#ffffff', '#111111', '#eeeeee', '#336699', 1, 1, 2);
+		INSERT INTO saved_mixes (id, name, mix, deleted, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000001', 'Night', '{"master":0.5,"layers":{"rain":0.5}}', 0, 1, 1);
+		INSERT INTO saved_mixes (id, name, mix, deleted, created_at, updated_at) VALUES ('00000000-0000-4000-8000-000000000002', 'Gone', '{"master":0.5,"layers":{}}', 1, 1, 2);
 		INSERT INTO collections (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1);
 		INSERT INTO collections (id, name, sort_order, source_connector_id, source_path, watched, created_at, updated_at) VALUES ('c2', 'Comics', 1, 'c0ffee01', 'comics/', 1, 1, 1);
 		INSERT INTO connectors (id, kind, label, display_host, plain_http, created_at, updated_at) VALUES ('c0ffee01', 's3', 'My bucket', 's3.example.com', 0, 1, 1);
@@ -129,6 +135,11 @@ async function seed() {
 		INSERT INTO collection_entries (id, collection_id, title, series_index, created_at, updated_at) VALUES ('e000000000000001', 'c1', 'Missing', 2, 1, 1);
 		INSERT INTO collection_entries (id, collection_id, title, linked_book_id, deleted, created_at, updated_at) VALUES ('e000000000000002', 'c1', 'Linked', 'b1b1b1b1', 1, 1, 1);
 		INSERT INTO smart_shelves (id, name, conditions, sort_order, created_at, updated_at) VALUES ('ss1', 'Smart', '[]', 0, 1, 1);
+		INSERT INTO page_marks (id, book_id, page, kind, color, width, geom, text, deleted, created_at, updated_at) VALUES
+			('aaaaaaaaaaaaaaa1', 'b1b1b1b1', 3, 'pen', 'yellow', 'medium', '{"pts":[1,2,3,4]}', NULL, 0, 1, 2),
+			('aaaaaaaaaaaaaaa2', 'b1b1b1b1', 3, 'text', 'blue', 'thin', '{"x":5,"y":6,"w":3500}', 'see p. 4', 0, 1, 1),
+			('aaaaaaaaaaaaaaa3', 'b1b1b1b1', 4, 'rect', 'pink', 'thick', '{"x1":1,"y1":2,"x2":3,"y2":4}', NULL, 1, 1, 1),
+			('aaaaaaaaaaaaaaa4', 'b1b1b1b1', 4, 'pen', 'pink', 'thick', 'not json', NULL, 0, 1, 1);
 	`);
 }
 
@@ -186,6 +197,10 @@ describe("writeBackup", () => {
 		expect((await data("bookmarks")).map((r) => r.bookmarkId)).toEqual(["bm1"]);
 		expect(await data("wishlist")).toHaveLength(1);
 		expect(await data("speedTests")).toHaveLength(1);
+		expect(await data("customThemes")).toMatchObject([
+			{ themeId: "custom:00000000-0000-4000-8000-000000000001", name: "Dusk" },
+		]);
+		expect(await data("savedMixes")).toMatchObject([{ name: "Night" }]);
 		expect(await data("collections")).toHaveLength(2);
 		expect(await data("collectionBooks")).toHaveLength(1);
 		expect(await data("collectionEntries")).toMatchObject([
@@ -196,11 +211,36 @@ describe("writeBackup", () => {
 		expect(Object.keys(settings.synced).sort()).toEqual(
 			[...SYNCED_SETTING_KEYS, "updatedAt"].sort(),
 		);
+		expect(settings.localOnly).toHaveProperty("ambienceOn");
 		expect(settings.localOnly).toHaveProperty("onboardingCompleted");
 		expect(settings.localOnly).toHaveProperty("devMode");
 		expect(settings.localOnly).not.toHaveProperty("wpm");
 		expect(settings.localOnly).not.toHaveProperty("id");
 		expect(read.file("data/devices.json")).toBeNull();
+	});
+
+	it("holds the live page marks in their sync shape, tombstones and unreadable rows left out (LESE-297.3)", async () => {
+		const marks = await data("pageMarks");
+		expect(marks.map((m) => SyncPageMarkSchema.safeParse(m).success)).toEqual([true, true]);
+		expect(marks).toEqual([
+			expect.objectContaining({
+				markId: "aaaaaaaaaaaaaaa1",
+				bookId: "b1b1b1b1",
+				page: 3,
+				kind: "pen",
+				geom: { pts: [1, 2, 3, 4] },
+				updatedAt: 2,
+			}),
+			expect.objectContaining({ markId: "aaaaaaaaaaaaaaa2", kind: "text", text: "see p. 4" }),
+		]);
+		expect(manifest.counts.pageMarks).toBe(2);
+		expect(manifest.version).toBe(3);
+	});
+
+	it("keeps the original file exactly as imported, marks or not (LESE-297.3)", async () => {
+		expect(
+			Buffer.from((await read.file(`originals/${sha(ORIGINAL)}.epub`)?.async("uint8array")) ?? []),
+		).toEqual(ORIGINAL);
 	});
 
 	it("keeps a collection's watched folder as its connection id and path only (LESE-270.6)", async () => {

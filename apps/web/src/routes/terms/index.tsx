@@ -7,7 +7,7 @@ export const Route = createFileRoute("/terms/")({
 	head: () =>
 		seo({
 			title: "Terms of Service - Lesefluss",
-			description: "Terms governing your use of the Lesefluss website and cloud sync service.",
+			description: "Terms governing your use of the Lesefluss website and Lesefluss cloud.",
 			path: "/terms",
 		}),
 });
@@ -19,18 +19,18 @@ function TermsPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">About these terms</h2>
 				<p>
 					Lesefluss is a non-commercial open-source hobby project. These terms govern your use of
-					the website at lesefluss.app and the optional cloud sync service. The Android app and
-					ESP32 firmware are published under their repository's open-source license - these terms do
-					not restrict your use of that code.
+					the website at lesefluss.app and the optional Lesefluss cloud. The Android app and ESP32
+					firmware are published under their repository's open-source license - these terms do not
+					restrict your use of that code.
 				</p>
 			</section>
 
 			<section>
 				<h2 className="mb-3 font-semibold text-foreground text-xl">Accounts</h2>
 				<p>
-					You may create an account to enable cloud sync of your books, settings, and highlights
-					across devices. You must provide a valid email address. You are responsible for keeping
-					your credentials secure. One account per person; do not share accounts.
+					You may create an account to use Lesefluss cloud, which syncs your books, settings, and
+					highlights across devices. You must provide a valid email address. You are responsible for
+					keeping your credentials secure. One account per person; do not share accounts.
 				</p>
 			</section>
 

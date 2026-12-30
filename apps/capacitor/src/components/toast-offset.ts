@@ -6,15 +6,16 @@ const GAP_PX = 8;
 // The pill's width: sonner's --width (packages/ui sonner.tsx), inside its 16px phone gutters.
 const COLUMN_MAX_PX = 380;
 const GUTTER_PX = 16;
-const SHEET = '[data-slot="drawer-content"]';
+// A side panel is as tall as the window: lifting a toast over it would put it at the top edge.
+const SHEET = '[data-slot="drawer-content"]:not([data-vaul-drawer-direction="right"])';
 // Room a toast needs above a sheet; a taller sheet lets the toast cover its header, never its entries.
 const MIN_ROOM_ABOVE_SHEET_PX = 80;
 
 /**
  * Pixels from the viewport bottom to the top of the highest visible fixed
  * control under the toast column, or 0 when none is there. Controls in the top
- * half are headers, not bars, and never push a toast up; an open sheet does,
- * however tall, so a toast never covers its entries.
+ * half are headers, not bars, and never push a toast up; an open bottom sheet
+ * does, however tall, so a toast never covers its entries.
  */
 export function measureToastLift(): number {
 	const vw = window.innerWidth;

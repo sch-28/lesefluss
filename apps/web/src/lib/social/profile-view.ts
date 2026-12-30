@@ -1,22 +1,32 @@
 import {
+	type MilestoneKind,
 	type Milestones,
 	PROFILE_SECTIONS,
 	type ProfileBook,
 	type ProfileCover,
 	type ProfileFinishedBook,
 	type ProfileSection,
+	type ProfileStatKey,
 	type ProfileView,
 	readingProgress,
 	SOCIAL_API,
 	type SocialIdentity,
 	sharedStatus,
 } from "@lesefluss/core";
-import { and, count, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { type DbExecutor, db } from "~/db";
 import { socialFriendship, socialProfile, syncBooks, syncSeries } from "~/db/schema";
+import { isSharingSuspended } from "~/lib/moderation/restrictions";
 import { type CoverRef, signCoverToken } from "./cover-token";
 import { SocialError } from "./errors";
-import { dayOf, profileMilestonesFor, profileStatsFor } from "./profile-stats";
+import { profileHighlightsFor } from "./profile-highlights";
+import {
+	dayOf,
+	profileMilestonesFor,
+	profileSelectedStatsFor,
+	profileStatsFor,
+	statSelectionOf,
+} from "./profile-stats";
 import {
 	friendshipExists,
 	identityOf,
@@ -29,16 +39,22 @@ function coverUrl(ref: CoverRef, viewerId: string): string {
 	return `${process.env.BETTER_AUTH_URL}${SOCIAL_API.coverImage}/${signCoverToken(ref, viewerId)}`;
 }
 
+/** A cover the user picked wins over the catalog's and the book's own. */
 export function coverFor(
 	viewerId: string,
-	catalogId: string | null,
-	hasCover: boolean,
+	book: { catalogId: string | null; hasCover: boolean; hasCustomCover?: boolean },
 	ref: CoverRef,
 ): ProfileCover {
-	if (catalogId) return { kind: "catalog", catalogId };
-	if (hasCover) return { kind: "url", url: coverUrl(ref, viewerId) };
+	if (book.hasCustomCover) return { kind: "url", url: coverUrl(ref, viewerId) };
+	if (book.catalogId) return { kind: "catalog", catalogId: book.catalogId };
+	if (book.hasCover) return { kind: "url", url: coverUrl(ref, viewerId) };
 	return null;
 }
+
+/** What the cover route serves for a book. */
+export const servedBookCover = sql<
+	string | null
+>`COALESCE(${syncBooks.customCover}, ${syncBooks.coverImage})`;
 
 type SeriesRollup = {
 	title: string;
@@ -72,6 +88,7 @@ function loadShelfRows(exec: DbExecutor, ownerIds: string[]) {
 			catalogId: syncBooks.catalogId,
 			updatedAt: syncBooks.updatedAt,
 			hasCover: isNotNull(syncBooks.coverImage),
+			hasCustomCover: isNotNull(syncBooks.customCover),
 			seriesId: syncBooks.seriesId,
 			seriesTitle: syncSeries.title,
 			seriesAuthor: syncSeries.author,
@@ -148,11 +165,19 @@ export function shelvesFromRows(
 			series.set(row.seriesId, entry);
 			continue;
 		}
-		const cover = coverFor(viewerId, row.catalogId, Boolean(row.hasCover), {
-			kind: "book",
-			ownerId,
-			id: row.bookId,
-		});
+		const cover = coverFor(
+			viewerId,
+			{
+				catalogId: row.catalogId,
+				hasCover: Boolean(row.hasCover),
+				hasCustomCover: Boolean(row.hasCustomCover),
+			},
+			{
+				kind: "book",
+				ownerId,
+				id: row.bookId,
+			},
+		);
 		if (status === "reading") {
 			reading.push({
 				book: {
@@ -177,11 +202,15 @@ export function shelvesFromRows(
 	}
 
 	for (const [seriesId, entry] of series) {
-		const cover = coverFor(viewerId, null, entry.hasCover, {
-			kind: "series",
-			ownerId,
-			id: seriesId,
-		});
+		const cover = coverFor(
+			viewerId,
+			{ catalogId: null, hasCover: entry.hasCover },
+			{
+				kind: "series",
+				ownerId,
+				id: seriesId,
+			},
+		);
 		if (entry.isAllFinished && !entry.isAnyReading) {
 			finished.push({
 				key: seriesId,
@@ -306,14 +335,21 @@ export type ProfileViewOptions = {
 /**
  * Whether a section reaches this viewer: the owner always sees all, others what the owner's toggle allows.
  * Milestones are reading stats too, so turning stats off hides them whatever their own toggle says.
+ * Selecting no stat at all is stats off.
  */
 export function isSectionShown(
-	profile: Partial<Record<(typeof PROFILE_SECTIONS)[ProfileSection], boolean>> | undefined,
+	profile:
+		| (Partial<Record<(typeof PROFILE_SECTIONS)[ProfileSection], boolean>> & {
+				profileStats?: readonly string[] | null;
+		  })
+		| undefined,
 	section: ProfileSection,
 	isShowingAll: boolean,
 ): boolean {
 	if (isShowingAll) return true;
-	const isOn = (s: ProfileSection) => profile?.[PROFILE_SECTIONS[s]] ?? true;
+	const isOn = (s: ProfileSection) =>
+		(profile?.[PROFILE_SECTIONS[s]] ?? true) &&
+		(s !== "stats" || profile?.profileStats?.length !== 0);
 	return isOn(section) && (section !== "milestones" || isOn("stats"));
 }
 
@@ -378,30 +414,58 @@ export async function resolveProfileView(
 		if (isAllowed("finished")) view.sections.finished = shelves.finished;
 	}
 	if (isAllowed("stats")) {
-		view.sections.stats = await profileStatsFor(exec, targetId, { timeZone: ownerZone, now });
+		const zoned = { timeZone: ownerZone, now };
+		// Friends get only what the owner selected; the full stats would hand older builds all of it.
+		if (isShowingAll) view.sections.stats = await profileStatsFor(exec, targetId, zoned);
+		view.sections.selectedStats = await profileSelectedStatsFor(
+			exec,
+			targetId,
+			statSelectionOf(profile),
+			zoned,
+		);
 	}
 	if (isAllowed("milestones")) {
 		const milestones = await profileMilestonesFor(exec, targetId, { timeZone: ownerZone });
 		view.sections.milestones = isShowingAll
 			? milestones
-			: milestonesForFriends(milestones, ownerZone);
+			: milestonesForFriends(milestones, ownerZone, statSelectionOf(profile).stats);
+	}
+	// A suspension also stops what was shared before: notes stay live and could still change.
+	if (
+		isAllowed("highlights") &&
+		(isShowingAll || !(await isSharingSuspended(targetId, now, exec)))
+	) {
+		const highlights = await profileHighlightsFor(exec, targetId, ownerZone);
+		if (isShowingAll || highlights.length > 0) view.sections.highlights = highlights;
 	}
 	return view;
 }
 
+const MILESTONE_STAT: Record<MilestoneKind, ProfileStatKey> = {
+	words: "wordsRead",
+	hours: "readingTime",
+	books: "booksFinished",
+	streak: "currentStreak",
+	rsvpWpm: "readingSpeed",
+};
+
 /**
- * What friends see of the owner's milestones: the reached tiers by day. `next` carries the
- * owner's exact totals and a reach time the hour they read, which the stats toggle may hide.
+ * What friends see of the owner's milestones: the reached tiers by day, only for the stats
+ * the owner selected. `next` carries the owner's exact totals and a reach time the hour
+ * they read, which the stats toggle may hide.
  */
 export function milestonesForFriends(
 	milestones: Milestones,
 	timeZone: string | undefined,
+	selectedStats: readonly ProfileStatKey[],
 ): Milestones {
 	return {
-		reached: milestones.reached.map((m) => {
-			const day = dayOf(new Date(m.reachedAt), timeZone);
-			return { ...m, reachedAt: day ? Date.parse(`${day}T12:00:00Z`) : m.reachedAt };
-		}),
+		reached: milestones.reached
+			.filter((m) => selectedStats.includes(MILESTONE_STAT[m.kind]))
+			.map((m) => {
+				const day = dayOf(new Date(m.reachedAt), timeZone);
+				return { ...m, reachedAt: day ? Date.parse(`${day}T12:00:00Z`) : m.reachedAt };
+			}),
 		next: [],
 	};
 }

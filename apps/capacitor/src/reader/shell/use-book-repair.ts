@@ -21,12 +21,21 @@ export function useBookRepair(
 	useEffect(() => {
 		if (!known) return;
 		void repairMissingImages(
-			{ id: book.id, filePath: book.filePath },
+			{ id: book.id, filePath: book.filePath, fileFormat: book.fileFormat, source: book.source },
 			queries.parseImageAnchors(content.imageAnchors),
 			keys,
 			isBookFormat,
 		);
-	}, [book.id, book.filePath, content.imageAnchors, keys, isBookFormat, known]);
+	}, [
+		book.id,
+		book.filePath,
+		book.fileFormat,
+		book.source,
+		content.imageAnchors,
+		keys,
+		isBookFormat,
+		known,
+	]);
 	useEffect(() => {
 		session?.renderer.reloadImages(keys);
 	}, [session, keys]);

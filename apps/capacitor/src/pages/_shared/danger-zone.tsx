@@ -11,8 +11,8 @@ import { useId } from "react";
 import { CARD_SURFACE } from "@/components/card";
 
 const DangerTitle: React.FC<{ title: string }> = ({ title }) => (
-	<span className="flex items-center gap-3 font-semibold text-destructive text-sm">
-		<TriangleAlert className="size-5 shrink-0" />
+	<span className="flex items-center gap-2 font-semibold text-base text-destructive">
+		<TriangleAlert className="size-4 shrink-0" />
 		{title}
 	</span>
 );
@@ -20,6 +20,7 @@ const DangerTitle: React.FC<{ title: string }> = ({ title }) => (
 /**
  * A page's destructive actions, kept apart from the actions people use day to day. The one
  * Danger zone of the app: every page with destructive actions lists them here as DangerRows.
+ * The title is a section label above the card, so only the actions read as rows.
  * `collapsible` hides the rows behind the title until it is opened.
  */
 export const DangerZone: React.FC<{
@@ -32,21 +33,20 @@ export const DangerZone: React.FC<{
 	const titleId = useId();
 	const body = (
 		<>
-			{description && <p className="px-4 pb-3 text-muted-foreground text-xs">{description}</p>}
-			<div className="divide-y divide-border border-border border-t">{children}</div>
+			{description && <p className="m-0 mb-2 text-muted-foreground text-xs">{description}</p>}
+			<div className={cn(CARD_SURFACE, "divide-y divide-border overflow-hidden")}>{children}</div>
 		</>
 	);
-	const frame = cn(CARD_SURFACE, "overflow-hidden", className);
 
 	if (collapsible) {
 		return (
-			<section className={frame}>
+			<section className={className}>
 				<Accordion type="single" collapsible>
 					<AccordionItem value="danger-zone" className="border-b-0">
-						<AccordionTrigger className="px-4">
+						<AccordionTrigger className="py-2">
 							<DangerTitle title={title} />
 						</AccordionTrigger>
-						<AccordionContent className="p-0">{body}</AccordionContent>
+						<AccordionContent className="pb-0">{body}</AccordionContent>
 					</AccordionItem>
 				</Accordion>
 			</section>
@@ -54,8 +54,8 @@ export const DangerZone: React.FC<{
 	}
 
 	return (
-		<section aria-labelledby={titleId} className={frame}>
-			<h2 id={titleId} className="m-0 px-4 pt-3 pb-2">
+		<section aria-labelledby={titleId} className={className}>
+			<h2 id={titleId} className="m-0 mb-2">
 				<DangerTitle title={title} />
 			</h2>
 			{body}

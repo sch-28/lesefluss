@@ -7,6 +7,14 @@ type Visible = { first: number; last: number };
 /** A page turn or a browse scroll moves the view without a position change, so the view is polled. */
 const POLL_MS = 300;
 
+/** The place being read while it is on screen: a chapter's first lines can stand below the last chapter's end. */
+function shownWord(visible: Visible | null, controller: PositionController): number {
+	const word = controller.word();
+	if (!visible) return word;
+	const isAtPlace = !controller.browseAnchor() && word >= visible.first && word <= visible.last;
+	return isAtPlace ? word : visible.first;
+}
+
 /**
  * The first word on screen, or RSVP's word, for the progress bar and the TOC;
  * and the reader interface for the bookmarks, whose user moves also count
@@ -25,7 +33,7 @@ export function useTrackedView(
 		let last: Visible | null = null;
 		const read = () => {
 			const next = isRsvp ? null : api.visibleWords();
-			setWord(isRsvp ? controller.word() : (next?.first ?? controller.word()));
+			setWord(shownWord(next, controller));
 			if (next?.first === last?.first && next?.last === last?.last) return;
 			last = next;
 			for (const move of moves.current) move();

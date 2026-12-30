@@ -19,6 +19,8 @@ export type Command = {
 	claimsKeys?: boolean;
 	/** Keys only, e.g. a contextual Escape. */
 	isHiddenInPalette?: boolean;
+	/** The screen handles these keys itself; only the shortcut sheet lists them. */
+	isListedOnly?: boolean;
 	/** Leads the empty palette: the book to continue and the main screens. */
 	isDestination?: boolean;
 	/** Listed only once the user types: one per chapter or book would bury the rest. */

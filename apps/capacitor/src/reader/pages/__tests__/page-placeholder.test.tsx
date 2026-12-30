@@ -91,6 +91,16 @@ describe("a page book whose file is not on this device", () => {
 		expect(view.queryButton("Add the file")).not.toBeNull();
 	});
 
+	it("LESE-432.7: names the way from another device, for a book whose file Lesefluss cloud does not hold", async () => {
+		const hint = (view: Awaited<ReturnType<typeof show>>) =>
+			view.container.querySelector("[data-testid=pages-elsewhere]")?.textContent;
+		expect(hint(await show()), "signed out there is no other device").toBeUndefined();
+		sync.isLoggedIn = true;
+		expect(hint(await show())).toContain("move it to Lesefluss cloud there");
+		synced();
+		expect(hint(await show())).toBeUndefined();
+	});
+
 	it("says a different file is not this book and offers another pick", async () => {
 		link.addFileToPageBook.mockResolvedValue("different");
 		const view = await show();

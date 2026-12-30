@@ -16,6 +16,24 @@ vi.mock("@lesefluss/ui/drawer", () => {
 	};
 });
 
+const prepareGlossaryImage = vi.hoisted(() =>
+	vi.fn(
+		async (_file: Blob): Promise<{ ok: true; image: string } | { ok: false; reason: string }> => ({
+			ok: false,
+			reason: "unset",
+		}),
+	),
+);
+vi.mock("../../../services/covers/collection-cover-image", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	prepareGlossaryImage,
+}));
+
+const toastSuccess = vi.hoisted(() =>
+	vi.fn((_msg: string, _opts?: { action?: { label: string; onClick: () => void } }) => {}),
+);
+vi.mock("../../../components/toast", () => ({ toast: { success: toastSuccess } }));
+
 const { default: GlossaryEntryModal } = await import("../glossary-entry-modal");
 
 const mother = {
@@ -33,11 +51,15 @@ afterEach(() => {
 	view = undefined;
 });
 
-function modal(entry: GlossaryEntry | null, onSave: () => void) {
+function modal(
+	entry: GlossaryEntry | null,
+	onSave: () => void,
+	currentBookId: string | null = "b1",
+) {
 	return (
 		<GlossaryEntryModal
 			entry={entry}
-			currentBookId="b1"
+			currentBookId={currentBookId}
 			firstMentionContext={null}
 			onClose={() => {}}
 			onSave={onSave}
@@ -104,5 +126,79 @@ describe("GlossaryEntryModal label", () => {
 		});
 		await view.rerender(modal(null, onSave));
 		expect(onSave).toHaveBeenCalledWith("draft-1", { label: "Ragnar" });
+	});
+});
+
+describe("GlossaryEntryModal outside a book (LESE-9.1)", () => {
+	it("offers no scope switch and no mention jumps, and still saves notes", async () => {
+		const onSave = vi.fn();
+		view = await render(modal({ ...mother, bookId: null }, onSave, null));
+		expect(view.container.querySelector("[aria-label='Global glossary entry']")).toBeNull();
+		const labels = [...view.container.querySelectorAll("button")].map((b) => b.textContent);
+		expect(labels).not.toContain("Jump to first mention");
+		expect(labels).not.toContain("Jump to next mention");
+		const area = await typeNotes("a note");
+		await act(async () => area.blur());
+		expect(onSave).toHaveBeenCalledWith("g1", { notes: "a note" });
+	});
+});
+
+describe("GlossaryEntryModal picture", () => {
+	const PICTURE = "data:image/webp;base64,UElDVA==";
+
+	async function pickFile() {
+		const input = view?.container.querySelector<HTMLInputElement>(
+			'[data-testid="glossary-image-file"]',
+		);
+		if (!input) throw new Error("No picture file input");
+		const file = new File(["x"], "face.png", { type: "image/png" });
+		Object.defineProperty(input, "files", { value: [file], configurable: true });
+		await act(async () => {
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	}
+
+	const button = (name: string) =>
+		[...(view?.container.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent?.trim() === name,
+		);
+
+	it("saves a picked picture, and the avatar shows it", async () => {
+		prepareGlossaryImage.mockResolvedValueOnce({ ok: true, image: PICTURE });
+		const onSave = vi.fn();
+		view = await render(modal(mother, onSave));
+		await pickFile();
+		expect(onSave).toHaveBeenCalledWith("g1", { image: PICTURE });
+
+		await view.rerender(modal({ ...mother, image: PICTURE }, onSave));
+		expect(view.container.querySelector(`img[src="${PICTURE}"]`)).not.toBeNull();
+	});
+
+	it("removes the picture, and Undo puts it back (M12)", async () => {
+		toastSuccess.mockClear();
+		const onSave = vi.fn();
+		view = await render(modal({ ...mother, image: PICTURE }, onSave));
+		await act(async () => button("Remove picture")?.click());
+		expect(onSave).toHaveBeenCalledWith("g1", { image: null });
+		const action = toastSuccess.mock.calls[0]?.[1]?.action;
+		expect(action?.label).toBe("Undo");
+		action?.onClick();
+		expect(onSave).toHaveBeenLastCalledWith("g1", { image: PICTURE });
+	});
+
+	it("hides the colour swatches while a picture covers the colour (L-51)", async () => {
+		view = await render(modal({ ...mother, image: PICTURE }, vi.fn()));
+		expect(view.container.querySelector('[aria-label="Color red"]')).toBeNull();
+		await view.rerender(modal({ ...mother, image: null }, vi.fn()));
+		expect(view.container.querySelector('[aria-label^="Color "]')).not.toBeNull();
+	});
+
+	it("shows why a file was refused and saves nothing", async () => {
+		prepareGlossaryImage.mockResolvedValueOnce({ ok: false, reason: "Not an image." });
+		const onSave = vi.fn();
+		view = await render(modal(mother, onSave));
+		await pickFile();
+		expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("Not an image.");
+		expect(onSave).not.toHaveBeenCalled();
 	});
 });

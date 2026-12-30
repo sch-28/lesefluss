@@ -237,6 +237,26 @@ export function createOriginalsStore(root: string, { partMaxBytes = PART_MAX_BYT
 			}
 		},
 		importFile,
+		/** `length` bytes of a stored file from `offset`; a range past its end is NOT_FOUND. */
+		async readRange(name: string, offset: number, length: number): Promise<Uint8Array> {
+			if (!isStoredName(name)) throw new OriginalsError("BAD_NAME");
+			const size = await sizeOf(name);
+			if (size === null) throw new OriginalsError("NOT_FOUND");
+			if (offset + length > size) throw new OriginalsError("NOT_FOUND");
+			const handle = await fs.open(fileOf(name), "r");
+			try {
+				const bytes = new Uint8Array(length);
+				let read = 0;
+				while (read < length) {
+					const { bytesRead } = await handle.read(bytes, read, length - read, offset + read);
+					if (bytesRead === 0) throw new OriginalsError("NOT_FOUND");
+					read += bytesRead;
+				}
+				return bytes;
+			} finally {
+				await handle.close();
+			}
+		},
 		/** A stored file copied to `target` (a path the user chose in a save dialog). */
 		async exportTo(name: string, target: string): Promise<void> {
 			if (!isStoredName(name)) throw new OriginalsError("BAD_NAME");

@@ -12,7 +12,7 @@ const draw = (index: number, scale: number, area: DetailWish["area"], signal: Ab
 		const element = document.createElement("canvas");
 		const drawn = { element, scale, area, release: vi.fn() };
 		pending.push({
-			wish: { index, scale, area },
+			wish: { index, scale, area, col: 0, row: 0, inView: true },
 			signal,
 			land: () => {
 				resolve(drawn);
@@ -26,17 +26,21 @@ beforeEach(() => {
 });
 const renderer = { pageCount: 3, drawArea } as unknown as PageRenderer;
 
-let detailOf: (index: number) => PageDetail | null = () => null;
+let detailOf: (index: number) => readonly PageDetail[] = () => [];
 function Probe({ wishes }: { wishes: DetailWish[] | null }) {
 	detailOf = usePageDetail(renderer, wishes);
 	return null;
 }
 
-const wish = (index: number, x = 0): DetailWish => ({
+const wish = (index: number, col = 0, scale = 3): DetailWish => ({
 	index,
-	scale: 3,
-	area: { x, y: 0, width: 0.5, height: 0.5 },
+	scale,
+	col,
+	row: 0,
+	inView: true,
+	area: { x: col * 0.5, y: 0, width: 0.5, height: 0.5 },
 });
+const shownOf = (index: number) => detailOf(index).map((detail) => detail.element);
 const flush = () => act(async () => {});
 
 let view: Rendered | undefined;
@@ -47,21 +51,19 @@ afterEach(() => {
 	drawArea.mockClear();
 });
 
-describe("usePageDetail (LESE-347)", () => {
-	it("shows a detail only once drawn, and frees the one it replaces after", async () => {
+describe("usePageDetail (LESE-347, LESE-281)", () => {
+	it("shows a tile only once drawn, and frees an old scale's after the new one covers it", async () => {
 		view = await render(<Probe wishes={[wish(0)]} />);
-		expect(detailOf(0)).toBeNull();
+		expect(detailOf(0)).toEqual([]);
 		const first = pending[0].land();
 		await flush();
-		expect(detailOf(0)?.element).toBe(first.element);
+		expect(shownOf(0)).toEqual([first.element]);
 
-		await view.rerender(<Probe wishes={[wish(0, 0.25)]} />);
-		expect(detailOf(0)?.element, "the old detail stays until the new one is drawn").toBe(
-			first.element,
-		);
+		await view.rerender(<Probe wishes={[wish(0, 0, 4)]} />);
+		expect(shownOf(0), "the old tile stays until the new one is drawn").toEqual([first.element]);
 		const second = pending[1].land();
 		await flush();
-		expect(detailOf(0)?.element).toBe(second.element);
+		expect(shownOf(0)).toEqual([second.element]);
 		expect(first.release).toHaveBeenCalled();
 	});
 
@@ -69,11 +71,11 @@ describe("usePageDetail (LESE-347)", () => {
 		view = await render(<Probe wishes={[wish(0)]} />);
 		const shown = pending[0].land();
 		await flush();
-		await view.rerender(<Probe wishes={[wish(0, 0.25), wish(1)]} />);
+		await view.rerender(<Probe wishes={[wish(0, 1), wish(1)]} />);
 		const underway = pending.slice(1);
 		await view.rerender(<Probe wishes={null} />);
 		expect(underway.every(({ signal }) => signal.aborted)).toBe(true);
-		expect(detailOf(0)?.element).toBe(shown.element);
+		expect(shownOf(0)).toEqual([shown.element]);
 		const late = underway[0].land();
 		await flush();
 		expect(late.release, "a draw that lands after its stop is freed").toHaveBeenCalled();
@@ -81,7 +83,7 @@ describe("usePageDetail (LESE-347)", () => {
 
 		await view.rerender(<Probe wishes={[]} />);
 		await flush();
-		expect(detailOf(0)).toBeNull();
+		expect(detailOf(0)).toEqual([]);
 		expect(shown.release).toHaveBeenCalled();
 
 		await view.rerender(<Probe wishes={[wish(2)]} />);

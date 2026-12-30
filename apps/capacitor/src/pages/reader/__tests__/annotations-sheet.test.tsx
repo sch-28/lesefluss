@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Chapter, GlossaryEntry } from "../../../services/db/schema";
 import { click, flush, type Rendered, render } from "../../../test/render";
@@ -24,6 +25,7 @@ async function open(
 		chapters?: Chapter[];
 		goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
 		keepsContentsTab?: boolean;
+		drawings?: ComponentProps<typeof AnnotationsSheet>["drawings"];
 	} = {},
 ) {
 	view = await render(
@@ -60,6 +62,66 @@ const buttonNamed = (name: string) =>
 	);
 
 describe("AnnotationsSheet", () => {
+	it("a book with words lists its pages' drawings in a tab of their own (LESE-439.4 ac-3)", async () => {
+		const close = vi.fn();
+		await open(close, vi.fn(), undefined, true, {
+			drawings: {
+				drawnPageCount: 1,
+				list: (onDone) => (
+					<button type="button" onClick={onDone}>
+						Page 3
+					</button>
+				),
+			},
+		});
+		const tab = [...document.body.querySelectorAll<HTMLElement>("button")].find((b) =>
+			b.textContent?.startsWith("Drawings"),
+		);
+		await click(tab as HTMLElement);
+		await click(buttonNamed("Page 3") as HTMLElement);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+
+	it("stays on Drawings when the last one is deleted, and a new opening has no such tab (LESE-442)", async () => {
+		const sheet = (isOpen: boolean, drawnPageCount: number) => (
+			<AnnotationsSheet
+				isOpen={isOpen}
+				onClose={() => {}}
+				chapters={chapters}
+				currentChapterIndex={0}
+				onJumpChapter={() => {}}
+				bookmarks={[]}
+				currentBookmarkId={null}
+				onJumpBookmark={() => {}}
+				onRenameBookmark={() => {}}
+				onDeleteBookmark={() => {}}
+				highlights={[]}
+				onJumpHighlight={() => {}}
+				glossary={[]}
+				currentBookId="b1"
+				onOpenEntry={() => {}}
+				onAddEntry={() => {}}
+				drawings={{ drawnPageCount, list: () => <p>{drawnPageCount} listed</p> }}
+			/>
+		);
+		const drawingsTab = () =>
+			[...document.body.querySelectorAll<HTMLElement>('[aria-label="Annotations"] button')].find(
+				(b) => b.textContent?.startsWith("Drawings"),
+			);
+		view = await render(sheet(true, 1));
+		await click(drawingsTab() as HTMLElement);
+		await view.rerender(sheet(true, 0));
+		expect(document.body.textContent).toContain("0 listed");
+		expect(drawingsTab()?.textContent, "no count of nothing").toBe("Drawings");
+		await view.rerender(sheet(true, 1));
+		expect(document.body.textContent, "Undo").toContain("1 listed");
+
+		await view.rerender(sheet(true, 0));
+		await view.rerender(sheet(false, 0));
+		await view.rerender(sheet(true, 0));
+		expect(drawingsTab()).toBeUndefined();
+	});
+
 	it("LESE-350: a book with only bookmarks (a comic without contents) has no tab control and is titled Bookmarks", async () => {
 		await open(vi.fn(), vi.fn(), undefined, false, { chapters: [] });
 		const dialog = document.body.querySelector('[role="dialog"]');

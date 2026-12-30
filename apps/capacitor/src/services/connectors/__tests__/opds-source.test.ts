@@ -57,7 +57,7 @@ const komgaSeries = `<?xml version="1.0" encoding="UTF-8"?>
     <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/1/file" type="application/zip"/>
   </entry>
   <entry><id>book-3</id><title>Saga Artbook</title>
-    <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/3/file" type="application/x-mobipocket-ebook"/>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/3/file" type="image/vnd.djvu"/>
   </entry>
   <entry><id>book-4</id><title>Saga Extra</title>
     <link rel="http://opds-spec.org/acquisition" href="https://cdn.other.example/4.epub" type="application/epub+zip"/>
@@ -125,7 +125,7 @@ describe("OPDS feeds", () => {
 		const feedUrl = "https://komga.example/opds/v1.2/series/0A";
 		const feed = parseOpdsFeed(komgaSeries, false, feedUrl, komga);
 		expect(feed.next).toBe("https://komga.example/opds/v1.2/series/0A?page=1");
-		const [two, one, mobi, offOrigin] = feed.entries as StorageFile[];
+		const [two, one, djvu, offOrigin] = feed.entries as StorageFile[];
 		expect(two).toMatchObject({
 			name: "Saga 002.cbz",
 			size: 48234567,
@@ -134,8 +134,38 @@ describe("OPDS feeds", () => {
 		});
 		expect(two.unavailable).toBeUndefined();
 		expect(one).toMatchObject({ name: "Saga 001.cbz", size: null });
-		expect(mobi.unavailable).toBe("No format this app reads (MOBIPOCKET-EBOOK)");
+		expect(djvu.unavailable).toBe("No format this app reads (DJVU)");
 		expect(offOrigin.unavailable).toBe("The file is served from another address");
+	});
+
+	it("offers FB2, DOCX and Kindle books by their MIME type, preferring FB2 over Kindle (LESE-293)", () => {
+		const acquire = (type: string, file: string) =>
+			`<link rel="http://opds-spec.org/acquisition" href="/opds/v1.2/books/${file}" type="${type}"/>`;
+		const feed = parseOpdsFeed(
+			`<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>formats</id><title>Formats</title>
+  <entry><id>b-fb2</id><title>Tale</title>${acquire("application/x-fictionbook+xml", "1/file")}</entry>
+  <entry><id>b-fbz</id><title>Zipped Tale</title>${acquire("application/fb2+zip", "2/file")}</entry>
+  <entry><id>b-docx</id><title>Notes</title>${acquire("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "3/file")}</entry>
+  <entry><id>b-mobi</id><title>Old Kindle</title>${acquire("application/x-mobipocket-ebook", "4/file")}</entry>
+  <entry><id>b-azw3</id><title>New Kindle</title>${acquire("application/vnd.amazon.mobi8-ebook", "5/file")}</entry>
+  <entry><id>b-both</id><title>Both</title>${acquire("application/vnd.amazon.ebook", "6/a")}${acquire("application/x-fictionbook+xml", "6/b")}</entry>
+</feed>`,
+			false,
+			"https://komga.example/opds/v1.2/formats",
+			komga,
+		);
+		const files = feed.entries as StorageFile[];
+		expect(files.map((f) => [f.name, f.unavailable])).toEqual([
+			["Tale.fb2", undefined],
+			["Zipped Tale.fbz", undefined],
+			["Notes.docx", undefined],
+			["Old Kindle.mobi", undefined],
+			["New Kindle.azw3", undefined],
+			["Both.fb2", undefined],
+		]);
+		expect(files[5].href).toBe("https://komga.example/opds/v1.2/books/6/b");
 	});
 
 	it("keeps a Kavita API key out of the path the book remembers", () => {
@@ -301,5 +331,11 @@ describe("a watched OPDS folder (LESE-270.6)", () => {
 		expect(path).not.toBeNull();
 		expect(path).not.toContain(KAVITA_KEY);
 		expect(source.folderAt(path as string)).toContain(`${KAVITA_KEY}/series/3`);
+	});
+});
+
+describe("whole-file hashes outside Android (LESE-425)", () => {
+	it("are not offered: the JS ranged read fingerprints the file", () => {
+		expect(opdsSource("c1", komga).hashFile).toBeUndefined();
 	});
 });

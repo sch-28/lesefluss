@@ -1,18 +1,15 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-/** The reader header's previous and next chapter buttons for a serial book. */
-export function ChapterButtons({
-	hasPrev,
-	hasNext,
-	onPrev,
-	onNext,
-}: {
+export type ChapterNav = {
 	hasPrev: boolean;
 	hasNext: boolean;
 	onPrev: () => void;
 	onNext: () => void;
-}) {
+};
+
+/** The reader header's previous and next chapter buttons for a serial book. */
+export function ChapterButtons({ hasPrev, hasNext, onPrev, onNext }: ChapterNav) {
 	return (
 		<>
 			<IconButton

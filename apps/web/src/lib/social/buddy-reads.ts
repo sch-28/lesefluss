@@ -45,7 +45,6 @@ import {
 	loadSocialUsers,
 	type SocialUser,
 } from "./relationship";
-import "./buddy-read-hooks";
 
 const DAY_MS = 86_400_000;
 
@@ -820,8 +819,9 @@ async function relationshipsWith(
 			),
 	]);
 	for (const r of requests) {
-		const pending = r.state === "pending" && r.createdAt > pendingCutoff;
-		if (r.requesterId === viewerId && (pending || r.state === "declined")) {
+		const fresh = r.createdAt > pendingCutoff;
+		const pending = r.state === "pending" && fresh;
+		if (r.requesterId === viewerId && (pending || (r.state === "declined" && fresh))) {
 			out.set(r.addresseeId, "pending_outgoing");
 		} else if (r.addresseeId === viewerId && pending) {
 			out.set(r.requesterId, "pending_incoming");

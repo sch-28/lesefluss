@@ -1,9 +1,12 @@
 import type { Page } from "@playwright/test";
 import { installFakeSpeech } from "../../apps/capacitor/e2e/helpers/fake-speech";
 import type { DictionaryLookupResponse } from "../../packages/core/src/dictionary";
+import { stubMusic } from "./catalog";
 import type { ShotContext, ShotScreen } from "./define";
+import { DICTIONARIES_SINCE, importShotDictionary, SHOT_ENTRY_TEXT } from "./dictionary";
 import {
 	bookId,
+	DRAWN_STATE,
 	ensureLibrary,
 	NAME_SHIM,
 	PDF_TITLE,
@@ -23,6 +26,8 @@ type ReaderSpec = {
 	view?: "text" | "pages";
 	/** The page layout picked for the book; without a pick a page book follows the text layout, Scroll by default. */
 	pageLayout?: "single";
+	/** The PDF's pages have drawings and notes. */
+	drawn?: boolean;
 	/** Before the reader opens: routes and init scripts. */
 	prepare?: (page: Page) => Promise<void>;
 	/** What the reader shows once open, before `act`. */
@@ -31,10 +36,16 @@ type ReaderSpec = {
 	act?: (page: Page) => Promise<unknown>;
 	/** False when the ref has no such screen. */
 	probe?: (page: Page) => Promise<boolean>;
+	/** The window as it is: a full-page shot resizes the window and at times paints a scrolled dialog from its top. */
+	isWindowOnly?: boolean;
 };
 
 const NEW_READER = "58b5e2c8";
 const PDF_PAGES_AND_SHOW_ROW = "70ed7eab";
+/** The last commit without the mixer, which is not-in-ref there by its probe. */
+export const AMBIENCE_SINCE = "b5d85760";
+/** The last commit without saved mixes, as above. */
+const SAVED_MIX_SINCE = "786b6604";
 const TIMEOUT = 15_000;
 const TEXT_HOST = "[data-testid=reader-text][data-layout]";
 const WORD = "geometry";
@@ -57,6 +68,14 @@ async function openMore(page: Page, item?: string): Promise<void> {
 		.getByRole("menuitem", { name: item, exact: true })
 		.or(page.getByRole("dialog").getByRole("button", { name: item, exact: true }))
 		.click();
+}
+
+/** The action's header icon, or its ⋯ entry where the row has no room for it (every row up to 3.1.0's 49144329). */
+async function pickAction(page: Page, name: string): Promise<void> {
+	await button(page, "More actions").waitFor({ timeout: TIMEOUT });
+	const icon = page.locator("header").getByRole("button", { name, exact: true });
+	if (await icon.isVisible()) await icon.click();
+	else await openMore(page, name);
 }
 
 async function openAppearance(page: Page): Promise<void> {
@@ -120,8 +139,82 @@ async function tightestPages(page: Page): Promise<void> {
 	await visible(page, "[data-testid=reader-text][data-layout=page]");
 }
 
+const ambienceEntry = (page: Page) =>
+	button(page, "Ambient sound").or(
+		page.getByRole("menuitem", { name: "Ambient sound", exact: true }),
+	);
+
+const START_AMBIENCE = "Start ambient sound";
+const STOP_AMBIENCE = "Stop ambient sound";
+/** Refs up to 3.1.0's e5044ebd have a switch where the Start and Stop button is. */
+const ambienceSwitch = (page: Page) => page.getByRole("switch", { name: "Ambient sound" });
+
+const ambienceOn = (page: Page) => page.getByRole("button", { name: /^Ambient sound( is|,) on/ });
+
+/** The mixer with a mix playing; stays on the open menu where the ref has no mixer. */
+async function playAmbience(page: Page): Promise<void> {
+	if (!(await ambienceEntry(page).isVisible())) await openMore(page);
+	if (!(await ambienceEntry(page).isVisible())) return;
+	await ambienceEntry(page).click();
+	await ambienceSwitch(page).or(button(page, START_AMBIENCE)).waitFor({ timeout: TIMEOUT });
+	if (await ambienceSwitch(page).isVisible()) await ambienceSwitch(page).click();
+	await button(page, "Rainy café").click();
+	await page.getByText("2 of 5").waitFor({ timeout: TIMEOUT });
+}
+
+const PIANO_TITLE = "Beethoven: Moonlight Sonata: I. Adagio sostenuto";
+/** The shuffle plays each of the five pieces once before one comes again. */
+const MAX_SKIPS = 10;
+
+/** The mixer playing the piece with the longest title; stays on the mixer where the ref has no piano. */
+async function playPiano(page: Page): Promise<void> {
+	await playAmbience(page);
+	const download = page.getByRole("button", { name: /^Download piano pieces/ });
+	const isOffered = await download.waitFor({ timeout: 3_000 }).then(
+		() => true,
+		() => false,
+	);
+	if (!isOffered) return;
+	await download.click();
+	await page.getByText("Piano pieces are on this device").waitFor({
+		state: "attached",
+		timeout: TIMEOUT,
+	});
+	const line = page.locator("[data-music]");
+	const skip = button(page, "Skip this piece");
+	for (let i = 0; i < MAX_SKIPS; i++) {
+		await skip.waitFor({ timeout: TIMEOUT });
+		const title = await line.textContent();
+		if (title?.includes(PIANO_TITLE)) return;
+		await skip.click();
+		await page.waitForFunction(
+			(before) => document.querySelector("[data-music]")?.textContent !== before,
+			title,
+			{ timeout: TIMEOUT },
+		);
+	}
+	throw new Error(`"${PIANO_TITLE}" did not play in ${MAX_SKIPS} skips`);
+}
+
+/** "Save mix" open over the mixer; stays on the mixer where the ref cannot save one. */
+async function openSaveMix(page: Page): Promise<boolean> {
+	await playAmbience(page);
+	const save = button(page, "Save mix");
+	if (!(await save.isVisible())) return false;
+	await save.click();
+	await page.getByRole("textbox", { name: "Mix name" }).waitFor({ timeout: TIMEOUT });
+	return true;
+}
+
+async function saveMix(page: Page): Promise<void> {
+	if (!(await openSaveMix(page))) return;
+	await page.getByRole("textbox", { name: "Mix name" }).fill("Night train home");
+	await button(page, "Save").click();
+	await button(page, "More for Night train home").waitFor({ timeout: TIMEOUT });
+}
+
 async function browseToChapter(page: Page): Promise<void> {
-	await openMore(page, "Contents and annotations");
+	await pickAction(page, "Contents and annotations");
 	await page
 		.getByRole("dialog")
 		.getByRole("button", { name: "Chapter III" })
@@ -229,6 +322,36 @@ async function pagesOpened(page: Page): Promise<void> {
 	});
 }
 
+const canDraw = (page: Page) => page.getByRole("button", { name: /^Colour and width/ }).isVisible();
+
+async function startDrawing(page: Page): Promise<void> {
+	await page.evaluate(() => localStorage.setItem("lesefluss:draw-hint-seen", "1"));
+	const start = page.getByTestId("draw-start");
+	if (!(await start.isVisible())) return;
+	await start.click();
+	await page.getByRole("button", { name: /^Colour and width/ }).waitFor({ timeout: TIMEOUT });
+}
+
+async function startListening(page: Page): Promise<void> {
+	await pickAction(page, "Listen");
+	await button(page, "Pause listening").first().waitFor({ timeout: TIMEOUT });
+	await moreMenu(page).waitFor({ state: "detached", timeout: TIMEOUT });
+}
+
+const drawingsList = (page: Page) => page.getByTestId("drawings-page").first();
+
+async function openDrawings(page: Page): Promise<void> {
+	await pickAction(page, "Contents and annotations");
+	const tab = page.getByRole("dialog").getByRole("radio", { name: /^Drawings/ });
+	const has = await tab.waitFor({ timeout: 3_000 }).then(
+		() => true,
+		() => false,
+	);
+	if (!has) return;
+	await tab.click();
+	await drawingsList(page).waitFor({ timeout: TIMEOUT });
+}
+
 const SPECS: ReaderSpec[] = [
 	{ id: "reader-new" },
 	{ id: "reader-new-bar", act: showBar },
@@ -237,7 +360,7 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-contents",
 		act: async (page) => {
-			await openMore(page, "Contents and annotations");
+			await pickAction(page, "Contents and annotations");
 			await page
 				.getByRole("dialog")
 				.getByRole("heading", { name: "Contents and annotations" })
@@ -247,7 +370,7 @@ const SPECS: ReaderSpec[] = [
 	{
 		id: "reader-new-search",
 		act: async (page) => {
-			await openMore(page, "Search in book");
+			await pickAction(page, "Search in book");
 			const input = page.getByPlaceholder("Search in book…");
 			// The sheet focuses its input late; a fill before that ends with the query selected or not.
 			await input.waitFor({ timeout: TIMEOUT });
@@ -259,7 +382,7 @@ const SPECS: ReaderSpec[] = [
 			await input.fill("Filby");
 			await page
 				.getByRole("dialog")
-				.locator("ul li button", { hasText: "Filby" })
+				.getByRole("button", { name: /Filby/ })
 				.first()
 				.waitFor({ timeout: TIMEOUT });
 		},
@@ -312,15 +435,109 @@ const SPECS: ReaderSpec[] = [
 		},
 	},
 	{
+		id: "reader-new-dictionary-offline",
+		since: DICTIONARIES_SINCE,
+		prepare: async (page) => {
+			await page.route(
+				(url) => url.pathname.endsWith("/dictionary"),
+				(route) => route.abort("internetdisconnected"),
+			);
+			await page.goto(new URL("/tabs/settings/dictionaries", page.url()).href);
+			await importShotDictionary(page);
+		},
+		act: async (page) => {
+			// The app reads the offline event; a context set offline would cut the preview server too.
+			await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+			await selectWord(page);
+			await button(page, "Look up").click();
+			await page
+				.getByRole("dialog")
+				.getByText(SHOT_ENTRY_TEXT, { exact: false })
+				.waitFor({ timeout: TIMEOUT });
+		},
+	},
+	{
 		id: "reader-new-listen",
 		prepare: installFakeSpeech,
+		act: startListening,
+	},
+	{
+		id: "reader-new-listen-voice",
+		prepare: installFakeSpeech,
 		act: async (page) => {
-			const listen = button(page, "Listen");
-			if (await listen.isVisible()) await listen.click();
-			else await openMore(page, "Listen");
-			await button(page, "Pause listening").first().waitFor({ timeout: TIMEOUT });
-			await moreMenu(page).waitFor({ state: "detached", timeout: TIMEOUT });
+			await startListening(page);
+			await button(page, "Voice").click();
+			await button(page, "Speech engine default").waitFor({ timeout: TIMEOUT });
 		},
+	},
+	{
+		id: "reader-new-ambience",
+		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
+		act: playAmbience,
+		probe: (page) => ambienceSwitch(page).or(button(page, STOP_AMBIENCE)).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-stopped",
+		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
+		act: async (page) => {
+			await playAmbience(page);
+			if (!(await page.getByText("2 of 5").isVisible())) return;
+			await ambienceSwitch(page).or(button(page, STOP_AMBIENCE)).click();
+			await ambienceSwitch(page).or(button(page, START_AMBIENCE)).waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => ambienceSwitch(page).or(button(page, START_AMBIENCE)).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-save",
+		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
+		act: async (page) => {
+			if (await openSaveMix(page)) await page.getByRole("textbox", { name: "Mix name" }).fill("");
+		},
+		probe: (page) => page.getByRole("textbox", { name: "Mix name" }).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-saved",
+		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
+		act: saveMix,
+		probe: (page) => button(page, "More for Night train home").isVisible(),
+	},
+	{
+		id: "reader-new-ambience-update",
+		since: SAVED_MIX_SINCE,
+		prepare: stubMusic,
+		act: async (page) => {
+			await saveMix(page);
+			if (!(await button(page, "More for Night train home").isVisible())) return;
+			await button(page, "Deep focus").click();
+			await button(page, "More for Night train home").click();
+			await page.getByText("Rename").waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => page.getByText("Rename").isVisible(),
+	},
+	{
+		id: "reader-new-ambience-cue",
+		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
+		act: async (page) => {
+			await playAmbience(page);
+			await page.keyboard.press("Escape");
+			await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
+			// The recordings load first.
+			await ambienceOn(page).waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => ambienceOn(page).isVisible(),
+	},
+	{
+		id: "reader-new-ambience-piano",
+		since: AMBIENCE_SINCE,
+		prepare: stubMusic,
+		act: playPiano,
+		isWindowOnly: true,
+		probe: (page) => page.locator("[data-music]").getByText(PIANO_TITLE).isVisible(),
 	},
 	{
 		id: "reader-new-rsvp",
@@ -403,6 +620,62 @@ const SPECS: ReaderSpec[] = [
 		opened: pagesOpened,
 	},
 	{
+		id: "reader-new-pdf-more",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: (page) => openMore(page),
+	},
+	{
+		id: "reader-new-pdf-draw",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: startDrawing,
+		probe: canDraw,
+	},
+	{
+		id: "reader-new-pdf-drawings",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		drawn: true,
+		opened: pagesOpened,
+		act: openDrawings,
+		probe: (page) => drawingsList(page).isVisible(),
+	},
+	{
+		id: "reader-new-pdf-text-drawings",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "text",
+		drawn: true,
+		opened: (page) =>
+			page.locator(TEXT_HOST).getByText("Page 1 begins").first().waitFor({ timeout: TIMEOUT }),
+		act: openDrawings,
+		probe: (page) => drawingsList(page).isVisible(),
+	},
+	{
+		id: "reader-new-pdf-draw-colours",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: async (page) => {
+			await startDrawing(page);
+			if (!(await canDraw(page))) return;
+			await page.getByRole("button", { name: /^Colour and width/ }).click();
+			await page.getByTestId("draw-color-blue").waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) => page.getByTestId("draw-color-blue").isVisible(),
+	},
+	{
 		id: "reader-new-pdf-show-text",
 		book: "pdf",
 		since: PDF_PAGES_AND_SHOW_ROW,
@@ -411,7 +684,7 @@ const SPECS: ReaderSpec[] = [
 			page.locator(TEXT_HOST).getByText("Page 1 begins").first().waitFor({ timeout: TIMEOUT }),
 		act: async (page) => {
 			await openAppearance(page);
-			await page.getByRole("group", { name: "Show", exact: true }).waitFor({ timeout: TIMEOUT });
+			await page.getByRole("group", { name: "Read as", exact: true }).waitFor({ timeout: TIMEOUT });
 		},
 	},
 	{
@@ -424,8 +697,39 @@ const SPECS: ReaderSpec[] = [
 		opened: pagesOpened,
 		act: async (page) => {
 			await openAppearance(page);
-			await page.getByRole("group", { name: "Show", exact: true }).waitFor({ timeout: TIMEOUT });
+			await page.getByRole("group", { name: "Read as", exact: true }).waitFor({ timeout: TIMEOUT });
 		},
+	},
+	{
+		id: "reader-new-pdf-crop",
+		book: "pdf",
+		since: PDF_PAGES_AND_SHOW_ROW,
+		view: "pages",
+		pageLayout: "single",
+		opened: pagesOpened,
+		act: async (page) => {
+			await openAppearance(page);
+			await appearancePopover(page).getByRole("button", { name: "More page options" }).click();
+			const crop = appearancePopover(page).getByRole("switch", { name: /Crop margins/ });
+			const has = await crop.waitFor({ timeout: 3_000 }).then(
+				() => true,
+				() => false,
+			);
+			if (!has) return;
+			await crop.scrollIntoViewIfNeeded();
+			await crop.click();
+			await appearancePopover(page)
+				.locator('[role=switch][aria-checked=true][aria-label="Crop margins"]')
+				.waitFor({ timeout: TIMEOUT });
+		},
+		probe: (page) =>
+			page
+				.getByRole("switch", { name: /Crop margins/ })
+				.waitFor({ timeout: 3_000 })
+				.then(
+					() => true,
+					() => false,
+				),
 	},
 ];
 
@@ -448,7 +752,7 @@ export function newReaderScreens(opts: {
 		route: "/tabs/reader/$id",
 		paths: opts.paths,
 		go: async (page, ctx) => {
-			await ensureLibrary(page, ctx, READER_STATE, { dirty: true });
+			await ensureLibrary(page, ctx, spec.drawn ? DRAWN_STATE : READER_STATE, { dirty: true });
 			const id = bookOf(ctx, spec.book ?? "prose");
 			await page.evaluate(
 				({ id, view, pageLayout }) => {
@@ -466,6 +770,6 @@ export function newReaderScreens(opts: {
 			await spec.act?.(page);
 		},
 		ready: opts.settled,
-		capture: "fullPage",
+		capture: spec.isWindowOnly ? "viewport" : "fullPage",
 	}));
 }

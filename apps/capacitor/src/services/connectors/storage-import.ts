@@ -19,9 +19,11 @@ import {
 	appendBooksToCollection,
 	type CollectionFolder,
 	createCollectionWithBooks,
+	fillCollectionSlot,
 	getCollectionByFolder,
 	getCollectionMembers,
 	getCollections,
+	type ImportSlot,
 	normalizeCollectionName,
 	setCollectionDisplay,
 	setCollectionFolder,
@@ -36,6 +38,7 @@ import { openStreamedFile } from "./remote-file";
 import { trackImport, wasStopped } from "./running-imports";
 import { s3Source } from "./s3-source";
 import { loadConnectorConfig } from "./secrets";
+import { fillDescriptionFromFolder } from "./series-json";
 import { cachedStage, rememberStage } from "./staged-cache";
 import {
 	MAX_PAGES,
@@ -142,7 +145,12 @@ export async function stageRemoteFile(
 export type ImportMode = "stream" | "download";
 
 /** Why a file cannot be streamed in, so it is downloaded as before. */
-const DOWNLOAD_INSTEAD = new Set(["SOURCE_NO_RANGES", "STREAM_KEEP_OFFLINE", "PDF_HAS_TEXT"]);
+const DOWNLOAD_INSTEAD = new Set([
+	"SOURCE_NO_RANGES",
+	"STREAM_KEEP_OFFLINE",
+	"STREAM_TEXT_BOOK",
+	"PDF_HAS_TEXT",
+]);
 
 const isStreamablePageFile = ({ name, mimeType }: Pick<StorageFile, "name" | "mimeType">) =>
 	!isCbr({ name, mimeType }) && /\.(pdf|cbz)$/i.test(name);
@@ -199,9 +207,14 @@ export async function coverPreviewOf(
 	return staged?.payload.coverImage ?? null;
 }
 
+/** The size a listing gives for a file, where it is the file's own: a catalog's is only its word. */
+export const listedSizeOf = (source: StorageSource, file: StorageFile): number | null =>
+	source.kind === "s3" ? file.size : null;
+
 const sourceExtras = (source: StorageSource, file: StorageFile) => ({
 	sourceConnectorId: source.connectorId,
 	sourcePath: syncablePath(file.sourcePath) ?? undefined,
+	sourceSize: listedSizeOf(source, file) ?? undefined,
 });
 
 /** A file staged the way the reader chose: streamed when it can be, else downloaded. */
@@ -258,6 +271,10 @@ export type RemoteBatchOptions = {
 	files: StorageFile[];
 	/** One ordered collection of these files, in this order. */
 	collectionName?: string;
+	/** A collection that exists: the files join it at its end, already-imported ones too. */
+	intoCollectionId?: string;
+	/** An empty place in that collection: a single file takes it. */
+	intoSlot?: ImportSlot;
 	/** How a new collection is made; a folder's existing collection keeps its own. */
 	collectionShape?: CollectionShape;
 	/** The folder they were listed from (`StorageSource.folderPath`): its collection is found by it. */
@@ -285,6 +302,8 @@ async function importEach({
 	source,
 	files,
 	collectionName,
+	intoCollectionId,
+	intoSlot,
 	collectionShape,
 	folderPath,
 	mode,
@@ -352,12 +371,23 @@ async function importEach({
 
 	const bookIds = files.flatMap((f) => bookIdByKey.get(f.key) ?? []);
 	let collectionId: string | null = null;
-	if (collectionName && bookIds.length > 0 && !wasStopped(signal)) {
+	if (intoCollectionId && bookIds.length > 0 && !wasStopped(signal)) {
+		if (intoSlot && bookIds.length === 1) await fillCollectionSlot(intoSlot, bookIds[0]);
+		else await appendBooksToCollection(intoCollectionId, bookIds);
+		collectionId = intoCollectionId;
+	} else if (collectionName && bookIds.length > 0 && !wasStopped(signal)) {
 		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;
 		collectionId = await intoOrderedCollection(collectionName, bookIds, folder, {
 			...collectionShape,
 			byName: source.sortsByName,
 		});
+		if (folderPath) await fillDescriptionFromFolder(source, folderPath, collectionId, signal);
+	}
+	if (bookIds.length > 0) {
+		// Lazy: the queue sends through sync, which the import path must not load.
+		void import("./storage-fingerprint-queue")
+			.then((queue) => queue.kickFingerprintQueue())
+			.catch(() => {});
 	}
 	return {
 		imported: run.succeeded - alreadyHad,

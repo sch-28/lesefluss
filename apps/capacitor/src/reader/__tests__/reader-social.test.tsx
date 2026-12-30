@@ -25,6 +25,8 @@ const db = vi.hoisted(() => ({
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: false,
 	fontSize: 18,
@@ -77,7 +79,7 @@ const mini = vi.hoisted(() => ({
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: true }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({
@@ -251,6 +253,7 @@ vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
+const { commitRemovals } = await import("@/services/db/hooks/undoable-removal");
 
 const paragraphs = Array.from({ length: 4 }, (_, p) =>
 	Array.from({ length: 12 }, (_, w) => `p${p}w${w}`).join(" "),
@@ -808,6 +811,14 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 			(b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label,
 		);
 	const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+	/** A saved highlight's buddy-read share sits in its share sheet (LESE-118.3). */
+	const shareInBuddyRead = async (r: Rendered) => {
+		await click(button(toolbar(r), "Share") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		await click(button(document, "Share in buddy read") as HTMLElement);
+		await act(() => new Promise((done) => setTimeout(done, 600)));
+		for (let i = 0; i < 5; i++) await flush();
+	};
 	const typeInto = async (field: HTMLTextAreaElement, value: string) => {
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
@@ -818,18 +829,19 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		});
 	};
 
-	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Share", async () => {
+	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Buddy read", async () => {
 		buddy.running.mockReturnValue(null);
 		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
 		view = await openReady();
 		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Highlight");
-		expect(button(toolbar(view), "Share")).toBeUndefined();
+		expect(button(toolbar(view), "Buddy read")).toBeUndefined();
 		db.getHighlightsByBook.mockResolvedValue([]);
 		await click(view.getButton("Delete"));
 		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Selection");
 		expect(button(toolbar(view), "Comment")).toBeUndefined();
+		await act(() => commitRemovals());
 	});
 
 	it("ac-2, ac-4: Comment ends the selection and posts the passage at its words for this copy's revision, without a save or a move", async () => {
@@ -871,7 +883,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		view = await openReady();
 		db.writeReaderPosition.mockClear();
 		await selectFirstWords();
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		expect(toolbar(view), "the selection ended").toBeNull();
 		expect(dialog()?.textContent).toContain("Share to the buddy read");
@@ -884,7 +896,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 		expect(db.deleteHighlight).not.toHaveBeenCalled();
 
 		await selectFirstWords();
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);
@@ -907,7 +919,7 @@ describe("Comment and Share from the reader's selection in a buddy read (LESE-25
 			expect.objectContaining({ bookId, startWord: 0, endWord: 1, text: "p0w0 p0w1" }),
 			expect.anything(),
 		);
-		await click(button(toolbar(view), "Share") as HTMLElement);
+		await shareInBuddyRead(view);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
 		await click(button(sheet, "Share") as HTMLElement);

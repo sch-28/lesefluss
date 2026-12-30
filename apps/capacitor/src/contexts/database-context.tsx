@@ -2,6 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { type DbScreenState, DbStateScreen } from "../components/db-state-screen";
+import { startMusicMaintenance } from "../services/ambience/music";
 import { startBlobsMaintenance } from "../services/blobs";
 import { startCoverShrink } from "../services/covers/shrink-legacy-covers";
 import { initDb, onDbMoved, resetAppData } from "../services/db";
@@ -12,8 +13,10 @@ import {
 } from "../services/db/driver";
 import { bookKeys, statsKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
+import { startDictionaryCleanup } from "../services/dictionaries";
 import { startOriginalsMaintenance } from "../services/originals";
 import { queryClient } from "../services/query-client";
+import { startTextIndex } from "../services/search/text-index";
 import { log } from "../utils/log";
 
 interface DatabaseContextType {
@@ -133,6 +136,9 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					startCoverShrink();
 					startOriginalsMaintenance();
 					startBlobsMaintenance();
+					startDictionaryCleanup();
+					startMusicMaintenance();
+					startTextIndex();
 				})
 				.catch((err) => {
 					if (current !== attempt.current) return;
@@ -240,8 +246,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					<h2 className="m-0 font-semibold text-lg">Lesefluss can't start</h2>
 					<p className="m-0 text-sm opacity-80">{error.message}</p>
 					<p className="m-0 text-xs opacity-60">
-						Resetting clears local books, settings and highlights on this device. If you're signed
-						in to cloud sync, they'll restore on next sign-in.
+						Resetting clears local books, settings and highlights on this device. If you use
+						Lesefluss cloud, they'll restore when you sign in again.
 					</p>
 					<Button onClick={handleReset} disabled={isResetting}>
 						{isResetting ? "Resetting…" : "Reset app data"}

@@ -15,6 +15,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { BookOpen, ExternalLink, Loader2, type LucideIcon, SearchX } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { ClampedDescription } from "@/components/clamped-description";
 import { PageBody } from "@/components/page-body";
 import type { PageWidth } from "@/components/page-container";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -35,6 +36,10 @@ export interface DetailAction {
 	loading?: boolean;
 	/** Renders the button in danger color. */
 	destructive?: boolean;
+	/** Muted after the label at every width, e.g. "12 books": what the action takes on. */
+	hint?: string;
+	/** A filled, quieter button that sets a storage-style action apart from the plain outline ones. */
+	isTonal?: boolean;
 }
 
 export type HeaderAction = Pick<DetailAction, "label" | "onClick" | "destructive" | "disabled"> & {
@@ -74,6 +79,8 @@ export interface DetailShellProps {
 	/** `isPending` holds the description's space while it may still arrive, so the
 	 *  action button does not jump when it does. */
 	description?: { html?: string | null; text?: string | null; isPending?: boolean };
+	/** Plain text at full width under the header and its actions, clamped, instead of beside the cover. */
+	descriptionBelow?: string | null;
 	children?: React.ReactNode;
 
 	// Page chrome
@@ -118,6 +125,7 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 	primaryAction,
 	secondaryActions,
 	description,
+	descriptionBelow,
 	children,
 	externalLink,
 	headerActions = [],
@@ -253,8 +261,9 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 								))}
 							{facts && facts.length > 0 && (
 								// Every fact leads with its dot; the frame clips the dot that starts each
-								// line, so a wrap never leaves one dangling.
-								<div className="mt-2 overflow-hidden text-muted-foreground text-xs">
+								// line, so a wrap never leaves one dangling. Sideways only: the status and the
+								// stars reach above and below the line to be tapped.
+								<div className="mt-2 overflow-x-clip text-muted-foreground text-xs">
 									<div className="-ml-4 flex flex-wrap items-center gap-y-1">
 										{facts.map((fact, i) => (
 											<span
@@ -308,6 +317,8 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 							{secondaries}
 						</div>
 					)}
+
+					{descriptionBelow?.trim() && <ClampedDescription text={descriptionBelow} />}
 
 					{tagLinks && tagLinks.tags.length > 0 ? (
 						<TagList tags={tagLinks.tags} onTagTap={tagLinks.onTap} />
@@ -379,7 +390,15 @@ const ActionButton: React.FC<{ action: DetailAction; primary: boolean; fullWidth
 	const Icon = action.icon;
 	return (
 		<Button
-			variant={action.destructive ? "destructive" : primary ? "default" : "outline"}
+			variant={
+				action.destructive
+					? "destructive"
+					: primary
+						? "default"
+						: action.isTonal
+							? "secondary"
+							: "outline"
+			}
 			disabled={action.disabled || action.loading}
 			onClick={action.onClick}
 			// The primary fills the phone column, where its container query hides the detail when
@@ -398,6 +417,9 @@ const ActionButton: React.FC<{ action: DetailAction; primary: boolean; fullWidth
 				{action.label}
 				{action.detail && <span className="@md:inline hidden md:inline"> · {action.detail}</span>}
 			</span>
+			{action.hint && (
+				<span className="shrink-0 font-normal text-muted-foreground">{action.hint}</span>
+			)}
 		</Button>
 	);
 };

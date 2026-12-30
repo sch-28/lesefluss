@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type HttpBindings, serve } from "@hono/node-server";
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,10 +10,12 @@ import { db } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
 import { catalogBooks } from "./db/schema.js";
 import { env } from "./env.js";
-import { createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
-import { diskCoverStore } from "./lib/cover-store.js";
+import { createCoverFetcher, createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
+import { diskCoverStore, MAX_WEB_COVER_CACHE_BYTES } from "./lib/cover-store.js";
 import { captureException, flushErrorTracking } from "./lib/error-tracking.js";
 import { warmGenreCounts } from "./lib/genre-counts.js";
+import { loadMusicLibrary } from "./lib/music-library.js";
+import { WEB_NOVEL_COVER_HOST_LIST, webNovelCoverUrlOf } from "./lib/web-novel-covers.js";
 import { coversRateLimit, dictRateLimit, rateLimit } from "./middleware/rate-limit.js";
 import { adminRoute } from "./routes/admin.js";
 import { booksRoute } from "./routes/books.js";
@@ -21,6 +25,7 @@ import { genresRoute } from "./routes/genres.js";
 import { healthRoute } from "./routes/health.js";
 import { landingRoute } from "./routes/landing.js";
 import { languagesRoute } from "./routes/languages.js";
+import { createMusicRoute } from "./routes/music.js";
 import { proxyRoute } from "./routes/proxy.js";
 import { searchRoute } from "./routes/search.js";
 import { shelvesRoute } from "./routes/shelves.js";
@@ -48,6 +53,7 @@ async function main() {
 		);
 	}
 	const coverStore = diskCoverStore(env.COVER_CACHE_DIR);
+	const webCoverStore = diskCoverStore(join(env.COVER_CACHE_DIR, "web"), MAX_WEB_COVER_CACHE_BYTES);
 
 	const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -79,6 +85,10 @@ async function main() {
 		console.error("[catalog] unhandled request error:", err);
 		return c.json({ error: "internal server error" }, 500);
 	});
+
+	// Before the app-wide CORS and rate limit: the route brings its own.
+	const musicDir = fileURLToPath(new URL("../music/", import.meta.url));
+	app.route("/music", createMusicRoute(await loadMusicLibrary(musicDir)));
 
 	// CORS: all catalog endpoints are public reads, no credentials. Allow any
 	// origin in dev and explicit origins listed via CATALOG_ALLOWED_ORIGINS
@@ -112,7 +122,14 @@ async function main() {
 	app.use("/covers/*", coversRateLimit);
 	app.route(
 		"/covers",
-		createCoversRoute(createCoverService(bookCoverUrl, coverStore, fetchCoverImage)),
+		createCoversRoute(
+			createCoverService(bookCoverUrl, coverStore, fetchCoverImage),
+			createCoverService(
+				webNovelCoverUrlOf,
+				webCoverStore,
+				createCoverFetcher(WEB_NOVEL_COVER_HOST_LIST),
+			),
+		),
 	);
 
 	// Image proxy shares the cover-image use case (web-novel search grids fire

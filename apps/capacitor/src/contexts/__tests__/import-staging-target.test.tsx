@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ImportSlot } from "../../services/db/queries/collections";
 import { makeBook } from "../../test/book-fixture";
 import { flush, type Rendered, render } from "../../test/render";
 
@@ -16,6 +17,7 @@ const commitStagedImport = vi.fn(
 	async (_staged: unknown, _patch: unknown, _series?: unknown) => written,
 );
 const appendBooksToCollection = vi.fn(async (_id: string, _bookIds: string[]) => {});
+const fillCollectionSlot = vi.fn(async (_slot: unknown, _bookId: string) => {});
 const toastError = vi.fn();
 const toastSuccess = vi.fn();
 
@@ -37,6 +39,7 @@ vi.mock("../../services/book-import/page-book-link", () => ({
 }));
 vi.mock("../../services/db/queries/collections", () => ({
 	appendBooksToCollection: (id: string, bookIds: string[]) => appendBooksToCollection(id, bookIds),
+	fillCollectionSlot: (slot: unknown, bookId: string) => fillCollectionSlot(slot, bookId),
 }));
 vi.mock("../../services/sync", () => ({ scheduleSyncPush: () => {} }));
 vi.mock("../../components/toast", () => ({
@@ -81,18 +84,24 @@ function makeRouter() {
 	});
 }
 
-async function stageAndCommit(targetCollectionId?: string, series?: ImportSeriesChoice) {
+async function stageAndCommit(
+	targetCollectionId?: string,
+	series?: ImportSeriesChoice,
+	targetSlot?: ImportSlot,
+	place?: Parameters<Queue["commit"]>[3],
+) {
 	await act(async () => {
 		staging.stage({
 			payload: { title: "Dune", content: "x" } as never,
 			extras: {},
 			targetCollectionId,
+			targetSlot,
 		});
 	});
 	await flush();
 	const values = queue.initial;
 	if (!values) throw new Error("nothing staged");
-	await act(async () => queue.commit(values, series));
+	await act(async () => queue.commit(values, series, undefined, place));
 	await flush();
 }
 
@@ -103,6 +112,7 @@ beforeEach(async () => {
 	attachImportToPageBook.mockResolvedValue("attached");
 	commitStagedImport.mockClear();
 	appendBooksToCollection.mockReset();
+	fillCollectionSlot.mockReset();
 	toastError.mockClear();
 	toastSuccess.mockClear();
 	rendered = await render(<RouterProvider router={makeRouter()} />);
@@ -124,6 +134,49 @@ describe("import into a collection", () => {
 			kind: "none",
 		});
 		expect(appendBooksToCollection).toHaveBeenCalledWith("c1", ["new-book"]);
+	});
+
+	it("fills the empty place it was started from, unless the reader sent the book elsewhere (LESE-432.9 ac-3)", async () => {
+		const slot: ImportSlot = { collectionId: "c1", kind: "entry", entryId: "e2", index: 2 };
+		await stageAndCommit("c1", undefined, slot);
+		expect(fillCollectionSlot.mock.calls).toEqual([[slot, "new-book"]]);
+		fillCollectionSlot.mockClear();
+		await stageAndCommit("c1", { kind: "none" }, slot, "elsewhere");
+		expect(fillCollectionSlot).not.toHaveBeenCalled();
+		expect(appendBooksToCollection).not.toHaveBeenCalled();
+	});
+
+	it("adds the book the library already has instead of offering a second copy (LESE-432.9)", async () => {
+		pageBookCopy = makeBook({ id: "owned", title: "Dune" });
+		await act(async () => {
+			staging.stage({
+				payload: { title: "Dune", content: "x" } as never,
+				extras: {},
+				targetCollectionId: "c1",
+			});
+		});
+		await flush();
+		expect(appendBooksToCollection.mock.calls).toEqual([["c1", ["owned"]]]);
+		expect(commitStagedImport).not.toHaveBeenCalled();
+		expect(queue.current).toBeNull();
+		expect(toastSuccess).toHaveBeenCalledWith(
+			'"Dune" is in your library already. Added to the collection',
+		);
+	});
+
+	it("offers the copy as before when the owned book cannot join (LESE-432.9)", async () => {
+		pageBookCopy = makeBook({ id: "owned", title: "Dune" });
+		appendBooksToCollection.mockRejectedValueOnce(new Error("disk"));
+		await act(async () => {
+			staging.stage({
+				payload: { title: "Dune", content: "x" } as never,
+				extras: {},
+				targetCollectionId: "c1",
+			});
+		});
+		await flush();
+		expect(queue.current).not.toBeNull();
+		expect(queue.copyHint).toContain("Already in your library");
 	});
 
 	it("leaves collections alone for an import without a target", async () => {

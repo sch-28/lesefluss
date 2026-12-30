@@ -23,9 +23,12 @@
 @custom-variant cramped (@media (max-height: 600px));
 @custom-variant high-contrast (&:is(.high-contrast *));
 
-/* Reading-goal and status colours, chosen per theme for contrast against its background.
+/* Reading-goal, status and reader colours, chosen per theme for contrast against its background.
  * E-ink overrides them in eink.css. `--heat` fills the streak calendar's ramp and carries
- * `--heat-foreground` text at full strength. */
+ * `--heat-foreground` text at full strength. The `--reading-*` and `--progress-*` tokens are
+ * the reader's own values, not aliases of app tokens. High contrast changes colours only:
+ * page mode's layout cache does not key on the theme. */
+.theme-safe,
 :root {
 	--goal-pending: #b23c1c;
 	--goal-met: #047857;
@@ -36,8 +39,19 @@
 	--heat: #10b981;
 	--heat-foreground: #ffffff;
 	--mark: rgb(254 240 138 / 0.6);
+	--reading-text: #111111;
+	--reading-heading: #111111;
+	--reading-muted: #555555;
+	--progress-track: #e0e0e0;
+	--progress-fill: #000000;
+	--shimmer: #ececec;
+	--shimmer-shine: #f7f7f7;
+	--presence: #10b981;
+	--neutral-tint: rgb(128 128 128);
+	--goal-track: #e0e0e0;
 }
 
+.dark .theme-safe,
 .dark {
 	color-scheme: dark;
 	--goal-pending: #f0866a;
@@ -45,6 +59,13 @@
 	--warning: #fbbf24;
 	--info: #7dd3fc;
 	--mark: rgb(234 179 8 / 0.3);
+	--reading-text: #e4e4e4;
+	--reading-heading: #f0f0f0;
+	--reading-muted: #888888;
+	--progress-track: #333333;
+	--progress-fill: #d0d0d0;
+	--shimmer: #242424;
+	--shimmer-shine: #2e2e2e;
 }
 
 .theme-sepia {
@@ -52,6 +73,13 @@
 	--goal-met: #064e3b;
 	--warning: #5e280a;
 	--info: #082e47;
+	--reading-text: #3a2e1e;
+	--reading-heading: #2d2112;
+	--reading-muted: #4f3f28;
+	--progress-track: #a38e5f;
+	--progress-fill: #7a5f3d;
+	--shimmer: #b29f6f;
+	--shimmer-shine: #e3d6ba;
 }
 
 @theme inline {
@@ -103,6 +131,11 @@
 	--info: #ffd60a;
 	--heat: #ffd60a;
 	--heat-foreground: #000000;
+	--reading-text: #ffffff;
+	--reading-heading: #ffffff;
+	--reading-muted: #c8c8c8;
+	--progress-track: #4d4d4d;
+	--progress-fill: #ffffff;
 }
 
 html,
@@ -156,11 +189,20 @@ body.sidebar-collapsed {
 	box-shadow: inset 0 0 0 2px var(--primary);
 }
 .high-contrast [data-slot="switch-thumb"][data-state="checked"] {
-	background-color: #000000;
+	background-color: var(--background);
 }
 /* The off track is a faint grey on black (about 2:1); the border carries it past 3:1. */
 .high-contrast [data-slot="switch"][data-state="unchecked"] {
 	border-color: var(--border);
+}
+/* Both themes draw --muted in the popover's own colour, so on a sheet these controls had no shape.
+ * The chip's edge is an outline: its focus ring is a box-shadow. A chip with its own border keeps that. */
+:is(.theme-sepia, .high-contrast) :is([data-slot="slider-track"], [data-slot="progress"]) {
+	background-color: var(--border);
+}
+:is(.theme-sepia, .high-contrast) .chip:not(.chip-selected, .border) {
+	outline: 1px solid var(--border);
+	outline-offset: -1px;
 }
 .high-contrast .text-muted-foreground\/70 {
 	color: var(--muted-foreground);

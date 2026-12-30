@@ -1,0 +1,35 @@
+{
+	"composer": "Johann Sebastian Bach",
+	"title": "Goldberg Variations, BWV 988: Aria",
+	"performer": "Kimiko Ishizaka",
+	"licence": "CC0 1.0",
+	"licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+	"download": "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20%28Piano%29%20-%2001%20Aria.flac",
+	"sha256": "ea6b2443f39a017ca9ca7306287a02c0e6df078c711b0a5dbe33adcb2784d89f",
+	"readOn": "2026-12-25",
+	"statements": [
+		{
+			"page": "project-site.txt",
+			"url": "https://opengoldbergvariations.org/",
+			"wayback": "http://web.archive.org/web/20261217054718/https://opengoldbergvariations.org/",
+			"statedBy": "Open Goldberg Variations project site",
+			"role": "performer and rights holder",
+			"quote": "are free of copyright (all uses allowed)"
+		},
+		{
+			"page": "press-release.txt",
+			"url": "https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html",
+			"wayback": "http://web.archive.org/web/20250809052309/https://welltemperedclavier.org/kimiko-ishizaka-releases-open-well-tempered-clavier.html",
+			"statedBy": "Kimiko Ishizaka's project site",
+			"role": "performer and rights holder",
+			"quote": "free-culture licensing (Creative Commons Zero)"
+		},
+		{
+			"page": "archive-org-item.json.txt",
+			"url": "https://archive.org/details/OpenGoldbergVariations",
+			"statedBy": "archive.org uploader",
+			"role": "uploader, not the rights holder",
+			"quote": "http://creativecommons.org/publicdomain/zero/1.0/"
+		}
+	]
+}

@@ -8,11 +8,15 @@ import {
 	NOTICE_REASONS,
 	NOTICE_TARGET_TYPES,
 	type PageOptions,
+	PROFILE_STAT_KEYS,
+	PROFILE_STAT_PERIODS,
 	PROFILE_VISIBILITIES,
 	PUSH_PLATFORMS,
 	READING_GOAL_MODES,
 	READING_GOAL_STATUSES,
 	READING_MODES,
+	type SyncPageMark,
+	type ThemeSide,
 	type WishlistKind,
 } from "@lesefluss/core";
 import { sql } from "drizzle-orm";
@@ -69,6 +73,8 @@ export const syncBooks = pgTable(
 		sourceUrl: text("source_url"), // original URL for source='url' imports
 		sourceConnectorId: text("source_connector_id"),
 		sourcePath: text("source_path"),
+		// The place's revision: only a newer one re-points or clears the pair. Null = never moved.
+		placeUpdatedAt: timestamp("place_updated_at"),
 		// When the book was finished (isFinished in @lesefluss/core); only a newer
 		// `finished_updated_at` replaces or clears it. See sync-book-upsert.ts.
 		finishedAt: timestamp("finished_at"),
@@ -138,6 +144,9 @@ export const syncBooks = pgTable(
 		pageOptions: jsonb("page_options").$type<PageOptions>(),
 		// Revision of page_options alone, never of the position.
 		pageOptionsUpdatedAt: timestamp("page_options_updated_at"),
+		// The cover the reader picked (inline image data URL) and its own revision.
+		customCover: text("custom_cover"),
+		customCoverUpdatedAt: timestamp("custom_cover_updated_at"),
 		// On a page book's tombstone: the same-file page book it was merged into.
 		// Set only by upsertSyncBooks after checking that target.
 		mergedInto: text("merged_into"),
@@ -215,10 +224,13 @@ export const syncSettings = pgTable(
 		wordOffset: integer("word_offset").notNull().default(5),
 		// Reader appearance
 		readerTheme: text("reader_theme").notNull().default("dark"),
+		themeLight: text("theme_light").notNull().default("light"),
+		themeDark: text("theme_dark").notNull().default("dark"),
 		readerFontSize: integer("reader_font_size").notNull().default(16),
 		readerFontFamily: text("reader_font_family").notNull().default("sans"),
 		readerBold: boolean("reader_bold").notNull().default(false),
 		readerTextAlign: text("reader_text_align").notNull().default("left"),
+		readerHyphenation: boolean("reader_hyphenation"),
 		readerRuler: boolean("reader_ruler").notNull().default(false),
 		readerRulerLines: integer("reader_ruler_lines").notNull().default(1),
 		readerLineSpacing: real("reader_line_spacing").notNull().default(1.8),
@@ -233,6 +245,7 @@ export const syncSettings = pgTable(
 		readerGlossaryUnderline: boolean("reader_glossary_underline").notNull().default(true),
 		defaultReaderMode: text("default_reader_mode").notNull().default("scroll"),
 		paginationStyle: text("pagination_style").notNull().default("scroll"),
+		ambienceMix: text("ambience_mix"),
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(table) => [
@@ -251,6 +264,14 @@ export const syncSettings = pgTable(
 		check(
 			"sync_settings_speed_window_check",
 			sql`${table.speedWindow} IN ('recent', '30d', 'all')`,
+		),
+		check(
+			"sync_settings_theme_light_check",
+			sql`${table.themeLight} ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$'`,
+		),
+		check(
+			"sync_settings_theme_dark_check",
+			sql`${table.themeDark} ~ '^([a-z0-9-]{1,64}|custom:[0-9a-f-]{36})$'`,
 		),
 	],
 );
@@ -295,6 +316,8 @@ export const syncGlossaryEntries = pgTable(
 		notes: text("notes"),
 		color: text("color").notNull(),
 		hideMarker: boolean("hide_marker").notNull().default(false),
+		// Inline image data URL; null keeps the initials avatar.
+		image: text("image"),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -491,6 +514,38 @@ export const syncBookmarks = pgTable(
 
 export type NewSyncBookmark = typeof syncBookmarks.$inferInsert;
 
+/**
+ * Marks drawn on a page book's pages (`SyncPageMarkSchema`). `bytes` is the
+ * mark's `pageMarkBytes`, for the per-book limit. `changedAt` is server time at
+ * the last write that won, the order a pull pages them in.
+ */
+export const syncPageMarks = pgTable(
+	"sync_page_marks",
+	{
+		userId: text("user_id").notNull(),
+		markId: text("mark_id").notNull(),
+		bookId: text("book_id").notNull(),
+		page: integer("page").notNull(),
+		kind: text("kind").$type<SyncPageMark["kind"]>().notNull(),
+		color: text("color").$type<SyncPageMark["color"]>().notNull(),
+		width: text("width").$type<SyncPageMark["width"]>().notNull(),
+		geom: jsonb("geom").$type<SyncPageMark["geom"]>().notNull(),
+		text: text("text"),
+		bytes: integer("bytes").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+		changedAt: timestamp("changed_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.markId] }),
+		index("sync_page_marks_changed_idx").on(t.userId, t.changedAt, t.markId),
+		index("sync_page_marks_book_idx").on(t.userId, t.bookId, t.page),
+	],
+);
+
+export type NewSyncPageMark = typeof syncPageMarks.$inferInsert;
+
 /** Wishlist items. `ref` is a catalog id or a series URL; see `SyncWishlistItemSchema`. */
 export const syncWishlist = pgTable(
 	"sync_wishlist",
@@ -510,6 +565,47 @@ export const syncWishlist = pgTable(
 );
 
 export type NewSyncWishlistItem = typeof syncWishlist.$inferInsert;
+
+/** Custom themes: four colours and a name; see `SyncCustomThemeSchema`. */
+export const syncCustomThemes = pgTable(
+	"sync_custom_themes",
+	{
+		userId: text("user_id").notNull(),
+		themeId: text("theme_id").notNull(),
+		name: text("name").notNull(),
+		mode: text("mode").$type<ThemeSide>().notNull(),
+		background: text("background").notNull(),
+		foreground: text("foreground").notNull(),
+		surface: text("surface").notNull(),
+		accent: text("accent").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.themeId] }),
+		check("sync_custom_themes_mode_check", sql`${t.mode} IN ('light', 'dark')`),
+	],
+);
+
+export type NewSyncCustomTheme = typeof syncCustomThemes.$inferInsert;
+
+/** Named ambience mixes, `mix` as the client's JSON; see `SyncSavedMixSchema`. */
+export const syncSavedMixes = pgTable(
+	"sync_saved_mixes",
+	{
+		userId: text("user_id").notNull(),
+		mixId: text("mix_id").notNull(),
+		name: text("name").notNull(),
+		mix: text("mix").notNull(),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.mixId] })],
+);
+
+export type NewSyncSavedMix = typeof syncSavedMixes.$inferInsert;
 
 /**
  * A user's S3 or OPDS connections, by label and host only: keys, passwords and
@@ -610,15 +706,26 @@ export const socialProfile = pgTable(
 		shareLiveReading: boolean("share_live_reading").notNull().default(true),
 		/** The owner's IANA zone, for their own dates and "this year" stats; never shown to others. */
 		timeZone: text("time_zone"),
+		/** The stats friends see; null means the default selection, an empty array none. */
+		profileStats: text("profile_stats", { enum: PROFILE_STAT_KEYS }).array(),
+		/** Null means the default period. */
+		profileStatsPeriod: text("profile_stats_period", { enum: PROFILE_STAT_PERIODS }),
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},
-	(t) => [check("social_profile_visibility_check", sql`${t.visibility} IN ('private', 'friends')`)],
+	(t) => [
+		check("social_profile_visibility_check", sql`${t.visibility} IN ('private', 'friends')`),
+		check(
+			"social_profile_stats_period_check",
+			sql`${t.profileStatsPeriod} IS NULL OR ${t.profileStatsPeriod} IN ('year', 'all')`,
+		),
+	],
 );
 
 /**
- * One row per started or finished book, referencing the actor's own
- * `sync_books` row: title, cover and rating are joined at read time, so a
- * deleted, hidden or taken-down book drops out of every feed on its own.
+ * One row per started or finished book, or per shared highlight, referencing
+ * the actor's own `sync_books` row: title, cover and rating are joined at read
+ * time, so a deleted, hidden or taken-down book drops out of every feed on its
+ * own. A highlight event's `payload` is `{ highlightId }`, no text copy.
  */
 export const socialFeedEvent = pgTable(
 	"social_feed_event",
@@ -633,12 +740,44 @@ export const socialFeedEvent = pgTable(
 		payload: jsonb("payload"),
 	},
 	(t) => [
-		uniqueIndex("social_feed_event_book_type_idx").on(t.actorId, t.bookId, t.type),
+		uniqueIndex("social_feed_event_book_type_idx")
+			.on(t.actorId, t.bookId, t.type)
+			.where(sql`${t.type} <> 'highlight'`),
+		uniqueIndex("social_feed_event_highlight_idx")
+			.on(t.actorId, sql`(${t.payload}->>'highlightId')`)
+			.where(sql`${t.type} = 'highlight'`),
 		index("social_feed_event_actor_created_idx").on(t.actorId, t.createdAt, t.id),
 		index("social_feed_event_created_idx").on(t.createdAt),
-		check("social_feed_event_type_check", sql`${t.type} IN ('started', 'finished')`),
+		check("social_feed_event_type_check", sql`${t.type} IN ('started', 'finished', 'highlight')`),
 	],
 );
+
+/**
+ * A highlight the owner shared to their profile: a reference to their own
+ * `sync_highlights` row, read through at display time so note edits show live
+ * and a tombstoned highlight or book drops out. No FK to `user`: rows are
+ * purged with the user's sync data and on "clear cloud data".
+ */
+export const socialProfileHighlight = pgTable(
+	"social_profile_highlight",
+	{
+		userId: text("user_id").notNull(),
+		highlightId: text("highlight_id").notNull(),
+		/** The highlight's book, kept for the per-book cap. */
+		bookId: text("book_id").notNull(),
+		includeNote: boolean("include_note").notNull().default(false),
+		isSpoiler: boolean("is_spoiler").notNull().default(false),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+		/** Set by a takedown: the row stays as a marker so the owner cannot share it again. */
+		takenDownAt: timestamp("taken_down_at"),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.highlightId] }),
+		index("social_profile_highlight_book_idx").on(t.userId, t.bookId),
+	],
+);
+export type SocialProfileHighlight = typeof socialProfileHighlight.$inferSelect;
 
 /**
  * Every handle ever claimed, keyed by its normalised form: the primary key is
@@ -1083,6 +1222,12 @@ export const syncOriginalFiles = pgTable(
 		completingSince: timestamp("completing_since"),
 		/** Set while a removal talks to the store, so no new upload starts on its key meanwhile. */
 		removingSince: timestamp("removing_since"),
+		/**
+		 * Sent unasked (a text book's original after import): it gives way when a
+		 * book's text, images or a page file need the room. An upload the user
+		 * asked for never does (LESE-397.6).
+		 */
+		yields: boolean("yields").notNull().default(false),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 		finishedAt: timestamp("finished_at"),
 	},
@@ -1151,6 +1296,9 @@ export const COLLECTION_SHARE_STATUSES = [
 ] as const;
 export type CollectionShareStatus = (typeof COLLECTION_SHARE_STATUSES)[number];
 
+/** `waitingBookId`: the sender's book whose file hash the place waits on; never read out to anyone. */
+export type StoredCollectionShareEntry = CollectionShareEntry & { waitingBookId?: string };
+
 /**
  * An ordered collection shared as a list: one row per sender, recipient and
  * collection, rewritten in place when the sender shares again. It holds titles,
@@ -1176,7 +1324,7 @@ export const socialCollectionShare = pgTable(
 		 * recipient. Null with `entries` once the share is over.
 		 */
 		matchKey: text("match_key"),
-		entries: jsonb("entries").$type<CollectionShareEntry[]>(),
+		entries: jsonb("entries").$type<StoredCollectionShareEntry[]>(),
 		entryCount: integer("entry_count").notNull().default(0),
 		/** The version the recipient's copy holds. */
 		appliedVersion: integer("applied_version"),
@@ -1190,7 +1338,7 @@ export const socialCollectionShare = pgTable(
 		 */
 		appliedList: jsonb("applied_list").$type<{
 			version: number;
-			entries: CollectionShareEntry[];
+			entries: StoredCollectionShareEntry[];
 		}>(),
 		/** Who asked to read the list together; the read runs once `readTogetherAt` is set. */
 		readTogetherBy: text("read_together_by"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSectionShown, milestonesForFriends, shelvesFromRows } from "./profile-view";
+import { coverFor, isSectionShown, milestonesForFriends, shelvesFromRows } from "./profile-view";
 
 describe("isSectionShown", () => {
 	it("hides milestones from friends once the owner turns them off", () => {
@@ -22,6 +22,17 @@ describe("isSectionShown", () => {
 		expect(isSectionShown(undefined, "milestones", false)).toBe(true);
 		expect(isSectionShown({ showMilestones: true }, "milestones", false)).toBe(true);
 	});
+
+	it("treats selecting no stat as reading stats off, milestones included", () => {
+		const profile = { showStats: true, showMilestones: true, profileStats: [] };
+		expect(isSectionShown(profile, "stats", false)).toBe(false);
+		expect(isSectionShown(profile, "milestones", false)).toBe(false);
+		expect(isSectionShown(profile, "stats", true)).toBe(true);
+		expect(isSectionShown({ ...profile, profileStats: null }, "stats", false)).toBe(true);
+		expect(isSectionShown({ ...profile, profileStats: ["wordsRead"] }, "milestones", false)).toBe(
+			true,
+		);
+	});
 });
 
 describe("milestonesForFriends", () => {
@@ -33,15 +44,38 @@ describe("milestonesForFriends", () => {
 	};
 
 	it("leaves out the owner's exact totals", () => {
-		expect(milestonesForFriends(owned, "UTC").next).toEqual([]);
+		expect(milestonesForFriends(owned, "UTC", ["wordsRead"]).next).toEqual([]);
 	});
 
 	it("dates a reached tier by the owner's day, not the hour they read", () => {
-		const [berlin] = milestonesForFriends(owned, "Europe/Berlin").reached;
+		const [berlin] = milestonesForFriends(owned, "Europe/Berlin", ["wordsRead"]).reached;
 		expect(berlin).toMatchObject({ kind: "words", threshold: 1_000_000 });
 		expect(berlin.reachedAt).toBe(Date.UTC(2026, 10, 3, 12));
-		const [la] = milestonesForFriends(owned, "America/Los_Angeles").reached;
+		const [la] = milestonesForFriends(owned, "America/Los_Angeles", ["wordsRead"]).reached;
 		expect(la.reachedAt).toBe(Date.UTC(2026, 10, 2, 12));
+	});
+
+	it("shows only tiers of the stats the owner selected", () => {
+		const reachedAt = Date.UTC(2026, 10, 3, 12);
+		const all = {
+			reached: [
+				{ kind: "words" as const, threshold: 1_000_000, reachedAt },
+				{ kind: "hours" as const, threshold: 10, reachedAt },
+				{ kind: "books" as const, threshold: 5, reachedAt },
+				{ kind: "streak" as const, threshold: 30, reachedAt },
+				{ kind: "rsvpWpm" as const, threshold: 400, reachedAt },
+			],
+			next: [],
+		};
+		const kinds = (stats: Parameters<typeof milestonesForFriends>[2]) =>
+			milestonesForFriends(all, "UTC", stats).reached.map((m) => m.kind);
+		expect(kinds(["booksFinished", "wordsRead"])).toEqual(["words", "books"]);
+		expect(kinds(["readingTime", "readingSpeed", "currentStreak"])).toEqual([
+			"hours",
+			"streak",
+			"rsvpWpm",
+		]);
+		expect(kinds([])).toEqual([]);
 	});
 });
 
@@ -61,6 +95,7 @@ describe("shelvesFromRows", () => {
 		catalogId: "gutenberg:1",
 		updatedAt: new Date("2026-11-01T10:00:00Z"),
 		hasCover: false,
+		hasCustomCover: false,
 		seriesId: null,
 		seriesTitle: null,
 		seriesAuthor: null,
@@ -116,5 +151,33 @@ describe("shelvesFromRows", () => {
 				row({ bookId: "c2", seriesId: "s1", seriesTitle: "Serial" }),
 			]),
 		).toEqual([]);
+	});
+});
+
+describe("coverFor", () => {
+	process.env.BETTER_AUTH_SECRET ??= "test-secret";
+	const ref = { kind: "book" as const, ownerId: "owner", id: "b1" };
+
+	it("shows the owner's picked cover over the catalog's", () => {
+		const cover = coverFor(
+			"viewer",
+			{ catalogId: "gutenberg:1", hasCover: true, hasCustomCover: true },
+			ref,
+		);
+		expect(cover).toMatchObject({ kind: "url" });
+	});
+
+	it("keeps the catalog cover for a book without a picked one", () => {
+		expect(coverFor("viewer", { catalogId: "gutenberg:1", hasCover: true }, ref)).toEqual({
+			kind: "catalog",
+			catalogId: "gutenberg:1",
+		});
+	});
+
+	it("shows a picked cover on a book without a cover of its own", () => {
+		expect(
+			coverFor("viewer", { catalogId: null, hasCover: false, hasCustomCover: true }, ref),
+		).toMatchObject({ kind: "url" });
+		expect(coverFor("viewer", { catalogId: null, hasCover: false }, ref)).toBeNull();
 	});
 });

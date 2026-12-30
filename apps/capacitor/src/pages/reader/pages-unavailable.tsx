@@ -41,7 +41,7 @@ const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
 
-function downloadMessage(failure: DownloadFailure, isCopy: boolean): string {
+export function downloadMessage(failure: DownloadFailure, isCopy: boolean): string {
 	switch (failure.kind) {
 		case "offline":
 			return "The connection is gone. Nothing was kept.";
@@ -72,18 +72,22 @@ function downloadStatus({ received, total }: { received: number; total: number }
 
 /**
  * The size of the account's synced copy of this book's file (null when it has
- * none); `pending` while a list is fetching, not while offline.
+ * none); `pending` while a list is fetching, not while offline; `isListed` once a list has answered.
  */
-function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolean } {
+function useSyncedCopyBytes(book: Book): {
+	bytes: number | null;
+	pending: boolean;
+	isListed: boolean;
+} {
 	const { isLoggedIn } = useSyncContext();
 	const enabled = isLoggedIn && !!book.sourceSha256 && canKeepOriginals();
 	const listed = useSyncedFiles(enabled);
 	const cloud = useCloudStorage(enabled);
-	if (!enabled) return { bytes: null, pending: false };
+	if (!enabled) return { bytes: null, pending: false, isListed: false };
 	const files = listed.data ?? cloud.data?.syncedFiles;
-	if (!files) return { bytes: null, pending: listed.isLoading || cloud.isLoading };
+	if (!files) return { bytes: null, pending: listed.isLoading || cloud.isLoading, isListed: false };
 	const bytes = files.files.find((file) => file.sha256 === book.sourceSha256)?.bytes ?? null;
-	return { bytes, pending: false };
+	return { bytes, pending: false, isListed: true };
 }
 
 /**
@@ -109,12 +113,13 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 	const [state, setState] = useState<AddState>({ kind: "not-here" });
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
-	const { bytes: syncedBytes, pending: listPending } = useSyncedCopyBytes(book);
+	const { bytes: syncedBytes, pending: listPending, isListed } = useSyncedCopyBytes(book);
 	const { isLoggedIn } = useSyncContext();
 	// A storage copy's file is only in its owner's storage, never on the server.
 	const isStorageCopy = !!copyPlace || hasCopyPlace(book);
 	const downloadBytes =
 		syncedBytes ?? (book.isCopy && !isStorageCopy && isLoggedIn && book.sourceSha256 ? 0 : null);
+	const isElsewhere = isListed && downloadBytes === null && !book.isCopy && !notConnected;
 	const isOnline = useIsOnline();
 	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${listPending}`);
 
@@ -235,6 +240,12 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 						data-testid="pages-unavailable-error"
 					>
 						{error}
+					</p>
+				)}
+				{isElsewhere && state.kind === "not-here" && (
+					<p className="m-0 text-sm" data-testid="pages-elsewhere">
+						If another of your devices has it, move it to Lesefluss cloud there, or add the file
+						here.
 					</p>
 				)}
 				{!canKeepOriginals() ? (

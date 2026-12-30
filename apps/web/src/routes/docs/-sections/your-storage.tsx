@@ -4,8 +4,8 @@ import type { DocsSection } from "./shared";
 const CORS_RULE = `[
   {
     "AllowedOrigins": ["https://lesefluss.app"],
-    "AllowedMethods": ["GET", "HEAD"],
-    "AllowedHeaders": ["authorization", "range", "x-amz-content-sha256", "x-amz-date"],
+    "AllowedMethods": ["GET", "HEAD", "PUT", "POST", "DELETE"],
+    "AllowedHeaders": ["authorization", "range", "x-amz-content-sha256", "x-amz-date", "content-type", "if-none-match"],
     "ExposeHeaders": ["Content-Length", "Content-Range", "Content-Type", "ETag"],
     "MaxAgeSeconds": 3600
   }
@@ -37,8 +37,10 @@ function Content() {
 					there.
 				</li>
 				<li>
-					Lesefluss only reads. Removing a book, a collection or the connection, Stop syncing or
-					deleting your account never changes or deletes anything in your storage.
+					Lesefluss writes to your storage only the books you move or send there, and removes a file
+					there only when you tick that in a move. Removing a book, a collection or the connection,
+					removing a file from Lesefluss cloud or deleting your account never changes or deletes
+					anything in your storage.
 				</li>
 				<li>
 					Backups keep a watched folder and the connection's name and host, never a key. After a
@@ -46,10 +48,24 @@ function Content() {
 				</li>
 			</ul>
 
-			<h4 className="font-semibold text-foreground">Use a read-only key</h4>
+			<h4 className="font-semibold text-foreground">Choose what the key may do</h4>
 			<p className="text-sm">
-				Lesefluss needs to list and read files, nothing more. Create a key that may only list the
-				bucket and read its objects, limited to the folder you read from if your provider allows it.
+				To read only, create a key that may list the bucket and read its objects, limited to the
+				folder you read from if your provider allows it. To store books there too, the key also
+				needs to write objects, and to delete them if Lesefluss should remove an old file when you
+				ask. <strong className="text-foreground">Test storing books</strong> on the connection puts
+				one small test file in its folder, removes it again and tells you which of these the key
+				allows.
+			</p>
+
+			<h4 className="font-semibold text-foreground">Where a book's file is stored</h4>
+			<p className="text-sm">
+				A book's details show where its file is stored: this device, Lesefluss cloud or one of your
+				S3 connections. <strong className="text-foreground">Move</strong> puts it in another of
+				these places; the file is written and checked there before the book points at it, so a
+				failed move leaves it where it was. Under{" "}
+				<strong className="text-foreground">Settings → Your storage → New books go to</strong> you
+				choose where books you import from this device go.
 			</p>
 
 			<h4 className="font-semibold text-foreground">Reading without a copy</h4>
@@ -63,7 +79,8 @@ function Content() {
 			<p className="text-sm">
 				The browser reaches only these S3 providers: Cloudflare R2, Backblaze B2, Wasabi and AWS S3.
 				A self-hosted S3 or an OPDS server works in the Android and desktop apps. Your bucket must
-				allow the web app with a CORS rule; the connection form shows it ready to copy:
+				allow the web app with a CORS rule; the connection form shows it ready to copy. To only
+				read, leave PUT, POST and DELETE out:
 			</p>
 			<pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-foreground text-xs">
 				{CORS_RULE}
@@ -75,7 +92,7 @@ function Content() {
 				<strong className="text-foreground">Remember keys on this browser</strong>;{" "}
 				<strong className="text-foreground">Forget keys</strong> removes them again. A tab you close
 				and reopen later starts without them. Any page script on the site can read keys the browser
-				holds, which is one more reason for a read-only key.
+				holds, which is one more reason to give a key no more rights than you need.
 			</p>
 		</div>
 	);

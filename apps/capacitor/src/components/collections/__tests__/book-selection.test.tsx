@@ -4,8 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { click, type Rendered, render } from "../../../test/render";
 
+const virtualizer: { scrollRef?: React.RefObject<HTMLElement | null>; startMargin?: number } = {};
 vi.mock("virtua", () => ({
-	Virtualizer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+	Virtualizer: (p: {
+		children: React.ReactNode;
+		scrollRef?: React.RefObject<HTMLElement | null>;
+		startMargin?: number;
+	}) => {
+		virtualizer.scrollRef = p.scrollRef;
+		virtualizer.startMargin = p.startMargin;
+		return <div>{p.children}</div>;
+	},
 }));
 vi.mock("../../book-cover", () => ({ default: () => null }));
 const navigate = vi.fn();
@@ -142,6 +151,124 @@ describe("BookSelection", () => {
 		expect(row("b1").textContent).toContain("#2");
 		await click(row("b3"));
 		expect(row("b1").textContent).toContain("#1");
+	});
+});
+
+describe("BookSelection boxed", () => {
+	const observers = { resize: [] as (() => void)[], sized: new Set<Element>() };
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		observers.resize = [];
+		observers.sized.clear();
+	});
+	function captureObservers() {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(cb: () => void) {
+					observers.resize.push(cb);
+				}
+				observe(el: Element) {
+					observers.sized.add(el);
+				}
+				disconnect() {}
+			},
+		);
+	}
+
+	const list = () =>
+		view?.container.querySelector<HTMLElement>('[data-testid="book-selection"]') as HTMLElement;
+	/** Stubs the box's scroll metrics; the returned object moves them. */
+	function sizeBox(box: HTMLElement) {
+		const size = { scrollTop: 0, clientHeight: 200, scrollHeight: 200 };
+		for (const key of Object.keys(size) as (keyof typeof size)[])
+			Object.defineProperty(box, key, { configurable: true, get: () => size[key] });
+		return size;
+	}
+	const mask = () => list().style.maskImage ?? "";
+	const FADES_TOP = /^linear-gradient\(to bottom, transparent, black 1\.5rem, /;
+	const FADES_BOTTOM = /black calc\(100% - 1\.5rem\), transparent\)$/;
+	const NO_TOP = /^linear-gradient\(to bottom, black, black 0px, /;
+	const NO_BOTTOM = /black calc\(100% - 0px\), black\)$/;
+
+	it("scrolls its rows inside the list itself (LESE-426)", async () => {
+		view = await render(<Harness boxed />);
+		expect(list().className).toContain("overflow-y-auto");
+		expect(virtualizer.scrollRef?.current).toBe(list());
+		expect(virtualizer.startMargin).toBe(0);
+	});
+
+	it("fades an edge only while rows are hidden beyond it (LESE-429)", async () => {
+		view = await render(<Harness boxed />);
+		const size = sizeBox(list());
+		const scrollTo = async (top: number, height = 600) => {
+			size.scrollTop = top;
+			size.scrollHeight = height;
+			await act(async () => list().dispatchEvent(new Event("scroll")));
+		};
+
+		await scrollTo(0, 200);
+		expect(mask()).toBe("");
+		await scrollTo(0);
+		expect(mask()).toMatch(NO_TOP);
+		expect(mask()).toMatch(FADES_BOTTOM);
+		await scrollTo(200);
+		expect(mask()).toMatch(FADES_TOP);
+		expect(mask()).toMatch(FADES_BOTTOM);
+		await scrollTo(400);
+		expect(mask()).toMatch(FADES_TOP);
+		expect(mask()).toMatch(NO_BOTTOM);
+		await scrollTo(0);
+		expect(mask()).toMatch(NO_TOP);
+	});
+
+	it("keeps a focused row clear of the fade with scroll padding as deep (LESE-421.2)", async () => {
+		view = await render(<Harness boxed />);
+		expect(list().style.scrollPaddingBlock).toBe("1.5rem");
+	});
+
+	it("follows a resize of the box or its rows, without a scroll (LESE-429)", async () => {
+		captureObservers();
+		view = await render(<Harness boxed />);
+		const size = sizeBox(list());
+		const resized = () =>
+			act(async () => {
+				for (const cb of observers.resize) cb();
+			});
+
+		size.scrollHeight = 600;
+		await resized();
+		expect(mask()).toMatch(FADES_BOTTOM);
+		size.scrollHeight = 200;
+		await resized();
+		expect(mask()).toBe("");
+	});
+
+	it("watches the rows that replace the old ones, e.g. after a search (LESE-429)", async () => {
+		captureObservers();
+		view = await render(<Harness boxed />);
+		expect(observers.sized.has(list())).toBe(true);
+		const rows = document.createElement("div");
+		await act(async () => {
+			list().appendChild(rows);
+			await new Promise((done) => setTimeout(done, 0));
+		});
+		expect(observers.sized.has(rows)).toBe(true);
+		rows.remove();
+	});
+
+	it("starts fading once the first book arrives in an empty library (LESE-429)", async () => {
+		view = await render(<Harness boxed books={[]} />);
+		await view.rerender(<Harness boxed />);
+		const size = sizeBox(list());
+		size.scrollHeight = 600;
+		await act(async () => list().dispatchEvent(new Event("scroll")));
+		expect(mask()).toMatch(FADES_BOTTOM);
+	});
+
+	it("unboxed, has no fade", async () => {
+		view = await render(<Harness />);
+		expect(list().getAttribute("style")).toBeNull();
 	});
 });
 

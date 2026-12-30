@@ -9,7 +9,7 @@ import { getDesktopBridge } from "../desktop";
 import { cachedSource } from "./block-cache";
 import { desktopBackend } from "./desktop";
 import { hold, isHeld, serialized } from "./locks";
-import { nativeBackend, openDataFile } from "./native";
+import { dataFileSize, nativeBackend, openDataFile } from "./native";
 import {
 	type ByteSource,
 	createSha256,
@@ -45,6 +45,23 @@ export async function openOriginal(filePath: string): Promise<ByteSource> {
 	const backend = platformBackend();
 	if (name === null || !backend) throw new Error("FILE_READ_FAILED");
 	return cachedSource(await backend.open(name));
+}
+
+/** The byte size of a book's kept file, or null where this device does not hold it. */
+export async function originalFileSize(filePath: string): Promise<number | null> {
+	const name = nameOfPath(filePath);
+	const backend = platformBackend();
+	try {
+		const size =
+			name !== null
+				? ((await backend?.size(name)) ?? 0)
+				: Capacitor.isNativePlatform()
+					? await dataFileSize(filePath)
+					: 0;
+		return size > 0 ? size : null;
+	} catch {
+		return null;
+	}
 }
 
 export function canKeepOriginals(): boolean {

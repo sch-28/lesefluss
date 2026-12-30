@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "../../components/toast";
 import { FINE_POINTER_QUERY, useMediaQuery } from "../../hooks/use-media-query";
 import { queryHooks } from "../../services/db/hooks";
 import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
@@ -68,6 +69,15 @@ function useImmersive({ onExit }: { onExit: () => void }) {
 	return { isFullscreen, toggle, exit };
 }
 
+/** Site permissions, an embedding page or a policy can refuse although the browser supports it. */
+async function enterFullscreen() {
+	try {
+		await document.documentElement.requestFullscreen();
+	} catch {
+		toast.info("Your browser doesn't allow fullscreen here.", { id: "fullscreen-refused" });
+	}
+}
+
 function useBrowserFullscreen({ onExit }: { onExit: () => void }) {
 	const [isFullscreen, setIsFullscreen] = useState(
 		() => typeof document !== "undefined" && document.fullscreenElement != null,
@@ -94,7 +104,7 @@ function useBrowserFullscreen({ onExit }: { onExit: () => void }) {
 
 	const toggle = useCallback(() => {
 		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-		else void document.documentElement.requestFullscreen().catch(() => {});
+		else void enterFullscreen();
 	}, []);
 
 	const exit = useCallback(() => {

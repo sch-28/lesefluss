@@ -1,0 +1,31 @@
+{
+	"composer": "Erik Satie",
+	"title": "Gymnopédie No. 1",
+	"performer": "Robin Alciatore",
+	"licence": "Public domain (released by Musopen)",
+	"licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+	"download": "https://upload.wikimedia.org/wikipedia/commons/9/90/Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg",
+	"sha256": "419e37656856224227086df32d6d481a00a738961e08fca9f6147e472beea53e",
+	"readOn": "2026-12-25",
+	"statements": [
+		{
+			"page": "commons.txt",
+			"url": "https://commons.wikimedia.org/w/index.php?oldid=1232019273",
+			"revision": 1232019273,
+			"wayback": "http://web.archive.org/web/20261215063442/https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg",
+			"statedBy": "Wikimedia Commons uploader, no permission ticket",
+			"role": "archive",
+			"quote": "{{PD-author|Robin Alciatore}}"
+		},
+		{
+			"page": "commons.txt",
+			"url": "https://commons.wikimedia.org/w/index.php?oldid=1232019273",
+			"revision": 1232019273,
+			"wayback": "http://web.archive.org/web/20080129162121/http://www.musopen.com:80/faq.html",
+			"statedBy": "Musopen FAQ, as quoted on Commons",
+			"role": "publisher of the recording",
+			"quote": "The music on this site is given a public domain license, therefore, there are technically no restrictions on what you do with it.",
+			"note": "Musopen asks, as a courtesy, to be credited and that its recordings are not sold directly. Its site refuses automated reading, so the FAQ was read only as Commons quotes it."
+		}
+	]
+}

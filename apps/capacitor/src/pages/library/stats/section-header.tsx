@@ -59,20 +59,40 @@ export function StatRow({
 	action?: React.ReactNode;
 	"data-testid"?: string;
 }) {
+	const hasEnd = value != null || action != null;
 	return (
-		<div className={cn(LIST_ROW, "border-border border-b px-0")} data-testid={testId}>
+		<div
+			className={cn(LIST_ROW, "border-border border-b px-0", hasEnd && "flex-wrap")}
+			data-testid={testId}
+		>
 			{icon}
-			<div className="min-w-0 flex-1">
+			<div
+				className={cn(
+					// A plain label keeps its longest word clear of the value; a node may truncate itself.
+					typeof label === "string" ? "min-w-min" : "min-w-0",
+					hasEnd ? "flex-[1_1_4.5rem]" : "flex-1",
+				)}
+			>
 				<div className={LIST_ROW_LABEL}>{label}</div>
 				{sub != null && <div className={LIST_ROW_SUB}>{sub}</div>}
 			</div>
-			{value != null && (
-				<div className="min-w-0 max-w-[55%] text-right">
-					<div className={cn("font-semibold", LIST_ROW_VALUE)}>{value}</div>
-					{detail != null && <div className={cn("truncate", LIST_ROW_SUB)}>{detail}</div>}
+			{value != null ? (
+				// One box, so the action wraps with its value; it adds the action's icon and gap to the 55 %.
+				<div
+					className={cn(
+						"ml-auto flex min-w-0 items-center gap-3",
+						action ? "max-w-[calc(55%+1.75rem)]" : "max-w-[55%]",
+					)}
+				>
+					<div className="min-w-0 flex-1 text-right">
+						<div className={cn("font-semibold", LIST_ROW_VALUE)}>{value}</div>
+						{detail != null && <div className={cn("truncate", LIST_ROW_SUB)}>{detail}</div>}
+					</div>
+					{action}
 				</div>
+			) : (
+				action
 			)}
-			{action}
 		</div>
 	);
 }

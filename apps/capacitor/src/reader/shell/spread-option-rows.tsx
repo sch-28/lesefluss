@@ -29,7 +29,7 @@ export function SpreadRows({ book }: { book: Book }) {
 	);
 }
 
-function SwitchRow({
+export function SwitchRow({
 	row,
 	title,
 	subtitle,

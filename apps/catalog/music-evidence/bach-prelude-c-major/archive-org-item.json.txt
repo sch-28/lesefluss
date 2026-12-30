@@ -1,0 +1,11 @@
+{
+	"identifier": "bach-well-tempered-clavier-book-1",
+	"creator": "Kimiko Ishizaka",
+	"date": "2015-03-19",
+	"title": "Bach: Well​-​Tempered Clavier, Book 1",
+	"licenseurl": "http://creativecommons.org/publicdomain/mark/1.0/",
+	"rights": "Released under CC0 1.0 Universal",
+	"source": "https://music.kimiko-piano.com/album/bach-well-tempered-clavier-book-1",
+	"publicdate": "2018-10-03 16:01:27",
+	"description": "<div>This is the Open Well-Tempered Clavier - RECORDING AND SCORE - set free by fans like you!</div><div><br /></div><div>The download includes a 4-page booklet with cover art, and liner notes from Kimiko Ishizaka. There are also photos taken during the recording session.<br /></div>"
+}

@@ -51,27 +51,40 @@ function freePort() {
 	});
 }
 
-async function seedSession() {
+async function withDb(run) {
 	const { Client } = requireWeb("pg");
 	const client = new Client({ connectionString: DATABASE_URL });
 	await client.connect();
-	const userId = `smoke-${randomUUID()}`;
-	const token = randomUUID().replaceAll("-", "");
 	try {
-		await client.query(
-			`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
-			 VALUES ($1, 'Smoke', $2, true, now(), now())`,
-			[userId, `${userId}@smoke.invalid`],
-		);
-		await client.query(
-			`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at)
-			 VALUES ($1, $2, $3, now() + interval '1 hour', now(), now())`,
-			[`${userId}-session`, token, userId],
-		);
+		return await run(client);
 	} finally {
 		await client.end();
 	}
-	return token;
+}
+
+async function seedSession(client) {
+	const userId = `smoke-${randomUUID()}`;
+	const token = randomUUID().replaceAll("-", "");
+	await client.query(
+		`INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at)
+		 VALUES ($1, 'Smoke', $2, true, now(), now())`,
+		[userId, `${userId}@smoke.invalid`],
+	);
+	await client.query(
+		`INSERT INTO session (id, token, user_id, expires_at, created_at, updated_at)
+		 VALUES ($1, $2, $3, now() + interval '1 hour', now(), now())`,
+		[`${userId}-session`, token, userId],
+	);
+	return { userId, token };
+}
+
+async function seedReader(client) {
+	const reader = await seedSession(client);
+	await client.query("INSERT INTO social_profile (user_id, handle) VALUES ($1, $2)", [
+		reader.userId,
+		`smoke_${randomUUID().slice(0, 8)}`,
+	]);
+	return reader;
 }
 
 async function waitUntilUp(base, server) {
@@ -105,8 +118,133 @@ function expectStatus(response, status) {
 	if (response.status !== status) throw new Error(`status ${response.status}, expected ${status}`);
 }
 
+async function api(base, reader, path, body) {
+	const response = await request(`${base}/api/social/${path}`, {
+		method: body ? "POST" : "GET",
+		headers: { authorization: `Bearer ${reader.token}`, "content-type": "application/json" },
+		body: body && JSON.stringify(body),
+	});
+	if (response.status !== 200) {
+		throw new Error(`${path}: status ${response.status} ${await response.text()}`);
+	}
+	return response.json();
+}
+
+async function expectInbox(base, reader, type) {
+	const { items } = await api(base, reader, "inbox");
+	if (!items.some((item) => item.type === type)) throw new Error(`no ${type} in the inbox`);
+	const { count } = await api(base, reader, "inbox-unread-count");
+	if (count !== 1) throw new Error(`${count} unread after ${type}, expected 1`);
+}
+
+/** Two readers in one active buddy read, which lets one ask the other for a friendship. */
+async function seedBuddies(client) {
+	const [host, other] = [await seedReader(client), await seedReader(client)];
+	const { rows } = await client.query(
+		`INSERT INTO buddy_read (origin_user_id, origin_book_id, host_id, title)
+		 VALUES ($1, 'smoke-book', $1, 'Smoke') RETURNING id`,
+		[host.userId],
+	);
+	for (const { userId } of [host, other]) {
+		await client.query(
+			`INSERT INTO sync_books (user_id, book_id, title, origin_user_id, origin_book_id, updated_at)
+			 VALUES ($1, 'smoke-book', 'Smoke', $2, 'smoke-book', now())`,
+			[userId, host.userId],
+		);
+		await client.query(
+			"INSERT INTO buddy_read_member (buddy_read_id, user_id, book_id) VALUES ($1, $2, 'smoke-book')",
+			[rows[0].id, userId],
+		);
+	}
+	return [host, other];
+}
+
+/** Sends the request; the answer accepts it. */
+async function befriend(base, client, asker, asked) {
+	await api(base, asker, "friend-request", { userId: asked.userId });
+	const { rows } = await client.query(
+		"SELECT id FROM social_friend_request WHERE requester_id = $1 AND state = 'pending'",
+		[asker.userId],
+	);
+	return () =>
+		api(base, asked, "friend-request-respond", { requestId: rows[0].id, action: "accept" });
+}
+
+/** What the end of a friendship must withdraw: [table, sender column, ended status, insert]. */
+const OPEN_OFFERS = [
+	[
+		"social_share",
+		"sender_id",
+		"revoked",
+		`INSERT INTO social_share (sender_id, recipient_id, book_id, origin_user_id, origin_book_id, title)
+		 VALUES ($1, $2, 'smoke-book', $1, 'smoke-book', 'Smoke')`,
+	],
+	[
+		"social_collection_share",
+		"sender_id",
+		"revoked",
+		`INSERT INTO social_collection_share (sender_id, recipient_id, collection_id, name)
+		 VALUES ($1, $2, 'smoke-list', 'Smoke')`,
+	],
+	[
+		"buddy_read_invite",
+		"inviter_id",
+		"cancelled",
+		`INSERT INTO buddy_read_invite (inviter_id, invitee_id, buddy_read_id)
+		 SELECT $1, $2, id FROM buddy_read WHERE host_id = $1`,
+	],
+];
+
+async function expectWithdrawn(client, sender) {
+	const open = [];
+	for (const [table, column, ended] of OPEN_OFFERS) {
+		const { rows } = await client.query(`SELECT status FROM ${table} WHERE ${column} = $1`, [
+			sender.userId,
+		]);
+		if (rows.length !== 1 || rows[0].status !== ended) open.push(`${table} ${rows[0]?.status}`);
+	}
+	if (open.length > 0) throw new Error(`not withdrawn: ${open.join(", ")}`);
+}
+
+/**
+ * A production build once dropped every module that listens to friendship events, with all
+ * source tests green (LESE-432.1). These checks go through the built server's own routes.
+ */
+async function socialChecks(base, client) {
+	return [
+		await check("a friend request and its accept reach the other's inbox", async () => {
+			const [asker, asked] = await seedBuddies(client);
+			const accept = await befriend(base, client, asker, asked);
+			await expectInbox(base, asked, "friend_request_received");
+			await accept();
+			await expectInbox(base, asker, "friend_request_accepted");
+		}),
+		await check("an invite link that is used reaches its owner's inbox", async () => {
+			const [owner, guest] = [await seedReader(client), await seedReader(client)];
+			const { url } = await api(base, owner, "invite", {});
+			await api(base, guest, "invite-redeem", { token: url.split("/").pop() });
+			await expectInbox(base, owner, "friend_joined_via_invite");
+		}),
+		await check("a friendship's end withdraws every open offer for good", async () => {
+			const [asker, asked] = await seedBuddies(client);
+			await client.query(
+				"INSERT INTO social_friendship (user_low, user_high, accepted_at) VALUES ($1, $2, now())",
+				[asker.userId, asked.userId].sort(),
+			);
+			for (const [, , , insert] of OPEN_OFFERS) {
+				await client.query(insert, [asker.userId, asked.userId]);
+			}
+			await api(base, asked, "friend-remove", { userId: asker.userId });
+			await expectWithdrawn(client, asker);
+			const accept = await befriend(base, client, asker, asked);
+			await accept();
+			await expectWithdrawn(client, asker);
+		}),
+	];
+}
+
 async function runChecks(base) {
-	const token = await seedSession();
+	const { token } = await withDb(seedSession);
 	const results = [
 		await check("GET / renders the home page", async () => {
 			const response = await request(`${base}/`);
@@ -136,6 +274,7 @@ async function runChecks(base) {
 				throw new Error(`answered ${format} ${width}x${height}, expected webp 256x256`);
 			}
 		}),
+		...(await withDb((client) => socialChecks(base, client))),
 	];
 	return results.every(Boolean);
 }

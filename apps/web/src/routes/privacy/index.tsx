@@ -14,14 +14,14 @@ export const Route = createFileRoute("/privacy/")({
 
 function PrivacyPage() {
 	return (
-		<LegalPage title="Privacy" subtitle="Last updated: November 2026">
+		<LegalPage title="Privacy" subtitle="Last updated: December 2026">
 			<section>
 				<h2 className="mb-3 font-semibold text-foreground text-xl">TL;DR</h2>
 				<p>
 					Lesefluss is designed to collect as little as possible. The Android app works fully
 					offline - no account needed. This website uses cookieless analytics and sets no tracking
 					cookies. The only cookie you may receive is a login session cookie, and only if you sign
-					in to use cloud sync.
+					in to use Lesefluss cloud.
 				</p>
 			</section>
 
@@ -45,7 +45,7 @@ function PrivacyPage() {
 
 				<h3 className="mt-6 mb-2 font-medium text-foreground">Session cookies</h3>
 				<p>
-					If you sign in (cloud sync), a session cookie is set by{" "}
+					If you sign in (Lesefluss cloud), a session cookie is set by{" "}
 					<a
 						href="https://better-auth.com"
 						target="_blank"
@@ -90,7 +90,7 @@ function PrivacyPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">
 					What we store when you sign in
 				</h2>
-				<p>Cloud sync is opt-in. When you create an account, we store:</p>
+				<p>Lesefluss cloud is opt-in. When you create an account, we store:</p>
 				<ul className="mt-3 space-y-2 text-sm">
 					<li className="flex gap-2">
 						<span className="shrink-0 text-muted-foreground/50">-</span>
@@ -180,9 +180,9 @@ function PrivacyPage() {
 						<span className="shrink-0 text-muted-foreground/50">-</span>
 						<span>
 							<strong className="text-foreground">Time zone</strong>: the app stores your device's
-							time zone (for example Europe/Berlin) so that the dates on your profile and your "this
-							year" reading stats follow your own calendar. It is used only for that and is never
-							shown to other users.
+							time zone (for example Europe/Berlin) so that the dates on your profile, your "this
+							year" reading stats and your streak follow your own calendar. It is used only for
+							those period and streak boundaries and is never shown to other users.
 						</span>
 					</li>
 				</ul>
@@ -196,8 +196,8 @@ function PrivacyPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">Friends and invite links</h2>
 				<p>
 					Nobody can look you up. Other users reach you only through a personal invite link you hand
-					out yourself, or by sending a request while you read a book together. To run this we
-					store:
+					out yourself, by sending a request while you read a book together, or by typing your exact
+					handle. To run this we store:
 				</p>
 				<ul className="mt-3 space-y-2 text-sm">
 					<li className="flex gap-2">
@@ -272,11 +272,26 @@ function PrivacyPage() {
 					identity card and since when you are friends. With <em>friends</em>, they also see your
 					bio, how many friends you have, and each section you leave switched on: the books you are
 					currently reading (title, author, progress), the books you finished (title, author, finish
-					date, your star rating) and your reading stats (books finished this year, words read,
-					reading time and reading speed as totals). Never shown: your review text, notes, tags,
-					exact reading position, individual reading sessions, articles you imported from the web,
-					or your email. Any book can be hidden from your profile in its edit sheet; a hidden book
-					leaves every section and the stats. Nobody outside your friends can open your profile.
+					date, your star rating) and the reading stats you select (any of books finished, words
+					read, reading time, reading speed and current streak, for this year or all time, as
+					totals; books finished and words read this year by default). Selecting none hides your
+					reading stats and milestones. Never shown: your review text, notes, tags, exact reading
+					position, individual reading sessions, articles you imported from the web, or your email.
+					Any book can be hidden from your profile in its edit sheet; a hidden book leaves every
+					section and the stats. Nobody outside your friends can open your profile.
+				</p>
+				<h3 className="mt-6 mb-2 font-medium text-foreground">Highlights shared on your profile</h3>
+				<p>
+					You can share a synced highlight on your profile, one at a time. We store which highlight
+					you shared, its book, whether to include your note, whether it is marked as a spoiler and
+					when you shared it; the text itself is read from your synced highlight each time, so edits
+					show and a deleted highlight disappears. Friends see the highlighted text (up to 300
+					characters), the book's title and author, the day you shared it, and your note only if you
+					chose to include it. They see it only while your profile is visible to friends and the
+					highlights section is on, and the book is not hidden from your profile; with your activity
+					feed on, friends also see an entry that you shared it. Unsharing, deleting the highlight
+					or its book, clearing your cloud data or deleting your account removes the share. A share
+					card you make from a highlight is drawn on your device and is not uploaded.
 				</p>
 			</section>
 
@@ -385,10 +400,14 @@ function PrivacyPage() {
 				<h2 className="mb-3 font-semibold text-foreground text-xl">The Android app</h2>
 				<p>
 					The app runs fully offline by default. Books, settings, and highlights live in a local
-					SQLite database on your device. Apart from the anonymized error diagnostics described
-					above (off unless you turn them on under Settings &rarr; Diagnostics), nothing leaves the
-					device unless you explicitly sign in to sync. Bluetooth is used only to talk to the
-					optional ESP32 device and transmits nothing to us.
+					SQLite database on your device. Your books, highlights and reading progress leave the
+					device only if you sign in to sync. Without signing in, the app contacts our server when
+					it starts, to ask whether a newer version is available (and, with piano pieces on your
+					device, which pieces are still offered), for the online features you use, such as browsing
+					the catalog, looking up a word or downloading the piano pieces, and for the anonymized
+					error diagnostics described above (off unless you turn them on under Settings &rarr;
+					Diagnostics). Bluetooth is used only to talk to the optional ESP32 device and transmits
+					nothing to us.
 				</p>
 			</section>
 
@@ -397,7 +416,7 @@ function PrivacyPage() {
 				<p>
 					The Chrome/Firefox extension is optional and only works after you sign in. It stores your
 					Lesefluss session token and account email in browser extension storage so it can import
-					articles into your cloud library without asking you to sign in every time.
+					articles into your library in Lesefluss cloud without asking you to sign in every time.
 				</p>
 				<p className="mt-4">
 					When you click <strong className="text-foreground">Save this page</strong> or use the
@@ -477,6 +496,16 @@ function PrivacyPage() {
 							language are sent; no account or identifier.
 						</span>
 					</li>
+					<li className="flex gap-2">
+						<span className="shrink-0 text-muted-foreground/50">-</span>
+						<span>
+							<strong className="text-foreground">Piano music</strong> - piano pieces for the
+							ambient sounds are downloaded from our own server after you tap Download, not from a
+							third party. When you open the ambient sounds, and when the app starts with pieces on
+							your device, it asks the same server which pieces are available or withdrawn. The
+							requests name at most the piece; no account or identifier is sent.
+						</span>
+					</li>
 				</ul>
 				<p className="mt-4">
 					There are no advertising networks, no social-media pixels, no third-party analytics.
@@ -546,8 +575,8 @@ function PrivacyPage() {
 					<li className="flex gap-2">
 						<span className="shrink-0 text-muted-foreground/50">-</span>
 						<span>
-							Authenticate you and maintain your signed-in session so cloud sync (books, settings,
-							highlights) works across devices.
+							Authenticate you and maintain your signed-in session so Lesefluss cloud (books,
+							settings, highlights) works across devices.
 						</span>
 					</li>
 					<li className="flex gap-2">

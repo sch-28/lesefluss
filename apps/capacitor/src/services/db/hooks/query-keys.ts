@@ -59,6 +59,9 @@ export const bookKeys = {
 	/** Where the book's original file is kept; it lands after the import has committed the row. */
 	filePath: (id: string) => ["books", id, "file-path"] as const,
 
+	/** The byte size of the book's kept file on this device. */
+	fileSize: (id: string, filePath: string) => ["books", id, "file-size", filePath] as const,
+
 	/** Single book content (large text + cover + chapters). */
 	content: (id: string) => ["books", id, "content"] as const,
 
@@ -70,6 +73,9 @@ export const bookKeys = {
 
 	/** One book's cover. */
 	cover: (id: string) => ["book-covers", id] as const,
+	/** One book's cover from its file, ignoring a picked one. */
+	fileCover: (id: string) => ["book-covers", id, "file"] as const,
+	customCover: (id: string) => ["book-covers", id, "custom"] as const,
 
 	/** Every non-tombstoned book row including series chapters. */
 	allIncludingChapters: ["books", "all-including-chapters"] as const,
@@ -107,8 +113,31 @@ export const settingsKeys = {
 };
 
 /** Under `["settings"]`, so a sync pull refreshes it. */
+export const customThemeKeys = {
+	all: ["settings", "custom-themes"] as const,
+};
+
+/** Under `["settings"]`, so a sync pull refreshes it. */
+export const savedMixKeys = {
+	all: ["settings", "saved-mixes"] as const,
+};
+
+/** Under `["settings"]`, so a sync pull refreshes it. */
 export const connectorKeys = {
 	all: ["settings", "connectors"] as const,
+};
+
+/** Outside `["settings"]`: added fonts are device-only, so a sync pull never re-reads them. */
+export const customFontKeys = {
+	all: ["custom-fonts"] as const,
+};
+
+/** Device-only, never synced: a sync pull never re-reads them. */
+export const importedDictionaryKeys = {
+	all: ["dictionaries"] as const,
+	/** Under `all`, so adding a dictionary asks open lookups again. */
+	lookup: (word: string, lang: string | null) =>
+		["dictionaries", "lookup", word, lang ?? ""] as const,
 };
 
 /** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
@@ -239,6 +268,8 @@ export const statsKeys = {
 	/** Cover shelves on the stats page. */
 	currentlyReading: ["stats", "currently-reading"] as const,
 	finishedBooks: ["stats", "finished-books"] as const,
+	finishedTitles: (start: number, end: number) =>
+		["stats", "finished-titles", start, startOfLocalDay(end)] as const,
 
 	/** All-time personal bests. */
 	records: ["stats", "records"] as const,
@@ -267,6 +298,13 @@ export const serialPreviewKeys = {
 	byUrl: (url: string) => ["serial-preview", url] as const,
 };
 
+export const textIndexKeys = {
+	/** Whether book text is searchable here, how much of the library is indexed and its size. */
+	status: ["text-index", "status"] as const,
+	/** The library search's note: searchable here, switched on, how much is indexed. */
+	coverage: ["text-index", "coverage"] as const,
+};
+
 export const syncKeys = {
 	all: ["sync"] as const,
 	/** Book ids the server holds content for, from the local cache the pull maintains. */
@@ -281,6 +319,8 @@ export const syncKeys = {
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,
 	serverSharesConnectors: ["sync", "server-shares-connectors"] as const,
+	serverSharesHighlights: ["sync", "server-shares-highlights"] as const,
+	serverMovesPlaces: ["sync", "server-moves-places"] as const,
 };
 
 export const socialKeys = {
@@ -325,9 +365,15 @@ export const socialKeys = {
 	/** Another user's profile as the viewer may see it; the preview flag is part of the key. */
 	profileView: (userId: string, asFriend: boolean) =>
 		["social", "profile-view", userId, asFriend] as const,
+	/** Prefix of every profile view, for changes that show on profiles. */
+	profileViews: ["social", "profile-view"] as const,
+	/** The user's own highlights shared with friends. */
+	highlightShares: ["social", "highlight-shares"] as const,
 
 	/** The user's buddy reads, active and finished. */
 	buddyReads: ["social", "buddy-reads"] as const,
+	/** Who reads an own book's file (LESE-397.3); under "social", so sign-out drops it. */
+	bookReaders: (bookId: string) => ["social", "book-readers", bookId] as const,
 
 	/** One buddy read with its participants. */
 	buddyRead: (id: string) => ["social", "buddy-read", id] as const,

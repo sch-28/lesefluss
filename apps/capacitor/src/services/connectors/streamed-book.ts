@@ -1,6 +1,7 @@
 import { type ConnectorKind, isSafeStoragePath } from "@lesefluss/core";
 import { type AttachOutcome, addFileToPageBook } from "../book-import/page-book-link";
 import { assertCanStore } from "../book-import/sources/plan-import";
+import { addTextOriginal } from "../book-import/text-original";
 import { bookKeys } from "../db/hooks/query-keys";
 import { getBook, updateBook } from "../db/queries/books";
 import { setPageBookFingerprint } from "../db/queries/page-books";
@@ -8,7 +9,7 @@ import type { Book } from "../db/schema";
 import { platformBackend, releaseOriginal } from "../originals";
 import type { ByteSource } from "../originals/paths";
 import { freeBytes } from "../originals/stream";
-import { pageCountOf } from "../page-books";
+import { isPageBook, pageCountOf } from "../page-books";
 import { queryClient } from "../query-client";
 import { extensionOf } from "./formats";
 import { type PlaceConnection, placeConnectionOf } from "./place-binding";
@@ -49,6 +50,14 @@ export type StoragePlace = { connectorId: string; path: string };
 /** A page book with a place in the user's storage. */
 export const hasStoragePlace = (book: SourcedBook) =>
 	book.positionUnit === "page" && !book.deleted && !!book.sourceConnectorId && !!book.sourcePath;
+
+/**
+ * A book whose own file has a place in the user's storage: a page book reads
+ * its pages there, a text book only keeps its original there.
+ */
+export const hasFilePlace = (book: SourcedBook) =>
+	hasStoragePlace(book) ||
+	(!book.deleted && !book.isCopy && !!book.sourceConnectorId && !!book.sourcePath);
 
 /** A page copy whose origin owner keeps it in their storage, told or withheld by the pull. */
 export const hasCopyPlace = (book: SourcedBook) =>
@@ -276,14 +285,14 @@ export type KeepOfflineOptions = {
  * Keep offline: the whole file from the user's storage, checked against the
  * import limits and the free space before a byte is downloaded, then added
  * to the book like a file picked on the device (its fingerprint must be the
- * book's, or, for a book without one, its pages must be). The download is
- * dropped either way.
+ * book's, or, for a book without one, its pages must be). A text book keeps
+ * it as its original. The download is dropped either way.
  */
 export async function keepBookOffline(
 	book: Book,
 	{ signal, onProgress }: KeepOfflineOptions = {},
 ): Promise<AttachOutcome> {
-	if (!hasStoragePlace(book)) throw sourceError("SOURCE_NOT_FOUND");
+	if (!hasFilePlace(book)) throw sourceError("SOURCE_NOT_FOUND");
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
 	const file = storageFileOf(source, book);
 	// A storage that sends no parts still has its file kept: then its size and the book's format must do.
@@ -312,6 +321,13 @@ export async function keepBookOffline(
 	});
 	try {
 		if (downloaded.size !== total) throw sourceError("SOURCE_BAD_ANSWER");
+		if (!isPageBook(book))
+			return await addTextOriginal(
+				book.id,
+				downloadedPicked(named, downloaded),
+				book.originalFormat ?? extension,
+				signal,
+			);
 		return await addFileToPageBook(book, downloadedPicked(named, downloaded), {
 			signal,
 			onProgress: (pct) => onProgress?.({ received: total, total, copied: pct }),
@@ -324,10 +340,15 @@ export async function keepBookOffline(
 /**
  * Keep offline off: the book forgets its file on this device and reads from
  * the user's storage again. The file itself goes once nothing holds it.
+ * `heldByCloud`: the caller checked Lesefluss cloud holds the file, so a book
+ * without a storage place may forget it too and downloads it when needed.
  */
-export async function stopKeepingOffline(bookId: string): Promise<void> {
+export async function stopKeepingOffline(
+	bookId: string,
+	{ heldByCloud = false }: { heldByCloud?: boolean } = {},
+): Promise<void> {
 	const row = await getBook(bookId);
-	if (!row?.filePath || !hasStoragePlace(row)) return;
+	if (!row?.filePath || row.deleted || !(heldByCloud || hasStoragePlace(row))) return;
 	await updateBook(bookId, { filePath: null, originalSha256: null }, undefined, {
 		isDeviceLocal: true,
 	});

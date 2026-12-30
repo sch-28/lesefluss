@@ -43,7 +43,7 @@ async function shareWithDee(page: Page, button: RegExp) {
 	await page.getByRole("button", { name: "Share collection" }).click();
 	const sheet = page.getByTestId("share-collection-sheet");
 	await expect(sheet.getByTestId("share-collection-what")).toContainText(
-		"No files, no pictures, and no storage links unless you include them below.",
+		"No files and no pictures are sent, and no links to your cloud storage unless you include them below.",
 	);
 	await sheet.getByRole("radio", { name: /Dee/ }).check();
 	return { sheet, send: sheet.getByRole("button", { name: button }) };
@@ -122,7 +122,16 @@ test("a shared ordered collection arrives as a list: own files linked, the rest 
 	await dee.page.setViewportSize({ width: 1280, height: 800 });
 	await shoot(dee.page, "4-friends-copy-1280");
 
-	const again = await shareWithDee(cy.page, /^Send update to Dee$/);
+	// At 390 px the label drops the name, so Cancel, Stop sharing and Send update fit one row.
+	const again = await shareWithDee(cy.page, /^Send update( to Dee)?$/);
+	const footerTops = await Promise.all(
+		[
+			again.sheet.getByRole("button", { name: "Cancel" }),
+			again.sheet.getByRole("button", { name: "Stop sharing" }),
+			again.send,
+		].map(async (b) => (await b.boundingBox())?.y),
+	);
+	expect(new Set(footerTops).size).toBe(1);
 	await again.send.click();
 	await expect(again.sheet).toBeHidden();
 

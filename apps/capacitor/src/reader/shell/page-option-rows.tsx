@@ -5,17 +5,23 @@ import { type PageLayout, setPageLayout, usePageLayout } from "@/services/page-l
 import { usePageOptions, useSyncsWithBook } from "./use-page-options";
 
 const LAYOUT_OPTIONS = [
-	{ value: "single", label: "Single" },
-	{ value: "double", label: "Double" },
-	{ value: "scroll", label: "Scroll" },
-] as const satisfies readonly { value: PageLayout; label: string }[];
+	{ value: "single", label: "Single", note: "One page at a time" },
+	{ value: "double", label: "Double", note: "Two pages when the screen is wide enough" },
+	{ value: "scroll", label: "Scroll", note: "One long strip; Fit is for Single and Double" },
+] as const satisfies readonly { value: PageLayout; label: string; note: string }[];
 
 const DIRECTION_OPTIONS = [
 	{ value: "ltr", label: "Left to right" },
 	{ value: "rtl", label: "Right to left" },
 ] as const satisfies readonly { value: PageDirection; label: string }[];
 
-/** The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device (LESE-263.3). */
+export const directionLabel = (direction: PageDirection) =>
+	DIRECTION_OPTIONS.find((o) => o.value === direction)?.label ?? "";
+
+/**
+ * The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device (LESE-263.3).
+ * Every layout has a note and Fit stays (disabled in Scroll), so the rows below never move.
+ */
 export function LayoutRow({ bookId }: { bookId: string }) {
 	const layout = usePageLayout(bookId);
 	return (
@@ -27,24 +33,21 @@ export function LayoutRow({ bookId }: { bookId: string }) {
 				onValueChange={(next) => setPageLayout(bookId, next)}
 				options={LAYOUT_OPTIONS}
 			/>
-			{layout === "double" && (
-				<span className="text-muted-foreground text-xs">
-					Two pages when the screen is wide enough
-				</span>
-			)}
+			<span className="text-muted-foreground text-xs" data-testid="page-layout-note">
+				{LAYOUT_OPTIONS.find((o) => o.value === layout)?.note}
+			</span>
 		</div>
 	);
 }
 
-/** "Direction", in More page options: kept with the book; a scroll strip reads top to bottom either way. */
+/** "Direction", in More page options (not in Scroll) or Page order: kept with the book. */
 export function DirectionRow({ book }: { book: Book }) {
 	const { options, change } = usePageOptions(book);
-	const isScroll = usePageLayout(book.id) === "scroll";
 	const syncs = useSyncsWithBook();
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="direction">
 			<span className="text-muted-foreground text-xs">
-				Direction · {isScroll ? "for single pages" : syncs ? "syncs with the book" : "this book"}
+				Direction · {syncs ? "syncs with the book" : "this book"}
 			</span>
 			<SegmentedControl<PageDirection>
 				aria-label="Direction"

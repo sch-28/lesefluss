@@ -25,25 +25,25 @@ describe("not-backed-up messages", () => {
 
 	it("names one or two books", () => {
 		expect(notBackedUpMessage([book("Dune")])).toBe(
-			'Not enough cloud storage. Not backed up: "Dune".',
+			'Not enough space in Lesefluss cloud. Not backed up: "Dune".',
 		);
 		expect(notBackedUpMessage([book("Dune"), book("Emma")])).toBe(
-			'Not enough cloud storage. Not backed up: "Dune" and "Emma".',
+			'Not enough space in Lesefluss cloud. Not backed up: "Dune" and "Emma".',
 		);
 	});
 
 	it("counts the rest beyond two", () => {
 		expect(notBackedUpMessage([book("Dune"), book("Emma"), book("Ulysses")])).toBe(
-			'Not enough cloud storage. Not backed up: "Dune", "Emma" and 1 more.',
+			'Not enough space in Lesefluss cloud. Not backed up: "Dune", "Emma" and 1 more.',
 		);
 	});
 
 	it("counts every blocked book after a manual sync", () => {
 		expect(syncedWithBlockedMessage(1)).toBe(
-			"Synced. 1 book isn't backed up: not enough cloud storage.",
+			"Synced. 1 book isn't backed up: not enough space in Lesefluss cloud.",
 		);
 		expect(syncedWithBlockedMessage(3)).toBe(
-			"Synced. 3 books aren't backed up: not enough cloud storage.",
+			"Synced. 3 books aren't backed up: not enough space in Lesefluss cloud.",
 		);
 	});
 });

@@ -166,6 +166,23 @@ describe("ordered collection queries", () => {
 		]);
 	});
 
+	it("numbers books that joined together by title, 2 before 10 (LESE-432.11)", async () => {
+		for (const [id, title] of [
+			["aaaaaaaa", "Issue 10"],
+			["bbbbbbbb", "Issue 2"],
+			["cccccccc", "Issue 1"],
+		])
+			insertBook(id, { title });
+		const c = await collections.createCollection("Issues", 1);
+		await collections.addBooksToCollection(c.id, ["aaaaaaaa", "bbbbbbbb", "cccccccc"], 2);
+		await collections.editCollection(c.id, { ordered: true, add: [], remove: [] }, 3);
+		expect((await collections.getCollectionMembers(c.id)).map((m) => m.bookId)).toEqual([
+			"cccccccc",
+			"bbbbbbbb",
+			"aaaaaaaa",
+		]);
+	});
+
 	it("a hand-made ordered collection is not the book's series", async () => {
 		insertBook("aaaaaaaa");
 		const c = await collections.createCollection("Reading order", 1);

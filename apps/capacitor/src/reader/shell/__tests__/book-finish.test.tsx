@@ -175,7 +175,7 @@ describe("reading the end (LESE-327)", () => {
 		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
 	});
 
-	it("a page book in the strip finishes on its last page, a one-page book on open", async () => {
+	it("a page book in the strip finishes on its last page; a one-page book only by Mark as finished (LESE-414.1)", async () => {
 		const { controller, move } = fakeController();
 		rendered = await render(<PageBook controller={controller} pageCount={3} />);
 		await move(1000, "settle");
@@ -190,6 +190,12 @@ describe("reading the end (LESE-327)", () => {
 		const single = fakeController();
 		rendered = await render(<PageBook controller={single.controller} pageCount={1} />);
 		await flush();
+		await single.move(0, "settle");
+		await single.move(0, "settle");
+		await flush();
+		expect(db.markBookFinished).not.toHaveBeenCalled();
+		expect(rendered.text()).toBe("open");
+		await act(async () => finish?.set(true));
 		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
 	});
 

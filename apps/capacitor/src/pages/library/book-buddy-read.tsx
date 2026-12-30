@@ -114,7 +114,7 @@ export function BookBuddyRead({
 export const BUDDY_READ_BLOCKER_TEXT: Record<ShareBlocker, string> = {
 	local_only: "This book is stored on this device only, so friends can't get a copy of it.",
 	quota_full:
-		"Not enough cloud storage, so this book isn't backed up and friends can't get a copy. Delete books that are backed up to make room (Settings > Cloud sync).",
+		"Not enough space in Lesefluss cloud, so this book isn't backed up and friends can't get a copy. Delete books that are backed up to make room (Settings > Lesefluss cloud).",
 	not_synced: "This book hasn't reached the cloud yet. Sync first, then start a buddy read.",
 	series: "Web-serial chapters can't be read together.",
 	checking: "Checking whether this book is in the cloud…",
@@ -153,7 +153,7 @@ export function buddyReadBlockerFor(
 }
 
 export const PAGE_FILE_NOT_SYNCED_NOTE =
-	"This book's file isn't synced, so only friends who have the same file can join. Turn on Sync this file in Book details so friends without it get a copy.";
+	"This book's file isn't synced, so only friends who have the same file can join. Move it to Lesefluss cloud in Book details so friends without it get a copy.";
 
 /**
  * The start sheet's note for a page book whose own file is not synced. A copy's

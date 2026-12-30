@@ -20,6 +20,9 @@ export interface ToastCardContent {
 	duration: number;
 	/** Bumped on every emit, so a toast replaced under the same id restarts its timer. */
 	version: number;
+	themeSafe?: boolean;
+	/** Shows the time left and never pauses while held: the caller's own timer acts when it ends. */
+	countdown?: boolean;
 }
 
 const TICK_MS = 100;
@@ -115,7 +118,8 @@ export function ToastCard({
 	const hold = useRef({ hover: false, press: false, focus: false });
 	const setHold = (key: "hover" | "press" | "focus", on: boolean) => {
 		hold.current[key] = on;
-		pausedRef.current = hold.current.hover || hold.current.press || hold.current.focus;
+		pausedRef.current =
+			!shown.countdown && (hold.current.hover || hold.current.press || hold.current.focus);
 	};
 	const pillRef = useRef<HTMLDivElement>(null);
 
@@ -125,13 +129,14 @@ export function ToastCard({
 		if (!pillRef.current?.contains(document.activeElement)) setHold("focus", false);
 	}, [shown.version]);
 
-	const isUndo = shown.action?.label === "Undo" && Number.isFinite(shown.duration);
+	const showsRing =
+		(shown.countdown || shown.action?.label === "Undo") && Number.isFinite(shown.duration);
 	const style = { "--c": KIND_COLOR[shown.kind] } as CSSProperties;
 
 	return (
 		<div
 			ref={pillRef}
-			className="toast-pill"
+			className={shown.themeSafe ? "toast-pill theme-safe" : "toast-pill"}
 			data-kind={shown.kind}
 			data-testid="toast-card"
 			style={style}
@@ -143,7 +148,7 @@ export function ToastCard({
 			onFocus={() => setHold("focus", true)}
 			onBlur={() => setHold("focus", false)}
 		>
-			{isUndo ? (
+			{showsRing ? (
 				<UndoRing left={left} total={shown.duration} />
 			) : (
 				shown.kind !== "loading" && (

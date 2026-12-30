@@ -3,51 +3,6 @@
  * Simple black, white, and gray palette
  */
 
-/* ── Reader theme variables ── */
-.reader-theme-dark {
-	--reader-bg: var(--background);
-	--reader-text: #e4e4e4;
-	--reader-heading: #f0f0f0;
-	--reader-progress-bg: #333333;
-	--reader-progress-fill: #d0d0d0;
-	--reader-progress-label: #888888;
-}
-
-.reader-theme-light {
-	--reader-bg: var(--background);
-	--reader-text: #111111;
-	--reader-heading: #111111;
-	--reader-progress-bg: #e0e0e0;
-	--reader-progress-fill: #000000;
-	--reader-progress-label: #555555;
-}
-
-/* Colours only: anything that changed metrics would leave page mode's cached
- * layout stale. */
-.reader-theme-high-contrast {
-	--reader-bg: var(--background);
-	--reader-text: #ffffff;
-	--reader-heading: #ffffff;
-	--reader-progress-bg: #4d4d4d;
-	--reader-progress-fill: #ffffff;
-	--reader-progress-label: #c8c8c8;
-}
-
-.reader-theme-sepia {
-	--reader-bg: var(--background);
-	--reader-text: #3a2e1e;
-	--reader-heading: #2d2112;
-	--reader-progress-bg: #a38e5f;
-	--reader-progress-fill: #7a5f3d;
-	--reader-progress-label: #4f3f28;
-}
-
-/* The global `ion-button[fill="outline"]` rule hardcodes black border + black
- * text, which disappears against the dark + sepia reader backgrounds. Theme
- * any outline button rendered inside the reader using the reader-text variable
- * so it stays legible across all three reader themes (which can differ from
- * the app theme). Specificity (0,2,1) beats the global (0,1,1). */
-
 .next-chapter-footer {
 	display: flex;
 	flex-direction: row;
@@ -77,11 +32,6 @@
 	}
 }
 
-/* Modal sheet: make the drag handle + sheet background match the theme.
- * Ionic portals modals to document.body, so the reader-theme-* class sits
- * on the ion-modal element itself - selectors must be ion-modal.reader-theme-*
- * (not .reader-theme-* ion-modal). */
-
 .reader-paragraph {
 	font-size: 1em; /* em = inherits px from VList inline style */
 	line-height: var(--reader-line-height, 1.8);
@@ -90,7 +40,7 @@
 	word-spacing: var(--reader-word-spacing, normal);
 	text-align: var(--reader-text-align, start);
 	hyphens: var(--reader-hyphens, manual);
-	color: var(--reader-text, #111111);
+	color: var(--reading-text);
 	margin: 0 0 var(--reader-paragraph-spacing, 1.1em) 0;
 	white-space: normal;
 	word-break: break-word;
@@ -115,29 +65,11 @@
 	text-underline-offset: 3px;
 }
 
-/* Highlight background colors — 35% opacity reads on both dark and light. */
-.word-highlight-yellow {
-	background: rgba(255, 235, 59, 0.35);
-	border-radius: 2px;
-}
-.word-highlight-blue {
-	background: rgba(100, 181, 246, 0.35);
-	border-radius: 2px;
-}
-.word-highlight-orange {
-	background: rgba(255, 183, 77, 0.35);
-	border-radius: 2px;
-}
-.word-highlight-pink {
-	background: rgba(240, 98, 146, 0.35);
-	border-radius: 2px;
-}
-
 /* External hyperlinks in reader content. --primary is theme-aware (dark/sepia/
    light). Hover/focus only meaningful with a pointer/keyboard, so scope them to
    (hover: hover) to skip touch. */
 .reader-paragraph span.word-link {
-	color: var(--primary, #c94b2a);
+	color: var(--primary);
 	text-decoration: underline;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 2px;
@@ -160,7 +92,7 @@
 /* Chapter headings detected from # prefixes */
 .reader-heading {
 	font-weight: 700;
-	color: var(--reader-heading, #111111);
+	color: var(--reading-heading);
 	margin: 1.6em 0 0.4em 0;
 	line-height: 1.3;
 	letter-spacing: var(--reader-letter-spacing, normal);
@@ -171,17 +103,20 @@
 	break-inside: avoid;
 }
 
-/* A white image background is invisible on the light page. On sepia, multiply
+/* A white image background is invisible on the light page. On sepia and the other tinted light themes, multiply
  * lets the page colour show through white pixels; drawings and photos both
  * survive it. On dark, only line art is inverted: white becomes black, which
  * screen then dissolves into the page, leaving light strokes. A photo would
  * come out as a negative, so it keeps its white box instead. */
-.reader-theme-sepia .lf-image {
+.theme-sepia .lf-image,
+.theme-ivory .lf-image,
+.theme-solarized-light .lf-image,
+.theme-polar-day .lf-image {
 	mix-blend-mode: multiply;
 }
 
-.reader-theme-dark .lf-image--line-art,
-.reader-theme-high-contrast .lf-image--line-art {
+.dark .lf-image--line-art,
+.high-contrast .lf-image--line-art {
 	filter: invert(1);
 	mix-blend-mode: screen;
 }
@@ -196,9 +131,9 @@
 	max-width: 70vw;
 	padding: 6px 12px;
 	border-radius: 10px;
-	border: 1px solid var(--reader-progress-bg, #e0e0e0);
-	background: var(--reader-bg, #ffffff);
-	color: var(--reader-text, #111111);
+	border: 1px solid var(--progress-track);
+	background: var(--background);
+	color: var(--reading-text);
 	font-size: 0.8rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
 	font-variant-numeric: tabular-nums;
 	box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
@@ -228,8 +163,8 @@
 	flex-direction: column;
 	align-items: center;
 	gap: 6px;
-	background: var(--reader-bg, #ffffff);
-	border-top: 1px solid var(--reader-progress-bg, #e0e0e0);
+	background: var(--background);
+	border-top: 1px solid var(--progress-track);
 	touch-action: none;
 	cursor: pointer;
 }
@@ -241,7 +176,7 @@
 	left: 0;
 	right: 0;
 	height: var(--safe-bottom);
-	background: var(--reader-bg, #ffffff);
+	background: var(--background);
 	pointer-events: none;
 }
 
@@ -310,12 +245,23 @@
  * covers the last lines and moves nothing. */
 .reader-nav-room {
 	--reader-status-h: 1.25rem;
-	padding-bottom: calc(3px + var(--safe-bottom));
+	--reader-status-room: 0px;
+	--reader-ambience-room: 0px;
+	padding-bottom: calc(
+		3px +
+		var(--safe-bottom) +
+		var(--reader-status-room) +
+		var(--reader-ambience-room)
+	);
+}
+
+.reader-nav-room:has(.reader-ambience-room) {
+	--reader-ambience-room: 2.25rem;
 }
 
 /* The status line's own room: the text ends above it, so its values move no line. */
 .reader-nav-room:has(.reader-status-room) {
-	padding-bottom: calc(3px + var(--safe-bottom) + var(--reader-status-h));
+	--reader-status-room: var(--reader-status-h);
 }
 
 /* In the flow (several columns, where the bar cannot rest) the line takes its own row above the bar. */
@@ -335,6 +281,26 @@
 	bottom: calc(3px + var(--safe-bottom));
 }
 
+.reader-ambience-room {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	height: 2.25rem;
+	padding-inline: 12px;
+	pointer-events: none;
+}
+
+.reader-ambience-room > * {
+	pointer-events: auto;
+}
+
+.reader-nav-room .reader-ambience-room {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(3px + var(--safe-bottom) + var(--reader-status-room));
+}
+
 .reader-status-line {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -342,7 +308,7 @@
 	gap: 12px;
 	height: 100%;
 	line-height: var(--reader-status-h, 1.25rem);
-	color: var(--reader-progress-label, #555555);
+	color: var(--reading-muted);
 	user-select: none;
 	font-variant-numeric: tabular-nums;
 }
@@ -417,7 +383,7 @@
 /* A 40% grey line all but vanishes on e-ink and in high contrast. */
 html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	.reader-progress-fill-track,
-.reader-theme-high-contrast
+.high-contrast
 	:is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	.reader-progress-fill-track {
 	opacity: 1;
@@ -426,14 +392,14 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 .reader-progress-fill-track {
 	width: 100%;
 	height: 4px;
-	background: var(--reader-progress-bg, #e0e0e0);
+	background: var(--progress-track);
 	border-radius: 2px;
 	overflow: hidden;
 }
 
 .reader-progress-fill {
 	height: 4px;
-	background: var(--reader-progress-fill, #000000);
+	background: var(--progress-fill);
 	border-radius: 2px;
 	transition: width 0.1s linear;
 }
@@ -445,7 +411,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	gap: 1px;
 	max-width: 100%;
 	font-size: 0.78rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
-	color: var(--reader-progress-label, #555555);
+	color: var(--reading-muted);
 	text-align: center;
 	user-select: none;
 }
@@ -532,7 +498,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	user-select: none;
 	-webkit-user-select: none;
 	touch-action: manipulation;
-	background: var(--reader-bg);
+	background: var(--background);
 	overflow: hidden;
 	/* Reserve scrollbar gutter always so paused-mode (overflow-y: auto)
 	 * doesn't narrow the inner width — keeps focal X consistent between
@@ -611,7 +577,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	top: calc(50% - var(--rsvp-band-space) / 4);
 	font-family: var(--rsvp-focal-font);
 	font-weight: 700;
-	color: var(--reader-text);
+	color: var(--reading-text);
 	letter-spacing: 0.02em;
 	width: max-content;
 }
@@ -631,10 +597,11 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 
 .rsvp-before,
 .rsvp-after {
-	color: var(--reader-text);
+	color: var(--reading-text);
 }
 
 .rsvp-focal {
+	/* ui-rules-allow: raw-colour -- the user's focal letter colour, red by default */
 	color: var(--rsvp-focal-color, #ff0000);
 }
 
@@ -645,7 +612,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	text-underline-offset: 3px;
 }
 .rsvp-context-link {
-	color: var(--primary, #c94b2a);
+	color: var(--primary);
 }
 .rsvp-context-link-text {
 	text-decoration: underline;
@@ -657,6 +624,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	top: calc(50% - 2.2rem);
 	height: 0.6rem;
 	width: 2px;
+	/* ui-rules-allow: raw-colour -- the user's focal letter colour, red by default */
 	background: color-mix(in srgb, var(--rsvp-focal-color, #ff0000) 55%, transparent);
 	pointer-events: none;
 	transform: translateX(-50%);
@@ -683,7 +651,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	left: 50%;
 	transform: translateX(-50%);
 	font-size: 0.85rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
-	color: var(--reader-progress-label, #888888);
+	color: var(--reading-muted);
 	opacity: 0.7;
 	white-space: nowrap;
 }
@@ -695,11 +663,11 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	align-items: center;
 	gap: 4px;
 	padding: 8px;
-	background: var(--reader-bg);
-	border: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
+	background: var(--background);
+	border: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
 	border-radius: 20px;
 	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
-	color: var(--reader-text);
+	color: var(--reading-text);
 	z-index: 10;
 }
 
@@ -715,8 +683,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	height: 44px;
 	border-radius: 50%;
 	border: none;
-	background: var(--reader-text);
-	color: var(--reader-bg);
+	background: var(--reading-text);
+	color: var(--background);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -739,7 +707,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	align-items: center;
 	gap: 6px;
 	padding-top: 4px;
-	border-top: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
+	border-top: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
 	width: 100%;
 	justify-content: center;
 }
@@ -758,12 +726,21 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	font-weight: 600;
 	min-width: 3ch;
 	text-align: center;
-	color: var(--reader-text);
+}
+
+.auto-scroll-controls {
+	width: max-content;
+}
+
+.auto-scroll-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 }
 
 .rsvp-wpm-label {
 	font-size: 0.75rem;
-	color: var(--reader-progress-label, #888);
+	color: var(--reading-muted);
 	text-transform: lowercase;
 }
 
@@ -778,13 +755,26 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	align-items: center;
 	gap: 4px;
 	padding: 8px 12px;
+	/* From left: 50% it would shrink into half the screen. */
+	width: max-content;
 	max-width: calc(100% - 32px);
-	background: var(--reader-bg);
-	border: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
+	background: var(--background);
+	border: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
 	border-radius: 20px;
 	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
-	color: var(--reader-text);
+	color: var(--reading-text);
 	z-index: 10;
+}
+
+/* 44px between the 2rem buttons' centres, so no touch area covers its neighbour's; large text needs less. */
+.read-aloud-controls .rsvp-controls-row {
+	gap: max(0px, calc(44px - 2rem));
+}
+
+/* Buttons grown past a touch target would push a running timer's row out of the card on a 320px phone. */
+.read-aloud-controls .rsvp-controls-row > button:not(:first-child) {
+	max-width: 44px;
+	margin: 0;
 }
 
 .read-aloud-detached {
@@ -794,9 +784,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	padding: 0 0 4px;
 	min-width: 0;
 	border: 0;
-	border-bottom: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
+	border-bottom: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
 	font-size: 0.85rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
-	white-space: nowrap;
 }
 
 /* Its box is the reader's nav, so it sits on the bar's top edge, resting or shown. */
@@ -817,13 +806,13 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 }
 
 ::highlight(tts-word) {
-	background-color: color-mix(in srgb, var(--reader-text) 32%, transparent);
-	color: var(--reader-text);
+	background-color: color-mix(in srgb, var(--reading-text) 32%, transparent);
+	color: var(--reading-text);
 }
 
 /* The fill is faint against black; the underline marks the word on its own. */
-.reader-theme-high-contrast ::highlight(tts-word) {
-	text-decoration: underline 2px #ffd60a;
+.high-contrast ::highlight(tts-word) {
+	text-decoration: underline 2px var(--primary);
 }
 
 /* ── RSVP speed chip (visible while playing) ── */
@@ -836,8 +825,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	font-weight: 500;
 	padding: 3px 8px;
 	border-radius: 999px;
-	background: var(--reader-progress-track, rgba(128, 128, 128, 0.18));
-	color: var(--reader-progress-label, #888);
+	background: color-mix(in srgb, var(--neutral-tint) 18%, transparent);
+	color: var(--reading-muted);
 	letter-spacing: 0.02em;
 	opacity: 0.7;
 	pointer-events: none;
@@ -847,7 +836,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 }
 
 .rsvp-speed-chip--ramping {
-	color: var(--reader-text);
+	color: var(--reading-text);
 	opacity: 1;
 }
 
@@ -866,7 +855,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	font-size: 1.1rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
 	line-height: 1.4;
 	letter-spacing: normal;
-	color: var(--reader-progress-label, #888);
+	color: var(--reading-muted);
 	opacity: 0.9;
 	text-align: var(--reader-text-align, left);
 	hyphens: var(--reader-hyphens, manual);
@@ -929,8 +918,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 
 .rsvp-context-word:hover,
 .rsvp-context-word:active {
-	background: var(--reader-progress-track, rgba(128, 128, 128, 0.2));
-	color: var(--reader-text);
+	background: color-mix(in srgb, var(--neutral-tint) 20%, transparent);
+	color: var(--reading-text);
 }
 
 /* ── RSVP band (paused): the control card on the progress bar, the side buttons beside it ──
@@ -999,9 +988,9 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	white-space: nowrap;
 	gap: 6px;
 	border-radius: 22px;
-	background: var(--reader-bg);
-	border: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
-	color: var(--reader-text);
+	background: var(--background);
+	border: 1px solid color-mix(in srgb, var(--neutral-tint) 25%, transparent);
+	color: var(--reading-text);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1018,7 +1007,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 .rsvp-settings-button:active,
 .rsvp-voice-button:active,
 .rsvp-sleep-button:active {
-	background: var(--reader-progress-track, rgba(128, 128, 128, 0.2));
+	background: color-mix(in srgb, var(--neutral-tint) 20%, transparent);
 }
 
 /* Positions come from ReadingRuler as transforms only, so moving it never
@@ -1045,16 +1034,16 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 }
 .reading-ruler-dim {
 	height: 100%;
-	background: color-mix(in srgb, var(--reader-bg) 55%, transparent);
+	background: color-mix(in srgb, var(--background) 55%, transparent);
 }
 .reading-ruler-band {
 	border-radius: 4px;
-	background: color-mix(in srgb, var(--reader-text) 6%, transparent);
-	outline: 1px solid color-mix(in srgb, var(--reader-text) 25%, transparent);
+	background: color-mix(in srgb, var(--reading-text) 6%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--reading-text) 25%, transparent);
 }
-.reader-theme-high-contrast .reading-ruler-band {
+.high-contrast .reading-ruler-band {
 	background: none;
-	outline: 2px solid #ffd60a;
+	outline: 2px solid var(--primary);
 }
 /* A grey wash ghosts on e-ink, and moving it repaints the panel: outline only. */
 html.eink .reading-ruler-dim {
@@ -1062,7 +1051,7 @@ html.eink .reading-ruler-dim {
 }
 html.eink .reading-ruler-band {
 	background: none;
-	outline: 2px solid #000000;
+	outline: 2px solid var(--foreground);
 }
 
 /* Neutral, so a selection never reads as one of the highlight colours. Skipped on
@@ -1096,7 +1085,7 @@ html.eink .reading-ruler-band {
 	line-height: 1;
 	font-weight: 700;
 	letter-spacing: normal;
-	color: #fff;
+	color: #fff; /* ui-rules-allow: raw-colour -- white initials on the user's glossary colour */
 	/* Outline via 4-direction text-shadow only — `-webkit-text-stroke` paints
 	 * half the stroke INSIDE the glyph, which made thin letters like "T" look
 	 * thickened and double-bordered. text-shadow draws strictly outside. */
@@ -1123,7 +1112,7 @@ html.eink .reading-ruler-band {
 	align-items: center;
 	justify-content: center;
 	border-radius: 50%;
-	color: #fff;
+	color: #fff; /* ui-rules-allow: raw-colour -- white initials on the user's glossary colour */
 	font-weight: 600;
 	flex-shrink: 0;
 	user-select: none;
@@ -1137,32 +1126,15 @@ html.eink .reading-ruler-band {
 }
 
 /* High contrast cues: drawn as shadows and decorations, which never move text.
- * The highlight fills are faint against black, so each also gets an underline
- * in its own colour. */
-.reader-theme-high-contrast .word-highlight-yellow {
-	box-shadow: inset 0 -2px 0 #ffeb3b;
-}
-.reader-theme-high-contrast .word-highlight-blue {
-	box-shadow: inset 0 -2px 0 #64b5f6;
-}
-.reader-theme-high-contrast .word-highlight-orange {
-	box-shadow: inset 0 -2px 0 #ffb74d;
-}
-.reader-theme-high-contrast .word-highlight-pink {
-	box-shadow: inset 0 -2px 0 #f06292;
-}
-.reader-theme-high-contrast .reader-paragraph span.word-link {
-	color: #b3e5ff;
-}
-/* Dotted, so it never reads as the spoken word's solid yellow underline. */
-.reader-theme-high-contrast .reader-paragraph span.word-active {
+ * Dotted, so it never reads as the spoken word's solid yellow underline. */
+.high-contrast .reader-paragraph span.word-active {
 	text-decoration-style: dotted;
-	text-decoration-color: #ffffff;
+	text-decoration-color: var(--foreground);
 }
 
 /* A dark entry colour would vanish on black. */
-.reader-theme-high-contrast .glossary-inline-avatar {
-	box-shadow: 0 0 0 1px #ffffff;
+.high-contrast .glossary-inline-avatar {
+	box-shadow: 0 0 0 1px var(--foreground);
 }
 
 /* ─── Selection toolbar ──────────────────────────────────────────────────── */
@@ -1309,7 +1281,7 @@ html.eink .reading-ruler-band {
 	height: 20px;
 	border-radius: 50%;
 	background: var(--primary);
-	border: 2px solid white;
+	border: 2px solid white; /* ui-rules-allow: raw-colour -- the platform handle's white ring */
 	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 	margin: 0 auto;
 }
@@ -1320,13 +1292,13 @@ html.eink .reading-ruler-band {
 	width: 100%;
 	margin: 0 0 1rem;
 	padding: 0;
-	background: var(--reader-bg, #000);
+	background: var(--background);
 	border: 1px solid var(--border);
 	border-radius: 10px;
 	overflow: hidden;
 	cursor: pointer;
 	text-align: left;
-	color: var(--reader-text, #fff);
+	color: var(--reading-text);
 	-webkit-tap-highlight-color: transparent;
 }
 
@@ -1357,7 +1329,7 @@ html.eink .reading-ruler-band {
 	font-family: var(--rsvp-focal-font);
 	font-weight: 700;
 	font-size: 1.6rem; /* ui-rules-allow: font-size -- it previews the RSVP reader, which stays as it is */
-	color: var(--reader-text, #fff);
+	color: var(--reading-text);
 	letter-spacing: 0.02em;
 	width: max-content;
 	pointer-events: none;
@@ -1387,7 +1359,12 @@ html.eink .reading-ruler-band {
 .cover-image-shimmer {
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(100deg, #ececec 10%, #f7f7f7 40%, #ececec 70%);
+	background: linear-gradient(
+		100deg,
+		var(--shimmer) 10%,
+		var(--shimmer-shine) 40%,
+		var(--shimmer) 70%
+	);
 	background-size: 200% 100%;
 	animation: cover-shimmer 1.2s ease-in-out infinite;
 	transition: opacity 200ms ease;
@@ -1416,16 +1393,6 @@ html.eink .reading-ruler-band {
 	}
 }
 
-body.dark .cover-image-shimmer {
-	background: linear-gradient(100deg, #242424 10%, #2e2e2e 40%, #242424 70%);
-	background-size: 200% 100%;
-}
-
-body.theme-sepia .cover-image-shimmer {
-	background: linear-gradient(100deg, #b29f6f 10%, #e3d6ba 40%, #b29f6f 70%);
-	background-size: 200% 100%;
-}
-
 /* ── Global: Apple-style overlay scrollbars (web only) ──
    Firefox already auto-hides; this brings Chromium in line:
    transparent track, thin thumb that only appears on hover/scroll. */
@@ -1446,7 +1413,7 @@ body.theme-sepia .cover-image-shimmer {
 }
 *:hover,
 *:focus-within {
-	scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+	scrollbar-color: color-mix(in srgb, var(--neutral-tint) 45%, transparent) transparent;
 }
 @media (pointer: fine) {
 	::-webkit-scrollbar {
@@ -1463,10 +1430,10 @@ body.theme-sepia .cover-image-shimmer {
 	}
 	:hover::-webkit-scrollbar-thumb,
 	:focus-within::-webkit-scrollbar-thumb {
-		background-color: rgba(128, 128, 128, 0.45);
+		background-color: color-mix(in srgb, var(--neutral-tint) 45%, transparent);
 	}
 	::-webkit-scrollbar-thumb:hover {
-		background-color: rgba(128, 128, 128, 0.7);
+		background-color: color-mix(in srgb, var(--neutral-tint) 70%, transparent);
 	}
 }
 
@@ -1500,9 +1467,9 @@ body.theme-sepia .cover-image-shimmer {
 	height: 18px;
 	padding: 0;
 	border-radius: 9999px;
-	border: 2px solid var(--reader-bg, #ffffff);
-	background: var(--reader-progress-label, #555555);
-	color: var(--reader-bg, #ffffff);
+	border: 2px solid var(--background);
+	background: var(--reading-muted);
+	color: var(--background);
 	font-size: 0.6rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
 	font-weight: 600;
 	line-height: 1;
@@ -1517,7 +1484,7 @@ body.theme-sepia .cover-image-shimmer {
 }
 
 .reader-buddy-marker--live {
-	box-shadow: 0 0 0 2px #10b981;
+	box-shadow: 0 0 0 2px var(--presence);
 }
 
 .reader-buddy-dot {
@@ -1527,13 +1494,13 @@ body.theme-sepia .cover-image-shimmer {
 	width: 7px;
 	height: 7px;
 	border-radius: 9999px;
-	border: 1px solid var(--reader-bg, #ffffff);
-	background: var(--reader-progress-label, #555555);
+	border: 1px solid var(--background);
+	background: var(--reading-muted);
 	transition: left 0.7s ease-out;
 }
 
 .reader-buddy-dot--live {
-	background: #10b981;
+	background: var(--presence);
 }
 
 .reader-buddy-live-dot {
@@ -1541,7 +1508,7 @@ body.theme-sepia .cover-image-shimmer {
 	width: 6px;
 	height: 6px;
 	border-radius: 9999px;
-	background: #10b981;
+	background: var(--presence);
 	vertical-align: middle;
 }
 
@@ -1559,9 +1526,9 @@ body.theme-sepia .cover-image-shimmer {
 	max-width: 80vw;
 	padding: 6px 10px;
 	border-radius: 8px;
-	border: 1px solid var(--reader-progress-bg, #e0e0e0);
-	background: var(--reader-bg, #ffffff);
-	color: var(--reader-text, #111111);
+	border: 1px solid var(--progress-track);
+	background: var(--background);
+	color: var(--reading-text);
 	font-size: 0.75rem;
 	white-space: nowrap;
 	box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
@@ -1569,7 +1536,7 @@ body.theme-sepia .cover-image-shimmer {
 }
 
 .reader-buddy-popover-handle {
-	color: var(--reader-progress-label, #555555);
+	color: var(--reading-muted);
 }
 
 .reader-browse-anchor-row {
@@ -1593,7 +1560,7 @@ body.theme-sepia .cover-image-shimmer {
 	width: 2px;
 	height: 10px;
 	border-radius: 1px;
-	background: var(--reader-text, #111111);
+	background: var(--reading-text);
 	pointer-events: none;
 }
 
@@ -1609,7 +1576,7 @@ body.theme-sepia .cover-image-shimmer {
 	width: 2px;
 	height: 10px;
 	border-radius: 1px;
-	background: var(--reader-progress-fill, #000000);
+	background: var(--progress-fill);
 	opacity: 0.6;
 	pointer-events: none;
 }
@@ -1628,10 +1595,10 @@ body.theme-sepia .cover-image-shimmer {
 	display: flex;
 	align-items: center;
 	max-width: calc(100% - 32px);
-	border: 1px solid var(--reader-progress-bg, #e0e0e0);
+	border: 1px solid var(--progress-track);
 	border-radius: 9999px;
-	background: var(--reader-bg, #ffffff);
-	color: var(--reader-text, #111111);
+	background: var(--background);
+	color: var(--reading-text);
 	box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
 	font-size: 0.85rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
 	white-space: nowrap;
@@ -1656,8 +1623,8 @@ body.theme-sepia .cover-image-shimmer {
 	padding: 0 max(16px, (100% - var(--reader-column, 100%)) / 2 + 4px);
 	border: 0;
 	border-bottom: 1px solid var(--border);
-	background: var(--reader-bg);
-	color: var(--reader-text);
+	background: var(--background);
+	color: var(--reading-text);
 	font-size: 0.875rem;
 	white-space: nowrap;
 }
@@ -1676,11 +1643,59 @@ body.theme-sepia .cover-image-shimmer {
 	border-bottom: 0;
 }
 
-/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. */
+/* A phone's strip shows an icon only on the way back to a percent, which would say nothing alone:
+   the label, the step words and a "Page N of M" back button need the room. */
 @media (width < 40rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar) {
+		gap: 4px;
+		padding-inline: 12px;
+	}
+
 	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
 		display: none;
 	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar)
+		.reader-browse-strip-back:not([data-long-place])
+		svg {
+		display: block;
+	}
+
+	.reader-browse-strip:not(.reader-browse-strip--bar) button {
+		padding: 0 8px;
+	}
+}
+
+/* A phone drops the " of M" of "Page N of M", so "Browsing" keeps its room beside the step words. */
+@media (width < 30rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar):has(.reader-browse-strip-step)
+		.reader-browse-strip-place-total {
+		display: none;
+	}
+}
+
+/* Narrower still, the steps beside a "Page N" keep only their chevrons. */
+@media (width < 24.25rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar):has([data-long-place]) {
+		padding-inline: 8px;
+	}
+
+	.reader-browse-strip:has([data-long-place]) .reader-browse-strip-step-label {
+		display: none;
+	}
+
+	.reader-browse-strip:has([data-long-place]) .reader-browse-strip-step svg {
+		display: block;
+	}
+}
+
+.reader-browse-strip button.reader-browse-strip-step > span {
+	gap: 4px;
+}
+
+.reader-browse-strip button[aria-disabled="true"] {
+	opacity: 0.4;
+	cursor: default;
 }
 
 .reader-browse-strip-label {
@@ -1722,6 +1737,20 @@ body.theme-sepia .cover-image-shimmer {
 	content: "";
 	position: absolute;
 	inset: -4px 0;
+}
+
+@media (hover: hover) {
+	.reader-browse-strip button:not([aria-disabled="true"], .reader-browse-strip-primary):hover {
+		background: var(--muted);
+	}
+
+	.reader-browse-strip button.reader-browse-strip-primary:hover {
+		opacity: 0.9;
+	}
+
+	.selection-toolbar-action:hover {
+		background: var(--muted);
+	}
 }
 
 .reader-browse-strip button > span {
@@ -1769,13 +1798,14 @@ body.theme-sepia .cover-image-shimmer {
 .read-aloud-detached svg {
 	width: 16px;
 	height: 16px;
+	flex-shrink: 0;
 }
 
 .reader-browse-bar-divider {
 	width: 1px;
 	align-self: stretch;
 	margin: 8px 0;
-	background: var(--reader-progress-bg, #e0e0e0);
+	background: var(--progress-track);
 }
 
 .reader-discussion-ticks {
@@ -1793,7 +1823,7 @@ body.theme-sepia .cover-image-shimmer {
 	padding: 0;
 	border: 0;
 	border-radius: 9999px;
-	background: var(--reader-progress-fill, #000000);
+	background: var(--progress-fill);
 	opacity: 0.7;
 	cursor: pointer;
 }
@@ -1824,10 +1854,10 @@ body.theme-sepia .cover-image-shimmer {
 	align-items: center;
 	margin-left: 0.4em;
 	padding: 0 0.3em;
-	border: 1px solid var(--reader-progress-bg, #e0e0e0);
+	border: 1px solid var(--progress-track);
 	border-radius: 9999px;
 	background: transparent;
-	color: var(--reader-progress-label, #555555);
+	color: var(--reading-muted);
 	font-size: 0.7em;
 	line-height: 1.4;
 	/* UI inside the text: the reader's spacing settings are for the prose. */
@@ -1916,7 +1946,7 @@ body.theme-sepia .cover-image-shimmer {
 }
 
 .reader-goal-ring-track {
-	stroke: var(--reader-progress-bg, #e0e0e0);
+	stroke: var(--goal-track);
 }
 
 .reader-goal-ring {
@@ -1927,7 +1957,7 @@ body.theme-sepia .cover-image-shimmer {
 }
 
 .rsvp-speed-chip--flash {
-	color: var(--reader-text);
+	color: var(--reading-text);
 	opacity: 1;
 	transform: scale(1.15);
 	transition:

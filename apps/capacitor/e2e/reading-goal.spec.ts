@@ -27,7 +27,11 @@ async function openBookPage(page: Page): Promise<void> {
 }
 
 test("a goal set on the book page shows in the reader and is met by reading", async ({ page }) => {
-	await page.clock.install();
+	// Noon today: the 70 s fast-forward below must not cross midnight, where today's target
+	// starts over from the position the reader moved back to.
+	const noon = new Date();
+	noon.setHours(12, 0, 0, 0);
+	await page.clock.install({ time: noon });
 	await seedFixture(page, goalFixture(), "goal.epub");
 	await openBookFromLibrary(page, TITLE);
 	await reader.expectLoaded(page);

@@ -5,7 +5,13 @@ import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
 import { copyBlobBytes } from "~/lib/blobs/access";
 import { revisionMapsBetween } from "./book-revisions";
-import { contentQuotaBytes, contentUsage, lockContentQuota, markupBytesOf } from "./content-quota";
+import {
+	contentQuotaBytes,
+	contentUsage,
+	lockContentQuota,
+	markupBytesOf,
+	usageMakingRoom,
+} from "./content-quota";
 import { isSharingSuspended } from "./moderation/restrictions";
 import { isOriginTakenDown } from "./moderation/takedown";
 import { remapStoredAnchors } from "./revision-remap";
@@ -38,11 +44,13 @@ export async function catchUpCopies(
 	await lockContentQuota(tx, userId);
 	// Read again under the lock: a push may have replaced a copy's text meanwhile.
 	const behind = await copiesBehind(tx, userId, revisionsCapable);
-	let room = contentQuotaBytes() - (await contentUsage(tx, userId));
+	const quota = contentQuotaBytes();
+	let room = quota - (await contentUsage(tx, userId));
 	for (const copy of behind) {
 		const addedBytes =
 			Number(copy.addedBytes) +
 			(await copyBlobBytes(tx, copy.originUserId, copy.originBookId, userId));
+		if (addedBytes > room) room = quota - (await usageMakingRoom(tx, userId, addedBytes, quota));
 		if (addedBytes > room) continue;
 		try {
 			if (await tx.transaction((sp) => catchUpCopy(sp, userId, copy))) room -= addedBytes;

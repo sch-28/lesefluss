@@ -3,7 +3,7 @@ import type { PageMap } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { planSpreads, spreadPlan } from "../pages/layout/spread-plan";
 import { stripGeometry } from "../pages/strip-geometry";
-import { createStripHandle } from "../pages/strip-handle";
+import { createHeldStrip } from "../pages/strip-hold";
 import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
@@ -78,7 +78,7 @@ function openStrip(
 	const viewport = viewportOf();
 	const geometry = stripGeometry(HEIGHTS);
 	view.mount(
-		createStripHandle(
+		createHeldStrip(
 			viewport,
 			() => geometry,
 			() => false,
@@ -226,14 +226,23 @@ describe("a text PDF's pages in Scroll, on the book's words (LESE-352)", () => {
 		expect(at.saves).toEqual([{ word: 300, source: "browse" }]);
 	});
 
-	it("a jump onto an unlinked page scrolls there and saves no word for it", () => {
+	it("a jump onto an unlinked page browses there, keeping neither a word nor the page; Back returns", () => {
 		const at = controllerAt(50);
-		const { view, viewport, last } = openStrip(at);
+		const onLocal = vi.fn();
+		const { view, viewport, last } = openStrip(at, { onLocal });
 		view.jumpTo(3);
 		expect(viewport.scrollTop).toBe(3000);
 		expect(last()).toEqual({ page: 3, position: 50, isLinked: false, kept: null });
+		expect(at.controller.browseAnchor()?.word, "a search hit or highlight jump is a browse").toBe(
+			50,
+		);
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
 		expect(at.saves).toEqual([]);
-		expect(at.controller.word()).toBe(50);
+		expect(onLocal).not.toHaveBeenCalledWith(expect.objectContaining({ page: 3 }));
+		at.controller.back();
+		expect(viewport.scrollTop).toBe(500);
+		expect(at.saves).toEqual([]);
 	});
 });
 

@@ -24,8 +24,10 @@ const appearance = vi.hoisted(() => ({
 	values: {} as Record<string, unknown>,
 	calls: [] as [string, unknown][],
 }));
-vi.mock("@/hooks/use-appearance-settings", () => ({
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	PAGE_TURN_REDUCE_MOTION_HINT: "",
+	FONT_FAMILIES: [],
+	hyphenates: (await importOriginal<typeof import("@/hooks/use-appearance-settings")>()).hyphenates,
 	useAppearanceSettings: () =>
 		new Proxy(
 			{},
@@ -34,6 +36,7 @@ vi.mock("@/hooks/use-appearance-settings", () => ({
 					const name = String(key);
 					if (/^(set|adjust)/.test(name))
 						return (value: unknown) => appearance.calls.push([name, value]);
+					if (name === "fontChoices") return [];
 					return name in appearance.values ? appearance.values[name] : 1;
 				},
 			},
@@ -103,5 +106,38 @@ describe("Settings > Reader > Layout (LESE-296)", () => {
 		appearance.values = { paginationStyle: "scroll", columns: "auto", textWidth: "medium" };
 		view = await render(<ReaderSettings />);
 		expect(view.text()).toContain("Columns are for the page layout");
+	});
+});
+
+describe("Settings > Reader > Text size (LESE-416.3)", () => {
+	it("shows the bare size, as Aa does, without a px unit", async () => {
+		appearance.values = { fontSize: 23 };
+		view = await render(<ReaderSettings />);
+		expect(view.text()).toContain("23");
+		expect(view.text()).not.toContain("23px");
+		expect(view.text()).not.toContain("23 px");
+	});
+});
+
+describe("Settings > Reader > Hyphenate (LESE-291)", () => {
+	const hyphenSwitch = () => {
+		const el = view?.container.querySelector<HTMLElement>("#reader-hyphenation");
+		if (!el) throw new Error("no Hyphenate switch");
+		return el;
+	};
+
+	it("shows justified text hyphenated until the switch is set, and writes the switch alone", async () => {
+		appearance.values = { textAlign: "justify", hyphenation: null };
+		view = await render(<ReaderSettings />);
+		expect(view.text()).toContain("Hyphenate");
+		expect(hyphenSwitch().getAttribute("aria-checked")).toBe("true");
+		await click(hyphenSwitch());
+		expect(appearance.calls).toEqual([["setHyphenation", false]]);
+	});
+
+	it("keeps an explicit choice whatever the alignment", async () => {
+		appearance.values = { textAlign: "left", hyphenation: true };
+		view = await render(<ReaderSettings />);
+		expect(hyphenSwitch().getAttribute("aria-checked")).toBe("true");
 	});
 });

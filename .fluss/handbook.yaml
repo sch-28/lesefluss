@@ -1,4 +1,25 @@
 solutions:
+  pdf:
+    status: deviation
+    title: On the device, with pdf-lib and fontkit, loaded on export only
+    body: |-
+      The app writes PDFs on the device, never on the server: Export with drawings (LESE-297.5)
+      loads the reader's own PDF or comic with `@cantoo/pdf-lib` and draws the page marks into
+      it as PDF operators (vector, not a picture of the page). Both libraries and
+      `@pdf-lib/fontkit` are imported only when an export runs, as their own chunks, so the app
+      never loads them otherwise.
+      - Marks are drawn in pdf.js's view at scale 1 (CropBox within MediaBox, /Rotate applied),
+        the space the reader stores them in; one matrix per /Rotate maps it to PDF space.
+      - Text is embedded as a subset font, so it reads and copies. Latin, Greek and Cyrillic use
+        the Liberation Sans that ships with pdf.js; other scripts download a pinned Noto Sans
+        face from one path (`EXPORT_FONT_SOURCE`, in both CSPs), checked against its SHA-256
+        and kept in Cache Storage.
+      - The original stays untouched; an encrypted PDF is refused, and an original over 100 MB
+        is refused before it is read, with a message each.
+    codePaths:
+      - apps/capacitor/src/services/export/drawings/
+      - packages/core/src/export-fonts.ts
+    decisionTicket: LESE-297
   ui_rules:
     status: addition
     title: Lesefluss main tasks, placement, loading and themes
@@ -26,8 +47,13 @@ solutions:
 
       **Placement**
       - Every setting lives on a Settings sub-page with an icon, never loose in the Settings root.
-      - Appearance is reached from the reader header (Aa), not from the ⋮ menu; the ⋮ menu holds
-        rare reading actions only.
+      - A header holds the screen's actions in one order of importance. On a narrow row the least
+        important ones fold into the ⋯ menu, in the same order, and none is in both places. The most
+        important action (the reader's Aa) never folds, and something that runs without controls of
+        its own on the screen (ambient sound) keeps its icon in the header at every width.
+      - A ⋯ menu shows its items in groups with a rule between them, the same on touch and with a
+        mouse: folded header actions, what the screen does, what it is about, managing it. A group
+        without items has no rule.
       - Destructive actions (Delete, Reset progress, Delete all sessions) sit in a separate danger
         group, never last in a reading menu or a list.
       - The default Library card shows title, author and progress (percent, or Finished); series,
@@ -67,7 +93,8 @@ solutions:
       - One presentation (page or dialog) per create kind: collection, series and smart shelf are
         created the same way.
       - A page's create action uses one button variant across pages.
-      - A "New X" screen offers no toggle that turns it into another kind.
+      - A "New X" screen offers no toggle that turns it into another kind; the exception is
+        the "As series" switch on New collection.
 
       **Desktop sidebar** (LESE-369, LESE-373)
       - Section headings (Smart shelves, Collections, Series) always show, an empty section's too;
@@ -109,12 +136,22 @@ solutions:
       only when its height matches the loaded height exactly, else a spinner in a box of that
       height. Never merge queries just to avoid a shift: it costs load time and navigation delay.
 
-      **Themes:** dark (default), sepia, light and high contrast (`dark high-contrast`, white on
-      black with yellow accents), plus e-ink mode, which renders light with a grey-safe palette
-      (`apps/capacitor/src/theme/`). Every screen works in all of them. The reader theme is the
-      app theme: picking one in the reader changes the whole app (LESE-190.7). The four themes
-      change colours only, never font size, weight or spacing; e-ink mode may add borders, bold
-      and underline cues. High contrast shows no non-HC accent colours (today rings, avatars,
+      **Themes:** every built-in theme is an entry in `apps/capacitor/src/theme/registry.ts`
+      (light side: light, ivory, solarized light, polar day, sepia; dark side: dark (default),
+      polar night, solarized dark, terminal, high contrast, which is `dark high-contrast`, white
+      on black with yellow accents), its tokens in `variables.css` or `themes.css`; a new theme
+      is a registry entry plus a token block, never a branch in a screen. The user picks one
+      theme for light and one for dark in Settings > Appearance and a mode (Light, Dark, System
+      or Scheduled by set times, on this device only); the reader's Aa switches Light, Dark or
+      System in one tap and offers the shown side's themes, custom ones included. Custom themes
+      are four colours with derived tokens; text below 3:1 only warns, with a 15 s "Keep this
+      theme?" revert that shows its time left. Reset theme to default offers Undo; it and the
+      way to it carry `.theme-safe` while a custom theme too faint to read is on. E-ink
+      mode renders light with a grey-safe palette and disables the theme choice. Every screen
+      works in all of them. The reader theme is the app theme: picking one in the reader
+      changes the whole app (LESE-190.7). Themes change colours only, never font size, weight
+      or spacing; e-ink mode may add borders, bold and underline cues. High contrast shows no
+      non-HC accent colours (today rings, avatars,
       badges keep the yellow palette). Status colours are theme tokens (`success`, `warning`,
       `info`, `heat` for a ramp, `mark` for a search hit) that every theme defines, high contrast
       in its yellow palette and e-ink in black with a non-colour cue; no screen uses a raw
@@ -192,3 +229,28 @@ solutions:
       - apps/capacitor/src/contexts/theme-context.tsx
       - packages/ui/src/
     decisionTicket: LESE-190
+  search:
+    status: deviation
+    title: Local SQLite FTS5 on the device
+    body: |-
+      Lesefluss is local-first: the library, its book text, highlights and notes live in the
+      device's SQLite, and a reader without an account has nothing on the server. So search runs
+      on the device, never as server-side Postgres filtering.
+      - Titles, highlights, bookmarks and glossary are searched with `LIKE ? ESCAPE '\'` over the
+        local tables, the user's `%`, `_` and `\` escaped.
+      - Book text goes through a contentless FTS5 table (`book_text_fts`, `unicode61
+        remove_diacritics 2`) over passages of about 2,000 chars; `book_text_chunks` maps a hit
+        back to its book and its place in UTF-16 units, `search_index_state` records which text
+        each book was indexed at. The FTS table is created at runtime after a probe, never in a
+        migration, because the legacy web store has no FTS5 and migrations run on every store.
+      - The index follows imports, revisions and deletes through nudges from the query layer and
+        a reconciler at start and after each sync pull, in the background, one book at a time,
+        paused while RSVP plays. Page books (PDF, comics) are not indexed.
+      - "Search inside book text" (Settings, Search) turns it off per device and removes the
+        index; where SQLite has no FTS5 the page says book text search is not available there.
+      - The query path (LESE-9.3) must never pass a user's query to MATCH as syntax: each token
+        is quoted as an FTS5 string.
+    codePaths:
+      - apps/capacitor/src/services/search/
+      - apps/capacitor/src/routes/tabs/settings/search.tsx
+    decisionTicket: LESE-9

@@ -2,7 +2,13 @@ import { pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { basicAuth, plainHttpHostOf } from "@lesefluss/core/connectors";
 import { MIN_SECRET_LENGTH } from "../../utils/redact";
-import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
+import {
+	connectorDownload,
+	connectorHashFile,
+	connectorReadBytes,
+	connectorRequest,
+	hashesNatively,
+} from "./connector-http";
 import { CBR_ANDROID_ONLY, canConvertCbr, extensionForMime } from "./formats";
 import { secretsOf } from "./secrets";
 import {
@@ -37,7 +43,22 @@ const NOT_SUBSECTION = new Set([
 	"last",
 ]);
 /** Earlier wins when an entry offers several. */
-const PREFERRED_EXTENSIONS = ["epub", "pdf", "cbz", "cbr", "md", "txt", "html"];
+const PREFERRED_EXTENSIONS = [
+	"epub",
+	"pdf",
+	"fb2",
+	"fbz",
+	"docx",
+	"azw3",
+	"mobi",
+	"azw",
+	"prc",
+	"cbz",
+	"cbr",
+	"md",
+	"txt",
+	"html",
+];
 const ATOM_ACCEPT = "application/atom+xml, application/xml;q=0.9";
 const PSE_NS = "http://vaemendis.net/opds-pse/ns";
 /** Atom threading: a navigation link's `thr:count` is how many entries its feed holds. */
@@ -520,5 +541,25 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 			if (answer.status !== 200 && answer.status !== 206) throw fail(answer.status);
 			return answer;
 		},
+		...(hashesNatively && {
+			async hashFile(href, { total, signal, onBytes }) {
+				let answer: Awaited<ReturnType<typeof connectorHashFile>>;
+				try {
+					answer = await connectorHashFile({
+						url: inCatalog(href),
+						headers,
+						plainHttpHost,
+						connection,
+						total,
+						signal,
+						onBytes,
+					});
+				} catch (err) {
+					throw sourceErrorOf(err);
+				}
+				if (answer.status !== 200 && answer.status !== 206) throw fail(answer.status);
+				return answer;
+			},
+		}),
 	};
 }

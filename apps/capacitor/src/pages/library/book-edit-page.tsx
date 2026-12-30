@@ -21,6 +21,7 @@ import { queryHooks } from "../../services/db/hooks";
 import type { Book } from "../../services/db/schema";
 import { shownFormatOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
+import { BookCoverPicker } from "./book-cover-picker";
 import { BookEditFields } from "./book-edit-fields";
 import {
 	type BookEditValues,
@@ -55,8 +56,9 @@ export function wordCountFact(words: number): string | null {
 const BookEditPage: React.FC<Props> = ({ id }) => {
 	const { data: book, isPending } = queryHooks.useBook(id);
 	const membership = queryHooks.useSeriesMembershipForBook(id);
+	const customCover = queryHooks.useBookCustomCover(id);
 
-	if (isPending || membership.isPending) {
+	if (isPending || membership.isPending || customCover.isPending) {
 		return <p className="p-6 text-center text-muted-foreground text-sm">Loading…</p>;
 	}
 	if (!book) {
@@ -76,6 +78,7 @@ const BookEditPage: React.FC<Props> = ({ id }) => {
 			key={book.id}
 			book={book}
 			membership={membership.data ?? null}
+			savedCover={customCover.data ?? null}
 		/>
 	);
 };
@@ -83,7 +86,8 @@ const BookEditPage: React.FC<Props> = ({ id }) => {
 const EditBookForm: React.FC<{
 	book: Book;
 	membership: SeriesMembership | null;
-}> = ({ book, membership }) => {
+	savedCover: string | null;
+}> = ({ book, membership, savedCover }) => {
 	const router = useRouter();
 	const isWide = useIsWideLayout();
 	const [initial] = useState<BookEditValues>(() => bookToEditValues(book));
@@ -93,6 +97,10 @@ const EditBookForm: React.FC<{
 	const { data: library } = queryHooks.useBooks();
 	const updateBook = queryHooks.useUpdateBook();
 	const saveSeries = queryHooks.useSaveBookSeries();
+	const setCustomCover = queryHooks.useSetBookCustomCover();
+	// Undefined while untouched; null resets to the file's cover.
+	const [pickedCover, setPickedCover] = useState<string | null | undefined>(undefined);
+	const { data: fileCover } = queryHooks.useBookFileCover(book.id);
 	// Same query as the detail page, so its description is usually cached already.
 	const { data: catalogMeta } = useQuery({
 		queryKey: book.catalogId ? catalogKeys.book(book.catalogId) : ["catalog", "book", "noop"],
@@ -107,9 +115,12 @@ const EditBookForm: React.FC<{
 		[catalogMeta],
 	);
 
+	const isCoverDirty = pickedCover !== undefined && pickedCover !== savedCover;
 	const isDirty =
-		isEditDirty(initial, form.values, form.tagDraft) || isSeriesDirty(membership, seriesChoice);
-	const isSaving = updateBook.isPending || saveSeries.isPending;
+		isEditDirty(initial, form.values, form.tagDraft) ||
+		isSeriesDirty(membership, seriesChoice) ||
+		isCoverDirty;
+	const isSaving = updateBook.isPending || saveSeries.isPending || setCustomCover.isPending;
 	// A ref, not state: the save navigates in the same tick it finishes, before
 	// a re-render could tell the blocker the changes are stored.
 	const isLeavingRef = useRef(false);
@@ -143,16 +154,20 @@ const EditBookForm: React.FC<{
 			await updateBook.mutateAsync({ id: book.id, values: editValuesToPatch(values) });
 			const plan = planSeriesChange(membership, seriesChoice);
 			if (plan.remove || plan.add) await saveSeries.mutateAsync({ bookId: book.id, plan });
+			if (isCoverDirty) await setCustomCover.mutateAsync({ id: book.id, image: pickedCover });
 		} catch {
-			// Both mutations toast their own failure; the form stays for a retry.
+			// Each mutation toasts its own failure; the form stays for a retry.
 			return;
 		}
 		isLeavingRef.current = true;
 		leave();
 	};
 
+	const catalogCover = book.catalogId ? getCoverUrl(book.catalogId) : null;
 	const cover =
-		library?.covers.get(book.id) ?? (book.catalogId ? getCoverUrl(book.catalogId) : null);
+		pickedCover === undefined
+			? (library?.covers.get(book.id) ?? catalogCover)
+			: (pickedCover ?? fileCover ?? catalogCover);
 	const facts = [wordCountFact(book.wordCount), `Added ${formatDate(book.addedAt)}`].filter(
 		(f): f is string => f !== null,
 	);
@@ -176,6 +191,14 @@ const EditBookForm: React.FC<{
 				format={shownFormatOf(book)}
 				facts={facts}
 				catalogDescription={catalogDescription}
+				coverControls={
+					<BookCoverPicker
+						hasCover={cover != null}
+						hasCustomCover={(pickedCover === undefined ? savedCover : pickedCover) !== null}
+						hasBookCover={!!(fileCover ?? catalogCover)}
+						onPick={setPickedCover}
+					/>
+				}
 				progress={{
 					wordCount: book.wordCount,
 					wordPosition: book.wordPosition,

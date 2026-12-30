@@ -5,6 +5,9 @@ import { type Rendered, render } from "../../test/render";
 const toastError = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Set<() => void>());
 const abandonBackup = vi.hoisted(() => vi.fn(async () => {}));
+const scheduleSharedCopyLinks = vi.hoisted(() => vi.fn());
+const stopFingerprintQueue = vi.hoisted(() => vi.fn());
+const startFingerprintQueue = vi.hoisted(() => vi.fn(() => stopFingerprintQueue));
 
 vi.mock("@capacitor/app", () => ({
 	App: {
@@ -27,6 +30,8 @@ vi.mock("../../services/social/cache", () => ({
 	invalidateAfterSync: vi.fn(),
 	useIsOnline: () => true,
 }));
+vi.mock("../../services/social/collection-shares", () => ({ scheduleSharedCopyLinks }));
+vi.mock("../../services/connectors/storage-fingerprint-queue", () => ({ startFingerprintQueue }));
 vi.mock("../../services/sync/original-upload", () => ({
 	resumeOriginalUploads: vi.fn(async () => {}),
 }));
@@ -37,7 +42,6 @@ vi.mock("../../services/sync", () => ({
 	finalizeVerifiedAuthLoginHandoff: vi.fn(),
 	fullSync: vi.fn(() => Promise.resolve()),
 	getCloudStorage: vi.fn(),
-	getLastSynced: vi.fn(),
 	getToken: vi.fn(),
 	getUserEmail: vi.fn(),
 	IS_WEB_BUILD: true,
@@ -78,6 +82,9 @@ afterEach(() => {
 	view?.unmount();
 	view = null;
 	toastError.mockClear();
+	scheduleSharedCopyLinks.mockClear();
+	startFingerprintQueue.mockClear();
+	stopFingerprintQueue.mockClear();
 	vi.mocked(adoptSyncIdentity).mockClear();
 	vi.unstubAllGlobals();
 });
@@ -141,5 +148,51 @@ describe("SyncProvider signing out", () => {
 		expect(abandonBackup.mock.invocationCallOrder[0]).toBeLessThan(
 			vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
 		);
+	});
+});
+
+describe("SyncProvider and lists shared with this library (LESE-418)", () => {
+	it("starts fingerprinting and links shared places once signed in, and stops on leaving", async () => {
+		serveSession({ email: "a@b.c" });
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(startFingerprintQueue).toHaveBeenCalledOnce();
+		expect(scheduleSharedCopyLinks).toHaveBeenCalled();
+		view.unmount();
+		view = null;
+		expect(stopFingerprintQueue).toHaveBeenCalledOnce();
+	});
+
+	it("does neither for a web user who is not signed in", async () => {
+		serveSession(null);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(startFingerprintQueue).not.toHaveBeenCalled();
+		expect(scheduleSharedCopyLinks).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider and a sync that fails in the background (LESE-422)", () => {
+	it("hands its error to Settings under Last synced, and drops it after the next good sync", async () => {
+		const { recordSyncFailure, recordSyncSuccess } = await import(
+			"../../services/sync/sync-health"
+		);
+		serveSession({ email: "a@b.c" });
+		let shown: { syncError: string | null; lastSynced: number | null } | undefined;
+		function Grab() {
+			const { syncError, lastSynced } = useSyncContext();
+			shown = { syncError, lastSynced };
+			return null;
+		}
+		view = await render(
+			<SyncProvider>
+				<Grab />
+			</SyncProvider>,
+		);
+		await act(async () => {});
+		await act(async () => recordSyncFailure(new TypeError("Failed to fetch")));
+		expect(shown?.syncError).toBe("Couldn't reach Lesefluss. Try again later.");
+		await act(() => recordSyncSuccess(1_000));
+		expect(shown).toEqual({ syncError: null, lastSynced: 1_000 });
 	});
 });

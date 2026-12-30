@@ -18,6 +18,8 @@ const ACTIVE_MARKER = "opfs-active";
 const BACKUP_DIR = "backups";
 const ORIGINALS_DIR = "originals";
 const BLOBS_DIR = "blobs";
+const DICTIONARIES_DIR = "dictionaries";
+export const MUSIC_DIR = "music";
 
 export function hasOpfsApi(): boolean {
 	return typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function";
@@ -69,6 +71,20 @@ export function originalsDirectory(create: boolean): Promise<FileSystemDirectory
 /** `/lesefluss/blobs`, the book images keyed by sha256; null when absent and `create` is false. */
 export function blobsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
 	return childDirectory(BLOBS_DIR, create);
+}
+
+export function dictionariesDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	return childDirectory(DICTIONARIES_DIR, create);
+}
+
+/** `/lesefluss/music`, the downloaded piano pieces; null when absent and `create` is false. */
+export function musicDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	return childDirectory(MUSIC_DIR, create);
+}
+
+export async function removeMusicDirectory(): Promise<void> {
+	if (!(await musicDirectory(false))) return;
+	await (await rootDir(false))?.removeEntry(MUSIC_DIR, { recursive: true });
 }
 
 export async function hasActiveMarker(): Promise<boolean> {

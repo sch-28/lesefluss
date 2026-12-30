@@ -26,6 +26,7 @@ const {
 	getCurrentlyReading,
 	getDailyReading,
 	getFinishedBooks,
+	getFinishedTitles,
 	getHourHistogram,
 	getMilestones,
 	getPeriodTotals,
@@ -334,6 +335,21 @@ describe("getFinishedBooks", () => {
 		const { books: shelf, total } = await getFinishedBooks();
 		expect(shelf.length).toBe(20);
 		expect(total).toBe(25);
+	});
+});
+
+describe("getFinishedTitles", () => {
+	it("lists works finished in the window newest first, chapters under their series title", async () => {
+		insertSeries("s1", "The Serial");
+		insertBook({ id: "before", title: "Before", finished_at: 500 });
+		insertBook({ id: "a", title: "First", finished_at: 2000 });
+		insertBook({ id: "c1", title: "Chapter 1", series_id: "s1", finished_at: 3000 });
+		insertBook({ id: "c2", title: "Chapter 2", series_id: "s1", finished_at: 4000 });
+		insertBook({ id: "b", title: "Second", finished_at: 5000 });
+		insertBook({ id: "gone", title: "Deleted", finished_at: 6000, deleted: 1 });
+		insertBook({ id: "after", title: "After", finished_at: 9000 });
+		expect(await getFinishedTitles(1000, 9000)).toEqual(["Second", "The Serial", "First"]);
+		expect(await getFinishedTitles(1000, 9000, 2)).toEqual(["Second", "The Serial"]);
 	});
 });
 

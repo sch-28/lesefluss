@@ -1,5 +1,9 @@
 import { Capacitor } from "@capacitor/core";
-import { ANDROID_ONLY_FILE_EXTENSIONS, BOOK_FILE_EXTENSIONS } from "@lesefluss/book-import";
+import {
+	ANDROID_ONLY_FILE_EXTENSIONS,
+	BOOK_FILE_EXTENSIONS,
+	isZippedFb2Name,
+} from "@lesefluss/book-import";
 
 export function extensionOf(name: string): string {
 	return /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? "";
@@ -8,7 +12,11 @@ export function extensionOf(name: string): string {
 /** A file this app reads at all, on some platform: folders show only these. */
 export function isBookFileName(name: string): boolean {
 	const ext = extensionOf(name);
-	return BOOK_FILE_EXTENSIONS.includes(ext) || ANDROID_ONLY_FILE_EXTENSIONS.includes(ext);
+	return (
+		BOOK_FILE_EXTENSIONS.includes(ext) ||
+		ANDROID_ONLY_FILE_EXTENSIONS.includes(ext) ||
+		isZippedFb2Name(name)
+	);
 }
 
 export const CBR_ANDROID_ONLY = "CBR comics import in the Android app only";
@@ -23,7 +31,8 @@ export function platformReason(name: string): string | undefined {
 
 export const canConvertCbr = () => Capacitor.getPlatform() === "android";
 
-// Catalogs name a CBZ or CBR by the generic archive types more often than by the comic ones.
+// Catalogs name a CBZ or CBR by the generic archive types more often than by the comic ones;
+// a zip named "cbz" that holds an FB2 is told apart by its entries at import.
 const EXTENSION_BY_MIME: Record<string, string> = Object.assign(Object.create(null), {
 	"application/epub+zip": "epub",
 	"application/pdf": "pdf",
@@ -38,6 +47,16 @@ const EXTENSION_BY_MIME: Record<string, string> = Object.assign(Object.create(nu
 	"text/markdown": "md",
 	"text/html": "html",
 	"application/xhtml+xml": "html",
+	"application/x-fictionbook+xml": "fb2",
+	"application/x-fictionbook": "fb2",
+	"application/fb2": "fb2",
+	"text/fb2+xml": "fb2",
+	"application/fb2+zip": "fbz",
+	"application/x-zip-compressed-fb2": "fbz",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+	"application/x-mobipocket-ebook": "mobi",
+	"application/vnd.amazon.ebook": "azw",
+	"application/vnd.amazon.mobi8-ebook": "azw3",
 });
 
 /** The file extension a catalog's MIME type stands for, or null for a format this app does not read. */

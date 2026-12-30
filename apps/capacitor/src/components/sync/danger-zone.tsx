@@ -22,7 +22,7 @@ type DangerActionConfig = {
 	subtitle: string;
 	icon: typeof BookmarkIcon;
 	header: string;
-	/** Signed in: the deletion reaches the cloud account and the other devices too. */
+	/** Signed in: the deletion reaches Lesefluss cloud and the other devices too. */
 	syncedMessage: string;
 	localMessage: string;
 	successMessage: string;
@@ -35,7 +35,7 @@ const DANGER_ACTIONS: Record<DangerAction, DangerActionConfig> = {
 		icon: BookmarkIcon,
 		header: "Delete all highlights?",
 		syncedMessage:
-			"Every highlight and note across all books will be permanently removed from this device and from your cloud account.",
+			"Every highlight and note across all books will be permanently removed from this device and from Lesefluss cloud.",
 		localMessage:
 			"Every highlight and note across all books will be permanently removed from this device.",
 		successMessage: "Highlights deleted",
@@ -46,7 +46,7 @@ const DANGER_ACTIONS: Record<DangerAction, DangerActionConfig> = {
 		icon: BookOpen,
 		header: "Delete glossary entries?",
 		syncedMessage:
-			"Every glossary entry (including global ones not tied to a specific book) will be permanently removed from this device and from your cloud account.",
+			"Every glossary entry (including global ones not tied to a specific book) will be permanently removed from this device and from Lesefluss cloud.",
 		localMessage:
 			"Every glossary entry (including global ones not tied to a specific book) will be permanently removed from this device.",
 		successMessage: "Glossary deleted",
@@ -57,7 +57,7 @@ const DANGER_ACTIONS: Record<DangerAction, DangerActionConfig> = {
 		icon: BarChart3,
 		header: "Delete reading stats?",
 		syncedMessage:
-			"Every reading session, reading goal and speed test will be wiped from this device and your cloud account. Other devices drop the goals on their next sync, and the sessions and speed tests too if they sync reading stats, but sessions a device recorded offline and hasn't synced yet still arrive afterwards. Your library, highlights and bookmarks are kept.",
+			"Every reading session, reading goal and speed test will be wiped from this device and from Lesefluss cloud. Other devices drop the goals on their next sync, and the sessions and speed tests too if they sync reading stats, but sessions a device recorded offline and hasn't synced yet still arrive afterwards. Your library, highlights and bookmarks are kept.",
 		localMessage:
 			"Every reading session, reading goal and speed test will be wiped from this device. Your library, highlights and bookmarks are kept.",
 		successMessage: "Reading stats deleted",
@@ -79,7 +79,7 @@ const DANGER_ACTIONS: Record<DangerAction, DangerActionConfig> = {
 		icon: AlertCircle,
 		header: "Delete everything?",
 		syncedMessage:
-			"Wipes your library, highlights, bookmarks, glossary entries, wishlist, and reading stats from this device and from your cloud account. You stay signed in and your settings are kept. This cannot be undone.",
+			"Wipes your library, highlights, bookmarks, glossary entries, wishlist, and reading stats from this device and from Lesefluss cloud. You stay signed in and your settings are kept. This cannot be undone.",
 		localMessage:
 			"Wipes your library, highlights, bookmarks, glossary entries, wishlist, and reading stats from this device. Your settings are kept. This cannot be undone.",
 		successMessage: "All data deleted",
@@ -89,7 +89,7 @@ const DANGER_ACTIONS: Record<DangerAction, DangerActionConfig> = {
 const ACTION_ORDER = ["highlights", "glossary", "stats", "library", "everything"] as const;
 
 /**
- * Bulk deletions. Signed in they sync to the cloud account; signed out they are
+ * Bulk deletions. Signed in they sync to Lesefluss cloud; signed out they are
  * this device's "Delete local data". `children` adds rows below the deletions.
  */
 export function DangerZone({
@@ -133,7 +133,7 @@ export function DangerZone({
 				title={isSynced ? "Danger zone" : "Delete local data"}
 				description={
 					isSynced
-						? "Permanently delete data on this device. Changes sync to your cloud account and other devices on next sync. This cannot be undone."
+						? "Permanently delete data on this device. Changes sync to Lesefluss cloud and your other devices on next sync. This cannot be undone."
 						: "Permanently delete data stored on this device. This cannot be undone."
 				}
 			>

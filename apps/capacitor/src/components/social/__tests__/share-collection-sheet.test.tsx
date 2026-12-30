@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,20 +13,28 @@ const state = vi.hoisted(() => ({
 	hasPlaces: false,
 	storageFrom: undefined as ReadonlySet<string> | undefined,
 	needsRead: false,
-	fingerprints: { kind: "ready" } as
-		| { kind: "ready" }
-		| { kind: "running"; percent: number | null; done: number; count: number }
-		| { kind: "failed"; code: string; bookId: string },
+	prioritise: vi.fn(async (_ids: readonly string[], _options?: { retry?: boolean }) => {}),
+	givenUp: new Map<string, string>(),
+	down: new Set<string>(),
 }));
 
-vi.mock("@/components/connectors/storage-fingerprint-note", async (original) => ({
-	...(await original<typeof import("@/components/connectors/storage-fingerprint-note")>()),
+vi.mock("@/components/connectors/storage-fingerprint-note", () => ({
 	needsStorageFingerprint: () => state.needsRead,
-	useStorageFingerprints: () => ({
-		state: state.fingerprints,
-		shas: new Map(),
-		retry: () => {},
-	}),
+}));
+vi.mock("@/services/connectors/storage-fingerprint-queue", () => ({
+	FINAL_FINGERPRINT_CODES: new Set([
+		"IMPORT_TOO_LARGE",
+		"FINGERPRINT_OTHER_FILE",
+		"SOURCE_NO_RANGES",
+		"SOURCE_NOT_FOUND",
+	]),
+	prioritiseFingerprints: state.prioritise,
+	fingerprintConnectionsDown: () => state.down,
+	fingerprintsGivenUp: async (ids: readonly string[]) =>
+		ids.flatMap((bookId) => {
+			const code = state.givenUp.get(bookId);
+			return code ? [{ bookId, code }] : [];
+		}),
 }));
 
 vi.mock("@lesefluss/ui/drawer", async () => {
@@ -54,8 +63,9 @@ vi.mock("@/services/db/hooks/use-connectors", () => ({
 	connectorHooks: {
 		useConnections: () => ({
 			data: [
-				{ id: "a1b2c3d4", sharedBy: null },
-				{ id: "99887766", sharedBy: "someone" },
+				{ id: "a1b2c3d4", label: "Home NAS", sharedBy: null, connectedHere: true },
+				{ id: "99887766", label: "Anna's Drive", sharedBy: "someone", connectedHere: true },
+				{ id: "55443322", label: "Office", sharedBy: null, connectedHere: false },
 			],
 		}),
 	},
@@ -81,9 +91,6 @@ vi.mock("@/services/social/friends", () => ({
 vi.mock("@/components/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { ShareCollectionSheet } = await import("../share-collection-sheet");
-const { fingerprintFailureText, LONGEST_FINGERPRINT_FAILURE } = await import(
-	"@/components/connectors/storage-fingerprint-note"
-);
 
 const sentToBen = {
 	shareId: "s1",
@@ -131,7 +138,9 @@ describe("sharing a list with a friend", () => {
 		state.hasPlaces = false;
 		state.storageFrom = undefined;
 		state.needsRead = false;
-		state.fingerprints = { kind: "ready" };
+		state.prioritise.mockClear();
+		state.givenUp = new Map();
+		state.down = new Set();
 	});
 	afterEach(() => view?.unmount());
 
@@ -139,14 +148,11 @@ describe("sharing a list with a friend", () => {
 		view = await show();
 		expect(view.container.querySelector('input[type="radio"]')).toBeNull();
 		expect(radio("anna")?.getAttribute("aria-checked")).toBe("false");
-		const rowsBefore = view.container.querySelectorAll("label, button, p").length;
-		expect(stopButton()?.className).toContain("invisible");
+		const rowsBefore = view.container.querySelectorAll("label, p").length;
 		const what = view.container.querySelector('[data-testid="share-collection-what"]')?.textContent;
 		await act(async () => radio("ben")?.click());
 		expect(radio("ben")?.getAttribute("aria-checked")).toBe("true");
-		expect(view.container.querySelectorAll("label, button, p").length).toBe(rowsBefore);
-		expect(stopButton()?.className).not.toContain("invisible");
-		expect(stopButton()?.textContent).toBe("Stop sharing with Ben");
+		expect(view.container.querySelectorAll("label, p").length).toBe(rowsBefore);
 		expect(view.container.querySelector('[data-testid="share-collection-what"]')?.textContent).toBe(
 			what,
 		);
@@ -155,6 +161,30 @@ describe("sharing a list with a friend", () => {
 		);
 		expect(together?.disabled).toBe(true);
 		expect(together?.className).toContain("accent-primary");
+	});
+
+	it("reserves no hidden row: Stop sharing shows beside Cancel only for a friend who has the list, and asks first (LESE-428)", async () => {
+		view = await show();
+		expect(stopButton()).toBeUndefined();
+		expect(view.container.querySelector(".invisible")).toBeNull();
+		expect(
+			view.container.querySelector('[data-testid="share-collection-missing"]')?.className,
+		).toBe("sr-only");
+		await act(async () => radio("anna")?.click());
+		expect(stopButton()).toBeUndefined();
+		await act(async () => radio("ben")?.click());
+		const cancel = view.getButton("Cancel");
+		expect(cancel.nextElementSibling).toBe(stopButton());
+		expect(stopButton()?.textContent).toBe("Stop sharing");
+		// "Stopping…" takes the same width, so the footer buttons stay put while it runs.
+		expect(
+			stopButton()?.querySelector('[data-slot="busy-label"]')?.getAttribute("data-reserve"),
+		).toBe("Stopping…");
+		// Beside Stop sharing the phone label drops the name, so it does not truncate.
+		const update = view.getButton("Send update to Ben");
+		expect(update.querySelector(".max-md\\:hidden")?.textContent).toBe(" to Ben");
+		await act(async () => stopButton()?.click());
+		expect(document.body.textContent).toContain("Stop sharing with Ben?");
 	});
 
 	it("shows the rights box from the start and says what is missing until Share can go", async () => {
@@ -184,84 +214,140 @@ describe("sharing a list with a friend", () => {
 		expect(view.getButton("Share with Anna").disabled).toBe(false);
 	});
 
-	it("keeps its height when the storage read ends: the hint line takes the note's place (LESE-391)", async () => {
-		const slots = [{ kind: "book", row: { book: { id: "b1", title: "Guards! Guards!" } } }];
-		const sheet = () => (
-			<ShareCollectionSheet
-				isOpen
-				onClose={() => {}}
-				collectionId="c1"
-				collectionName="City Watch"
-				slots={slots as never}
-			/>
-		);
+	it("shares books not read from storage yet at once, says they link up later, and reads them first (LESE-418)", async () => {
+		state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+		state.share.mockImplementation((_body, { onSuccess }) => onSuccess());
 		state.needsRead = true;
-		state.fingerprints = { kind: "running", percent: 40, done: 0, count: 1 };
-		view = await render(sheet());
-		const shape = () => view.container.querySelector('[data-testid="share-collection-read-shape"]');
-		const cell = shape()?.parentElement;
-		expect(cell?.className).toContain("*:row-start-1");
-		expect(shape()?.className).toContain("invisible");
-		const shown = () => [...(cell?.children ?? [])].filter((child) => child !== shape());
-		expect(shown().map((child) => child.getAttribute("data-testid"))).toEqual([
-			"storage-fingerprint-running",
-		]);
-		expect(missing()).toBeUndefined();
-		expect(view.getButton("Share").disabled).toBe(true);
-
-		state.needsRead = false;
-		state.fingerprints = { kind: "ready" };
-		await view.rerender(sheet());
-		expect(shape()?.parentElement).toBe(cell);
-		expect(shape()?.textContent).toContain("Reading the file from your storage once");
-		expect(shown().map((child) => child.getAttribute("data-testid"))).toEqual([
-			"share-collection-missing",
-		]);
-		expect(cell?.querySelector('[data-testid="share-collection-missing"]')?.textContent).toBe(
-			"Pick a friend to share with.",
-		);
-	});
-
-	it("holds a failed read's Retry in its hidden shape, so the sheet keeps its height when the read fails (LESE-395)", async () => {
 		const slots = [
 			{ kind: "book", row: { book: { id: "b1", title: "Men at Arms" } } },
 			{ kind: "book", row: { book: { id: "b2", title: "Guards! Guards!" } } },
 		];
-		const sheet = () => (
+		view = await render(
 			<ShareCollectionSheet
 				isOpen
 				onClose={() => {}}
 				collectionId="c1"
 				collectionName="City Watch"
 				slots={slots as never}
-			/>
+			/>,
 		);
-		state.needsRead = true;
-		state.fingerprints = { kind: "running", percent: 40, done: 0, count: 2 };
-		view = await render(sheet());
-		const shape = () => view.container.querySelector('[data-testid="share-collection-read-shape"]');
-		expect(shape()?.className).toContain("*:row-start-1");
-		const failedShape = shape()?.querySelector('[data-testid="storage-fingerprint-failed"]');
-		expect(failedShape?.textContent).toContain('Couldn\'t read "Guards! Guards!".');
-		expect(failedShape?.querySelector("button")?.textContent).toBe("Retry");
-
-		state.fingerprints = { kind: "failed", code: "SOURCE_UNREACHABLE", bookId: "b1" };
-		await view.rerender(sheet());
-		const cell = shape()?.parentElement;
-		const shown = [...(cell?.children ?? [])].filter((child) => child !== shape());
-		expect(shown.map((child) => child.getAttribute("data-testid"))).toEqual([
-			"storage-fingerprint-failed",
-		]);
-		expect(shape()?.querySelector('[data-testid="storage-fingerprint-running"]')).not.toBeNull();
-		expect(shape()?.textContent).toContain(fingerprintFailureText(LONGEST_FINGERPRINT_FAILURE));
-		expect(fingerprintFailureText(LONGEST_FINGERPRINT_FAILURE).length).toBeGreaterThanOrEqual(
-			fingerprintFailureText("SOURCE_UNREACHABLE").length,
+		expect(
+			view.container.querySelector('[data-testid="share-collection-later"]')?.textContent,
+		).toBe(
+			"2 books from your storage link up for your friend a little later, once this device has read them.",
 		);
+		expect(view.container.querySelector('[role="progressbar"]')).toBeNull();
+		await act(async () => radio("anna")?.click());
+		expect(view.getButton("Share with Anna").disabled).toBe(false);
+		await act(async () => view.getButton("Share with Anna").click());
+		expect(state.share).toHaveBeenCalledTimes(1);
+		// Reads them first, but a book the queue gave up on stays given up.
+		expect(state.prioritise).toHaveBeenCalledWith(["b1", "b2"], { retry: false });
+	});
 
-		state.needsRead = false;
-		state.fingerprints = { kind: "ready" };
-		await view.rerender(sheet());
-		expect(shape()?.textContent).toContain('Couldn\'t read "Guards! Guards!".');
+	describe("storage books the device has not read", () => {
+		const book = (id: string, title: string, connectorId = "a1b2c3d4") => ({
+			kind: "book",
+			row: { book: { id, title, sourceConnectorId: connectorId } },
+		});
+		const text = (id: string) =>
+			view?.container.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+		const showWith = async (slots: unknown[]) => {
+			state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+			state.needsRead = true;
+			view = await render(
+				<ShareCollectionSheet
+					isOpen
+					onClose={() => {}}
+					collectionId="c1"
+					collectionName="City Watch"
+					slots={slots as never}
+				/>,
+			);
+			await act(async () => {});
+		};
+
+		it("names the books given up on with why, and offers Retry only where another try can help (LESE-420)", async () => {
+			state.givenUp = new Map([
+				["b2", "IMPORT_TOO_LARGE"],
+				["b3", "IMPORT_TOO_LARGE"],
+				["b4", "IMPORT_TOO_LARGE"],
+				["b5", "SOURCE_NOT_FOUND"],
+			]);
+			await showWith([
+				book("b1", "Men at Arms"),
+				book("b2", "Big One"),
+				book("b3", "Big Two"),
+				book("b4", "Big Three"),
+				book("b5", "Gone"),
+			]);
+			expect(text("share-collection-later")).toBe(
+				"One book from your storage links up for your friend a little later, once this device has read it.",
+			);
+			const unread = text("share-collection-unread");
+			expect(unread).toContain(
+				'"Big One", "Big Two" and 1 more: too large to read from your storage.',
+			);
+			expect(unread).toContain('"Gone": no longer at its place in your storage.');
+			expect(
+				view.container.querySelector('[data-testid="share-collection-unread"] button'),
+			).toBeNull();
+		});
+
+		it("reads a book again on Retry and says so (LESE-420)", async () => {
+			state.givenUp = new Map([
+				["b1", "SOURCE_READ_FAILED"],
+				["b2", "IMPORT_TOO_LARGE"],
+			]);
+			await showWith([book("b1", "Men at Arms"), book("b2", "Big One")]);
+			expect(text("share-collection-unread")).toContain(
+				'"Men at Arms": reading it from your storage failed.',
+			);
+			await act(async () => view.getButton("Retry").click());
+			expect(state.prioritise).toHaveBeenCalledWith(["b1"]);
+			const unread = text("share-collection-unread");
+			expect(unread).toContain("Reading one book again…");
+			expect(unread).toContain('"Big One": too large');
+			expect(unread).not.toContain("Men at Arms");
+		});
+
+		it("says which books wait on a connection this device can't reach or isn't connected to (LESE-420)", async () => {
+			state.down = new Set(["a1b2c3d4"]);
+			await showWith([
+				book("b1", "Men at Arms"),
+				book("b2", "Feet of Clay"),
+				book("b3", "Jingo", "55443322"),
+			]);
+			expect(text("share-collection-later")).toBeNull();
+			const waiting = [
+				...view.container.querySelectorAll('[data-testid="share-collection-waiting"]'),
+			].map((p) => p.textContent);
+			expect(waiting).toEqual([
+				'2 books from "Home NAS" link up for your friend once this device can reach "Home NAS" again.',
+				'One book from "Office" links up for your friend once a device connected to "Office" has read it. Not connected here.',
+			]);
+		});
+		it("says native devices read the books on Wi-Fi (LESE-423)", async () => {
+			const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+			try {
+				await showWith([book("b1", "Men at Arms"), book("b2", "Feet of Clay")]);
+				expect(text("share-collection-later")).toBe(
+					"2 books from your storage link up for your friend a little later, once this device has read them on Wi-Fi.",
+				);
+				view.unmount();
+				await showWith([book("b1", "Men at Arms")]);
+				expect(text("share-collection-later")).toBe(
+					"One book from your storage links up for your friend a little later, once this device has read it on Wi-Fi.",
+				);
+			} finally {
+				native.mockRestore();
+			}
+		});
+	});
+
+	it("says nothing about later when every book has its fingerprint", async () => {
+		view = await show();
+		expect(view.container.querySelector('[data-testid="share-collection-later"]')).toBeNull();
 	});
 
 	describe("where the books are in storage", () => {
@@ -296,7 +382,7 @@ describe("sharing a list with a friend", () => {
 			view = await show();
 			await act(async () => storageSwitch()?.click());
 			expect(storageSwitch()?.getAttribute("aria-checked")).toBe("true");
-			expect([...(state.storageFrom ?? [])]).toEqual(["a1b2c3d4"]);
+			expect([...(state.storageFrom ?? [])]).toEqual(["a1b2c3d4", "55443322"]);
 			await shareWithAnna();
 			expect(state.share.mock.calls[0]?.[0].entries[0].storage).toEqual({
 				connectorId: "a1b2c3d4",

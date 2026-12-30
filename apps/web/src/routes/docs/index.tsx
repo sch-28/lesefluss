@@ -1,5 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@lesefluss/ui/tabs";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { seo } from "~/utils/seo";
 import { faqPageSchema } from "~/utils/structured-data";
 import { docsSections, troubleshootingItems } from "./-sections";
@@ -37,6 +38,38 @@ function DocsPage() {
 		});
 	};
 
+	const chipRow = useRef<HTMLDivElement>(null);
+	const [hiddenEdges, setHiddenEdges] = useState({ start: false, end: false });
+	const updateEdges = useCallback(() => {
+		const row = chipRow.current;
+		if (!row) return;
+		const start = row.scrollLeft > 1;
+		const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+		setHiddenEdges((was) => (was.start === start && was.end === end ? was : { start, end }));
+	}, []);
+
+	// The chips scroll in one row on phones; a deep link to a later tab would leave its chip off-screen.
+	// Scrolls the row only: scrollIntoView could move the page too.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs again on a tab change, to reveal its chip.
+	useEffect(() => {
+		const row = chipRow.current;
+		const chip = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+		if (row && chip) {
+			const left = chip.offsetLeft - row.offsetLeft;
+			if (left < row.scrollLeft || left + chip.offsetWidth > row.scrollLeft + row.clientWidth)
+				row.scrollLeft = left - (row.clientWidth - chip.offsetWidth) / 2;
+		}
+		updateEdges();
+	}, [active, updateEdges]);
+
+	useEffect(() => {
+		window.addEventListener("resize", updateEdges);
+		return () => window.removeEventListener("resize", updateEdges);
+	}, [updateEdges]);
+
+	// A fade where chips run past the edge tells the row scrolls (L-47).
+	const fade = `linear-gradient(to right, ${hiddenEdges.start ? "transparent" : "black"}, black 2.5rem, black calc(100% - 2.5rem), ${hiddenEdges.end ? "transparent" : "black"})`;
+
 	return (
 		<div className="mx-auto w-full max-w-5xl px-6 py-12">
 			<div className="mb-10">
@@ -64,7 +97,13 @@ function DocsPage() {
 					</aside>
 
 					<main className="min-w-0 flex-1">
-						<div className="mb-6 flex flex-wrap gap-2 lg:hidden" role="tablist">
+						<div
+							ref={chipRow}
+							onScroll={updateEdges}
+							style={{ maskImage: fade, WebkitMaskImage: fade }}
+							className="-mx-6 mb-6 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] lg:hidden"
+							role="tablist"
+						>
 							{docsSections.map((s) => (
 								<button
 									key={s.id}
@@ -72,7 +111,7 @@ function DocsPage() {
 									role="tab"
 									aria-selected={active === s.id}
 									onClick={() => setActive(s.id)}
-									className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm transition-colors ${
+									className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-medium text-sm transition-colors ${
 										active === s.id
 											? "bg-muted text-foreground"
 											: "border border-border bg-transparent text-muted-foreground hover:text-foreground"

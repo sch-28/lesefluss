@@ -2,7 +2,7 @@ import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { cachedSource } from "../originals/block-cache";
 import { type ByteSource, createSha256 } from "../originals/paths";
-import type { BytesAnswer } from "./connector-http";
+import type { BytesAnswer, HashAnswer } from "./connector-http";
 import { type StorageFile, type StorageSource, sourceError } from "./storage-source";
 
 export type StreamFormat = "pdf" | "cbz" | "epub";
@@ -34,17 +34,16 @@ const FINGERPRINT_MAX_BYTES = Math.max(...Object.values(PAGE_FILE_CAPS), TEXT_IM
 const RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/i;
 
 /**
- * The bytes of a ranged answer, only when they are exactly the range asked
- * for, of a file of `total` bytes (null: not known yet). Neither the status,
- * Content-Range nor the body length is taken on trust: anything else throws
- * `SOURCE_BAD_ANSWER`, a whole file sent instead `SOURCE_NO_RANGES`.
+ * The range a 206 answer says it holds, only when it is exactly the range
+ * asked for, of a file of `total` bytes (null: not known yet). A whole file
+ * sent instead throws `SOURCE_NO_RANGES`, anything else `SOURCE_BAD_ANSWER`.
  */
-export function checkedRange(
-	answer: BytesAnswer,
+function checkedContentRange(
+	answer: Pick<BytesAnswer, "status" | "contentRange">,
 	offset: number,
 	length: number,
 	total: number | null,
-): { bytes: Uint8Array; total: number } {
+): { start: number; end: number; size: number } {
 	if (answer.status === 200) throw sourceError("SOURCE_NO_RANGES");
 	const match = answer.status === 206 ? RANGE.exec(answer.contentRange?.trim() ?? "") : null;
 	if (!match) throw sourceError("SOURCE_BAD_ANSWER");
@@ -55,16 +54,44 @@ export function checkedRange(
 		size <= 0 ||
 		(total !== null && size !== total) ||
 		start !== offset ||
-		end !== expectedEnd ||
-		answer.overflow ||
-		answer.bytes.byteLength !== end - start + 1
+		end !== expectedEnd
 	)
+		throw sourceError("SOURCE_BAD_ANSWER");
+	return { start, end, size };
+}
+
+/**
+ * The bytes of a ranged answer, only when they are exactly the range asked
+ * for. Neither the status, Content-Range nor the body length is taken on trust.
+ */
+export function checkedRange(
+	answer: BytesAnswer,
+	offset: number,
+	length: number,
+	total: number | null,
+): { bytes: Uint8Array; total: number } {
+	const { start, end, size } = checkedContentRange(answer, offset, length, total);
+	if (answer.overflow || answer.bytes.byteLength !== end - start + 1)
 		throw sourceError("SOURCE_BAD_ANSWER");
 	return { bytes: answer.bytes, total: size };
 }
 
-/** A file's format by its first bytes; `name` only tells an EPUB packed without its `mimetype` first. */
-export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr" | null {
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** The digest of a whole-file hash answer, only when every byte of the `total` was hashed and no more. */
+export function checkedHash(answer: HashAnswer, total: number): string {
+	checkedContentRange(answer, 0, total, total);
+	if (answer.overflow || answer.bytesRead !== total || !SHA256_HEX.test(answer.sha256 ?? ""))
+		throw sourceError("SOURCE_BAD_ANSWER");
+	return answer.sha256 as string;
+}
+
+/**
+ * A file's format by its first bytes; `name` only tells an EPUB packed
+ * without its `mimetype` first. "fbz" is a zip whose first entry is an FB2,
+ * which is never streamed.
+ */
+export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr" | "fbz" | null {
 	const text = new TextDecoder("latin1").decode(head.subarray(0, 1024));
 	if (text.includes("%PDF-")) return "pdf";
 	if (text.startsWith("Rar!\x1a\x07")) return "cbr";
@@ -72,7 +99,15 @@ export function sniffFormat(head: Uint8Array, name: string): StreamFormat | "cbr
 	// An EPUB's first entry is its stored `mimetype` (OCF); a comic has none.
 	const isEpub =
 		text.slice(30, 38) === "mimetype" && text.slice(38, 80).includes("application/epub+zip");
-	return isEpub || /\.epub$/i.test(name) ? "epub" : "cbz";
+	if (isEpub || /\.epub$/i.test(name)) return "epub";
+	return /\.fb2$/i.test(firstEntryName(head)) ? "fbz" : "cbz";
+}
+
+/** The name in a zip's first local file header. */
+function firstEntryName(head: Uint8Array): string {
+	if (head.byteLength < 30) return "";
+	const length = head[26] | (head[27] << 8);
+	return new TextDecoder("latin1").decode(head.subarray(30, 30 + length));
 }
 
 type Fingerprint = { feed(offset: number, bytes: Uint8Array): void };
@@ -168,7 +203,7 @@ export async function probeFile(
 	source: StorageSource,
 	file: StorageFile,
 	signal?: AbortSignal,
-): Promise<{ head: Uint8Array; total: number; format: StreamFormat | "cbr" | null }> {
+): Promise<{ head: Uint8Array; total: number; format: StreamFormat | "cbr" | "fbz" | null }> {
 	const answer = await source.readBytes(file.href, {
 		range: { offset: 0, length: HEAD_BYTES },
 		maxBytes: HEAD_BYTES,
@@ -183,7 +218,8 @@ export async function probeFile(
  * next parts fetched ahead. Its first part says its size and format, so a
  * file past the import limit, or one that cannot be read in parts (a CBR, a
  * server that only sends whole files), is refused before anything else is
- * read: `IMPORT_TOO_LARGE`, `STREAM_KEEP_OFFLINE`, `SOURCE_NO_RANGES`.
+ * read: `IMPORT_TOO_LARGE`, `STREAM_KEEP_OFFLINE`, `STREAM_TEXT_BOOK` (a
+ * zipped FB2), `SOURCE_NO_RANGES`.
  * `onFingerprint` gets the file's sha256 once all of it was read.
  */
 export async function openStreamedFile(
@@ -202,6 +238,7 @@ export async function openStreamedFile(
 ): Promise<StreamedFile> {
 	const { head, total, format } = await probeFile(source, file, signal);
 	if (format === "cbr") throw new Error("STREAM_KEEP_OFFLINE");
+	if (format === "fbz") throw new Error("STREAM_TEXT_BOOK");
 	if (!format) throw new Error("FORMAT_UNSUPPORTED");
 	if (total > STREAM_CAPS[format]) throw new Error("IMPORT_TOO_LARGE");
 	const fingerprint = onFingerprint ? fullReadFingerprint(total, onFingerprint) : null;
@@ -216,7 +253,8 @@ export async function openStreamedFile(
 }
 
 /**
- * The sha256 of a file in the user's storage, read in order in ranged parts.
+ * The sha256 of a file in the user's storage: one ranged GET hashed where it
+ * is read when the source can, else read in order in ranged parts here.
  * `SOURCE_NO_RANGES` when the storage only sends whole files, and
  * `IMPORT_TOO_LARGE` for a size past every import limit, so a storage that
  * reports a huge size can't keep the check reading forever.
@@ -228,9 +266,18 @@ export async function fingerprintRemoteFile(
 		signal,
 		onBytes,
 	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
-): Promise<{ sha256: string; total: number; format: StreamFormat | "cbr" | null }> {
+): Promise<{ sha256: string; total: number; format: StreamFormat | "cbr" | "fbz" | null }> {
 	const { head, total, format } = await probeFile(source, file, signal);
 	if (total > FINGERPRINT_MAX_BYTES) throw new Error("IMPORT_TOO_LARGE");
+	if (source.hashFile) {
+		// Hashed where it is read: megabytes per chunk through the bridge stalled scrolling (LESE-425).
+		const answer = await source.hashFile(file.href, {
+			total,
+			signal,
+			onBytes: onBytes && ((read) => onBytes(read, total)),
+		});
+		return { sha256: checkedHash(answer, total), total, format };
+	}
 	const hasher = createSha256();
 	hasher.update(head);
 	let read = head.byteLength;

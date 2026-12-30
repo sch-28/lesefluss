@@ -17,15 +17,14 @@ describe("PageBody", () => {
 			<>
 				<PageBody width="text" data-testid="plain" />
 				<PageBody width="grid" belowToolbar data-testid="below" />
-				<PageBody width="grid" fab as="main" data-testid="fab" />
-				<PageBody width="grid" fab fixedBar data-testid="bar" />
+				<PageBody width="grid" as="main" data-testid="main" />
+				<PageBody width="grid" fixedBar data-testid="bar" />
 			</>,
 		);
 		expect(classOf("plain")).toEqual(expect.arrayContaining(["px-4", "pt-3", "pb-10"]));
 		expect(classOf("below")).not.toContain("pt-3");
 		expect(classOf("below")).toContain("pb-10");
-		expect(classOf("fab")).toEqual(expect.arrayContaining(["pt-3", "pb-24", "md:pb-10"]));
-		expect(view.container.querySelector('[data-testid="fab"]')?.tagName).toBe("MAIN");
+		expect(view.container.querySelector('[data-testid="main"]')?.tagName).toBe("MAIN");
 		expect(classOf("plain")).toContain("[&>*:first-child]:mt-0");
 		expect(classOf("bar")).toContain("pb-24");
 		expect(classOf("bar")).not.toContain("md:pb-10");

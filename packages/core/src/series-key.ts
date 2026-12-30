@@ -19,14 +19,21 @@ export function normalizeSeriesKey(name: string | null | undefined): string | nu
 
 /**
  * Whether a reading-list entry and a book can be the same issue by volume:
- * when both name one they must agree (as series keys compare), otherwise series
- * and number decide alone.
+ * when both name one in the same convention they must agree (as series keys
+ * compare), otherwise series and number decide alone. A start year ("2012", as
+ * ComicTagger writes Volume) and an ordinal ("5", as reading-order sites write
+ * "Vol. 5") cannot be compared, so they do not refuse each other; the caller
+ * must still choose between several volumes of the other convention.
  */
 export function volumesAgree(a: string | null | undefined, b: string | null | undefined): boolean {
 	const left = normalizeSeriesKey(a);
 	const right = normalizeSeriesKey(b);
-	return left === null || right === null || left === right;
+	if (left === null || right === null || left === right) return true;
+	return isStartYear(left) !== isStartYear(right);
 }
+
+/** A volume written as its start year ("2012"), not as an ordinal ("5"). */
+export const isStartYear = (volume: string) => /^(1[89]|20)\d\d$/.test(volume);
 
 export const SERIES_ID_PREFIX = "series-";
 

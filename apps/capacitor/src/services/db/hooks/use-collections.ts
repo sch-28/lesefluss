@@ -1,10 +1,10 @@
+import type { ReadingList } from "@lesefluss/book-import/reading-list/cbl";
 import type { CollectionDisplay } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import type { SeriesPlan } from "../../../pages/library/book-edit-form";
 import { log } from "../../../utils/log";
-import { pickReadingListFile } from "../../book-import/sources/file-picker";
-import { importReadingList } from "../../reading-list-import";
+import { createReadingListCollection } from "../../reading-list-import";
 import {
 	applyBookSeriesPlan,
 	moveBooksToSeries,
@@ -15,6 +15,7 @@ import { errorMessage, reportEvent } from "../../telemetry";
 import { queries } from "../queries";
 import type { EntryOrder } from "../queries/collection-entries";
 import type { CollectionEdit, MembershipOrder } from "../queries/collections";
+import type { Collection } from "../schema";
 import { collectionKeys } from "./query-keys";
 
 function useCollections() {
@@ -121,14 +122,11 @@ function useCollectionMutation<T, R>(mutationFn: (vars: T) => Promise<R>) {
 	});
 }
 
-/** Pick a .cbl and make it an ordered collection; the caller says what a refused file means. */
+/** Make a previewed reading list an ordered collection; the caller says what a refusal means. */
 function useImportReadingList() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: async () => {
-			const file = await pickReadingListFile();
-			return importReadingList(file.bytes, file.name);
-		},
+		mutationFn: (list: Pick<ReadingList, "name" | "entries">) => createReadingListCollection(list),
 		onSuccess: () => {
 			scheduleSyncPush();
 			return qc.invalidateQueries({ queryKey: collectionKeys.all });
@@ -249,10 +247,57 @@ function useRemoveBooksFromCollection() {
 	);
 }
 
+/** Undo of a removal: revives the same rows, which kept their #N and position. */
+function useRestoreBooksToCollection() {
+	return useCollectionMutation(
+		async ({ collection, bookIds }: { collection: RemovedFrom; bookIds: string[] }) => {
+			const { id, seriesKey, coverBookId, coverImage } = collection;
+			// Taking a series' last book out deleted the series.
+			if (seriesKey)
+				await queries.restoreEmptiedSeries(id, seriesKey, undefined, { coverBookId, coverImage });
+			await queries.addBooksToCollection(id, bookIds);
+		},
+	);
+}
+
+/**
+ * Takes one book or entry out of a collection, with an Undo toast. Undo revives the same row,
+ * which kept its #N and position; collection rows sync newest-wins, so it beats the removal.
+ */
+function useRemoveFromCollection() {
+	const removeBooks = useRemoveBooksFromCollection();
+	const removeEntry = useRemoveCollectionEntry();
+	const restoreBooks = useRestoreBooksToCollection();
+	const restoreEntry = useCollectionMutation((id: string) => queries.restoreCollectionEntry(id));
+	return (
+		collection: RemovedFrom,
+		item: { title: string } & ({ bookId: string } | { entryId: string }),
+	) => {
+		const [removed, undo] =
+			"bookId" in item
+				? [
+						removeBooks.mutateAsync({ collectionId: collection.id, bookIds: [item.bookId] }),
+						() => restoreBooks.mutate({ collection, bookIds: [item.bookId] }),
+					]
+				: [removeEntry.mutateAsync(item.entryId), () => restoreEntry.mutate(item.entryId)];
+		// Not a per-call onSuccess: that is lost once the page unmounts, as after a series' last book.
+		removed.then(
+			() =>
+				toast.success(`Removed "${item.title}" from ${collection.name}`, {
+					action: { label: "Undo", onClick: undo },
+				}),
+			() => {},
+		);
+	};
+}
+
+type RemovedFrom = Pick<Collection, "id" | "name" | "seriesKey" | "coverBookId" | "coverImage">;
+
 export const collectionHooks = {
+	useRemoveFromCollection,
+	useRestoreBooksToCollection,
 	useCollections,
 	useCollectionEntries,
-	useRemoveCollectionEntry,
 	useCollectionBookIds,
 	useCollectionIdsForBook,
 	useCollectionMemberships,

@@ -1,4 +1,5 @@
 import { type PointerEvent, useRef } from "react";
+import { tapTurn, useTapZones } from "@/utils/tap-zones";
 import { isOnButton, pageZone, SWIPE_MIN_PX, TAP_SLOP_PX } from "./page-zones";
 import { useMouseDragScroll } from "./use-mouse-drag-scroll";
 
@@ -14,6 +15,7 @@ export function useStripTaps(
 	onTapAt?: (at: { x: number; y: number }) => boolean,
 ) {
 	const start = useRef<{ x: number; y: number } | null>(null);
+	const tapZones = useTapZones();
 	return useMouseDragScroll(isEink, {
 		onPointerDown: (event) => {
 			start.current = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
@@ -29,11 +31,9 @@ export function useStripTaps(
 			const dy = end.y - from.y;
 			if (isEink && Math.abs(dy) >= SWIPE_MIN_PX && Math.abs(dy) > 2 * Math.abs(end.x - from.x))
 				return onStep(dy < 0 ? 1 : -1);
-			if (Math.hypot(end.x - from.x, dy) > TAP_SLOP_PX) return;
-			if (onTapAt?.(end)) return;
+			if (Math.hypot(end.x - from.x, dy) > TAP_SLOP_PX || onTapAt?.(end)) return;
 			const zone = isEink ? pageZone(event.currentTarget.getBoundingClientRect(), end.x) : 0;
-			if (zone === 0) onMiddleTap(end, event);
-			else onStep(zone);
+			return zone === 0 ? onMiddleTap(end, event) : onStep(tapTurn(zone, false, tapZones));
 		},
 	});
 }

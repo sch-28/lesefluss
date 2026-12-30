@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAmbienceMixJson, savedMixNameSchema } from "./ambience";
 import { MAX_SYNCED_MARKUP_CHARS } from "./book-format";
 import {
 	type BookRevisionMap,
@@ -27,6 +28,13 @@ import {
 } from "./settings";
 import { SPEED_WINDOWS } from "./speed-model";
 import { SHA256_HEX } from "./sync-blobs";
+import {
+	CUSTOM_THEME_ID_REGEX,
+	customThemeColorsSchema,
+	customThemeNameSchema,
+	THEME_ID_REGEX,
+	themeSideSchema,
+} from "./theme-file";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -76,9 +84,53 @@ const storagePath = () =>
 		.refine((path) => !path.includes("://"), "A path, not an address");
 /** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
 export const BOOK_SERIES_VOLUME_MAX = 20;
+/** Longest book description; an importer caps a file's own blurb at the same length. */
+export const BOOK_DESCRIPTION_MAX = 20_000;
 
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
+
+/**
+ * A custom collection picture as the client re-encoded it: a base64 WebP,
+ * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
+ */
+export const COLLECTION_COVER_MAX_CHARS = 64_000;
+const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isCollectionCoverImage(value: string): boolean {
+	return isInlineImage(value, COLLECTION_COVER_MAX_CHARS);
+}
+
+/** A book cover the reader picked, encoded like a collection picture. */
+export const BOOK_CUSTOM_COVER_MAX_CHARS = COLLECTION_COVER_MAX_CHARS;
+
+/** A glossary entry's picture: a small square, a few KB once re-encoded. */
+export const GLOSSARY_IMAGE_MAX_CHARS = 16_000;
+
+/**
+ * A base64 WebP, JPEG or PNG data URL of at most `maxChars` whose bytes start
+ * as its type says. Never SVG.
+ */
+export function isInlineImage(value: string, maxChars: number): boolean {
+	if (value.length > maxChars) return false;
+	const match = COVER_DATA_URL.exec(value);
+	if (!match) return false;
+	let head: string;
+	try {
+		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
+	} catch {
+		return false;
+	}
+	if (match[1] === "png") return head.startsWith("\x89PNG");
+	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
+	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
+}
+
+const inlineImage = (maxChars: number) =>
+	z
+		.string()
+		.max(maxChars)
+		.refine((value) => isInlineImage(value, maxChars), "Not an image");
 
 /** A book entry's fields, without the page-book shape check: a backup restores a
  *  malformed page book rather than losing it, and the push then leaves it out. */
@@ -98,10 +150,15 @@ export const SyncBookFieldsSchema = z.object({
 	source: z.string().max(50).nullable().optional(), // 'gutenberg' | 'standard_ebooks' | 'url' | null
 	catalogId: z.string().max(200).nullable().optional(), // e.g. 'gutenberg:1342'
 	sourceUrl: z.string().max(2000).nullable().optional(), // original URL for source='url' imports
-	// Where in the user's own storage the book came from: the connection id and a
+	// Where in the user's own storage the book's file is kept: the connection id and a
 	// place inside it, never an address, which could carry a key. Optional for 2.2 clients.
 	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
 	sourcePath: storagePath().nullable().optional(),
+	/**
+	 * Revision of the pair above, Unix ms, sent only to a server with
+	 * PLACE_MOVES_CAPABILITY: a newer one re-points the pair, a null pair included.
+	 */
+	placeUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),
@@ -147,7 +204,7 @@ export const SyncBookFieldsSchema = z.object({
 	revisionMap: BookRevisionMapSchema.optional(),
 	// Reader-editable metadata. All optional for the same reason as `finishedAt`:
 	// an older client omits them entirely, and absent must not read as "cleared".
-	description: z.string().max(20_000).nullable().optional(),
+	description: z.string().max(BOOK_DESCRIPTION_MAX).nullable().optional(),
 	language: z.string().max(35).nullable().optional(), // BCP 47 tag
 	// Explicit shelf. Null means "derive from progress" (see bookStatus()).
 	status: z.enum(BOOK_STATUSES).nullable().optional(),
@@ -201,6 +258,13 @@ export const SyncBookFieldsSchema = z.object({
 	/** Merged on `pageOptionsUpdatedAt`, never on the position revision. */
 	pageOptions: PageOptionsSchema.nullable().optional(),
 	pageOptionsUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
+	/**
+	 * A cover the reader picked, shown instead of the file's `coverImage`; null
+	 * once reset. Merged on `customCoverUpdatedAt` alone. Optional: a client
+	 * without the field sends neither, and the stored cover stays.
+	 */
+	customCover: inlineImage(BOOK_CUSTOM_COVER_MAX_CHARS).nullable().optional(),
+	customCoverUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
 	/**
 	 * On a page book's tombstone only: the live page book of the same file it was
 	 * merged into. A device that still holds this book carries its progress there
@@ -267,6 +331,9 @@ export const SyncSettingsSchema = z.object({
 		.min(SETTING_CONSTRAINTS.WORD_OFFSET.min)
 		.max(SETTING_CONSTRAINTS.WORD_OFFSET.max),
 	readerTheme: z.enum(READER_THEMES),
+	// No default: a backup or server from before theme sync must not reset a device's pick.
+	themeLight: z.string().regex(THEME_ID_REGEX).optional(),
+	themeDark: z.string().regex(THEME_ID_REGEX).optional(),
 	readerFontSize: z
 		.number()
 		.int()
@@ -275,6 +342,8 @@ export const SyncSettingsSchema = z.object({
 	readerFontFamily: z.enum(["sans", "serif", "atkinson", "opendyslexic", "literata"]),
 	readerBold: z.boolean(),
 	readerTextAlign: z.enum(["left", "justify"]),
+	// Optional: a backup or server from before the switch keeps the device's choice.
+	readerHyphenation: z.boolean().nullable().optional(),
 	readerRuler: z.boolean(),
 	readerRulerLines: z
 		.number()
@@ -309,6 +378,8 @@ export const SyncSettingsSchema = z.object({
 	readerGlossaryUnderline: z.boolean().optional().default(true),
 	defaultReaderMode: z.enum(["scroll", "rsvp"]),
 	paginationStyle: z.enum(["scroll", "page"]),
+	// Optional: a backup or server from before ambient sound keeps the device's mix.
+	ambienceMix: z.custom<string>(isAmbienceMixJson).optional(),
 	updatedAt: z.number().int().nonnegative(),
 });
 
@@ -370,6 +441,8 @@ export const SyncGlossaryEntrySchema = z.object({
 	color: z.string().max(32),
 	// Optional for backwards compat with clients that pre-date the field; absent → false.
 	hideMarker: z.boolean().optional().default(false),
+	/** The entry's picture, null when it has none. Absent from an older client: the stored one stays. */
+	image: inlineImage(GLOSSARY_IMAGE_MAX_CHARS).nullable().optional(),
 	deleted: z.boolean(),
 	createdAt: z.number().int().nonnegative(),
 	updatedAt: z.number().int().nonnegative(),
@@ -444,30 +517,7 @@ export const SHELF_VIEW_MAX = 2048;
 /** Optional on the wire like `ordered`: a push without it leaves the stored view alone. */
 const shelfView = () => z.string().min(2).max(SHELF_VIEW_MAX).nullable().optional();
 
-/**
- * A custom collection picture as the client re-encoded it: a base64 WebP,
- * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
- */
-export const COLLECTION_COVER_MAX_CHARS = 64_000;
-const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
-
-export function isCollectionCoverImage(value: string): boolean {
-	if (value.length > COLLECTION_COVER_MAX_CHARS) return false;
-	const match = COVER_DATA_URL.exec(value);
-	if (!match) return false;
-	let head: string;
-	try {
-		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
-	} catch {
-		return false;
-	}
-	if (match[1] === "png") return head.startsWith("\x89PNG");
-	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
-	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
-}
-
-const collectionCoverImage = () =>
-	z.string().max(COLLECTION_COVER_MAX_CHARS).refine(isCollectionCoverImage, "Not a cover image");
+const collectionCoverImage = () => inlineImage(COLLECTION_COVER_MAX_CHARS);
 
 export const SyncCollectionSchema = z.object({
 	collectionId: z.string().min(1).max(64),
@@ -670,6 +720,31 @@ export const SyncSpeedTestSchema = z.object({
 	updatedAt: epochMs(),
 });
 
+export const CUSTOM_THEMES_PUSH_MAX = 200;
+
+/** Untrusted like a theme file: the same name and colour rules, no contrast floor. */
+export const SyncCustomThemeSchema = z.object({
+	themeId: z.string().regex(CUSTOM_THEME_ID_REGEX),
+	name: customThemeNameSchema,
+	mode: themeSideSchema,
+	colors: customThemeColorsSchema,
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
+export const SAVED_MIXES_PUSH_MAX = 200;
+
+/** A named ambience mix. `mix` may name sounds the server has never heard of. */
+export const SyncSavedMixSchema = z.object({
+	mixId: z.string().uuid(),
+	name: savedMixNameSchema,
+	mix: z.custom<string>(isAmbienceMixJson),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
 export const SyncPayloadSchema = z.object({
 	// Cap is generous because serial chapter rows (seriesId set) carry no body
 	// content/cover/TOC, so a 50k-row payload is still small in bytes. The real
@@ -700,6 +775,10 @@ export const SyncPayloadSchema = z.object({
 	wishlist: z.array(SyncWishlistItemSchema).max(WISHLIST_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
+	// No default, as with goals: an omitted array never means "no custom themes".
+	customThemes: z.array(SyncCustomThemeSchema).max(CUSTOM_THEMES_PUSH_MAX).optional(),
+	// No default, as with goals: an omitted array never means "no saved mixes".
+	savedMixes: z.array(SyncSavedMixSchema).max(SAVED_MIXES_PUSH_MAX).optional(),
 	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
 	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
@@ -711,6 +790,8 @@ export const SyncPayloadSchema = z.object({
 export const SyncPullBodySchema = z.object({
 	have: z.array(z.string().max(64)).max(50_000),
 	haveRevs: z.string().max(4_000_000).optional(),
+	/** The `SYNC_HAVE_PICTURES_HEADER` value. */
+	havePictures: z.string().max(4_000_000).optional(),
 });
 export type SyncPullBody = z.infer<typeof SyncPullBodySchema>;
 
@@ -796,6 +877,15 @@ export const SyncPushStampsSchema = z.object({
 	 * pre-dates the field.
 	 */
 	refusedCollectionCoverIds: z.array(z.string()).max(50_000).optional(),
+	/** Glossary entries whose pushed picture did not fit the content quota; the stored picture stays. */
+	refusedGlossaryImageIds: z.array(z.string()).max(50_000).optional(),
+	/**
+	 * Books sent with a place revision whose stored place is the pushed one
+	 * after this push. Only these let the device free a moved book's old
+	 * copies: a place another device moved later stays, and is not listed.
+	 * Absent from a server that pre-dates the field, which frees nothing.
+	 */
+	placedBookIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -825,6 +915,8 @@ export type SyncCollectionEntry = z.infer<typeof SyncCollectionEntrySchema>;
 export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
+export type SyncCustomTheme = z.infer<typeof SyncCustomThemeSchema>;
+export type SyncSavedMix = z.infer<typeof SyncSavedMixSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
 export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
@@ -911,6 +1003,10 @@ export type SyncResponse = {
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	customThemes?: SyncCustomTheme[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	savedMixes?: SyncSavedMix[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	connectors?: SyncConnector[];
 	/**
 	 * Book ids whose body content the client must not upload: those the server
@@ -944,8 +1040,11 @@ export type SyncResponse = {
  * Server-side storage an account's live synced books take up, against its cap.
  * Measured by the server from what it stores; the client-supplied `fileSize`
  * plays no part.
+ *
+ * `yieldingBytes`: the part of `usedBytes` that originals sent unasked hold.
+ * They give way to anything else, so a write the user wants has that much more room.
  */
-export type ContentQuota = { usedBytes: number; quotaBytes: number };
+export type ContentQuota = { usedBytes: number; quotaBytes: number; yieldingBytes?: number };
 
 export const CONTENT_QUOTA_EXCEEDED = "content_quota_exceeded";
 

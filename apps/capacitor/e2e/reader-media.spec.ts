@@ -170,7 +170,6 @@ test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 	async function openContents(page: Page) {
-		await page.getByRole("button", { name: "More actions" }).tap();
 		await page.getByRole("button", { name: "Contents and annotations" }).tap();
 		await expect(page.getByRole("dialog", { name: "Contents and annotations" })).toBeVisible();
 	}

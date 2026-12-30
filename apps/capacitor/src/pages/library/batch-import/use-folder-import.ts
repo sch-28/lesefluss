@@ -13,7 +13,11 @@ import {
 	probeScannedFile,
 } from "../../../services/book-import";
 import { bookKeys, collectionKeys } from "../../../services/db/hooks/query-keys";
-import { appendBooksToCollection } from "../../../services/db/queries/collections";
+import {
+	appendBooksToCollection,
+	fillCollectionSlot,
+	type ImportSlot,
+} from "../../../services/db/queries/collections";
 import { scheduleSyncPush } from "../../../services/sync";
 import { log } from "../../../utils/log";
 import { ALERT_SUPPRESSED, ERROR_TOASTS } from "../import-errors";
@@ -21,13 +25,15 @@ import {
 	applyProbe,
 	type Candidate,
 	candidateKey,
+	type DuplicateKind,
+	duplicatesOf,
 	type FormatCount,
 	formatCounts,
-	isDuplicate,
 	normalizeTitle,
 	setSelection,
 	toCandidates,
 	toggleCandidate,
+	twinFileKeys,
 } from "./candidates";
 import { BATCH_IMPORT_COPY, type BatchImportCopy } from "./copy";
 import { type BatchResult, runBatchImport } from "./run-import";
@@ -44,9 +50,15 @@ type UseFolderImport = {
 	pendingProbes: number;
 	/** The scan stopped at its ceiling, so the folder holds more than this. */
 	truncated: boolean;
+	/** Files of the scan that are no book. */
+	otherFiles: number;
 	progress: BatchProgress;
 	result: BatchResult | null;
-	duplicateKeys: ReadonlySet<string>;
+	/** Books of the run that were here already and only joined the collection. */
+	joinedOwned: number;
+	duplicates: ReadonlyMap<string, DuplicateKind>;
+	/** Cards whose file another card also holds. */
+	twins: ReadonlySet<string>;
 	start: () => void;
 	toggle: (key: string) => void;
 	selectAll: (selected: boolean, format?: BookFileFormat) => void;
@@ -60,12 +72,14 @@ type UseFolderImport = {
  *
  * `existingTitles` comes from the caller's already-loaded library, so duplicate
  * detection costs no extra query. Each book imported joins `targetCollectionId`
- * as it is written, so a cancelled run leaves its books in the collection too.
+ * as it is written, so a cancelled run leaves its books in the collection too;
+ * a single file takes `targetSlot`, the empty place the import was started from.
  */
 export function useFolderImport(
 	existingTitles: ReadonlySet<string>,
 	onClose: () => void,
 	targetCollectionId?: string,
+	targetSlot?: ImportSlot,
 ): UseFolderImport {
 	const qc = useQueryClient();
 	const [copy] = useState(() => BATCH_IMPORT_COPY[batchPickerKind()]);
@@ -73,6 +87,11 @@ export function useFolderImport(
 	const [candidates, setCandidates] = useState<Candidate[]>([]);
 	const [pendingProbes, setPendingProbes] = useState(0);
 	const [truncated, setTruncated] = useState(false);
+	const [otherFiles, setOtherFiles] = useState(0);
+	const [joinedOwned, setJoinedOwned] = useState(0);
+	const joinsOwned = targetCollectionId !== undefined;
+	const joinsOwnedRef = useRef(joinsOwned);
+	joinsOwnedRef.current = joinsOwned;
 	const [progress, setProgress] = useState<BatchProgress>(NO_PROGRESS);
 	const [result, setResult] = useState<BatchResult | null>(null);
 
@@ -97,9 +116,12 @@ export function useFolderImport(
 			if (abortRef.current) return;
 			const key = candidateKey(candidate);
 			try {
-				const probe = await probeScannedFile(candidate.file);
+				const { probe, sha256, libraryBook } = await probeScannedFile(candidate.file);
+				const file = { sha256, libraryBookId: libraryBook?.id ?? null };
 				if (abortRef.current) return;
-				setCandidates((current) => applyProbe(current, key, probe, titlesRef.current));
+				setCandidates((current) =>
+					applyProbe(current, key, probe, titlesRef.current, file, joinsOwnedRef.current),
+				);
 			} catch (err) {
 				// A probe failure only costs this card its cover and real title; the
 				// file can still be imported, and the import reports its own errors.
@@ -125,6 +147,7 @@ export function useFolderImport(
 			}
 			const found = toCandidates(scan.files, titlesRef.current);
 			setTruncated(scan.truncated);
+			setOtherFiles(scan.otherFiles);
 			setCandidates(found);
 			setPhase("review");
 			probeAll(found);
@@ -147,19 +170,25 @@ export function useFolderImport(
 		cancelImportRef.current = false;
 		setPhase("importing");
 		let joinFailures = 0;
+		let owned = 0;
+		const ownedIds = new Map(
+			targetCollectionId ? candidates.map((c) => [c.file.id, c.libraryBookId ?? null]) : [],
+		);
 		const batch = await runBatchImport({
 			files: selected,
 			importFile: async (file) => {
-				const book = await importScannedFile(file);
-				if (!targetCollectionId) return book;
+				const ownedId = ownedIds.get(file.id) ?? null;
+				const bookId = ownedId ?? (await importScannedFile(file)).id;
+				if (!targetCollectionId) return;
+				if (ownedId) owned += 1;
 				// The book is written: a failed join must not count the file as failed.
 				try {
-					await appendBooksToCollection(targetCollectionId, [book.id]);
+					if (targetSlot && selected.length === 1) await fillCollectionSlot(targetSlot, bookId);
+					else await appendBooksToCollection(targetCollectionId, [bookId]);
 				} catch (err) {
 					joinFailures += 1;
 					log.warn("book-import", "joining the collection failed:", err);
 				}
-				return book;
 			},
 			onProgress: setProgress,
 			isCancelled: () => cancelImportRef.current || abortRef.current,
@@ -180,9 +209,10 @@ export function useFolderImport(
 		}
 
 		if (abortRef.current) return;
+		setJoinedOwned(owned);
 		setResult(batch);
 		setPhase("done");
-	}, [candidates, pendingProbes, qc, targetCollectionId]);
+	}, [candidates, pendingProbes, qc, targetCollectionId, targetSlot]);
 
 	const cancelImport = useCallback(() => {
 		cancelImportRef.current = true;
@@ -193,13 +223,10 @@ export function useFolderImport(
 		onClose();
 	}, [onClose]);
 
-	const duplicateKeys = useMemo(() => {
-		const keys = new Set<string>();
-		for (const candidate of candidates) {
-			if (isDuplicate(candidate, existingTitles)) keys.add(candidateKey(candidate));
-		}
-		return keys;
-	}, [candidates, existingTitles]);
+	const duplicates = useMemo(
+		() => duplicatesOf(candidates, existingTitles),
+		[candidates, existingTitles],
+	);
 
 	return {
 		phase,
@@ -209,15 +236,18 @@ export function useFolderImport(
 		selectedCount: candidates.filter((candidate) => candidate.selected).length,
 		pendingProbes,
 		truncated,
+		otherFiles,
 		progress,
 		result,
-		duplicateKeys,
+		joinedOwned,
+		duplicates,
+		twins: useMemo(() => twinFileKeys(candidates), [candidates]),
 		start,
 		toggle: useCallback((key: string) => setCandidates((c) => toggleCandidate(c, key)), []),
 		selectAll: useCallback(
 			(selected: boolean, format?: BookFileFormat) =>
-				setCandidates((c) => setSelection(c, selected, titlesRef.current, format)),
-			[],
+				setCandidates((c) => setSelection(c, selected, titlesRef.current, format, joinsOwned)),
+			[joinsOwned],
 		),
 		beginImport,
 		cancelImport,

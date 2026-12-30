@@ -61,7 +61,9 @@ vi.mock("../../sync/original-upload", async (importOriginal) => ({
 	},
 }));
 
-const { fileLocationOf, moveToYourStorage, stopBeforeStored } = await import("../file-location");
+const { hasOwnFile, moveToYourStorage, stopBeforeStored, storedPlaceOf } = await import(
+	"../file-location"
+);
 
 const methods: string[] = [];
 
@@ -100,15 +102,44 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("File location (LESE-270.5)", () => {
-	it("says where the file is kept", () => {
+	it("says where the file is kept, Lesefluss cloud first", () => {
 		const book = { filePath: null };
-		expect(fileLocationOf({ book, isSynced: true, reach: "here" })).toBe("lesefluss");
-		expect(fileLocationOf({ book, isSynced: false, reach: "here" })).toBe("your-storage");
-		expect(fileLocationOf({ book, isSynced: false, reach: "not-here" })).toBe("not-connected");
-		expect(fileLocationOf({ book: { filePath: "x.pdf" }, isSynced: false, reach: "none" })).toBe(
-			"device",
-		);
-		expect(fileLocationOf({ book, isSynced: false, reach: "none" })).toBeNull();
+		expect(storedPlaceOf({ book, isInCloud: true, placeConnectionId: "c1" })).toEqual({
+			kind: "cloud",
+		});
+		expect(storedPlaceOf({ book, isInCloud: false, placeConnectionId: "c1" })).toEqual({
+			kind: "storage",
+			connectionId: "c1",
+		});
+		expect(
+			storedPlaceOf({ book: { filePath: "x.pdf" }, isInCloud: false, placeConnectionId: null }),
+		).toEqual({ kind: "device" });
+		expect(storedPlaceOf({ book, isInCloud: false, placeConnectionId: null })).toEqual({
+			kind: "elsewhere",
+		});
+	});
+
+	it("gives every own page book a file to place, never a text book or a copy (LESE-397.2)", () => {
+		const own = { positionUnit: "page" as const, isCopy: false, deleted: false };
+		expect(hasOwnFile(own)).toBe(true);
+		expect(hasOwnFile({ ...own, isCopy: true })).toBe(false);
+		expect(hasOwnFile({ ...own, deleted: true })).toBe(false);
+		expect(hasOwnFile({ ...own, positionUnit: "word" as const })).toBe(false);
+	});
+
+	it("gives a text book imported from a file its original to place, never a pasted text (LESE-397.6)", () => {
+		const text = {
+			positionUnit: "word" as const,
+			isCopy: false,
+			deleted: false,
+			sourceSha256: "a".repeat(64),
+			originalFormat: "epub",
+		};
+		expect(hasOwnFile(text)).toBe(true);
+		expect(hasOwnFile({ ...text, originalFormat: "TXT" })).toBe(true);
+		expect(hasOwnFile({ ...text, originalFormat: null })).toBe(false);
+		expect(hasOwnFile({ ...text, sourceSha256: null })).toBe(false);
+		expect(hasOwnFile({ ...text, isCopy: true })).toBe(false);
 	});
 
 	it("frees the synced copy only once the file in your storage is the same file", async () => {

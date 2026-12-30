@@ -7,6 +7,9 @@ import { captureException } from "./error-tracking.js";
 /** One file per catalog book bounds the count; this bounds the bytes should every cover grow. */
 export const MAX_CACHE_BYTES = 4 * 1024 * 1024 * 1024;
 
+/** Web-novel cover URLs have no fixed count, so their own store keeps them from evicting the catalog's. */
+export const MAX_WEB_COVER_CACHE_BYTES = 512 * 1024 * 1024;
+
 const COVER_SUFFIX = ".cover";
 const TEMP_SUFFIX = ".tmp";
 const STALE_TEMP_MS = 10 * 60 * 1000;

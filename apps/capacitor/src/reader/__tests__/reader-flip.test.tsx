@@ -25,6 +25,8 @@ const db = vi.hoisted(() => ({
 }));
 const upgrade = vi.hoisted(() => ({ wants: vi.fn(() => false), run: vi.fn(async () => {}) }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as const,
 	pageTurnAnimation: true,
 	fontSize: 18,
@@ -69,7 +71,7 @@ vi.mock("@/contexts/sync-context-value", () => ({
 }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({

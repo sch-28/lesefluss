@@ -134,6 +134,11 @@ export function formatAgo(epochMs: number, now: number = Date.now()): string {
 	return formatRelative(epochMs, now);
 }
 
+/** A moment for "since …": the clock time today, else the calendar date. */
+export function formatSince(epochMs: number, now: number = Date.now()): string {
+	return daysBetweenLocal(epochMs, now) <= 0 ? formatClock(epochMs) : formatDate(epochMs, now);
+}
+
 /** The local `Date` at the given time on a `YYYY-MM-DD` day, or null for anything but a real date. */
 export function localDateOfKey(key: string, hours = 0, minutes = 0, seconds = 0): Date | null {
 	if (dayNumberOf(key) === null) return null;

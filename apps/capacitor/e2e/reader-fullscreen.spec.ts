@@ -47,6 +47,32 @@ async function openNovel(page: Page) {
 	await reader.waitOpenSettled(page);
 }
 
+test("a browser that refuses fullscreen says so once and leaves the reader as it is (LESE-442)", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("refused"));
+	});
+	await openNovel(page);
+	const errors: string[] = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") errors.push(message.text());
+	});
+	const refusal = page.getByTestId("toast-card").filter({ hasText: "doesn't allow fullscreen" });
+	await pressKey(page, "f");
+	await expect(refusal).toBeVisible();
+	await pressKey(page, "f");
+	await reader.pickAction(page, "Fullscreen");
+	await expect(refusal, "asked three times, said in one place").toHaveCount(1);
+	expect(await isFullscreen(page)).toBe(false);
+	await expect(bar(page)).toBeInViewport();
+	const saved = reader.waitForNextSave(page);
+	await reader.wheel(page, 300);
+	await saved;
+	expect(errors).toEqual([]);
+});
+
 test("F goes fullscreen with the bar hidden until the pointer reaches the top edge, and F leaves", async ({
 	page,
 }) => {

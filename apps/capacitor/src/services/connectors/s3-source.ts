@@ -7,7 +7,13 @@ import {
 	signV4,
 	uriEncode,
 } from "@lesefluss/core/connectors";
-import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
+import {
+	connectorDownload,
+	connectorHashFile,
+	connectorReadBytes,
+	connectorRequest,
+	hashesNatively,
+} from "./connector-http";
 import { isBookFileName, platformReason } from "./formats";
 import {
 	childrenNamed,
@@ -313,5 +319,28 @@ export function s3Source(
 				throw sourceError(s3ErrorCode(answer.status, answer.body));
 			return answer;
 		},
+		...(hashesNatively && {
+			async hashFile(href, { total, signal, onBytes }) {
+				assertInside(href);
+				const url = objectUrl(config, href);
+				let answer: Awaited<ReturnType<typeof connectorHashFile>>;
+				try {
+					answer = await connectorHashFile({
+						url,
+						headers: await sign("GET", url),
+						plainHttpHost,
+						connection,
+						total,
+						signal,
+						onBytes,
+					});
+				} catch (err) {
+					throw sourceErrorOf(err);
+				}
+				if (answer.status !== 200 && answer.status !== 206)
+					throw sourceError(s3ErrorCode(answer.status, answer.body));
+				return answer;
+			},
+		}),
 	};
 }

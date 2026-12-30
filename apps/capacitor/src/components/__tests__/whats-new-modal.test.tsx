@@ -1,6 +1,7 @@
 import { type ChangelogEntry, changelog } from "@lesefluss/core";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerCommands } from "../../commands/registry";
 import { click, flush, type Rendered, render } from "../../test/render";
 import WhatsNewModal, { SHOW_WHATS_NEW_EVENT } from "../whats-new-modal";
 
@@ -138,6 +139,28 @@ describe("WhatsNewModal", () => {
 		expect(mocks.toastInfo).toHaveBeenCalledWith(
 			"No book to open yet. Start one from your library.",
 		);
+	});
+
+	it("Show me on ambient sound opens the mixer over an open book, else its settings page", async () => {
+		const tile = changelog[2];
+		if (!tile) throw new Error("no tile");
+		tile.link = "ambient-sound";
+		view = await render(<WhatsNewModal />);
+		await click(button("Show me: RSVP tile"));
+		expect(mocks.navigate).toHaveBeenCalledWith({ to: "/tabs/settings/ambient-sound" });
+		view.unmount();
+		mocks.navigate.mockClear();
+
+		const openMixer = vi.fn();
+		const unregister = registerCommands(() => [
+			{ id: "reader.ambience-mixer", title: "Open mixer", scope: "global", run: openMixer },
+		]);
+		view = await render(<WhatsNewModal />);
+		await click(button("Show me: RSVP tile"));
+		expect(openMixer).toHaveBeenCalledTimes(1);
+		expect(mocks.navigate).not.toHaveBeenCalled();
+		unregister();
+		tile.link = "rsvp";
 	});
 
 	it("opens on its own without moving focus onto a Show me", async () => {

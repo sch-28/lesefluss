@@ -645,6 +645,153 @@
       "when": 1788480000000,
       "tag": "0106_page_turn_style",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "6",
+      "when": 1788566400000,
+      "tag": "0107_page_marks",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1788652800000,
+      "tag": "0108_theme_per_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "6",
+      "when": 1788739200000,
+      "tag": "0109_page_mark_pushed",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "6",
+      "when": 1788825600000,
+      "tag": "0110_custom_themes",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "6",
+      "when": 1788912000000,
+      "tag": "0111_theme_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "6",
+      "when": 1789000000000,
+      "tag": "0112_search_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "6",
+      "when": 1789086400000,
+      "tag": "0113_place_updated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "6",
+      "when": 1789172800000,
+      "tag": "0114_theme_backfill_push",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "6",
+      "when": 1789259200000,
+      "tag": "0115_reader_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "6",
+      "when": 1789345600000,
+      "tag": "0116_custom_cover",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "6",
+      "when": 1789400000000,
+      "tag": "0117_glossary_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "6",
+      "when": 1789432000000,
+      "tag": "0118_tap_zones_auto_scroll",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "6",
+      "when": 1789518400000,
+      "tag": "0119_dictionaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "6",
+      "when": 1789604800000,
+      "tag": "0120_dictionary_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "6",
+      "when": 1789691200000,
+      "tag": "0121_dictionary_words_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "6",
+      "when": 1789777600000,
+      "tag": "0122_book_custom_covers",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "6",
+      "when": 1789864000000,
+      "tag": "0123_wikipedia_enabled",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "6",
+      "when": 1789950400000,
+      "tag": "0124_ambience",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "6",
+      "when": 1790036800000,
+      "tag": "0125_saved_mixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "6",
+      "when": 1790123200000,
+      "tag": "0126_replaced_storage_file",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "6",
+      "when": 1790209600000,
+      "tag": "0127_ambience_auto_start",
+      "breakpoints": true
     }
   ]
 }

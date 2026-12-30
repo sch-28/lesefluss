@@ -3,8 +3,9 @@
 // Settings upsert against a real Postgres database. Skipped when DATABASE_URL
 // is unset so it never breaks `pnpm test`.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { SyncPushSchema, type SyncSettings, type SyncSettingsPush } from "@lesefluss/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
 import { db } from "~/db";
 import { syncSettings } from "~/db/schema";
@@ -101,6 +102,20 @@ describe.skipIf(!hasDb)("sync_settings upsert (integration)", () => {
 		expect(await read()).toMatchObject({ speedWindow: "30d" });
 	});
 
+	test("the ambience mix is stored, and a push without it or with a malformed one keeps it", async () => {
+		const ambienceMix = '{"master":0.5,"layers":{"rain":0.6,"whales":0.3}}';
+		await upsertSyncSettings(db, userId, parsed(full));
+		expect(await read()).toMatchObject({ ambienceMix: null });
+		await upsertSyncSettings(db, userId, parsed({ ...full, ambienceMix, updatedAt: 2_000_000 }));
+		await upsertSyncSettings(db, userId, parsed({ ...full, wpm: 500, updatedAt: 3_000_000 }));
+		await upsertSyncSettings(
+			db,
+			userId,
+			parsed({ ...full, wpm: 550, ambienceMix: null, updatedAt: 4_000_000 }),
+		);
+		expect(await read()).toMatchObject({ wpm: 550, ambienceMix });
+	});
+
 	test("a push from a client that predates text spacing keeps the spacing another device set", async () => {
 		await upsertSyncSettings(db, userId, parsed(full));
 		const {
@@ -162,5 +177,46 @@ describe.skipIf(!hasDb)("sync_settings upsert (integration)", () => {
 		expect(settings.readerTheme).toBe("high-contrast");
 		await upsertSyncSettings(db, userId, settings);
 		expect((await read())?.readerTheme).toBe("high-contrast");
+	});
+
+	test("the light and dark theme picks are stored, and a push from an older app keeps them", async () => {
+		const dusk = "custom:0b7a3c1e-2f4d-4a5b-9c6d-7e8f9a0b1c2d";
+		await upsertSyncSettings(db, userId, parsed({ ...full, themeLight: "ivory", themeDark: dusk }));
+		expect(await read()).toMatchObject({ themeLight: "ivory", themeDark: dusk });
+		await upsertSyncSettings(db, userId, parsed({ ...full, wpm: 500, updatedAt: 2_000_000 }));
+		expect(await read()).toMatchObject({ wpm: 500, themeLight: "ivory", themeDark: dusk });
+	});
+
+	test("the theme sync migration carries a sepia or high contrast theme into its side's pick", async () => {
+		const migration = readFileSync(
+			new URL("../../drizzle/0098_theme_sync.sql", import.meta.url),
+			"utf8",
+		);
+		const backfill = migration
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim())
+			.filter((statement) => statement.startsWith("UPDATE"));
+		expect(backfill).toHaveLength(2);
+
+		const readBackfilled = async (readerTheme: string) => {
+			await upsertSyncSettings(db, userId, parsed({ ...full, readerTheme }));
+			for (const statement of backfill) {
+				await db.execute(sql.raw(`${statement.replace(/;$/, "")} AND "user_id" = '${userId}'`));
+			}
+			const row = await read();
+			await db.delete(syncSettings).where(eq(syncSettings.userId, userId));
+			return { themeLight: row?.themeLight, themeDark: row?.themeDark };
+		};
+		expect(await readBackfilled("sepia")).toEqual({ themeLight: "sepia", themeDark: "dark" });
+		expect(await readBackfilled("high-contrast")).toEqual({
+			themeLight: "light",
+			themeDark: "high-contrast",
+		});
+		expect(await readBackfilled("light")).toEqual({ themeLight: "light", themeDark: "dark" });
+	});
+
+	test("a malformed theme id never reaches the row", async () => {
+		await upsertSyncSettings(db, userId, parsed({ ...full, themeLight: "url(x)" }));
+		expect((await read())?.themeLight).toBe("light");
 	});
 });

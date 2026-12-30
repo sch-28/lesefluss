@@ -1,5 +1,5 @@
 import { BOOKMARK_LABEL_MAX, type WordPosition } from "@lesefluss/core";
-import { and, asc, between, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { randomSessionId } from "../../../utils/random-id";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -37,29 +37,6 @@ export async function addBookmark(
 	};
 	await db.insert(bookmarks).values(row);
 	return row;
-}
-
-/**
- * Removes the bookmarks on the visible words `from`..`to`, or adds one at `from`
- * when none is on screen. Returns the added row.
- */
-export async function toggleBookmarkOnScreen(
-	bookId: string,
-	from: WordPosition,
-	to: WordPosition,
-	now = serverNow(),
-): Promise<Bookmark | null> {
-	const onScreen = and(
-		eq(bookmarks.bookId, bookId),
-		between(bookmarks.word, from, to),
-		eq(bookmarks.deleted, false),
-	);
-	const existing = await db.select({ id: bookmarks.id }).from(bookmarks).where(onScreen).limit(1);
-	if (existing.length > 0) {
-		await db.update(bookmarks).set({ deleted: true, updatedAt: now }).where(onScreen);
-		return null;
-	}
-	return addBookmark({ bookId, word: from }, now);
 }
 
 export async function renameBookmark(

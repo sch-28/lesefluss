@@ -4,6 +4,8 @@ import {
 	CHANNELS,
 	type ConnectorHead,
 	type ConnectorOpen,
+	type ConnectorWriteAnswer,
+	type ConnectorWriteCall,
 	type DbOp,
 	type DesktopSettings,
 	type DesktopStatus,
@@ -189,6 +191,9 @@ const bridge = {
 		cancel(stream: string): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.connectorsCancel, { stream });
 		},
+		write(call: ConnectorWriteCall): Promise<ConnectorWriteAnswer> {
+			return ipcRenderer.invoke(CHANNELS.connectorsWrite, call);
+		},
 	},
 	/** Connecting another device (LESE-364): main runs the handshake and keeps the keys; the page holds handles. */
 	pairing: {
@@ -293,6 +298,9 @@ const bridge = {
 			const listener = (_event: unknown, isMaximized: boolean) => handler(isMaximized);
 			ipcRenderer.on(CHANNELS.windowMaximizeChanged, listener);
 			return () => ipcRenderer.removeListener(CHANNELS.windowMaximizeChanged, listener);
+		},
+		setBackground(color: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.windowBackground, color);
 		},
 	},
 } satisfies DesktopBridge & { isDesktop: true };

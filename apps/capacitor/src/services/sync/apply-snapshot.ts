@@ -1,6 +1,9 @@
 import {
+	ambienceLayers,
 	DeletedSessionIdsSchema,
 	FIRST_CONTENT_REV,
+	isAmbienceMixJson,
+	parseAmbienceMix,
 	pick,
 	revisionContentHash,
 	SYNCED_SETTING_KEYS,
@@ -15,12 +18,15 @@ import {
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { redactLocator } from "../../utils/redact";
+import { ambience } from "../ambience/ambience";
 import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
 	bookKeys,
+	customThemeKeys,
 	glossaryKeys,
 	readingSessionKeys,
+	savedMixKeys,
 	serialKeys,
 	settingsKeys,
 	statsKeys,
@@ -40,8 +46,10 @@ import { buildBookMergeUpdate, finishToAdopt, positionPastText } from "./book-me
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
 import { buildConnectorMerge } from "./connector-sync";
+import { buildCustomThemeMerge } from "./custom-theme-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
+import { buildSavedMixMerge } from "./saved-mix-sync";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
 import { buildSmartShelfMerge } from "./smart-shelf-sync";
 import { buildSpeedTestMerge } from "./speed-test-sync";
@@ -55,8 +63,35 @@ export function shouldAdoptServerSettings(
 	return isFirstPull || server.updatedAt > local.updatedAt;
 }
 
+const hasSounds = (mix: string | null | undefined) =>
+	ambienceLayers(parseAmbienceMix(mix)).length > 0;
+
 export async function adoptServerSettings(settings: SyncSettings): Promise<void> {
-	await queries.saveSettings(pick(settings, SYNCED_SETTING_KEYS), settings.updatedAt);
+	const ambienceMix = isAmbienceMixJson(settings.ambienceMix) ? settings.ambienceMix : undefined;
+	// A mix only this device has makes its row the newer one, so the next push carries it.
+	const own = (await queries.getSettings()).ambienceMix;
+	const keepsOwnMix = !ambienceMix && own !== null;
+	// An empty mix shows as stopped, so one with sounds arriving after it must not start on its own.
+	const isStopped = ambienceMix !== undefined && !(hasSounds(own) && hasSounds(ambienceMix));
+	if (ambienceMix !== undefined && ambienceMix !== own) ambience.keepPlaying(ambienceMix);
+	await queries.saveSettings(
+		{
+			...pick(settings, SYNCED_SETTING_KEYS),
+			ambienceMix,
+			...(isStopped && { ambienceOn: false }),
+		},
+		keepsOwnMix ? settings.updatedAt + 1 : settings.updatedAt,
+	);
+}
+
+/**
+ * A device that updated to a version with ambient sound already holds the account's revision, so
+ * the merge alone would leave the mix another device made behind until the next settings change.
+ */
+async function adoptFirstMix(server: SyncSettings, local: Settings): Promise<boolean> {
+	if (local.ambienceMix != null || !isAmbienceMixJson(server.ambienceMix)) return false;
+	await queries.adoptUnsetAmbienceMix(server.ambienceMix);
+	return true;
 }
 
 function goalFromSync(g: SyncReadingGoal): ReadingGoal {
@@ -185,9 +220,14 @@ export function buildBookRowFromServer(
 		originalFormat: serverBook.originalFormat ?? null,
 		positionUnit: serverBook.positionUnit ?? "word",
 		sourceSha256: serverBook.sourceSha256 ?? null,
+		sourceSize: null,
+		sourceReplaced: false,
 		mergedInto: null,
 		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
 		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,
+		// Without its picture the stamp would claim one this device never got.
+		customCoverUpdatedAt:
+			serverBook.customCover === undefined ? 0 : (serverBook.customCoverUpdatedAt ?? 0),
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		size: serverBook.fileSize ?? 0,
@@ -235,11 +275,19 @@ export function buildBookRowFromServer(
 	};
 }
 
-function ownPlaceOf(serverBook: SyncResponseBook): Pick<Book, "sourceConnectorId" | "sourcePath"> {
-	if (serverBook.isCopy || !serverBook.sourceConnectorId || !serverBook.sourcePath) {
-		return { sourceConnectorId: null, sourcePath: null };
+function ownPlaceOf(
+	serverBook: SyncResponseBook,
+): Pick<Book, "sourceConnectorId" | "sourcePath" | "placeUpdatedAt"> {
+	if (serverBook.isCopy) return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 0 };
+	const placeUpdatedAt = serverBook.placeUpdatedAt ?? 0;
+	if (!serverBook.sourceConnectorId || !serverBook.sourcePath) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt };
 	}
-	return { sourceConnectorId: serverBook.sourceConnectorId, sourcePath: serverBook.sourcePath };
+	return {
+		sourceConnectorId: serverBook.sourceConnectorId,
+		sourcePath: serverBook.sourcePath,
+		placeUpdatedAt,
+	};
 }
 
 type CopyPlace = Pick<
@@ -506,6 +554,10 @@ export async function applySnapshot(
 				if (!parentSeries || parentSeries.deleted) continue;
 			}
 			const isChapter = !!serverBook.seriesId;
+			// Before the row: a row stamped with a picture it lacks would be a reset.
+			if (typeof serverBook.customCover === "string") {
+				await queries.writeCustomCoverImage(serverBook.bookId, serverBook.customCover);
+			}
 			if (backup) {
 				// The server assigns origin keys per account on the next push.
 				const row = {
@@ -625,6 +677,9 @@ export async function applySnapshot(
 			);
 			if (unrouted.length > 0) reportEvent("book_merge_unrouted", { extra: { keys: unrouted } });
 			if (skippedPosition) reportMissedPosition(serverBook.bookId, skippedPosition);
+			if (update.customCoverUpdatedAt !== undefined) {
+				queryClient.invalidateQueries({ queryKey: bookKeys.covers });
+			}
 			changed = true;
 			if (!serverBook.seriesId) counts.booksUpdated++;
 			if (update.wordPosition !== undefined && !skippedPosition) counts.positionsUpdated++;
@@ -675,6 +730,8 @@ export async function applySnapshot(
 		);
 		changed = true;
 		if (backup) counts.settingsRestored = true;
+	} else if (!backup && data.settings && (await adoptFirstMix(data.settings, localSettings))) {
+		changed = true;
 	}
 	if (options.source === "sync" && options.isFirstPull) await markServerSettingsAdopted();
 
@@ -770,6 +827,7 @@ export async function applySnapshot(
 					notes: serverEntry.notes,
 					color: serverEntry.color,
 					hideMarker: serverEntry.hideMarker,
+					image: serverEntry.image ?? null,
 					createdAt: serverEntry.createdAt,
 					updatedAt: serverEntry.updatedAt,
 				});
@@ -782,6 +840,8 @@ export async function applySnapshot(
 					color: serverEntry.color,
 					bookId: serverEntry.bookId,
 					hideMarker: serverEntry.hideMarker,
+					// Absent: a server or device that predates pictures said nothing about it.
+					...(serverEntry.image !== undefined ? { image: serverEntry.image } : {}),
 					updatedAt: serverEntry.updatedAt,
 				});
 				changed = true;
@@ -901,6 +961,31 @@ export async function applySnapshot(
 		if (merge.deletes.length > 0 && !backup) await queries.hardDeleteWishlist(merge.deletes);
 		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
 	}
+	// Absent from an older server: leave local custom themes alone.
+	if (data.customThemes) {
+		const merge = buildCustomThemeMerge(
+			await queries.getAllCustomThemesForSync(),
+			data.customThemes,
+		);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed custom theme(s)`);
+		}
+		if (merge.upserts.length > 0) {
+			await queries.upsertCustomThemes(merge.upserts);
+			counts.otherRestored += merge.upserts.length;
+			changed = true;
+		}
+	}
+	// Absent from an older server: leave local saved mixes alone.
+	if (data.savedMixes) {
+		const merge = buildSavedMixMerge(await queries.getAllSavedMixesForSync(), data.savedMixes);
+		if (merge.rejected > 0) log("sync", `pull: skipped ${merge.rejected} malformed saved mix(es)`);
+		if (merge.upserts.length > 0) {
+			await queries.upsertSavedMixes(merge.upserts);
+			counts.otherRestored += merge.upserts.length;
+			changed = true;
+		}
+	}
 	// Absent from an older server and an older backup: leave local connections alone.
 	if (data.connectors) {
 		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
@@ -988,6 +1073,8 @@ export async function applySnapshot(
 export function invalidateMergedData(): void {
 	queryClient.invalidateQueries({ queryKey: bookKeys.all });
 	queryClient.invalidateQueries({ queryKey: settingsKeys.all });
+	queryClient.invalidateQueries({ queryKey: customThemeKeys.all });
+	queryClient.invalidateQueries({ queryKey: savedMixKeys.all });
 	queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
 	queryClient.invalidateQueries({ queryKey: serialKeys.all });
 	queryClient.invalidateQueries({ queryKey: readingSessionKeys.all });

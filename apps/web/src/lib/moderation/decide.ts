@@ -16,6 +16,7 @@ import { closeCollectionReadsOf } from "~/lib/social/collection-reads";
 import { takeDownCollectionShare } from "~/lib/social/collection-shares";
 import { forceResetHandleWithin } from "~/lib/social/handle";
 import { createNotification } from "~/lib/social/inbox";
+import { takeDownProfileHighlight } from "~/lib/social/profile-highlights";
 import { type BanDeps, betterAuthBan } from "./ban";
 import { type Delivery, deliverMail } from "./deliver";
 import { decisionMail, decisionText, reasonLabel, statementMail, statementText } from "./mail";
@@ -30,7 +31,12 @@ import {
 } from "./restrictions";
 import type { TakedownScope } from "./takedown";
 import { takeDownReportedBook } from "./takedown-shares";
-import { NOTICE_TARGETS, type NoticeActionKind, parseBookRef } from "./targets";
+import {
+	NOTICE_TARGETS,
+	type NoticeActionKind,
+	parseBookRef,
+	parseProfileHighlightRef,
+} from "./targets";
 
 export class ModerationError extends Error {
 	constructor(readonly code: "not_found" | "closed" | "unresolved" | "unsupported" | "invalid") {
@@ -178,6 +184,17 @@ async function applyAction(
 			});
 		}
 		case "remove_highlight_share": {
+			if (notice.targetType === "profile_highlight") {
+				const ref = parseProfileHighlightRef(notice.targetRef);
+				if (!ref) throw new ModerationError("unresolved");
+				await takeDownProfileHighlight(tx, ref.userId, ref.highlightId);
+				return statementText({
+					what: "We removed a highlight you shared on your profile. The highlight itself stays in your library.",
+					duration: permanent,
+					facts,
+					rule: RULE,
+				});
+			}
 			await tx
 				.update(buddyReadSharedHighlight)
 				.set({ removedAt: now })

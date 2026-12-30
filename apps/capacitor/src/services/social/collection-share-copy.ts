@@ -31,9 +31,19 @@ function storagePlaceToShare(
 	return place.success ? place.data : null;
 }
 
+/** An own book in the user's storage whose file's hash the background queue has yet to read. */
+const awaitsFingerprint = (book: Book) =>
+	book.positionUnit === "page" &&
+	!book.deleted &&
+	!book.isCopy &&
+	!!book.sourceConnectorId &&
+	!!book.sourcePath &&
+	!book.sourceSha256;
+
 /**
  * What a share sends of a collection: each place's title, number and, where the
- * sender has the file, its hash for the server to key. With `storageFrom` (her
+ * sender has the file, its hash for the server to key; a storage book whose hash
+ * is not read yet names itself, and the server keys the place once it syncs. With `storageFrom` (her
  * own connections' ids) a book's place in one of them goes along too. Null
  * when the list is empty or longer than a share may be.
  */
@@ -49,12 +59,18 @@ export function sharedEntriesOf(
 		if (!title) continue;
 		const storage =
 			storageFrom && slot.kind === "book" ? storagePlaceToShare(slot.row.book, storageFrom) : null;
+		const sourceSha256 =
+			source.sourceSha256 && SHA256_HEX.test(source.sourceSha256) ? source.sourceSha256 : null;
+		const waitsOn =
+			!sourceSha256 && slot.kind === "book" && awaitsFingerprint(slot.row.book)
+				? slot.row.book.id
+				: null;
 		entries.push({
 			title,
 			number: slot.index,
-			sourceSha256:
-				source.sourceSha256 && SHA256_HEX.test(source.sourceSha256) ? source.sourceSha256 : null,
+			sourceSha256,
 			...(storage ? { storage } : {}),
+			...(waitsOn ? { bookId: waitsOn } : {}),
 		});
 	}
 	return entries.length === 0 || entries.length > COLLECTION_SHARE_ENTRIES_MAX ? null : entries;

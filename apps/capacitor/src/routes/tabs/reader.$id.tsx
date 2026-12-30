@@ -3,12 +3,15 @@ import { lazy, Suspense, useEffect } from "react";
 import { ManageBookContext } from "@/contexts/manage-book-context";
 import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
 import { useReaderWindow } from "@/pages/reader/use-reader-window";
+import { useAmbienceInReader } from "@/services/ambience/use-ambience";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
+import { readerAtParam } from "@/services/reader-at";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
+import { QUERY_MAX } from "@/services/search/marked";
 
 type Shell = typeof import("@/reader/shell/reader-shell").default;
 let loadedShell: Shell | null = null;
@@ -21,15 +24,22 @@ const LazyShell = lazy(loadShell);
 
 /**
  * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
+ * `at` opens it at that word as a jump, the saved place kept until Read here;
+ * `q` is the library search that jump came from, its words marked as search hits;
  * `collection` is the ordered collection it was opened from, whose next book the end of the book offers.
  */
-export type ReaderSearch = { mode?: "rsvp"; collection?: string };
+export type ReaderSearch = { mode?: "rsvp"; at?: number; q?: string; collection?: string };
 
 export const Route = createFileRoute("/tabs/reader/$id")({
 	validateSearch: (search: Record<string, unknown>): ReaderSearch => {
 		const collection = readerCollectionParam(search.collection);
+		const at = readerAtParam(search.at);
 		return {
 			...(search.mode === "rsvp" ? { mode: "rsvp" as const } : {}),
+			...(at !== undefined ? { at } : {}),
+			...(at !== undefined && typeof search.q === "string" && search.q.trim()
+				? { q: search.q.slice(0, QUERY_MAX) }
+				: {}),
 			...(collection ? { collection } : {}),
 		};
 	},
@@ -72,12 +82,13 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 
 function ReaderRoute() {
 	const { id } = Route.useParams();
-	const { mode, collection } = Route.useSearch();
+	const { mode, at, q, collection } = Route.useSearch();
 	useReaderWindow();
+	useAmbienceInReader();
 	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
 	return (
 		<ReaderCollectionContext.Provider value={collection}>
-			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} />
+			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} at={at} query={q} />
 		</ReaderCollectionContext.Provider>
 	);
 }
@@ -86,23 +97,33 @@ function ReaderRoute() {
 const clearMode = (navigate: ReturnType<typeof Route.useNavigate>) =>
 	void navigate({ search: ({ collection }) => (collection ? { collection } : {}), replace: true });
 
-/** Inside the shell's Suspense, so `mode` is cleared only once the lazy shell has latched it. */
-function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {
+/** Inside the shell's Suspense, so `mode` and `at` are cleared only once the lazy shell has latched them. */
+function ClearModeOnCommit({ isOneShot }: { isOneShot: boolean }) {
 	const navigate = Route.useNavigate();
 	useEffect(() => {
-		if (isRsvpStart) clearMode(navigate);
-	}, [isRsvpStart, navigate]);
+		if (isOneShot) clearMode(navigate);
+	}, [isOneShot, navigate]);
 	return null;
 }
 
-function ReaderBody({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
+function ReaderBody({
+	id,
+	isRsvpStart,
+	at,
+	query,
+}: {
+	id: string;
+	isRsvpStart: boolean;
+	at?: number;
+	query?: string;
+}) {
 	const bookActions = useBookActions({ surface: "reader" });
 	const ReaderShell = loadedShell ?? LazyShell;
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<ReaderShell id={id} isRsvpStart={isRsvpStart} />
-				<ClearModeOnCommit isRsvpStart={isRsvpStart} />
+				<ReaderShell id={id} isRsvpStart={isRsvpStart} at={at} query={query} />
+				<ClearModeOnCommit isOneShot={isRsvpStart || at !== undefined} />
 			</Suspense>
 			{bookActions.overlays}
 		</ManageBookContext.Provider>

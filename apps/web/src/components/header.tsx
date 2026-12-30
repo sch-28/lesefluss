@@ -87,6 +87,9 @@ function UserMenu({ user, onSignOut }: { user: SessionUser; onSignOut: () => voi
 					<LogOut />
 					Sign out
 				</DropdownMenuItem>
+				<p className="px-2 pb-1 text-muted-foreground text-xs">
+					Books in the app stay in this browser.
+				</p>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

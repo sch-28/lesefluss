@@ -21,7 +21,7 @@ import { pickFileFromPicker } from "./sources/file-picker";
 import { type PickedFileOptions, parsePickedFile } from "./stored";
 import type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
-export { importScannedFile, probeScannedFile } from "./batch";
+export { importScannedFile, probeScannedFile, type ScannedProbe } from "./batch";
 export { removeBook } from "./commit";
 export type {
 	BatchPickerKind,

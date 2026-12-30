@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { BookMarked } from "lucide-react";
 import type { DocsSection } from "./shared";
 
@@ -7,8 +8,10 @@ function Content() {
 	return (
 		<div className="space-y-4 text-muted-foreground leading-relaxed">
 			<p>
-				You can only add DRM-free EPUBs or plain text files to Lesefluss. EPUB is recommended, since
-				chapters, table of contents and metadata are extracted automatically.
+				Lesefluss reads TXT, EPUB, FB2, DOCX, MOBI, AZW3, HTML, PDF, CBZ comics and Markdown. The
+				Android app also reads CBR comics. EPUB is the best choice for novels, since chapters, table
+				of contents and metadata come along. A file with DRM, a Kindle KFX file or a
+				password-protected file can't be imported; the app says which it is.
 			</p>
 
 			<h4 className="font-semibold text-foreground">The Explore page</h4>
@@ -41,13 +44,29 @@ function Content() {
 				<li>
 					Tap <strong className="text-foreground">+</strong> on the Library screen.
 				</li>
-				<li>Pick an EPUB or TXT file from your device, or share one directly from another app.</li>
-				<li>The app strips formatting and stores plain text so RSVP stays fast.</li>
+				<li>
+					Choose <strong className="text-foreground">Import file</strong>, import several files or a
+					whole folder at once, paste text, or{" "}
+					<strong className="text-foreground">Import from URL</strong> for articles and web novels.
+					You can also share a file from another app, or drop it onto the window on a computer.
+				</li>
+				<li>
+					Text books open in the reader with their chapters; PDFs and comics open as pages, the way
+					they were printed.
+				</li>
 			</ol>
 
+			<h4 className="font-semibold text-foreground">Where your books live</h4>
 			<p className="text-sm">
-				Files stay on your device. If you're signed in, your library and reading progress sync
-				across the app, the website and your ESP32 device automatically.
+				A book's text, progress, highlights and notes are kept in the app on your device. Signed in,
+				they sync to your other devices and the website through Lesefluss cloud. The book's file (a
+				PDF, a comic, or the EPUB a text book came from) is stored on this device, in Lesefluss
+				cloud or in one of your own storage connections. The book's details show where, and{" "}
+				<strong className="text-foreground">Move</strong> puts it somewhere else. See{" "}
+				<Link to="/docs" search={{ tab: "your-storage" }} className={linkClass}>
+					Your storage
+				</Link>{" "}
+				for choosing where new books go.
 			</p>
 		</div>
 	);

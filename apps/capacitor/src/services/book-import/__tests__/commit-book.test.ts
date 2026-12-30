@@ -27,8 +27,10 @@ vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
 vi.mock("../../page-maps", () => ({ buildPageMapFor: vi.fn(async () => null) }));
 vi.mock("../../social/collection-shares", () => ({ scheduleSharedCopyLinks: vi.fn() }));
+vi.mock("../../files/default-place", () => ({ placeNewImport: vi.fn(async () => {}) }));
 
 const { commitBook, recordOriginal } = await import("../commit");
+const { placeNewImport } = await import("../../files/default-place");
 const { queryClient } = await import("../../query-client");
 const { queries } = await import("../../db/queries");
 const { storeBookImages } = await import("../store-images");
@@ -267,5 +269,26 @@ describe("recordOriginal", () => {
 		expect(queryClient.getQueryState(["books", "b1", "file-path"])?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(["books"])?.isInvalidated).toBe(false);
 		expect(queryClient.getQueryState(["books", "b1"])?.isInvalidated).toBe(false);
+	});
+});
+
+describe("the default place for new books (LESE-397.5)", () => {
+	beforeEach(() => vi.mocked(placeNewImport).mockClear());
+	const settle = () => new Promise((r) => setTimeout(r, 0));
+
+	it("sends a book imported from a file on this device to its default place, after the background work", async () => {
+		const book = await commitBook(payload, {}, undefined, { awaitBackgroundWork: true });
+		await settle();
+		expect(placeNewImport).toHaveBeenCalledWith(book.id);
+	});
+
+	it.each([
+		["the user's own storage", { sourceConnectorId: "c1", sourcePath: "books/a.epub" }],
+		["the catalog", { source: "gutenberg", catalogId: "g1" }],
+		["the web", { source: "url", sourceUrl: "https://example.org/a" }],
+	])("leaves a book from %s where its import put it", async (_from, extras) => {
+		await commitBook(payload, extras, undefined, { awaitBackgroundWork: true });
+		await settle();
+		expect(placeNewImport).not.toHaveBeenCalled();
 	});
 });

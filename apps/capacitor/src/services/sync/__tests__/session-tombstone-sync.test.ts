@@ -105,6 +105,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 			if (failPosts) throw new Error("offline");
 			return Response.json({ ok: true });
 		}
+		if (path.startsWith("/api/sync/page-marks")) return Response.json({ marks: [], asOf: 1 });
 		pulled.push(path);
 		await pullGate;
 		return Response.json(pullResponse);

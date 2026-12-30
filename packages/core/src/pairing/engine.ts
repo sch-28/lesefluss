@@ -101,7 +101,12 @@ export function pairOwnKeyRefused(err: unknown): string[] | null {
 export type PairEngineDeps = {
 	/** The full config, with its keys; null when this device has none. */
 	loadConfig(id: string): Promise<ConnectorConfig | null>;
-	saveConfig(id: string, config: ConnectorConfig, options: { remember: boolean }): Promise<void>;
+	/** `shared`: keys another account shared, received from her or passed on by one of her own devices. */
+	saveConfig(
+		id: string,
+		config: ConnectorConfig,
+		options: { remember: boolean; shared: boolean },
+	): Promise<void>;
 	/**
 	 * Asked right before connections are sealed; the desktop shows its own
 	 * dialog here, so a page that was taken over cannot send on its own. Each
@@ -580,7 +585,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			await deps.saveConfig(
 				saveAs ?? id,
 				{ ...connection.config, plainHttpConfirmed },
-				{ remember },
+				{ remember, shared: pairing.scope === "account" || Boolean(connection.sharedFrom) },
 			);
 			pairing.received?.delete(id);
 		},

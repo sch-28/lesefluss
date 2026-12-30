@@ -13,15 +13,25 @@ vi.mock("../index", () => ({
 }));
 afterAll(close);
 
-const { getBook } = await import("../queries/books");
+const { deleteBook, getBook, writeReaderPosition } = await import("../queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
+const { addHighlight, getHighlightsByBook } = await import("../queries/highlights");
 const {
+	addPageMarks,
+	getPageMarksByBook,
+	getUnpushedPageMarks,
+	markPageMarksPushed,
+	putPageMarks,
+} = await import("../queries/page-marks");
+const {
+	adoptReplacedPageFile,
 	attachPageBookFile,
 	carryPageBookInto,
 	duplicatePageBooks,
 	findPageBookBySource,
 	findBookCopy,
 	keepPageDirectionHint,
+	listUnfingerprintedStorageBooks,
 	setPageOptions,
 } = await import("../queries/page-books");
 
@@ -42,6 +52,34 @@ const insert = (...rows: Book[]) => db.insert(books).values(rows);
 beforeEach(() => {
 	raw.exec("DELETE FROM books");
 	raw.exec("DELETE FROM bookmarks");
+	raw.exec("DELETE FROM page_marks");
+	raw.exec("DELETE FROM highlights");
+});
+
+const penMark = (id: string, bookId: string, updatedAt = 4_000) => ({
+	id,
+	bookId,
+	page: 3,
+	kind: "pen" as const,
+	color: "pink" as const,
+	width: "thin" as const,
+	geom: "[[0.1,0.1],[0.2,0.2]]",
+	text: null,
+	deleted: false,
+	createdAt: 1_000,
+	updatedAt,
+});
+
+const highlightOn = (id: string, bookId: string, startWord: number) => ({
+	id,
+	bookId,
+	startWord: wordPos(startWord),
+	endWord: wordPos(startWord + 5),
+	color: "yellow",
+	note: null,
+	text: "words",
+	createdAt: 1_000,
+	updatedAt: 2_000,
 });
 
 describe("finding the page book a picked file belongs to", () => {
@@ -74,6 +112,25 @@ describe("finding the page book a picked file belongs to", () => {
 	it("names a book of words with the file as the copy too, as a text PDF read as text (LESE-310)", async () => {
 		await insert(pageBook({ id: "words", positionUnit: "word", filePath: "originals/z.pdf" }));
 		expect((await findBookCopy(SHA))?.id).toBe("words");
+	});
+});
+
+describe("the storage books still waiting for their file's fingerprint (LESE-418)", () => {
+	it("lists own live page books from storage without a fingerprint, oldest added first", async () => {
+		const stored = { sourceConnectorId: "c1", sourcePath: "/comics/a.cbz", sourceSha256: null };
+		await insert(
+			pageBook({ ...stored, id: "later", addedAt: 2_000 }),
+			pageBook({ ...stored, id: "first", addedAt: 1_000 }),
+			pageBook({ ...stored, id: "hashed", sourceSha256: SHA }),
+			pageBook({ ...stored, id: "gone", deleted: true }),
+			pageBook({ ...stored, id: "copy", isCopy: true }),
+			pageBook({ ...stored, id: "words", positionUnit: "word" }),
+			pageBook({ ...stored, id: "imported", sourceConnectorId: null, sourcePath: null }),
+		);
+		expect(await listUnfingerprintedStorageBooks()).toEqual([
+			{ id: "first", connectorId: "c1" },
+			{ id: "later", connectorId: "c1" },
+		]);
 	});
 });
 
@@ -263,5 +320,136 @@ describe("a page book's page options", () => {
 		const book = await getBook("manga");
 		expect(book?.pageOptions).toContain('"ltr"');
 		expect(book?.pageOptionsUpdatedAt).toBe(2_000);
+	});
+});
+
+describe("merging keeps the drawings and highlights of both page books", () => {
+	it("moves the dropped book's drawings and highlights to the kept book, so deleting it loses none (LESE-413.1)", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMarks([penMark("aaaa0001", "keep")]);
+		await addPageMarks([penMark("bbbb0001", "drop")]);
+		await addHighlight(highlightOn("h-keep", "keep", 100));
+		await addHighlight(highlightOn("h-drop", "drop", 500));
+		await addHighlight(highlightOn("h-twin", "drop", 100));
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		await deleteBook("drop", "keep");
+
+		expect((await getPageMarksByBook("keep")).map((m) => m.id).sort()).toEqual([
+			"aaaa0001",
+			"bbbb0001",
+		]);
+		expect((await getHighlightsByBook("keep")).map((h) => h.id)).toEqual(["h-keep", "h-drop"]);
+	});
+
+	it("pushes the moved drawings under the kept book, and another device's pull moves its copy too (LESE-413.1)", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMarks([penMark("bbbb0001", "drop")]);
+		await markPageMarksPushed([{ id: "bbbb0001", updatedAt: 4_000 }]);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+
+		const [pushed] = await getUnpushedPageMarks();
+		expect(pushed).toMatchObject({ id: "bbbb0001", bookId: "keep" });
+		expect(pushed.updatedAt).toBeGreaterThan(4_000);
+
+		raw.exec("DELETE FROM page_marks");
+		await addPageMarks([penMark("bbbb0001", "drop")]);
+		await putPageMarks([pushed]);
+		expect((await getPageMarksByBook("keep")).map((m) => m.id)).toEqual(["bbbb0001"]);
+		expect(await getPageMarksByBook("drop")).toEqual([]);
+	});
+
+	it("moves the drawings only once when the merge runs again", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addPageMarks([penMark("bbbb0001", "drop")]);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const [first] = await getPageMarksByBook("keep");
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getPageMarksByBook("keep")).toEqual([first]);
+	});
+});
+
+describe("a page book whose file was replaced in the storage (LESE-437)", () => {
+	const streamed = (overrides: Partial<Book> = {}) =>
+		pageBook({
+			id: "b",
+			fileFormat: "cbz",
+			wordCount: 12_000,
+			wordPosition: wordPos(4_250),
+			updatedAt: 5_000,
+			lastRead: 5_000,
+			sourceConnectorId: "c1",
+			sourcePath: "comics/a.cbz",
+			sourceSize: 900,
+			...overrides,
+		});
+
+	it("counts the new file's pages, waits for its fingerprint and keeps the place", async () => {
+		await insert(streamed());
+		expect(await adoptReplacedPageFile("b", { pageCount: 8, size: 700 })).toEqual({
+			kind: "pages",
+			revision: 5_001,
+		});
+		expect(await getBook("b")).toMatchObject({
+			wordCount: 8_000,
+			wordPosition: 4_250,
+			updatedAt: 5_001,
+			lastRead: 5_000,
+			sourceSha256: null,
+			sourceReplaced: true,
+			sourceSize: 700,
+		});
+		expect((await listUnfingerprintedStorageBooks()).map((b) => b.id)).toEqual(["b"]);
+	});
+
+	it("keeps bookmarks and drawings, also those past the new last page", async () => {
+		await insert(streamed({ wordPosition: wordPos(11_300) }));
+		await addBookmark({ bookId: "b", word: wordPos(11_000) });
+		await addPageMarks([{ ...penMark("m", "b"), page: 11 }]);
+		await adoptReplacedPageFile("b", { pageCount: 8, size: 700 });
+		expect((await getBook("b"))?.wordPosition).toBe(7_000);
+		expect((await getBookmarksByBook("b")).map((m) => m.word)).toEqual([11_000]);
+		expect((await getPageMarksByBook("b")).map((m) => m.page)).toEqual([11]);
+	});
+
+	it("takes a file of the same pages and other bytes without moving the position's revision", async () => {
+		await insert(streamed());
+		expect(await adoptReplacedPageFile("b", { pageCount: 12, size: 901 })).toEqual({
+			kind: "file",
+		});
+		expect(await getBook("b")).toMatchObject({
+			wordPosition: 4_250,
+			updatedAt: 5_000,
+			sourceSha256: null,
+			sourceSize: 901,
+		});
+	});
+
+	it("only notes the size of the book's own file", async () => {
+		await insert(streamed({ sourceSize: null }));
+		expect(await adoptReplacedPageFile("b", { pageCount: 12, size: 900 })).toEqual({
+			kind: "same",
+		});
+		expect(await getBook("b")).toMatchObject({ sourceSha256: SHA, sourceSize: 900 });
+	});
+
+	it("leaves a deleted book, a word book and a book with a file here alone", async () => {
+		await insert(
+			streamed({ id: "gone", deleted: true }),
+			streamed({ id: "words", positionUnit: "word" }),
+			streamed({ id: "kept", filePath: "originals/x.cbz" }),
+		);
+		for (const id of ["gone", "words", "kept", "none"])
+			expect(await adoptReplacedPageFile(id, { pageCount: 8, size: 700 })).toBeNull();
+		expect((await getBook("kept"))?.wordCount).toBe(12_000);
+	});
+
+	it("refuses a late save of a page the new file does not have, and takes one it has", async () => {
+		await insert(streamed({ wordPosition: wordPos(11_300) }));
+		await adoptReplacedPageFile("b", { pageCount: 8, size: 700 });
+		const late = { contentRev: 1, baseRev: 5_001, occurredAt: 9_000, lastRead: 9_000 };
+		await writeReaderPosition("b", { ...late, wordPosition: wordPos(10_000) } as never);
+		expect((await getBook("b"))?.wordPosition).toBe(7_000);
+		await writeReaderPosition("b", { ...late, wordPosition: wordPos(6_000) } as never);
+		expect((await getBook("b"))?.wordPosition).toBe(6_000);
 	});
 });

@@ -15,11 +15,15 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		originalFormat: null,
 		positionUnit: "word",
 		sourceSha256: null,
+		sourceSize: null,
+		sourceReplaced: false,
 		sourceConnectorId: null,
 		sourcePath: null,
+		placeUpdatedAt: 0,
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
+		customCoverUpdatedAt: 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		isCopy: false,
@@ -439,6 +443,40 @@ describe("the storage place a book came from, on merge", () => {
 		expect(buildBookMergeUpdate(makeLocal({ isCopy: true }), makeServer(pair))).toBeNull();
 		expect(buildBookMergeUpdate(makeLocal(), { ...makeServer(pair), isCopy: true })).toBeNull();
 	});
+
+	it("takes a newer move from another device, re-pointing or clearing the pair (LESE-397.3)", () => {
+		const local = makeLocal({ ...pair, placeUpdatedAt: 100 });
+		const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz" };
+		expect(
+			buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 200 })),
+		).toMatchObject({ ...moved, placeUpdatedAt: 200 });
+		expect(
+			buildBookMergeUpdate(
+				local,
+				makeServer({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 200 }),
+			),
+		).toMatchObject({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 200 });
+	});
+
+	it("keeps this device's own newer or equal move over the server's", () => {
+		const local = makeLocal({ ...pair, placeUpdatedAt: 300 });
+		const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz" };
+		expect(buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 300 }))).toBeNull();
+		expect(buildBookMergeUpdate(local, makeServer({ ...moved, placeUpdatedAt: 200 }))).toBeNull();
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ isCopy: true }),
+				makeServer({ ...moved, placeUpdatedAt: 900 }),
+			),
+		).toBeNull();
+	});
+
+	it("keeps a pair a move cleared against an older or unversioned server pair", () => {
+		const cleared = makeLocal({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 300 });
+		expect(buildBookMergeUpdate(cleared, makeServer(pair))).toBeNull();
+		expect(buildBookMergeUpdate(cleared, makeServer({ ...pair, placeUpdatedAt: 200 }))).toBeNull();
+		expect(buildBookMergeUpdate(cleared, makeServer({ ...pair, placeUpdatedAt: 300 }))).toBeNull();
+	});
 });
 
 describe("finishToAdopt (LESE-327)", () => {
@@ -475,5 +513,66 @@ describe("finishToAdopt (LESE-327)", () => {
 	it("reads a server without the finish revision as revision 0", () => {
 		expect(finishToAdopt(local(null, 0), {})).toBeNull();
 		expect(finishToAdopt(local(500, 200), {})).toBeNull();
+	});
+});
+
+describe("buildBookMergeUpdate: the custom cover merges on its own revision", () => {
+	const PICTURE = "data:image/webp;base64,UklGRhAAAABXRUJQVlA4IA==";
+
+	it("takes a newer picture or reset", () => {
+		const local = makeLocal({ customCoverUpdatedAt: 1000 });
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: PICTURE, customCoverUpdatedAt: 2000 })),
+		).toMatchObject({ customCover: PICTURE, customCoverUpdatedAt: 2000 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ customCoverUpdatedAt: 1000 }),
+				makeServer({ customCover: null, customCoverUpdatedAt: 2000 }),
+			),
+		).toMatchObject({ customCover: null, customCoverUpdatedAt: 2000 });
+	});
+
+	it("keeps the local cover against an older, equal or missing revision", () => {
+		const local = makeLocal({ customCoverUpdatedAt: 2000 });
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: null, customCoverUpdatedAt: 2000 })),
+		).toBeNull();
+		expect(
+			buildBookMergeUpdate(local, makeServer({ customCover: null, customCoverUpdatedAt: 1500 })),
+		).toBeNull();
+		expect(buildBookMergeUpdate(local, makeServer({ metadataUpdatedAt: 3000 }))).not.toHaveProperty(
+			"customCover",
+		);
+	});
+});
+
+describe("a page book that took on a replaced file (LESE-437)", () => {
+	const pageRow = (overrides: Partial<Book> = {}) =>
+		makeLocal({ positionUnit: "page", fileFormat: "cbz", ...overrides });
+	const old = "a".repeat(64);
+
+	it("never takes the old file's fingerprint back", () => {
+		const server = makeServer({ positionUnit: "page", sourceSha256: old });
+		expect(buildBookMergeUpdate(pageRow({ sourceReplaced: true }), server)).toBeNull();
+	});
+
+	it("keeps its count and place over the server's row of the old file", () => {
+		const local = pageRow({
+			sourceReplaced: true,
+			wordCount: 8_000,
+			wordPosition: wordPos(7_000),
+			updatedAt: makeLocal().updatedAt + 1,
+		});
+		const server = makeServer({
+			positionUnit: "page",
+			wordCount: 12_000,
+			wordPosition: 11_300,
+			sourceSha256: old,
+			updatedAt: makeLocal().updatedAt,
+		});
+		const update = buildBookMergeUpdate(local, server) ?? {};
+		expect(update).not.toHaveProperty("wordCount");
+		expect(update).not.toHaveProperty("wordPosition");
+		expect(update).not.toHaveProperty("sourceSha256");
 	});
 });

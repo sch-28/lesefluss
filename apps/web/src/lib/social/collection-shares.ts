@@ -8,6 +8,7 @@ import {
 	type CollectionShareSnapshot,
 	type CollectionShares,
 	collectionShareMatcher,
+	SHA256_HEX,
 	SHARE_DAILY_LIMIT,
 	SHARE_TTL_DAYS,
 } from "@lesefluss/core";
@@ -23,13 +24,17 @@ import {
 	ne,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	type SocialCollectionShare,
+	type StoredCollectionShareEntry,
 	socialCollectionShare,
 	socialCollectionTakedown,
 	socialShareConsent,
+	syncBooks,
 	syncCollectionBooks,
 	syncCollectionEntries,
 	syncCollections,
@@ -56,21 +61,167 @@ function storageOf(
 		: {};
 }
 
+/** A place the device sent without a hash takes the one already on the server; the rest wait for it. */
 async function digestEntries(
+	exec: DbExecutor,
+	senderId: string,
 	key: string,
 	entries: CollectionShareBody["entries"],
-): Promise<CollectionShareEntry[]> {
+): Promise<StoredCollectionShareEntry[]> {
 	const digest = await collectionShareMatcher(key);
-	const out: CollectionShareEntry[] = [];
+	const serverSha = await serverHashesOf(
+		exec,
+		senderId,
+		entries.flatMap((e) => (!e.sourceSha256 && e.bookId ? [e.bookId] : [])),
+	);
+	const out: StoredCollectionShareEntry[] = [];
 	for (const entry of entries) {
+		const sha = entry.sourceSha256 || (entry.bookId ? serverSha.get(entry.bookId) : undefined);
 		out.push({
 			title: entry.title,
 			number: entry.number ?? null,
-			matchKey: entry.sourceSha256 ? await digest(entry.sourceSha256) : null,
+			matchKey: sha ? await digest(sha) : null,
 			...storageOf(entry),
+			...(!sha && entry.bookId ? { waitingBookId: entry.bookId } : {}),
 		});
 	}
 	return out;
+}
+
+/**
+ * The sender's file hashes of these books on the server, lowercase. Only a
+ * live book's hash keys a place.
+ */
+async function serverHashesOf(
+	exec: DbExecutor,
+	senderId: string,
+	bookIds: readonly string[],
+): Promise<Map<string, string>> {
+	if (bookIds.length === 0) return new Map();
+	const hashed = await exec
+		.select({ bookId: syncBooks.bookId, sourceSha256: syncBooks.sourceSha256 })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, senderId),
+				inArray(syncBooks.bookId, [...bookIds]),
+				eq(syncBooks.deleted, false),
+				isNotNull(syncBooks.sourceSha256),
+			),
+		);
+	return new Map(
+		hashed.flatMap((b) =>
+			b.sourceSha256 && SHA256_HEX.test(b.sourceSha256.toLowerCase())
+				? [[b.bookId, b.sourceSha256.toLowerCase()] as const]
+				: [],
+		),
+	);
+}
+
+const waitsOn = (column: SQL | AnyPgColumn, bookIds: readonly string[]) =>
+	sql`exists (select 1 from jsonb_array_elements(coalesce(${column}, '[]'::jsonb)) as e where e->>'waitingBookId' = any(${sql.param([...bookIds])}::text[]))`;
+
+const waitingShares = (senderId: string, bookIds: readonly string[]) =>
+	and(
+		eq(socialCollectionShare.senderId, senderId),
+		inArray(socialCollectionShare.status, ["pending", "accepted"]),
+		isNotNull(socialCollectionShare.matchKey),
+		or(
+			waitsOn(socialCollectionShare.entries, bookIds),
+			waitsOn(sql`${socialCollectionShare.appliedList}->'entries'`, bookIds),
+		),
+	);
+
+/**
+ * Keys the places of the sender's open shares that wait on these books, once
+ * their file hash is on the server: friends' copies then link up without a new
+ * version of the list. A place whose book was deleted stops waiting. Its own
+ * short transaction, after the sync push committed.
+ *
+ * Asks whether any open share waits on the pushed books before it locks, not
+ * whether their hash is new: a keying that failed or raced a first share is
+ * then made good by the book's next push.
+ */
+export async function keyWaitingShareEntries(
+	senderId: string,
+	{ hashed, deleted }: { hashed: readonly string[]; deleted: readonly string[] },
+): Promise<void> {
+	const pushed = [...new Set([...hashed, ...deleted])];
+	if (pushed.length === 0) return;
+	const waiting = await db
+		.select({ id: socialCollectionShare.id })
+		.from(socialCollectionShare)
+		.where(waitingShares(senderId, pushed))
+		.limit(1);
+	if (waiting.length === 0) return;
+	await db.transaction(async (tx) => {
+		const shaOf = await serverHashesOf(tx, senderId, hashed);
+		const gone =
+			deleted.length === 0
+				? new Set<string>()
+				: new Set(
+						(
+							await tx
+								.select({ bookId: syncBooks.bookId })
+								.from(syncBooks)
+								.where(
+									and(
+										eq(syncBooks.userId, senderId),
+										inArray(syncBooks.bookId, [...deleted]),
+										eq(syncBooks.deleted, true),
+									),
+								)
+						).map((b) => b.bookId),
+					);
+		const keyedIds = [...shaOf.keys(), ...gone];
+		if (keyedIds.length === 0) return;
+		const shares = await tx
+			.select({
+				id: socialCollectionShare.id,
+				matchKey: socialCollectionShare.matchKey,
+				entries: socialCollectionShare.entries,
+				appliedList: socialCollectionShare.appliedList,
+			})
+			.from(socialCollectionShare)
+			.where(waitingShares(senderId, keyedIds))
+			// In id order, so two pushes of one sender never lock the same rows crosswise.
+			.orderBy(socialCollectionShare.id)
+			// A re-share, an answer or an end committed meanwhile would otherwise be written over.
+			.for("update");
+		for (const share of shares) {
+			if (!share.matchKey) continue;
+			const digest = await collectionShareMatcher(share.matchKey);
+			const keyed = async (entries: StoredCollectionShareEntry[]) => {
+				let changed = false;
+				const out: StoredCollectionShareEntry[] = [];
+				for (const entry of entries) {
+					const waitingOn = entry.waitingBookId;
+					const sha = waitingOn ? shaOf.get(waitingOn) : undefined;
+					if (!sha && !(waitingOn && gone.has(waitingOn))) {
+						out.push(entry);
+						continue;
+					}
+					const { waitingBookId: _, ...rest } = entry;
+					out.push(sha ? { ...rest, matchKey: await digest(sha) } : rest);
+					changed = true;
+				}
+				return changed ? out : null;
+			};
+			const entries = share.entries ? await keyed(share.entries) : null;
+			const applied = share.appliedList ? await keyed(share.appliedList.entries) : null;
+			if (!entries && !applied) continue;
+			// updatedAt stays: it counts against the sender's daily share limit.
+			await tx
+				.update(socialCollectionShare)
+				.set({
+					...(entries ? { entries } : {}),
+					...(applied && share.appliedList
+						? { appliedList: { ...share.appliedList, entries: applied } }
+						: {}),
+				})
+				.where(eq(socialCollectionShare.id, share.id));
+		}
+	});
 }
 
 async function isCollectionTakenDown(
@@ -99,7 +250,7 @@ async function deleteShareNotifications(tx: Tx, shareId: string): Promise<void> 
 /**
  * Shares the list with one friend, or replaces the list of a share that
  * already exists: the recipient's copy keeps its older version until they apply
- * the new one. Nothing is read from the sender's library; the body is the list.
+ * the new one. The body is the list; a place sent without a hash takes the sender's own from the server.
  */
 export async function shareCollection(
 	senderId: string,
@@ -196,7 +347,7 @@ function writeShare(
 		const list = {
 			name: body.name,
 			matchKey: key,
-			entries: await digestEntries(key, body.entries),
+			entries: await digestEntries(tx, senderId, key, body.entries),
 			entryCount: body.entries.length,
 			updatedAt: now,
 		};

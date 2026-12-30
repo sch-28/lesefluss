@@ -22,20 +22,21 @@ function Grid(props: { isActive: boolean; onOver: (id: string) => void; onEnd: (
 	);
 }
 
-function move(): TouchEvent {
+function move(target: EventTarget | null | undefined = book()): TouchEvent {
 	const e = new TouchEvent("touchmove", { bubbles: true, cancelable: true });
 	Object.defineProperty(e, "touches", { value: [{ clientX: 1, clientY: 1 }] });
 	act(() => {
-		window.dispatchEvent(e);
+		target?.dispatchEvent(e);
 	});
 	return e;
 }
+
+const book = () => view?.container.querySelector("[data-book-id]") ?? null;
 
 describe("useDragSelect", () => {
 	it("holds the page still and follows the finger only while a drag runs", async () => {
 		const onOver = vi.fn();
 		const onEnd = vi.fn();
-		const book = () => view?.container.querySelector("[data-book-id]") ?? null;
 		vi.spyOn(document, "elementFromPoint").mockImplementation(() => book());
 		view = await render(<Grid isActive={false} onOver={onOver} onEnd={onEnd} />);
 		expect(move().defaultPrevented).toBe(false);
@@ -54,6 +55,25 @@ describe("useDragSelect", () => {
 		await view.rerender(<Grid isActive={false} onOver={onOver} onEnd={onEnd} />);
 		expect(grid?.style.touchAction).toBe("");
 		expect(move().defaultPrevented).toBe(false);
+		vi.restoreAllMocks();
+	});
+
+	// A window-wide non-passive touchmove listener holds every swipe on the page for the main thread (LESE-421.2).
+	it("listens on the grid only, never window-wide, and stops listening on unmount", async () => {
+		const onWindow = vi.spyOn(window, "addEventListener");
+		const onOver = vi.fn();
+		vi.spyOn(document, "elementFromPoint").mockImplementation(() => book());
+		view = await render(<Grid isActive onOver={onOver} onEnd={vi.fn()} />);
+		expect(onWindow.mock.calls.map(([type]) => type)).not.toContain("touchmove");
+		expect(move(window).defaultPrevented, "a move outside the grid scrolls").toBe(false);
+		expect(move().defaultPrevented).toBe(true);
+		const grid = view.container.querySelector<HTMLElement>("[data-testid=grid]");
+		view.unmount();
+		view = undefined;
+		const e = new TouchEvent("touchmove", { bubbles: true, cancelable: true });
+		Object.defineProperty(e, "touches", { value: [{ clientX: 1, clientY: 1 }] });
+		grid?.dispatchEvent(e);
+		expect(e.defaultPrevented, "no listener is left on the unmounted grid").toBe(false);
 		vi.restoreAllMocks();
 	});
 });

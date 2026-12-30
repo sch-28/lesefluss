@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
-import { type Rendered, render } from "../../../test/render";
+import { flush, type Rendered, render } from "../../../test/render";
 
 let stats: unknown;
 vi.mock("../../../services/db/hooks", () => ({
@@ -22,6 +22,11 @@ vi.mock("../../../services/social/friends", () => ({
 		data: { friends: [{ userId: "ada", name: "Ada", handle: "ada" }] },
 		isPending: false,
 	}),
+}));
+
+let fileSize: number | null = null;
+vi.mock("../../../services/originals", () => ({
+	originalFileSize: async () => fileSize,
 }));
 
 const { BookFileCard } = await import("../book-file-card");
@@ -127,6 +132,31 @@ describe("BookFileCard", () => {
 			/>,
 		);
 		expect(view.text()).toContain("Ada's storage, shared by Ada");
+	});
+
+	it("gives a book's kept file size, never its text's (LESE-414.4 ac-2)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const pdf = {
+			...book,
+			fileFormat: "pdf",
+			size: 164.6 * 1024,
+			filePath: "originals/x.pdf",
+		} as const;
+		fileSize = 655 * 1024;
+		view = await render(<BookFileCard book={pdf} />);
+		await flush();
+		expect(view.text()).toContain("655");
+		expect(view.text()).not.toContain("164.6");
+		view.unmount();
+		fileSize = null;
+		for (const filePath of ["originals/gone.pdf", null]) {
+			view = await render(<BookFileCard book={{ ...pdf, filePath }} />);
+			await flush();
+			expect(view.text()).not.toContain("Size");
+			view.unmount();
+		}
+		view = await render(<BookFileCard book={{ ...pdf, fileFormat: "txt", filePath: null }} />);
+		expect(view.text()).toContain("164.6 KB");
 	});
 
 	it("names the storage connection a book came from (LESE-335)", async () => {

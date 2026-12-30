@@ -30,6 +30,7 @@ vi.mock("../../push", () => ({
 vi.mock("../../db/queries", () => ({
 	queries: {
 		getBooksForSync: vi.fn(async () => []),
+		getAllEntries: vi.fn(async () => []),
 		getSettings: vi.fn(async () => ({
 			syncHighlights: false,
 			syncGlossary: false,
@@ -64,6 +65,7 @@ const {
 	signOut,
 } = await import("../index");
 const { clearAccountScopedState } = await import("../session");
+const { getSyncHealth } = await import("../sync-health");
 const { authedFetch } = await import("../../authed-fetch");
 const { Preferences } = await import("@capacitor/preferences");
 const { _resetForTests } = await import("../server-clock");
@@ -117,6 +119,10 @@ describe("a failed first pull", () => {
 		await pushSync(new Set());
 		expect(pulls()).toHaveLength(3);
 		expect(pushes()).toEqual([]);
+		expect(getSyncHealth(), "a held push is a failed sync (LESE-422)").toMatchObject({
+			failures: 1,
+			lastError: "Couldn't reach Lesefluss. Try again later.",
+		});
 	});
 
 	it("is tried again by the next push", async () => {
@@ -206,5 +212,97 @@ describe("sign-out", () => {
 		await signOut();
 		off();
 		expect(Date.now() - startedAt).toBeLessThan(4000);
+	});
+});
+
+describe("the pull's picture list (LESE-412.3)", () => {
+	it("names this device's covers and keeps only what the answer says the server holds", async () => {
+		const { queries } = await import("../../db/queries");
+		vi.mocked(queries.getBooksForSync).mockResolvedValueOnce([
+			{ id: "b1", customCoverUpdatedAt: 5, deleted: false },
+		] as never);
+		preferenceStore.set("sync_server_pictures", JSON.stringify({ "b:b1": "5" }));
+		preferenceStore.set("sync_server_sends_picture_delta", "1");
+		await pullSync();
+		const [, init] = pulls()[0] ?? [];
+		expect(new Headers(init?.headers).get("X-Sync-Have-Pictures")).toContain("b:b1@5");
+		expect(JSON.parse(preferenceStore.get("sync_server_pictures") ?? "null")).toEqual({});
+	});
+});
+
+/** v3.0.5's CORS preflight answer and pull capabilities, as that tag ships them. */
+const V3_0_5_ALLOWED_HEADERS = [
+	"content-type",
+	"authorization",
+	"x-sync-have",
+	"x-sync-have-revs",
+	"x-sync-capabilities",
+];
+const V3_0_5_SERVER_CAPABILITIES = [
+	"book-revisions",
+	"book-format:v1",
+	"page-books:v1",
+	"collection-entries:v1",
+	"connectors:v1",
+	"folder-watch:v1",
+	"page-comments:v1",
+	"storage-copies",
+	"connector-sharing",
+];
+
+describe("a pull against a 3.0 server (LESE-422)", () => {
+	const sentHeaders = (n: number) =>
+		[...new Headers(pulls()[n]?.[1]?.headers).keys()].map((h) => h.toLowerCase());
+
+	beforeEach(async () => {
+		const { queries } = await import("../../db/queries");
+		vi.mocked(queries.getBooksForSync).mockResolvedValue([
+			{ id: "b1", customCoverUpdatedAt: 5, deleted: false },
+		] as never);
+	});
+	afterEach(async () => {
+		const { queries } = await import("../../db/queries");
+		vi.mocked(queries.getBooksForSync).mockResolvedValue([]);
+	});
+
+	it("sends only headers its CORS allow-list takes, before any pull said more", async () => {
+		pullResponse.serverCapabilities = V3_0_5_SERVER_CAPABILITIES;
+		await pullSync();
+		await pullSync();
+		for (const n of [0, 1]) {
+			expect(sentHeaders(n).filter((h) => !V3_0_5_ALLOWED_HEADERS.includes(h))).toEqual([]);
+		}
+	});
+
+	it("names this device's pictures once a pull found a server that takes them", async () => {
+		await pullSync();
+		expect(sentHeaders(0)).not.toContain("x-sync-have-pictures");
+		await pullSync();
+		expect(new Headers(pulls()[1]?.[1]?.headers).get("X-Sync-Have-Pictures")).toContain("b:b1@5");
+	});
+
+	it("gets through again when a server it named them to is rolled back to 3.0", async () => {
+		preferenceStore.set("sync_server_sends_picture_delta", "1");
+		pullResponse.serverCapabilities = V3_0_5_SERVER_CAPABILITIES;
+		// The preflight refuses an unknown header, which fetch reports as a TypeError.
+		vi.mocked(authedFetch).mockImplementation(async (_path, init) => {
+			const refused = [...new Headers(init?.headers).keys()].some(
+				(h) => !V3_0_5_ALLOWED_HEADERS.includes(h.toLowerCase()),
+			);
+			if (refused) throw new TypeError("Failed to fetch");
+			return Response.json(pullResponse);
+		});
+		await expect(pullSync()).rejects.toThrow("Failed to fetch");
+		await pullSync();
+		expect(sentHeaders(0)).toContain("x-sync-have-pictures");
+		expect(sentHeaders(1)).not.toContain("x-sync-have-pictures");
+	});
+
+	it("stops naming them when the server turns out older again", async () => {
+		preferenceStore.set("sync_server_sends_picture_delta", "1");
+		pullResponse.serverCapabilities = V3_0_5_SERVER_CAPABILITIES;
+		await pullSync();
+		await pullSync();
+		expect(sentHeaders(1)).not.toContain("x-sync-have-pictures");
 	});
 });

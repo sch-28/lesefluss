@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { pageKeyMove } from "../use-page-keys";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render } from "../../../test/render";
+import { type PageKeyMove, pageKeyMove } from "../page-key-move";
+import { usePageKeys } from "../use-page-keys";
 
 const key = (k: string, init: KeyboardEventInit = {}, target: Element = document.body) => {
 	const event = new KeyboardEvent("keyup", { key: k, bubbles: true, ...init });
@@ -65,5 +68,35 @@ describe("the page keys", () => {
 		dialog.setAttribute("data-state", "open");
 		document.body.append(dialog);
 		expect(pageKeyMove(key("ArrowRight"))).toBeNull();
+	});
+});
+
+function Keys({ on, onMove }: { on: boolean; onMove: (move: PageKeyMove) => void }) {
+	usePageKeys(on, onMove);
+	return null;
+}
+
+const press = (type: "keydown" | "keyup", k: string) =>
+	window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }));
+
+describe("the page keys hook", () => {
+	it("turns on a key that went down and came up while on", async () => {
+		const onMove = vi.fn();
+		await render(createElement(Keys, { on: true, onMove }));
+		press("keydown", " ");
+		press("keyup", " ");
+		expect(onMove.mock.calls).toEqual([[{ by: 1 }]]);
+	});
+
+	it("LESE-413.11 ac-2: a key that went down while off (Space at drawing's Done) turns nothing as it comes up", async () => {
+		const onMove = vi.fn();
+		const view = await render(createElement(Keys, { on: false, onMove }));
+		press("keydown", " ");
+		await view.rerender(createElement(Keys, { on: true, onMove }));
+		press("keyup", " ");
+		expect(onMove).not.toHaveBeenCalled();
+		press("keydown", " ");
+		press("keyup", " ");
+		expect(onMove.mock.calls).toEqual([[{ by: 1 }]]);
 	});
 });

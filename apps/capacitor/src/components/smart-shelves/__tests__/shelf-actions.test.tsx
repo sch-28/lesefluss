@@ -48,7 +48,7 @@ vi.mock("../../confirm-dialog", async () => {
 		),
 	};
 });
-vi.mock("../shelf-name-dialog", () => ({ ShelfNameDialog: () => null }));
+vi.mock("../../name-dialog", () => ({ NameDialog: () => null }));
 vi.mock("../../../pages/library/shelf-condition-editor", () => ({
 	ShelfConditionEditor: (p: { open: boolean; shelf: ShelfEntry | null }) =>
 		p.open ? <div data-testid="editor">{p.shelf?.name}</div> : null,

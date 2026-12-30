@@ -2,6 +2,7 @@ import {
 	BOOK_REVISIONS_CAPABILITY,
 	parseSyncCapabilities,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_PICTURES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	type SyncBook,
 	type SyncPush,
@@ -34,6 +35,8 @@ import { readBodyCapped } from "~/lib/public-form";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
+import { keyWaitingShareEntries } from "~/lib/social/collection-shares";
+import { dropDeadProfileHighlights } from "~/lib/social/profile-highlights";
 import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
@@ -44,8 +47,11 @@ import {
 	upsertSyncCollections,
 } from "~/lib/sync-collection-upsert";
 import { upsertSyncConnectors } from "~/lib/sync-connector-upsert";
+import { upsertSyncCustomThemes } from "~/lib/sync-custom-theme-upsert";
+import { admitGlossaryImages } from "~/lib/sync-glossary-images";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
+import { upsertSyncSavedMixes } from "~/lib/sync-saved-mix-upsert";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
 import { upsertSyncSmartShelves } from "~/lib/sync-smart-shelf-upsert";
 import { upsertSyncSpeedTests } from "~/lib/sync-speed-test-upsert";
@@ -185,7 +191,13 @@ export const Route = createFileRoute("/api/sync")({
 				const haveIds = new Set(
 					(request.headers.get("x-sync-have") ?? "").split(",").filter(Boolean),
 				);
-				return answerPull(userId, request, haveIds, request.headers.get(SYNC_HAVE_REVS_HEADER));
+				return answerPull(
+					userId,
+					request,
+					haveIds,
+					request.headers.get(SYNC_HAVE_REVS_HEADER),
+					request.headers.get(SYNC_HAVE_PICTURES_HEADER),
+				);
 			},
 
 			// -----------------------------------------------------------------
@@ -263,9 +275,16 @@ export const Route = createFileRoute("/api/sync")({
 					// want-to-reading transition for the feed.
 					const books = withFirstSittings(anchors.books, anchors.readingSessions);
 					const { highlights } = anchors;
-					const glossaryEntries = (payload.glossaryEntries ?? []).filter(
-						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
+					const pictureRoom = Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes);
+					const glossaryImages = await admitGlossaryImages(
+						tx,
+						userId,
+						(payload.glossaryEntries ?? []).filter(
+							(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
+						),
+						pictureRoom,
 					);
+					const glossaryEntries = glossaryImages.admitted;
 					// A book whose anchors were left out is as unknown to this push as a
 					// withheld one: what it lacks of them is no deletion, and it may not
 					// revert newer rows.
@@ -420,11 +439,19 @@ export const Route = createFileRoute("/api/sync")({
 					}
 
 					// --- Glossary entries: batched upsert + tombstone missing ---
-					if (glossaryEntries.length > 0) {
+					// A device that predates pictures sends no `image`, which keeps the stored one.
+					for (const [entries, image] of [
+						[glossaryEntries.filter((e) => e.image !== undefined), sql`excluded.image`],
+						[
+							glossaryEntries.filter((e) => e.image === undefined),
+							sql`CASE WHEN excluded.deleted THEN NULL ELSE sync_glossary_entries.image END`,
+						],
+					] as const) {
+						if (entries.length === 0) continue;
 						await tx
 							.insert(syncGlossaryEntries)
 							.values(
-								glossaryEntries.map((e) => ({
+								entries.map((e) => ({
 									userId,
 									entryId: e.entryId,
 									bookId: e.bookId,
@@ -432,6 +459,7 @@ export const Route = createFileRoute("/api/sync")({
 									notes: e.notes,
 									color: e.color,
 									hideMarker: e.hideMarker,
+									image: e.deleted ? null : (e.image ?? null),
 									deleted: e.deleted,
 									createdAt: toDate(e.createdAt),
 									updatedAt: toDate(e.updatedAt),
@@ -445,6 +473,7 @@ export const Route = createFileRoute("/api/sync")({
 									notes: sql`excluded.notes`,
 									color: sql`excluded.color`,
 									hideMarker: sql`excluded.hide_marker`,
+									image,
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
@@ -455,7 +484,7 @@ export const Route = createFileRoute("/api/sync")({
 						const pushIds = glossaryEntries.map((e) => e.entryId);
 						await tx
 							.update(syncGlossaryEntries)
-							.set({ deleted: true, updatedAt: new Date() })
+							.set({ deleted: true, image: null, updatedAt: new Date() })
 							.where(
 								and(
 									eq(syncGlossaryEntries.userId, userId),
@@ -531,7 +560,7 @@ export const Route = createFileRoute("/api/sync")({
 							tx,
 							userId,
 							payload.collections,
-							Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes),
+							Math.max(0, pictureRoom - glossaryImages.grownBytes),
 						);
 					}
 					if (payload.collectionBooks) {
@@ -556,6 +585,8 @@ export const Route = createFileRoute("/api/sync")({
 					) {
 						await tombstoneBookmarksOfDeletedBooks(tx, userId);
 					}
+					// After the highlight tombstones and book deletes of this push.
+					await dropDeadProfileHighlights(tx, userId);
 					// Absent from clients that pre-date the wishlist: nothing to merge.
 					if (payload.wishlist) {
 						await upsertSyncWishlist(tx, userId, payload.wishlist);
@@ -566,6 +597,12 @@ export const Route = createFileRoute("/api/sync")({
 					// Absent from older clients and with stats sync off: nothing to merge.
 					if (payload.speedTests) {
 						await upsertSyncSpeedTests(tx, userId, payload.speedTests);
+					}
+					if (payload.customThemes) {
+						await upsertSyncCustomThemes(tx, userId, payload.customThemes);
+					}
+					if (payload.savedMixes) {
+						await upsertSyncSavedMixes(tx, userId, payload.savedMixes);
 					}
 					if (upserted.rejectedPositions.length > 0) {
 						console.warn(
@@ -582,12 +619,16 @@ export const Route = createFileRoute("/api/sync")({
 						...(upserted.rejectedPositions.length > 0 && {
 							rejectedPositionBookIds: upserted.rejectedPositions,
 						}),
+						...(upserted.placed.length > 0 && { placedBookIds: upserted.placed }),
 						...(recorded.some((r) => r.fromRev !== r.rev) && {
 							admittedRevisions: recorded
 								.filter((r) => r.fromRev !== r.rev)
 								.map((r) => ({ bookId: r.bookId, contentRev: r.rev })),
 						}),
 						...(refusedCovers.length > 0 && { refusedCollectionCoverIds: refusedCovers }),
+						...(glossaryImages.refused.length > 0 && {
+							refusedGlossaryImageIds: glossaryImages.refused,
+						}),
 						...(revisions.refused.size > 0 && {
 							refusedRevisions: [...revisions.refused].map(([bookId, reason]) => ({
 								bookId,
@@ -603,10 +644,20 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.unplacedAnchorBookIds !== undefined ||
 					stamps.stalePositionBookIds !== undefined ||
 					stamps.rejectedPositionBookIds !== undefined ||
+					stamps.placedBookIds !== undefined ||
 					stamps.refusedRevisions !== undefined ||
 					stamps.refusedCollectionCoverIds !== undefined ||
+					stamps.refusedGlossaryImageIds !== undefined ||
 					stamps.admittedRevisions !== undefined;
 
+				try {
+					await keyWaitingShareEntries(userId, {
+						hashed: payload.books.flatMap((b) => (b.sourceSha256 && !b.deleted ? [b.bookId] : [])),
+						deleted: payload.books.flatMap((b) => (b.deleted ? [b.bookId] : [])),
+					});
+				} catch (err) {
+					console.error("sync: share keying failed", err);
+				}
 				try {
 					await settleBuddyReads(
 						userId,

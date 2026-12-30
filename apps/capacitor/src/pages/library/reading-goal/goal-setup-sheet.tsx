@@ -162,31 +162,38 @@ export function GoalSetupSheet({ isOpen, onClose, book, wpm, existing }: Props) 
 				if (!open) onClose();
 			}}
 			snapPoints={SNAP_POINTS}
-			drawerClassName="sm:mx-auto sm:max-w-lg"
+			drawerClassName="sm:mx-auto sm:max-w-lg @container @max-[18rem]:[&_[data-slot=drawer-header]]:flex-wrap"
 			title={isDesktop ? `Reading goal for ${book.title}` : "Reading goal"}
 			aside={isDesktop ? readLabel : `${book.title} · ${readLabel}`}
 		>
 			<div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
-				<div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-					<ValueCard
-						isLocked={!dateLocked}
-						onLock={() => setSetup((s) => ({ ...s, lock: "daily" }))}
-						value={isMinutes ? `${values.dailyMinutes} min` : formatPercent(values.dailyPercent, 1)}
-						label={
-							isMinutes
-								? `a day · ${formatPercent(values.dailyPercent, 1)}`
-								: `a day · ${formatReadingTime(values.minutes)}`
-						}
-						lockLabel="Keep daily amount"
-					/>
-					<ArrowLeftRight className="size-4 text-muted-foreground" aria-hidden />
-					<ValueCard
-						isLocked={dateLocked}
-						onLock={() => setSetup({ lock: "date", days: values.days })}
-						value={formatDayKey(values.finishDate)}
-						label={`finish · ${values.days}d`}
-						lockLabel="Keep finish date"
-					/>
+				<div className="@container">
+					<div className="grid @max-[14rem]:grid-cols-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+						<ValueCard
+							isLocked={!dateLocked}
+							onLock={() => setSetup((s) => ({ ...s, lock: "daily" }))}
+							value={
+								isMinutes ? `${values.dailyMinutes} min` : formatPercent(values.dailyPercent, 1)
+							}
+							label={
+								isMinutes
+									? `a day · ${formatPercent(values.dailyPercent, 1)}`
+									: `a day · ${formatReadingTime(values.minutes)}`
+							}
+							lockLabel="Keep daily amount"
+						/>
+						<ArrowLeftRight
+							className="size-4 @max-[14rem]:rotate-90 justify-self-center text-muted-foreground"
+							aria-hidden
+						/>
+						<ValueCard
+							isLocked={dateLocked}
+							onLock={() => setSetup({ lock: "date", days: values.days })}
+							value={formatDayKey(values.finishDate)}
+							label={`finish · ${values.days}d`}
+							lockLabel="Keep finish date"
+						/>
+					</div>
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2" data-testid="goal-unit">

@@ -8,8 +8,9 @@ import { buildLibraryItems, type LibraryItem } from "../sort-filter";
 const reorder = vi.fn();
 const entries = vi.hoisted(() => ({ current: [] as unknown[] }));
 const remove = vi.fn();
+const navigate = vi.hoisted(() => vi.fn());
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 // The shared grid virtualises; here it lays every item out, in the order it is given.
 vi.mock("../virtual-book-grid", () => ({
 	default: ({
@@ -62,7 +63,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useCollectionMembers: () => ({ isSuccess: true, data: members }),
 		useCollectionEntries: () => ({ data: entries.current }),
 		useReorderCollection: () => ({ mutate: reorder }),
-		useRemoveBooksFromCollection: () => ({ mutate: remove }),
+		useRemoveFromCollection: () => remove,
 		useStatsSpeedModel: () => ({ data: undefined }),
 	},
 }));
@@ -128,6 +129,16 @@ function drag(type: string, target: HTMLElement, clientX = 0) {
 }
 
 describe("OrderedCollectionView", () => {
+	it("opens a book's details from its menu, as the library's cards do (LESE-432.11)", async () => {
+		await mount();
+		await click(rendered.getButton("More for Messiah") as HTMLElement);
+		await click(rendered.getButton("Book details") as HTMLElement);
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/book/$id",
+			params: { id: "b" },
+		});
+	});
+
 	beforeEach(() => {
 		reorder.mockClear();
 		remove.mockClear();
@@ -227,7 +238,10 @@ describe("OrderedCollectionView", () => {
 		await mount();
 		await click(rendered.getButton("More for Messiah"));
 		await click(rendered.getButton("Remove from series"));
-		expect(remove).toHaveBeenCalledWith({ collectionId: "s", bookIds: ["b"] });
+		expect(remove).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "s" }),
+			expect.objectContaining({ bookId: "b" }),
+		);
 	});
 
 	const byId = (ids: string[]) =>

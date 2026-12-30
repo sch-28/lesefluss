@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { useTheme } from "@/contexts/theme-context";
+import { useHighlightShareSheet } from "@/components/share-card/highlight-share-sheet";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
@@ -16,6 +16,7 @@ import { SelectionBar } from "./selection-bar";
 import { type AnnotationTap, useAnnotationTaps } from "./use-annotation-taps";
 import { useChapterNav } from "./use-chapter-nav";
 import { useDecorationData } from "./use-decoration-data";
+import { type JumpRequest, useJumpStart } from "./use-jump-start";
 import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
@@ -31,12 +32,12 @@ import { useWordTap } from "./use-word-tap";
 /** React renders only the frame. The section DOM and the position belong to the book's session outside React. */
 export function RenderedBook({
 	rsvpRequest,
+	jumpRequest,
 	...props
-}: RenderedBookProps & { rsvpRequest: RsvpRequest }) {
+}: RenderedBookProps & { rsvpRequest: RsvpRequest; jumpRequest?: JumpRequest }) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
-	const { theme } = useTheme();
 	const { paginationStyle, pageTurnAnimation, pageTurnStyle, fontSize, margin, readingRuler } =
 		appearance;
 	const session = useReaderSession(props);
@@ -48,6 +49,7 @@ export function RenderedBook({
 	const highlightRef = useRef<(word: number) => WordSelection | null>(() => null);
 	const wordTapRef = useRef<(word: number) => void>(() => {});
 	const searchRef = useRef<(query: string) => void>(() => {});
+	const jumpSearchRef = useRef<(word: number, query: string) => boolean>(() => false);
 	const view = useLayoutView(hostRef, session, {
 		paginationStyle,
 		pageTurnAnimation,
@@ -81,23 +83,18 @@ export function RenderedBook({
 	const tapBook = { id: props.book.id, wordIndex: props.wordIndex };
 	const taps = useAnnotationTaps(view, annotations, tapBook, highlightRef);
 	useSessionFeed(session, sittingRef, setBrowsing);
-	const playback = usePlayback(
-		controller,
-		props,
-		view?.decorations ?? null,
-		goal.reportFurthestRead,
-	);
+	const playback = usePlayback(controller, props, view, goal.reportFurthestRead);
 	pause.voiceRef.current = playback.voice;
 	useReadingRuler(view?.overlays.ruler ?? null, controller, readingRuler, !playback.rsvp);
 	const wordTaps = useWordTap(view, controller, session?.renderer.model, {
 		language: props.book.language,
 		isVoiceOn: playback.voice.status !== "off",
-		theme,
 		onAddToGlossary: taps.glossary.editor.findOrCreate,
 		onSearch: (word) => searchRef.current(word),
 	});
 	wordTapRef.current = wordTaps.wordTap;
-	useRsvpStart(rsvpRequest, playback, !!view);
+	useJumpStart(jumpRequest, api?.goToWord ?? null, jumpSearchRef);
+	useRsvpStart(rsvpRequest, playback, !!view, jumpRequest?.word != null);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
 	const zoom = useBookTaps(hostRef, anchors.onAnchor, !!playback.rsvp);
@@ -128,6 +125,7 @@ export function RenderedBook({
 		getRate: sitting.getLiveRate,
 	});
 	tapRef.current = (tap) => discussion.tap(tap) || taps.tap(tap);
+	const shareSheet = useHighlightShareSheet();
 	return (
 		<ReaderChrome
 			book={props.book}
@@ -143,9 +141,10 @@ export function RenderedBook({
 			progress={progress}
 			quickRsvp={mini}
 			footer={chapter.footer}
-			seriesNav={chapter.headerNav}
+			chapterNav={chapter.headerNav}
 			glossary={taps.glossary}
 			searchRef={searchRef}
+			jumpSearchRef={jumpSearchRef}
 			pause={pause}
 		>
 			<MiniBanner mini={mini} />
@@ -180,6 +179,7 @@ export function RenderedBook({
 			{zoom}
 			{anchors.popup}
 			{discussion.ui}
+			{shareSheet.sheet}
 			{pause.overlay}
 			{selected && view && session && (
 				<SelectionBar
@@ -190,7 +190,8 @@ export function RenderedBook({
 					view={view}
 					hostRef={hostRef}
 					onAddToGlossary={taps.glossary.editor.findOrCreate}
-					dictionary={{ theme, onSearch: (word) => searchRef.current(word) }}
+					dictionary={{ onSearch: (word) => searchRef.current(word) }}
+					onShareCard={shareSheet.open}
 					{...discussion.selection}
 				/>
 			)}

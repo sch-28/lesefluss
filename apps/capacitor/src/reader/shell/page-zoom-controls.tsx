@@ -1,12 +1,13 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
-import { Minus, Plus } from "lucide-react";
-import { ZOOM_MAX, ZOOM_MIN, zoomPercent } from "../pages/page-zoom";
+import { Minus, Plus, Shrink } from "lucide-react";
+import { ZOOM_FIT, ZOOM_MAX, ZOOM_MIN, zoomPercent } from "../pages/page-zoom";
 import { type PageZoomStore, usePageZoomLevel } from "../pages/page-zoom-store";
 
 /** − 100% + for a mouse and a trackpad; touch zooms with two fingers. */
 export function PageZoomControls({ zoom }: { zoom: PageZoomStore }) {
 	const at = usePageZoomLevel(zoom);
 	const percent = zoomPercent(at);
+	const isFit = at === ZOOM_FIT;
 	return (
 		<span className="pointer-fine:flex hidden items-center" data-testid="page-zoom-controls">
 			<IconButton
@@ -19,11 +20,13 @@ export function PageZoomControls({ zoom }: { zoom: PageZoomStore }) {
 			</IconButton>
 			<button
 				type="button"
-				className="min-h-11 min-w-12 rounded-full tabular-nums hover:bg-muted"
-				aria-label={`Zoom ${percent}, back to fit`}
-				title="Back to fit"
+				className="flex min-h-11 min-w-12 items-center justify-center gap-1 rounded-full px-2 tabular-nums hover:bg-muted aria-disabled:hover:bg-transparent"
+				aria-label={isFit ? `Zoom ${percent}, at fit` : `Zoom ${percent}, back to fit`}
+				title={isFit ? undefined : "Back to fit"}
+				aria-disabled={isFit}
 				onClick={zoom.reset}
 			>
+				{!isFit && <Shrink aria-hidden className="size-3.5" />}
 				{percent}
 			</button>
 			<IconButton

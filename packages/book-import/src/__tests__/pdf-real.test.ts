@@ -77,10 +77,114 @@ describe("pdf.js 6 under the untrusted settings", () => {
 		]);
 	});
 
+	it("parts words of runs a gap parts, and joins a word split into two runs (LESE-414.2)", async () => {
+		const columns = buildPdf({
+			pages: [
+				[
+					[
+						[
+							{ x: 72, text: "Elbphilharmonie Hamburg" },
+							{ x: 320, text: "Der auf diesem" },
+						],
+						[
+							{ x: 72, text: "Reihe" },
+							{ x: 160, text: "Platz" },
+							{ x: 320, text: "Tick" },
+							// Helvetica "Tick" is 21.996 pt wide at 12 pt: "et" starts where it ends.
+							{ x: 341.996, text: "et" },
+						],
+					],
+				],
+			],
+		});
+		const payload = await parse(columns);
+		expect(payload.content).toBe("Elbphilharmonie Hamburg Der auf diesem Reihe Platz Ticket");
+	});
+
 	it("keeps only the opening of a long page as its lead", async () => {
 		const line = "Word ".repeat(40).trim();
 		const payload = await parse(buildPdf({ pages: [[Array.from({ length: 20 }, () => line)]] }));
 		expect(payload.pageLeads?.[0]).toBe(payload.content.slice(0, 600));
+	});
+
+	describe("1.5 and double line spacing (LESE-432.10)", () => {
+		const at = (lines: [x: number, y: number, text: string][]) => ({
+			getTextContent: async () => ({
+				items: lines.map(([x, y, str]) => ({
+					str,
+					transform: [12, 0, 0, 12, x, y],
+					width: str.length * 6,
+					height: 12,
+					fontName: "f1",
+				})),
+			}),
+		});
+		const textOf = async (lines: [number, number, string][]) => {
+			const { extractPageText } = await import("../parsers/pdf");
+			return extractPageText(at(lines) as never);
+		};
+		const full = "a line of words that runs to the right margin of it";
+
+		it.each([
+			["1.5", 21],
+			["double", 28],
+		])("keeps the lines of a paragraph at %s spacing together", async (_name, step) => {
+			const text = await textOf([
+				[72, 700, full],
+				[72, 700 - step, full],
+				[72, 700 - 2 * step, "ends here."],
+				[72, 700 - 3 * step, full],
+				[72, 700 - 4 * step, full],
+				[72, 700 - 4 * step - step * 1.5, full],
+				[72, 700 - 5 * step - step * 1.5, full],
+			]);
+			expect(text.split("\n\n")).toEqual([
+				`${full} ${full} ends here.`,
+				`${full} ${full}`,
+				`${full} ${full}`,
+			]);
+		});
+
+		it("keeps the rows of a contents page and indented paragraphs apart", async () => {
+			const titles = ["Chapter One", "Chapter Two", "Chapter Three"];
+			const columns = await textOf(
+				titles.flatMap((title, i): [number, number, string][] => [
+					[72, 700 - i * 21, title],
+					[440, 700 - i * 21, `${i + 1}5`],
+				]),
+			);
+			expect(columns.split("\n\n")).toEqual(titles.map((title, i) => `${title} ${i + 1}5`));
+			const dots = await textOf(
+				titles.map((title, i) => [72, 700 - i * 21, `${title} ${".".repeat(40)} ${i + 1}5`]),
+			);
+			expect(dots.split("\n\n")).toHaveLength(3);
+			const indented = await textOf([
+				[90, 700, full],
+				[72, 679, `${full} ends.`],
+				[90, 658, full],
+				[72, 637, full],
+			]);
+			expect(indented.split("\n\n")).toEqual([`${full} ${full} ends.`, `${full} ${full}`]);
+		});
+
+		it("still parts short single lines at that spacing, and paragraphs of normally spaced text", async () => {
+			const list = await textOf([
+				[72, 700, full],
+				[72, 679, "Apples."],
+				[72, 658, "Pears."],
+				[72, 637, "Plums."],
+			]);
+			expect(list.split("\n\n")).toEqual([`${full} Apples.`, "Pears.", "Plums."]);
+			const dialogue = await textOf([
+				[72, 700, full],
+				[72, 686, full],
+				[72, 665, full],
+				[72, 644, full],
+				[72, 623, full],
+				[72, 609, full],
+			]);
+			expect(dialogue.split("\n\n")).toHaveLength(4);
+		});
 	});
 
 	it("imports the board manual in the repo as on pdf.js 5.6", async () => {

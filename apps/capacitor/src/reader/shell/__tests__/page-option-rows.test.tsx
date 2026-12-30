@@ -19,6 +19,7 @@ vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: fals
 
 const { DirectionRow, LayoutRow } = await import("../page-option-rows");
 const { RotationRow } = await import("../rotation-row");
+const { CropRow } = await import("../crop-row");
 const { SpreadRows } = await import("../spread-option-rows");
 const { FitRow } = await import("../fit-row");
 
@@ -41,6 +42,7 @@ async function mountRows() {
 			<DirectionRow book={book} />
 			<SpreadRows book={book} />
 			<RotationRow book={book} />
+			<CropRow book={book} />
 		</div>,
 	);
 	return view.container;
@@ -66,6 +68,9 @@ describe("page option labels", () => {
 		expect(rows.querySelector("[data-appearance-row=spread-offset]")?.textContent).toContain(
 			"Pairs the pages one later",
 		);
+		expect(rows.querySelector("[data-appearance-row=crop-margins]")?.textContent).toContain(
+			"This book",
+		);
 	});
 
 	it("signed in, say the book's options sync", async () => {
@@ -74,11 +79,39 @@ describe("page option labels", () => {
 		expect(rows.querySelector("[data-appearance-row=direction]")?.textContent).toContain(
 			"Direction · syncs with the book",
 		);
-		for (const row of ["cover-alone", "spread-offset"]) {
+		for (const row of ["cover-alone", "spread-offset", "crop-margins"]) {
 			expect(rows.querySelector(`[data-appearance-row=${row}]`)?.textContent).toContain(
 				"Syncs with the book",
 			);
 		}
+	});
+});
+
+describe("layout switching in Aa", () => {
+	it("keeps one note line and the Fit row in every layout, so no row below moves", async () => {
+		const { setPageLayout } = await import("@/services/page-layout");
+		const heights: (number | undefined)[] = [];
+		for (const layout of ["single", "double", "scroll"] as const) {
+			setPageLayout(book.id, layout);
+			view = await render(
+				<div>
+					<LayoutRow bookId={book.id} />
+					<FitRow bookId={book.id} disabled={layout === "scroll"} />
+				</div>,
+			);
+			const note = view.container.querySelector("[data-testid=page-layout-note]");
+			expect(note?.textContent, layout).toBeTruthy();
+			heights.push(
+				view.container.querySelector("[data-appearance-row=page-layout]")?.childElementCount,
+			);
+			const fit = view.container.querySelector("[data-appearance-row=fit]");
+			expect(fit, layout).not.toBeNull();
+			expect(fit?.querySelector("button")?.disabled, layout).toBe(layout === "scroll");
+			if (layout === "scroll") expect(note?.textContent).toContain("Fit is for Single and Double");
+			view.unmount();
+			view = undefined;
+		}
+		expect(new Set(heights).size).toBe(1);
 	});
 });
 
@@ -94,6 +127,21 @@ describe("the rotation row", () => {
 		expect(mutate).toHaveBeenCalledExactlyOnceWith({
 			id: "comic",
 			options: expect.objectContaining({ rotation: 90 }),
+		});
+	});
+});
+
+describe("the Crop margins row (LESE-284)", () => {
+	it("starts off and keeps the crop with the book, not the position", async () => {
+		const rows = await mountRows();
+		const row = rows.querySelector("[data-appearance-row=crop-margins]");
+		expect(row?.textContent).toContain("Crop margins");
+		const toggle = row?.querySelector<HTMLButtonElement>('[role="switch"]');
+		expect(toggle?.getAttribute("aria-checked")).toBe("false");
+		await act(async () => toggle?.click());
+		expect(mutate).toHaveBeenCalledExactlyOnceWith({
+			id: "comic",
+			options: expect.objectContaining({ cropMargins: true }),
 		});
 	});
 });

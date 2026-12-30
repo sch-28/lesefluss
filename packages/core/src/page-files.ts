@@ -70,6 +70,10 @@ const KnownPageOptionsSchema = z.object({
 	contrast: percentOf(PAGE_ADJUSTMENTS.contrast),
 	brightness: percentOf(PAGE_ADJUSTMENTS.brightness),
 	rotation: z.union([z.literal(0), ...PAGE_ROTATIONS.map((turn) => z.literal(turn))]).optional(),
+	/** The marks drawn on the pages are kept but not shown. */
+	marksHidden: z.boolean().optional(),
+	/** Each page's empty border is trimmed on screen; the file is never changed. */
+	cropMargins: z.boolean().optional(),
 });
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set(Object.keys(KnownPageOptionsSchema.shape));
@@ -126,6 +130,8 @@ export function storedPageOptions({
 	contrast,
 	brightness,
 	rotation,
+	marksHidden,
+	cropMargins,
 	...rest
 }: PageOptions): PageOptions {
 	return {
@@ -135,6 +141,8 @@ export function storedPageOptions({
 		...(contrast !== undefined && contrast !== 100 && { contrast }),
 		...(brightness !== undefined && brightness !== 100 && { brightness }),
 		...(rotation && { rotation }),
+		...(marksHidden && { marksHidden }),
+		...(cropMargins && { cropMargins }),
 	};
 }
 
@@ -149,22 +157,34 @@ export function parsePageOptions(json: string | null | undefined): PageOptions |
 	}
 }
 
+/** The original formats every client reads; apps before `ORIGINAL_FORMATS_V2_CAPABILITY` refuse any other. */
+const FIRST_ORIGINAL_FORMATS = ["txt", "md", "epub", "html", "htm", "pdf", "cbz", "cbr"] as const;
+
 /** File extensions a kept original may have, as `originalFormat` syncs them. */
 export const SYNCED_ORIGINAL_FORMATS = [
-	"txt",
-	"md",
-	"epub",
-	"html",
-	"htm",
-	"pdf",
-	"cbz",
-	"cbr",
+	...FIRST_ORIGINAL_FORMATS,
+	"fb2",
+	"fbz",
+	"docx",
+	"mobi",
+	"azw3",
+	"azw",
+	"prc",
 ] as const;
 
 export type SyncedOriginalFormat = (typeof SYNCED_ORIGINAL_FORMATS)[number];
 
 export function isSyncedOriginalFormat(value: unknown): value is SyncedOriginalFormat {
 	return (SYNCED_ORIGINAL_FORMATS as readonly unknown[]).includes(value);
+}
+
+/**
+ * `value` as the other side of a sync may receive it: null when it is no
+ * synced format, or one the other side (`readsAll` false) would refuse.
+ */
+export function originalFormatFor(value: unknown, readsAll: boolean): SyncedOriginalFormat | null {
+	if (!isSyncedOriginalFormat(value)) return null;
+	return readsAll || (FIRST_ORIGINAL_FORMATS as readonly string[]).includes(value) ? value : null;
 }
 
 /**

@@ -51,7 +51,9 @@ describe("BookmarkList", () => {
 				onDelete={vi.fn()}
 			/>,
 		);
-		expect(rendered.text()).toBe("No bookmarks yet. Tap the ribbon to mark this page.");
+		expect(rendered.text()).toBe(
+			"No bookmarks yet. Bookmark a page from the reader's header or its menu.",
+		);
 		matchMedia.mockRestore();
 	});
 

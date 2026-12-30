@@ -33,6 +33,11 @@ const sentEntry = z.object({
 	number: z.number().finite().min(0).max(COLLECTION_SHARE_NUMBER_MAX).nullable().optional(),
 	/** Never stored: the server keeps only its keyed digest (`matchKey`). */
 	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	/**
+	 * The sender's own book for a place whose file hash she has not read yet:
+	 * the server keys the place once that book's hash syncs. Never shown to anyone.
+	 */
+	bookId: z.string().min(1).max(100).optional(),
 	/** Sent only when the sender includes where books are in her storage. */
 	storage: sharedStoragePlace.optional(),
 });

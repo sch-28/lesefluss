@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect } from "react";
+import { act, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShareCardData } from "../../../services/share-card/render";
 import { click, flush, type Rendered, render } from "../../../test/render";
@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
 	handle: "jan" as string | null,
 	render: vi.fn(),
 	share: vi.fn(),
+	/** Real vaul reports the exit only for closes it starts itself, not a controlled close. */
+	reportsControlledExit: true,
 }));
 
 vi.mock("../use-share-handle", () => ({ useShareHandle: () => state.handle }));
@@ -23,11 +25,16 @@ vi.mock("@lesefluss/ui/drawer", () => {
 			onAnimationEnd?: (open: boolean) => void;
 		}) => {
 			useEffect(() => {
-				if (!p.open) p.onAnimationEnd?.(false);
+				if (!p.open && state.reportsControlledExit) p.onAnimationEnd?.(false);
 			}, [p.open, p.onAnimationEnd]);
 			return p.open ? <div data-testid="sheet">{p.children}</div> : null;
 		},
-		DrawerContent: Pass,
+		// Like the real drawer's portal: the content mounts after the sheet's first commit.
+		DrawerContent: ({ children }: { children?: React.ReactNode }) => {
+			const [isMounted, setIsMounted] = useState(false);
+			useEffect(() => setIsMounted(true), []);
+			return isMounted ? <div>{children}</div> : null;
+		},
 		DrawerTitle: Pass,
 		DrawerDescription: Pass,
 		DrawerFooter: Pass,
@@ -54,6 +61,7 @@ beforeEach(() => {
 	state.render.mockReset().mockResolvedValue(blob);
 	state.share.mockReset().mockResolvedValue("shared");
 	onClose.mockReset();
+	state.reportsControlledExit = true;
 	URL.createObjectURL = vi.fn(() => "blob:card");
 	URL.revokeObjectURL = vi.fn();
 });
@@ -70,7 +78,8 @@ async function open() {
 	return view;
 }
 
-const lastRender = () => state.render.mock.calls.at(-1) as [ShareCardData, object];
+const lastRender = () =>
+	state.render.mock.calls.at(-1) as [Extract<ShareCardData, { kind: "book" }>, object];
 
 describe("ShareCardSheet", () => {
 	it("draws a story card with the reader's handle and hands it to the share sheet", async () => {
@@ -111,5 +120,99 @@ describe("ShareCardSheet", () => {
 		await click(v.getButton("Share"));
 		expect(onClose).not.toHaveBeenCalled();
 		expect(v.container.querySelector("[data-testid=sheet]")).not.toBeNull();
+	});
+
+	it("offers neither the format switch nor the image action while the image is not offered", async () => {
+		view = await render(
+			<ShareCardSheet
+				card={card}
+				onClose={onClose}
+				filename="lesefluss-finished"
+				isImageOffered={false}
+				secondary={<button type="button">Share as text</button>}
+			/>,
+		);
+		await flush();
+		expect(view.queryButton("Square")).toBeNull();
+		expect(view.queryButton("Share")).toBeNull();
+		expect(view.queryButton("Share as text")).not.toBeNull();
+	});
+});
+
+describe("ShareCardSheet closing from inside", () => {
+	const sheet = (closeRef: { current: (() => void) | null }) => (
+		<ShareCardSheet card={card} onClose={onClose} filename="x" closeRef={closeRef} />
+	);
+
+	it("reports the close once the exit has run, though the drawer never reports it (LESE-118.3)", async () => {
+		state.reportsControlledExit = false;
+		const closeRef = { current: null as (() => void) | null };
+		view = await render(sheet(closeRef));
+		await flush();
+		vi.useFakeTimers();
+		try {
+			act(() => closeRef.current?.());
+			expect(onClose).not.toHaveBeenCalled();
+			act(() => vi.advanceTimersByTime(500));
+			expect(onClose).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("reports it only once when the drawer reports the exit too", async () => {
+		const closeRef = { current: null as (() => void) | null };
+		view = await render(sheet(closeRef));
+		await flush();
+		vi.useFakeTimers();
+		try {
+			act(() => closeRef.current?.());
+			act(() => vi.advanceTimersByTime(500));
+			expect(onClose).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe("ShareCardSheet height between steps", () => {
+	let bodyHeight = 0;
+	let resized: (() => void) | undefined;
+
+	beforeEach(() => {
+		bodyHeight = 0;
+		resized = undefined;
+		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => bodyHeight);
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(callback: () => void) {
+					resized = callback;
+				}
+				observe() {}
+				disconnect() {}
+			},
+		);
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+	});
+
+	const sheet = (panel?: React.ReactNode) => (
+		<ShareCardSheet card={card} onClose={onClose} filename="lesefluss-finished" panel={panel} />
+	);
+	const bodyMinHeight = (v: Rendered) =>
+		v.container.querySelector<HTMLElement>("[data-testid=share-card-body]")?.style.minHeight;
+
+	it("gives a further step the card step's settled height, not the height at open", async () => {
+		bodyHeight = 393;
+		view = await render(sheet());
+		await flush();
+		bodyHeight = 544;
+		await act(async () => resized?.());
+		await view.rerender(sheet(<p>Friends step</p>));
+		expect(view.text()).toContain("Friends step");
+		expect(bodyMinHeight(view)).toBe("544px");
 	});
 });

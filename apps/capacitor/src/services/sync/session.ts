@@ -6,6 +6,7 @@ import {
 	createPkcePair,
 	finalizeVerifiedAuthHandoffLogin,
 } from "@lesefluss/core";
+import { hashKey } from "@tanstack/react-query";
 import { syncKeys } from "../db/hooks/query-keys";
 import { clearPendingLink } from "../deep-links/pending-link";
 import { queryClient } from "../query-client";
@@ -19,8 +20,10 @@ import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
 import { clearServerContentIds } from "./server-content-cache";
-import { clearServerOlder } from "./server-older";
-import { clearWithheldBooks } from "./withheld-books";
+import { clearServerOlder, getServerOlder } from "./server-older";
+import { clearServerPictures } from "./server-pictures";
+import { clearSyncHealth, getLastSynced } from "./sync-health";
+import { clearWithheldBooks, getWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
 export const IS_WEB_BUILD = import.meta.env.VITE_WEB_BUILD === "true";
@@ -36,7 +39,7 @@ export const NATIVE_SYNC_ENABLED = SYNC_ENABLED && !IS_WEB_BUILD;
 // ---------------------------------------------------------------------------
 
 const TOKEN_KEY = "sync_token";
-export const LAST_SYNCED_KEY = "sync_last_synced";
+
 const USER_EMAIL_KEY = "sync_user_email";
 const AUTH_STATE_KEY = "sync_auth_state";
 const AUTH_VERIFIER_KEY = "sync_auth_verifier";
@@ -123,19 +126,32 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearUploadedBlobs();
 	await clearQuotaBlock();
 	await clearReportedCollectionCovers();
+	await clearServerPictures();
 	await clearContentQuota();
 	await clearWithheldBooks();
 	// Loaded late: the upload module reaches back into this one through authedFetch.
 	await (await import("./original-upload")).clearOriginalUploads();
 	await (await import("../social/collection-shares")).clearUnconfirmedCopies();
+	await (await import("./page-mark-sync")).forgetPageMarkSync();
 	await clearServerOlder();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 	await Preferences.remove({ key: SETTINGS_ADOPTED_KEY });
-	await Preferences.remove({ key: LAST_SYNCED_KEY });
+	await clearSyncHealth();
 	clearSocialQueries();
 	// Usage and not-backed-up books describe the previous account until a pull lands.
-	queryClient.removeQueries({ queryKey: syncKeys.all });
+	await queryClient.cancelQueries({ queryKey: syncKeys.all });
+	// The library waits for its two notices: emptied, not removed, or it goes back to its spinner.
+	const notices = [
+		{ queryKey: syncKeys.withheldBooks, empty: await getWithheldBooks() },
+		{ queryKey: syncKeys.serverOlder, empty: await getServerOlder() },
+	];
+	const noticeHashes = new Set(notices.map(({ queryKey }) => hashKey(queryKey)));
+	queryClient.removeQueries({
+		queryKey: syncKeys.all,
+		predicate: (query) => !noticeHashes.has(query.queryHash),
+	});
+	for (const { queryKey, empty } of notices) queryClient.setQueryData(queryKey, empty);
 	await clearPendingLink();
 	sittingCarries.clear();
 	clearLocalRevisionsReady();
@@ -196,11 +212,6 @@ export async function isSyncReady(): Promise<boolean> {
 	if (!SYNC_ENABLED) return false;
 	if (!IS_WEB_BUILD && !(await getToken())) return false;
 	return true;
-}
-
-export async function getLastSynced(): Promise<number | null> {
-	const { value } = await Preferences.get({ key: LAST_SYNCED_KEY });
-	return value ? Number(value) : null;
 }
 
 /**

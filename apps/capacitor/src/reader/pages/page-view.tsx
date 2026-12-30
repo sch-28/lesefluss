@@ -1,21 +1,24 @@
 import type { PageTurnStyle } from "@lesefluss/core";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
-import { HereMark, type HereWord } from "./here-mark";
+import { pagePressesOnly } from "./bar-presses";
+import type { HereWord } from "./here-mark";
 import type { SpreadPlan } from "./layout/spread-plan";
 import type { PageLinkTarget } from "./page-content";
 import { PageDragLayer } from "./page-drag-layer";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
-import { linkLayerOf } from "./page-links";
+import { usePageLayers } from "./page-layers";
 import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
-import { type PinLayerInput, pinLayerOf } from "./page-pins";
+import type { PinLayerInput } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
+import type { PageText } from "./page-text";
+import { atStart, type Direction, FIT_ZOOM, offsetOf, ZOOM_FIT } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
+import { useRememberedZoom } from "./remembered-zoom";
 import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
 import { useLaidZoom } from "./use-laid-zoom";
@@ -26,6 +29,7 @@ import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
 import { useViewDetail } from "./use-view-detail";
+import { useZoomFrame } from "./use-zoom-frame";
 
 type Props = {
 	renderer: PageRenderer;
@@ -51,6 +55,8 @@ type Props = {
 	/** A tap on one of the page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
 	pins?: PinLayerInput | null;
+	/** The pages' words, for a PDF with text: they can be selected. */
+	text?: PageText | null;
 	/** How a dragged page follows the finger; null or absent: a swipe turns on release. */
 	turnStyle?: PageTurnStyle | null;
 };
@@ -65,10 +71,10 @@ export function PageView(props: Props) {
 	const { here = null, zoom, fit, look, direction = "ltr", spreads = null, onPlan, onLink } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
-	const links = linkLayerOf(renderer, onLink, stage);
-	const pins = pinLayerOf(props.pins, stage);
+	const layers = usePageLayers(stage, renderer, { onLink, pins: props.pins, text: props.text });
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
+	useRememberedZoom(zoom);
 	const laid = useLaidZoom(zoom, { opensAtFit: false });
 	const sharpAt = laid.level;
 	const shown = useShownSpread(renderer, index, spreads, direction, box);
@@ -80,8 +86,7 @@ export function PageView(props: Props) {
 	const spreadWidth = plan && fitted ? Math.round(fitted.width) : null;
 	useEffect(() => onPlan?.(plan, spreadWidth), [plan, spreadWidth, onPlan]);
 	const isMeasuring = useLate(box !== null && fitted === null);
-	const frame = useMemo(() => (fitted && box ? { base: fitted, box } : null), [fitted, box]);
-	zoom.setFrame(frame);
+	const frame = useZoomFrame(zoom, host, fitted, box);
 	const detailOf = useViewDetail(renderer, parts, frame, zoomed, laid);
 	const turn = (by: 1 | -1) => {
 		const to = stepTo(by);
@@ -93,9 +98,6 @@ export function PageView(props: Props) {
 		else if (action.kind === "bars") onMiddleTap();
 		else if (action.kind === "move") zoom.set(action.to);
 	};
-	const onTapAt = pins
-		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
-		: links?.tapAt;
 	const drag = usePageDrag({
 		style: props.turnStyle ?? null,
 		index,
@@ -106,7 +108,8 @@ export function PageView(props: Props) {
 		pageWidth: fitted ? fitted.width * zoomed.zoom : null,
 	});
 	const arrival = usePageArrival({
-		style: props.turnStyle ?? null,
+		// A stroke maps to the page where it lies: one still sliding in would lose it.
+		style: layers.draw ? null : (props.turnStyle ?? null),
 		index,
 		direction,
 		host,
@@ -117,20 +120,30 @@ export function PageView(props: Props) {
 	const besidePage = drag.to ?? arrival?.other ?? null;
 	const beside = besidePage === null ? null : plan ? plan.spreadOf(besidePage) : [besidePage];
 	const besideStyle = drag.neighbour ?? arrival?.neighbour;
-	const pointers = usePagePointers({
-		host,
-		stage,
-		zoom,
-		hold: laid,
-		direction,
-		isEink,
-		onAction,
-		onTapAt,
-		drag: drag.input,
-	});
+	const pointers = pagePressesOnly(
+		usePagePointers({
+			host,
+			stage,
+			zoom,
+			hold: laid,
+			direction,
+			isEink,
+			onAction,
+			onTapAt: layers.tapAt,
+			drag: layers.draw ? undefined : drag.input,
+			words: layers.press,
+			draw: layers.draw,
+		}),
+	);
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
-	// A new fit, direction or turn of the pages starts the page at its fit again.
-	useEffect(() => zoom.set(atStart(FIT_ZOOM, direction)), [zoom, fit, direction, renderer]);
+	// The view opens at the book's remembered level; a new fit, direction or renderer starts at fit.
+	const hasOpened = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: fit and renderer are what start the page at fit again
+	useEffect(() => {
+		const level = hasOpened.current ? ZOOM_FIT : zoom.opening();
+		hasOpened.current = true;
+		zoom.set(atStart({ ...FIT_ZOOM, zoom: level }, direction));
+	}, [zoom, fit, direction, renderer]);
 	const shownRef = useRef(index);
 	useEffect(() => {
 		if (shownRef.current === index) return;
@@ -144,13 +157,14 @@ export function PageView(props: Props) {
 	return (
 		<div
 			ref={host}
-			className="relative flex min-h-0 flex-1 touch-none select-none overflow-hidden px-4 py-3"
+			className="relative flex min-h-0 flex-1 touch-none select-none overflow-clip px-4 py-3"
 			data-testid="reader-pages"
 			data-page={index + 1}
 			data-spread={spread.length > 1 ? spread.map((page) => page + 1).join("-") : undefined}
 			data-zoom={Math.round(zoomed.zoom * 100)}
 			{...pointers}
 			onDragStart={(event) => event.preventDefault()}
+			onContextMenu={layers.onContextMenu}
 		>
 			{beside && box && besideStyle && (
 				<PageDragLayer
@@ -178,17 +192,9 @@ export function PageView(props: Props) {
 								look={look}
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
-								hasControls={!!links || !!pins}
-								detail={detailOf(part.index)}
-								overlay={
-									<>
-										{here && part.index === index && (
-											<HereMark renderer={renderer} index={index} here={here} />
-										)}
-										{links?.over(part.index)}
-										{pins?.over(part.index)}
-									</>
-								}
+								hasControls={layers.hasControls}
+								details={detailOf(part.index)}
+								overlay={layers.over(part.index, part.index === index ? here : null)}
 							/>
 						))}
 					</div>
@@ -199,13 +205,16 @@ export function PageView(props: Props) {
 				isLeft={ltr}
 				disabled={stepTo(-1) === index}
 				onClick={() => turn(-1)}
+				isHidden={!!layers.draw}
 			/>
 			<TurnButton
 				side="next"
 				isLeft={!ltr}
 				disabled={stepTo(1) === index && !onPastEnd}
 				onClick={() => turn(1)}
+				isHidden={!!layers.draw}
 			/>
+			{layers.bar}
 		</div>
 	);
 }

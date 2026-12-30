@@ -6,10 +6,15 @@ import { AlertTriangle, Layers, Loader2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
-import { type ImportQueue, useImportQueue } from "../../contexts/import-staging-context";
-import type { ImportSeriesChoice } from "../../services/book-import";
+import {
+	type ImportPlace,
+	type ImportQueue,
+	useImportQueue,
+} from "../../contexts/import-staging-context";
+import type { ImportSeriesChoice, StagedImport } from "../../services/book-import";
 import { queryHooks } from "../../services/db/hooks";
 import { type DetectedSeries, describeImportSeries } from "../../services/series-collections";
+import { BookCoverPicker } from "./book-cover-picker";
 import { BookEditFields } from "./book-edit-fields";
 import { finalizeEditValues } from "./book-edit-form";
 import { BookEditLayout, useEditForm, useIsWideLayout } from "./book-edit-layout";
@@ -79,11 +84,19 @@ const ImportForm: React.FC<{
 	const [seriesChoice, setSeriesChoice] = useState<ImportSeriesChoice | null>(null);
 	const suggestion = useAuthorSeriesSuggestion("", form.values.author);
 	const [seriesFieldKey, setSeriesFieldKey] = useState(0);
+	const [pickedCover, setPickedCover] = useState<string | null>(null);
 	if (!staged) return null;
 	const { payload, extras } = staged;
 	const detected = seriesState ? describeImportSeries(hint, seriesState) : null;
 	const isSeriesLoading = seriesKey !== null && !seriesState;
-	const choice = seriesChoice ?? defaultSeriesChoice(detected);
+	const { targetCollectionId, targetSlot } = staged;
+	const isSeriesTarget = collections.find((c) => c.id === targetCollectionId)?.seriesKey != null;
+	// Started from an empty number of a series: the book is offered at that number.
+	const slotChoice: ImportSeriesChoice | null =
+		isSeriesTarget && targetSlot
+			? { kind: "collection", collectionId: targetSlot.collectionId, index: targetSlot.index }
+			: null;
+	const choice = seriesChoice ?? slotChoice ?? defaultSeriesChoice(detected);
 	const offered = seriesKey === null && choice.kind === "none" ? suggestion : null;
 
 	return (
@@ -95,7 +108,12 @@ const ImportForm: React.FC<{
 			onCancel={queue.discard}
 			onSave={() => {
 				const values = finalizeEditValues(form.values, form.tagDraft);
-				if (values.title) queue.commit(values, seriesChoice ?? undefined);
+				if (values.title) {
+					const series = seriesChoice ?? slotChoice ?? undefined;
+					const place =
+						isSeriesTarget && seriesChoice ? placeOf(seriesChoice, detected, staged) : undefined;
+					queue.commit(values, series, pickedCover, place);
+				}
 			}}
 			canSave={form.values.title.trim().length > 0 && !queue.isCheckingAttach}
 			isSaving={queue.isCommitting}
@@ -159,15 +177,23 @@ const ImportForm: React.FC<{
 				<BookEditFields
 					form={form}
 					isWide={isWide}
-					cover={payload.coverImage ?? null}
+					cover={pickedCover ?? payload.coverImage ?? null}
 					format={payload.fileFormat}
 					facts={["New"]}
+					coverControls={
+						<BookCoverPicker
+							hasCover={!!(pickedCover ?? payload.coverImage)}
+							hasCustomCover={pickedCover !== null}
+							hasBookCover={!!payload.coverImage}
+							onPick={setPickedCover}
+						/>
+					}
 					fileLanguage={extras.language ?? payload.language ?? null}
 					series={
 						isSeriesLoading ? null : (
 							<SeriesField
 								// Remounts when the suggestion picks for it, so its own # text follows.
-								key={seriesFieldKey}
+								key={`${seriesFieldKey}-${slotChoice !== null}`}
 								choice={choice}
 								onChange={setSeriesChoice}
 								collections={collections}
@@ -180,6 +206,20 @@ const ImportForm: React.FC<{
 		</BookEditLayout>
 	);
 };
+
+/** Where a series row the reader changed puts the book in the series the import was started from. */
+export function placeOf(
+	choice: ImportSeriesChoice,
+	detected: DetectedSeries | null,
+	{ targetCollectionId, targetSlot }: StagedImport,
+): ImportPlace | undefined {
+	if (!targetCollectionId || choice.kind === "none" || choice.kind === "new") return "elsewhere";
+	const picked = choice.kind === "detected" ? detected?.collectionId : choice.collectionId;
+	if (picked !== targetCollectionId) return "elsewhere";
+	if (choice.index === null) return "end";
+	if (choice.index === targetSlot?.index) return targetSlot;
+	return { kind: "number", collectionId: targetCollectionId, index: choice.index };
+}
 
 function defaultSeriesChoice(detected: DetectedSeries | null): ImportSeriesChoice {
 	if (!detected || detected.status.kind === "dismissed") return { kind: "none" };

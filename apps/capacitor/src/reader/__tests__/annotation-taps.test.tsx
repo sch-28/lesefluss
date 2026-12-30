@@ -18,7 +18,7 @@ vi.mock("@/services/db/hooks", () => ({
 		useHighlights: () => ({ data: highlights }),
 		useAddHighlight: () => ({ mutate: vi.fn() }),
 		useUpdateHighlight: () => ({ mutate: vi.fn() }),
-		useDeleteHighlight: () => ({ mutate: vi.fn() }),
+		useDeleteHighlight: () => vi.fn(),
 		useAddGlossaryEntry: () => ({ mutate: vi.fn() }),
 		useUpdateGlossaryEntry: () => ({ mutate: vi.fn() }),
 		useDeleteGlossaryEntry: () => ({ mutate: vi.fn() }),
@@ -30,6 +30,10 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 	...(await import("../../test/overlay-mocks")).drawerModule,
 }));
 vi.mock("@/services/dictionary/client", () => ({ lookupWord: async () => ({ entry: null }) }));
+vi.mock("@/services/wikipedia/client", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	fetchWikipediaSummary: async () => ({ kind: "none" }),
+}));
 
 afterEach(() => {
 	highlights = [];
@@ -147,7 +151,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
-				dictionary={{ theme: "light", onSearch: () => {} }}
+				dictionary={{ onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Glossary"));
@@ -172,7 +176,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
-				dictionary={{ theme: "light", onSearch: () => {} }}
+				dictionary={{ onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Look up"));
@@ -198,13 +202,37 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={() => {}}
-				dictionary={{ theme: "light", onSearch }}
+				dictionary={{ onSearch }}
 			/>,
 		);
 		await click(r.getButton("Look up"));
 		await click(r.getButton("Search in book"));
 		expect(onSearch).toHaveBeenCalledWith("gamma");
 		expect(onDone).toHaveBeenCalled();
+		r.unmount();
+	});
+
+	it("looks a phrase up whole, without the punctuation around it (LESE-292)", async () => {
+		const text = "alpha beta gamma, delta";
+		const model = modelOf(
+			text,
+			markupOf({ blocks: [block("paragraph", { start: 0, end: text.length })] }),
+		);
+		const onSearch = vi.fn();
+		const r = await render(
+			<SelectionBar
+				book={{ id: "b", language: "en" } as Book}
+				model={model}
+				selection={{ id: 1, words: { start: 1, end: 2 }, moving: false }}
+				view={barView(() => {})}
+				hostRef={{ current: null }}
+				onAddToGlossary={() => {}}
+				dictionary={{ onSearch }}
+			/>,
+		);
+		await click(r.getButton("Look up"));
+		await click(r.getButton("Search in book"));
+		expect(onSearch).toHaveBeenCalledWith("beta gamma");
 		r.unmount();
 	});
 });

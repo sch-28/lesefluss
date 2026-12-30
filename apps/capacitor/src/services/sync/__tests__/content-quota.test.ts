@@ -43,6 +43,8 @@ vi.mock("../../db/queries", () => ({
 		getAllCollectionBooksForSync: vi.fn(async () => []),
 		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllConnectorsForSync: vi.fn(async () => []),
+		getAllCustomThemesForSync: vi.fn(async () => []),
+		getAllSavedMixesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -86,7 +88,7 @@ import {
 import { type NotBackedUpBook, onBooksNotBackedUp, pushSync } from "../index";
 import { recordServerTime } from "../server-clock";
 import { getServerContentIds } from "../server-content-cache";
-import { LAST_SYNCED_KEY } from "../session";
+import { LAST_SYNCED_KEY } from "../sync-health";
 
 // A clock compared with the server's already, so a push does not pull first.
 recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
@@ -102,11 +104,15 @@ function makeBook(id: string): Book {
 		originalFormat: null,
 		positionUnit: "word",
 		sourceSha256: null,
+		sourceSize: null,
+		sourceReplaced: false,
 		sourceConnectorId: null,
 		sourcePath: null,
+		placeUpdatedAt: 0,
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
+		customCoverUpdatedAt: 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		isCopy: false,
@@ -270,6 +276,12 @@ describe("blockAfterPull", () => {
 			books: { a: 30 },
 			freeBytes: 36,
 		});
+	});
+
+	it("counts originals sent unasked as room, since they give way to a book's text (LESE-397.6)", () => {
+		const block = { books: { a: 30 }, freeBytes: 0 };
+		const full = { usedBytes: 1_000, quotaBytes: 1_000, yieldingBytes: 40 };
+		expect(blockAfterPull(block, full, none, all)).toBeNull();
 	});
 
 	it("keeps every book while none fits", () => {

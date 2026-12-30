@@ -115,6 +115,69 @@ describe("the scroll strip as pages' sizes land", () => {
 		}
 	});
 
+	it("with Crop margins marks each break between pages without moving any page (LESE-284 d-2)", async () => {
+		const tallies: { breaks: number; tops: string[]; width: string }[] = [];
+		for (const isCropped of [false, true]) {
+			const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+			const view = await render(
+				<PageStrip
+					renderer={renderer}
+					startPage={0}
+					isEink={false}
+					onMount={() => () => {}}
+					onMiddleTap={() => {}}
+					onStep={() => {}}
+					zoom={createPageZoom()}
+					onFit={() => {}}
+					isCropped={isCropped}
+				/>,
+			);
+			await land();
+			const pages = [
+				...view.container.querySelectorAll<HTMLElement>('[data-testid="page-view-page"]'),
+			];
+			tallies.push({
+				breaks: view.container.querySelectorAll("[data-page-break]").length,
+				tops: pages.map((page) => (page.parentElement as HTMLElement).style.top),
+				width: (pages[0].parentElement?.parentElement as HTMLElement).style.width,
+			});
+			view.unmount();
+		}
+		expect(tallies[1].tops.length).toBeGreaterThan(1);
+		expect(tallies[0].breaks).toBe(0);
+		expect(tallies[1].breaks).toBe(tallies[1].tops.length - 1);
+		// The breaks are overlays: a page moves only by the gutter's narrower width.
+		const narrower = 368 / 400;
+		expect(tallies[1].tops).toEqual(
+			tallies[0].tops.map((top) => `${Number.parseFloat(top) * narrower}px`),
+		);
+	});
+
+	it("with Crop margins keeps 16 px clear each side, where the page's own paper edge is gone (LESE-416.5, M13)", async () => {
+		const widths: string[] = [];
+		for (const isCropped of [false, true]) {
+			const { renderer, land } = rendererOf([1000, 1000], 0);
+			const view = await render(
+				<PageStrip
+					renderer={renderer}
+					startPage={0}
+					isEink={false}
+					onMount={() => () => {}}
+					onMiddleTap={() => {}}
+					onStep={() => {}}
+					zoom={createPageZoom()}
+					onFit={() => {}}
+					isCropped={isCropped}
+				/>,
+			);
+			await land();
+			const page = view.container.querySelector<HTMLElement>('[data-testid="page-view-page"]');
+			widths.push((page?.parentElement?.parentElement as HTMLElement).style.width);
+			view.unmount();
+		}
+		expect(widths).toEqual(["400px", "368px"]);
+	});
+
 	it("C9y: keeps the place when the strip gets shorter than the top it was at, which the browser clamps first", async () => {
 		const { handle, land } = await mount([500, 500, 3000, 500, 500], 2);
 		handle.scrollTo(handle.yOf({ page: 3, fraction: 0 }));
@@ -891,10 +954,10 @@ describe("the scroll strip zoomed", () => {
 		expect(onFit, "a wheel back to fit re-aims nothing").not.toHaveBeenCalled();
 	});
 
-	it("draws the sharp detail of the zoomed part only once the fingers lift, again once a scroll ends, and none at fit (LESE-347)", async () => {
+	it("draws the sharp tiles of the zoomed part only once the fingers lift, again once a scroll ends, and none at fit (LESE-347, LESE-281)", async () => {
 		vi.stubGlobal("devicePixelRatio", 2);
 		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
-		const drawArea = vi.fn(() => new Promise<null>(() => {}));
+		const drawArea = vi.fn(async () => null);
 		const zoom = createPageZoom();
 		let strip: StripHandle | null = null;
 		await render(
@@ -938,11 +1001,16 @@ describe("the scroll strip zoomed", () => {
 		expect(zoom.get().zoom).toBe(3);
 		expect(drawArea, "nothing drawn sharper while the pinch runs").not.toHaveBeenCalled();
 		touch("touchend", []);
-		expect(drawArea, "the detail starts as the fingers lift, with no wait").toHaveBeenCalledOnce();
-		const [index, scale, area] = drawArea.mock.calls[0] as unknown as [number, number, PageRect];
-		expect(index).toBe(0);
-		expect(scale).toBeGreaterThan(2);
-		expect(area.width * area.height, "only the part in view").toBeLessThan(0.5);
+		expect(
+			drawArea,
+			"the tiles start as the fingers lift, two at once, with no wait",
+		).toHaveBeenCalledTimes(2);
+		for (const call of drawArea.mock.calls as unknown as [number, number, PageRect][]) {
+			const [index, scale, area] = call;
+			expect(index).toBe(0);
+			expect(scale).toBeGreaterThan(2);
+			expect(area.width * area.height, "a tile of the part in view").toBeLessThan(0.5);
+		}
 		expect(viewport.className, "zoomed, a diagonal drag pans both ways (LESE-346)").toContain(
 			"[scroll-axis-lock:none]",
 		);
@@ -953,11 +1021,10 @@ describe("the scroll strip zoomed", () => {
 			viewport.dispatchEvent(new Event("scrollend"));
 			await new Promise((r) => setTimeout(r, 150));
 		});
-		const after = drawArea.mock.calls.slice(1) as unknown as [number][];
-		expect(
-			after.map(([page]) => page),
-			"the two pages now in view",
-		).toEqual([0, 1]);
+		const after = drawArea.mock.calls.slice(2) as unknown as [number][];
+		expect(new Set(after.map(([page]) => page)), "tiles of the two pages now in view").toEqual(
+			new Set([0, 1]),
+		);
 		act(() => zoom.reset());
 		expect(viewport.className).not.toContain("scroll-axis-lock");
 	});

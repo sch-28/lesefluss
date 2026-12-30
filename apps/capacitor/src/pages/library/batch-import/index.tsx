@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@lesefluss/ui/shee
 import { AlertTriangle, CheckCircle2, CircleSlash, Loader2, X } from "lucide-react";
 import type React from "react";
 import { useEffect } from "react";
+import type { ImportSlot } from "../../../services/db/queries/collections";
 import { useWakeLock } from "../../reader/use-wake-lock";
 import CandidateCard from "./candidate-card";
 import { candidateKey } from "./candidates";
@@ -23,6 +24,8 @@ type Props = {
 	existingTitles: ReadonlySet<string>;
 	onClose: () => void;
 	targetCollectionId?: string;
+	/** The empty place of the collection the import was started from. */
+	targetSlot?: ImportSlot;
 };
 
 const BatchImportSheet: React.FC<Props> = ({
@@ -30,8 +33,9 @@ const BatchImportSheet: React.FC<Props> = ({
 	existingTitles,
 	onClose,
 	targetCollectionId,
+	targetSlot,
 }) => {
-	const folder = useFolderImport(existingTitles, onClose, targetCollectionId);
+	const folder = useFolderImport(existingTitles, onClose, targetCollectionId, targetSlot);
 	const { phase, start } = folder;
 
 	// The picker opens as soon as the sheet does: a scan is the only thing this
@@ -73,13 +77,13 @@ const BatchImportSheet: React.FC<Props> = ({
 			    The handle and the built-in close button are dropped: nothing here is
 			    draggable, and an absolutely-positioned close would sit under the
 			    status bar. The header carries its own. On desktop the sheet floats
-			    above the screen's bottom edge, so it sizes to its content and stops a
-			    margin short of the top; only the book grid scrolls. */}
+			    above the screen's bottom edge at one height for every step, so the
+			    buttons stay in place; only the book grid scrolls. */}
 			<SheetContent
 				side="bottom"
 				showHandle={false}
 				showCloseButton={false}
-				className="flex h-[100dvh] flex-col gap-0 rounded-none pt-[var(--safe-top)] md:h-auto md:max-h-[calc(100dvh-3rem)] md:pt-0"
+				className="flex h-[100dvh] flex-col gap-0 rounded-none pt-[var(--safe-top)] md:h-[min(47rem,calc(100dvh-3rem))] md:pt-0"
 			>
 				<SheetHeader className="border-border border-b">
 					<div className="flex items-center justify-between">
@@ -96,7 +100,7 @@ const BatchImportSheet: React.FC<Props> = ({
 								type="button"
 								onClick={folder.close}
 								aria-label="Close"
-								className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+								className="relative inline-flex size-8 items-center justify-center rounded-full text-muted-foreground before:absolute before:-inset-2 hover:bg-muted"
 							>
 								<X className="size-4" />
 							</button>
@@ -113,7 +117,13 @@ const BatchImportSheet: React.FC<Props> = ({
 									Reading details… {folder.pendingProbes} left
 								</>
 							) : (
-								`${folder.selectedCount} of ${folder.candidates.length} selected`
+								[
+									`${folder.selectedCount} of ${folder.candidates.length} selected`,
+									folder.otherFiles === 1 && "1 other file is not a book",
+									folder.otherFiles > 1 && `${folder.otherFiles} other files are not books`,
+								]
+									.filter(Boolean)
+									.join(" · ")
 							)}
 						</p>
 					)}
@@ -136,7 +146,7 @@ const BatchImportSheet: React.FC<Props> = ({
 										key={entry.format}
 										type="button"
 										onClick={() => folder.selectAll(!allOn, entry.format)}
-										className={`rounded-full border px-3 py-1 font-medium text-xs uppercase ${
+										className={`relative rounded-full border px-3 py-1 font-medium text-xs uppercase before:absolute before:inset-x-0 before:-inset-y-2.5 ${
 											allOn
 												? "border-primary bg-primary text-primary-foreground"
 												: "border-border text-muted-foreground"
@@ -173,7 +183,9 @@ const BatchImportSheet: React.FC<Props> = ({
 									<CandidateCard
 										key={key}
 										candidate={candidate}
-										isDuplicate={folder.duplicateKeys.has(key)}
+										duplicate={folder.duplicates.get(key) ?? null}
+										inScanTwice={folder.copy.inScanTwice}
+										showsFileName={folder.twins.has(key)}
 										onToggle={() => folder.toggle(key)}
 									/>
 								);
@@ -248,7 +260,9 @@ const BatchImportSheet: React.FC<Props> = ({
 											? "Stopped after the book that was in progress."
 											: folder.result.failures.length > 0
 												? "The rest of the batch finished."
-												: "They're in your library now."}
+												: folder.joinedOwned > 0
+													? `${folder.joinedOwned === folder.result.imported ? "In your library already" : `${folder.joinedOwned} in your library already`}, now in this collection too.`
+													: "They're in your library now."}
 									</p>
 								</div>
 							</div>

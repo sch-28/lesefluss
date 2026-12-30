@@ -1,8 +1,9 @@
 import { isOnLastPage } from "@lesefluss/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripGeometry } from "../pages/strip-geometry";
-import { createStripHandle } from "../pages/strip-handle";
+import { createHeldStrip } from "../pages/strip-hold";
 import { EINK_OVERLAP } from "../pages/strip-step";
+import type { WordTops } from "../pages/word-top";
 import { fakeClock, fakeTimers } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter, Schedule } from "../position/save-writer";
@@ -10,7 +11,7 @@ import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
 import { readsEnd } from "../shell/finish-on-end";
 import { linkedPages, type PagePositions, wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
-import { attachStripView } from "../shell/layout-views/strip";
+import { attachStripView, LINE_GAP_PX } from "../shell/layout-views/strip";
 import { feedSession } from "../shell/session-feed";
 
 const VIEWPORT = 800;
@@ -74,6 +75,7 @@ function open({
 	isEink = false,
 	schedule,
 	below = 0,
+	wordTops,
 }: {
 	word?: number;
 	heights?: number[];
@@ -81,6 +83,7 @@ function open({
 	schedule?: Schedule;
 	/** The height of a block after the pages. */
 	below?: number;
+	wordTops?: WordTops;
 } = {}) {
 	const clock = fakeClock();
 	const { writer, saves } = spyWriter();
@@ -95,10 +98,13 @@ function open({
 	});
 	const shown = vi.fn();
 	const positions = wholePages(pageCount);
-	const view = attachStripView(controller, positions, { onShow: (page) => shown(page.position) });
+	const view = attachStripView(controller, positions, {
+		onShow: (page) => shown(page.position),
+		wordTops,
+	});
 	const viewport = viewportOf(heights, below);
 	const geometry = stripGeometry(heights);
-	const handle = createStripHandle(
+	const handle = createHeldStrip(
 		viewport,
 		() => geometry,
 		() => isEink,
@@ -157,7 +163,7 @@ function openZoomable(
 	});
 	const view = attachStripView(controller, positions, { onShow: () => {} });
 	const viewport = viewportOf(HEIGHTS.map((h) => h * 5));
-	const handle = createStripHandle(
+	const handle = createHeldStrip(
 		viewport,
 		() => stripGeometry(heights),
 		() => false,
@@ -172,6 +178,7 @@ function openZoomable(
 		controller,
 		view,
 		viewport,
+		handle,
 		saves,
 		settle,
 		zoom: {
@@ -314,7 +321,7 @@ describe("the scroll strip on the position controller", () => {
 		const strip = attachStripView(controller, wholePages(4), { onShow: () => {} });
 		const viewport = viewportOf(HEIGHTS);
 		strip.mount(
-			createStripHandle(
+			createHeldStrip(
 				viewport,
 				() => stripGeometry(HEIGHTS),
 				() => false,
@@ -377,6 +384,27 @@ describe("the scroll strip on the position controller", () => {
 		expect(saves).toEqual([{ word: 0, source: "settle" }]);
 	});
 
+	it("LESE-432.5 ac-5: a jump to a spot far down a tall page shows the spot, browsing without a write, also on the page shown", () => {
+		const { controller, view, viewport, saves, settle } = open({ word: 1250 });
+		view.jumpTo(1, 0.9);
+		settle();
+		expect(viewport.scrollTop, "the spot at 2800 lies a quarter down the view").toBe(2600);
+		expect(controller.browseAnchor()?.word).toBe(1250);
+		expect(saves).toEqual([]);
+		view.refit();
+		expect(viewport.scrollTop, "a relayout keeps it").toBe(2600);
+		view.jumpTo(1, 0.95);
+		expect(viewport.scrollTop, "a spot already in view moves nothing").toBe(2600);
+		controller.back();
+		expect(viewport.scrollTop).toBe(1500);
+	});
+
+	it("LESE-432.5 ac-5: a spot near the page's top lands at the page's top", () => {
+		const { view, viewport } = open({ word: 0 });
+		view.jumpTo(1, 0.1);
+		expect(viewport.scrollTop).toBe(1000 - BROWSE_STRIP_PX);
+	});
+
 	it("I6d: a jump that shows the browse row lands the page's top below it; Read here saves the jump's page and nothing moves after the row goes", () => {
 		const { controller, view, viewport, saves, settle } = open({ word: 1250 });
 		view.jumpTo(2);
@@ -400,6 +428,193 @@ describe("the scroll strip on the position controller", () => {
 		expect(viewport.scrollTop, "Back shows the saved page where it was read").toBe(
 			3000 - BROWSE_STRIP_PX,
 		);
+	});
+
+	it("LESE-413.8 ac-2: a jump to a word lands at its own line below the browse row, read now or once the page's words are in, and writes nothing", async () => {
+		let isRead = false;
+		const wordTops: WordTops = {
+			topOf: (page, word) => (isRead && page === 1 && word === 1800 ? 0.2 : null),
+			load: async () => {
+				isRead = true;
+			},
+		};
+		const { controller, view, viewport, saves, settle } = open({ word: 1250, wordTops });
+		view.api.goToWord(1800);
+		expect(viewport.scrollTop, "the even spread puts word 1800 at 80 % of page 2").toBe(
+			1000 + 0.8 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(viewport.scrollTop, "the word's own line, 20 % down page 2").toBe(
+			1000 + 0.2 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
+		);
+		settle();
+		view.api.goToWord(1250);
+		view.api.goToWord(1800);
+		expect(viewport.scrollTop, "read already, the next jump lands there at once").toBe(
+			1000 + 0.2 * 2000 - LINE_GAP_PX - BROWSE_STRIP_PX,
+		);
+		settle();
+		expect(saves).toEqual([]);
+		controller.readFromHere();
+		expect(saves).toEqual([{ word: 1800, source: "browse" }]);
+	});
+
+	it("LESE-413.8 ac-4: drawing scrolls the strip freely and writes nothing; Done with no scroll keeps the reading place", async () => {
+		const { controller, view, viewport, handle, saves, shown, userScroll, settle } = open();
+		userScroll(1500);
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		shown.mockClear();
+		handle.hold();
+		for (const top of [1900, 2400, 2900]) userScroll(top);
+		view.step(1);
+		settle();
+		expect(saves, "a drawing's scroll is no reading").toHaveLength(1);
+		expect(shown, "nor does it show another page").not.toHaveBeenCalled();
+		expect(controller.word()).toBe(1250);
+		await controller.flush();
+		expect(saves).toHaveLength(1);
+		userScroll(1500);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "where it was read").toBe(1500);
+		expect(controller.browseAnchor(), "no browse").toBeNull();
+		expect(saves).toHaveLength(1);
+		userScroll(1700);
+		expect(saves.at(-1), "reading on saves again").toEqual({ word: 1350, source: "settle" });
+	});
+
+	it("C12b: Done after drawing scrolled away stays where the user drew, browsing, and saves nothing; Back returns", async () => {
+		const { controller, viewport, handle, saves, shown, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		for (const top of [1900, 2400, 2700]) userScroll(top);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the view stays where the user drew").toBe(2700);
+		expect(shown, "the page drawn on shows").toHaveBeenLastCalledWith(1850);
+		expect(controller.browseAnchor()?.word, "browsing, the saved place kept").toBe(1250);
+		await controller.flush();
+		expect(saves, "the drawn place is not saved").toEqual([{ word: 1250, source: "settle" }]);
+		controller.back();
+		settle();
+		expect(viewport.scrollTop, "Back returns to the saved place").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toHaveLength(1);
+	});
+
+	it("C12b: Read here after Done saves the place drawn on", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		userScroll(2700);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop).toBe(2700);
+		controller.readFromHere();
+		expect(saves.at(-1)).toEqual({ word: 1850, source: "browse" });
+		expect(controller.browseAnchor()).toBeNull();
+	});
+
+	it("C12b: drawing that ends on the saved word, or with a voice playing, stays no browse", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = open();
+		userScroll(1500);
+		handle.hold();
+		userScroll(2700);
+		userScroll(1500.5);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "back on the kept place").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		controller.voice(() => {});
+		handle.hold();
+		userScroll(2700);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the voice holds the place: Done comes back").toBe(1500);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+	});
+
+	it("C12b: Done on a page the text does not hold stays there, browsing with the saved word kept", () => {
+		const { controller, viewport, handle, saves, userScroll, settle } = openZoomable(
+			50,
+			undefined,
+			{
+				positions: linkedPages(
+					HEIGHTS.length,
+					{ starts: [0, 100, null, 200], status: ["lead", "lead", "unlinked", "lead"] },
+					300,
+				),
+				wordCount: 300,
+			},
+		);
+		expect(viewport.scrollTop).toBe(500);
+		handle.hold();
+		userScroll(3100);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the figure page stays").toBe(3100);
+		expect(controller.browseAnchor()?.word).toBe(50);
+		expect(controller.word()).toBe(50);
+		controller.back();
+		expect(viewport.scrollTop).toBe(500);
+		expect(saves).toEqual([]);
+	});
+
+	it("LESE-413.8 ac-4: a jump while drawing moves the place Done brings back, and writes nothing", () => {
+		const { viewport, handle, saves, view, settle } = open({ word: 1250 });
+		handle.hold();
+		view.jumpTo(3);
+		expect(viewport.scrollTop, "the drawing view stays where it was").toBe(1500);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the jump's page, as far down as the strip goes").toBe(
+			3800 - VIEWPORT,
+		);
+		expect(saves).toEqual([]);
+	});
+
+	it("C12b: a jump while drawing, then a scroll, stays where the user drew and keeps the browse's saved place", () => {
+		const { controller, view, viewport, handle, saves, userScroll, settle } = open({ word: 1250 });
+		handle.hold();
+		view.jumpTo(3);
+		userScroll(600);
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "the user's scroll is the last move").toBe(600);
+		expect(controller.browseAnchor()?.word).toBe(1250);
+		expect(saves).toEqual([]);
+	});
+
+	it("LESE-413.11 ac-1: drawing begun while a fling glides stops the glide; Done comes back and writes nothing", async () => {
+		const { controller, viewport, handle, saves, clock, userScroll, settle } = open();
+		userScroll(1500);
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		clock.advance(16);
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
+		viewport.scrollTop = 1700;
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(touch("touchend", [], [0]));
+		viewport.scrollTop = 1900;
+		viewport.dispatchEvent(new Event("scroll"));
+		handle.hold();
+		await controller.flush();
+		expect(saves, "a flush while drawing takes no glide's place").toHaveLength(1);
+		expect(controller.inGesture(), "the glide's scroll is over").toBe(false);
+		expect(viewport.scrollTo, "the glide stops where it is").toHaveBeenLastCalledWith({
+			top: 1900,
+		});
+		handle.release();
+		settle();
+		expect(viewport.scrollTop, "Done shows where drawing began").toBe(1900);
+		await controller.flush();
+		expect(saves, "the glide's place was never read").toHaveLength(1);
+		expect(controller.word()).toBe(1250);
+		controller.relayout();
+		expect(viewport.scrollTop, "a relayout keeps the stopped place in view").toBe(1900);
+		userScroll(2100);
+		expect(saves.at(-1), "reading on saves again").toEqual({ word: 1550, source: "settle" });
 	});
 
 	it("C10f: a sideways pan of a zoomed strip, a finger down and up, saves, settles and moves nothing", () => {
@@ -562,7 +777,7 @@ function openComic(fit: readonly number[], { room = 1 } = {}) {
 	feedSession(controller, sitting, resumed);
 	const view = attachStripView(controller, wholePages(fit.length), { onShow: () => {} });
 	const viewport = viewportOf(fit.map((h) => h * room));
-	const handle = createStripHandle(
+	const handle = createHeldStrip(
 		viewport,
 		() => stripGeometry(heights),
 		() => false,

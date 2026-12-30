@@ -101,6 +101,9 @@ export function bookInsertValues(
 		pageOptions: book.deleted ? null : (book.pageOptions ?? null),
 		pageOptionsUpdatedAt:
 			book.pageOptionsUpdatedAt != null ? new Date(Math.min(book.pageOptionsUpdatedAt, now)) : null,
+		customCover: book.deleted ? null : (book.customCover ?? null),
+		customCoverUpdatedAt:
+			book.customCoverUpdatedAt != null ? new Date(Math.min(book.customCoverUpdatedAt, now)) : null,
 	};
 }
 
@@ -109,10 +112,15 @@ export function bookInsertValues(
  * her copy at any path of a connection she holds under the owner's id.
  */
 function pushedStoragePlace(userId: string, book: SyncBook, origin?: BookOrigin) {
-	if (!book.sourceConnectorId || !book.sourcePath || (origin && origin.originUserId !== userId)) {
-		return { sourceConnectorId: null, sourcePath: null };
+	if (origin && origin.originUserId !== userId) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt: null };
 	}
-	return { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath };
+	const placeUpdatedAt =
+		book.placeUpdatedAt != null ? new Date(Math.min(book.placeUpdatedAt, Date.now())) : null;
+	if (!book.sourceConnectorId || !book.sourcePath) {
+		return { sourceConnectorId: null, sourcePath: null, placeUpdatedAt };
+	}
+	return { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath, placeUpdatedAt };
 }
 
 /**
@@ -198,6 +206,15 @@ const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
 
 const PAGE_OPTIONS_NEWER =
 	"excluded.page_options_updated_at IS NOT NULL AND (sync_books.page_options_updated_at IS NULL OR excluded.page_options_updated_at > sync_books.page_options_updated_at)";
+
+const CUSTOM_COVER_NEWER =
+	"excluded.custom_cover_updated_at IS NOT NULL AND (sync_books.custom_cover_updated_at IS NULL OR excluded.custom_cover_updated_at > sync_books.custom_cover_updated_at)";
+
+/** A client that pre-dates place moves sends no revision, so it can only fill a missing place. */
+const PLACE_NEWER =
+	"excluded.place_updated_at IS NOT NULL AND (sync_books.place_updated_at IS NULL OR excluded.place_updated_at > sync_books.place_updated_at)";
+const NEVER_MOVED = "sync_books.place_updated_at IS NULL";
+const IS_COPY_ROW = "sync_books.origin_user_id <> sync_books.user_id";
 
 const FINISH_REVISION_NEWER =
 	"COALESCE(excluded.finished_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.finished_updated_at, 'epoch'::timestamp)";
@@ -346,6 +363,10 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 		`CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${PAGE_OPTIONS_NEWER} THEN excluded.page_options ELSE sync_books.page_options END`,
 	),
 	pageOptionsUpdatedAt: sql`GREATEST(excluded.page_options_updated_at, sync_books.page_options_updated_at)`,
+	customCover: sql.raw(
+		`CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${CUSTOM_COVER_NEWER} THEN excluded.custom_cover ELSE sync_books.custom_cover END`,
+	),
+	customCoverUpdatedAt: sql`GREATEST(excluded.custom_cover_updated_at, sync_books.custom_cover_updated_at)`,
 	// Once a row is deleted on the server, content stays null — no client push can refill it.
 	// Chapter rows (series_id set) are re-derivable from upstream; never store body content
 	// for them, regardless of what an old client pushes or what was there before.
@@ -385,10 +406,18 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
-	// Set once, as a pair: a later push never re-points a book at another file.
-	// A copy holds none: the pull sends it its origin owner's place.
-	sourceConnectorId: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL ELSE COALESCE(sync_books.source_connector_id, excluded.source_connector_id) END`,
-	sourcePath: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+	// A pair: a newer place revision re-points or clears it, else it is only filled
+	// when missing and never moved: a pair a move cleared stays cleared against an
+	// older push. A copy holds none: the pull sends it its origin owner's place.
+	sourceConnectorId: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_connector_id WHEN ${NEVER_MOVED} THEN COALESCE(sync_books.source_connector_id, excluded.source_connector_id) ELSE sync_books.source_connector_id END`,
+	),
+	sourcePath: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL WHEN ${PLACE_NEWER} THEN excluded.source_path WHEN ${NEVER_MOVED} AND sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+	),
+	placeUpdatedAt: sql.raw(
+		`CASE WHEN ${IS_COPY_ROW} THEN NULL ELSE GREATEST(excluded.place_updated_at, sync_books.place_updated_at) END`,
+	),
 	// A newer finish revision wins, a cleared finish included. A push without
 	// one (a client that pre-dates it, or a book never marked) only fills a
 	// missing finish, so it can never undo a newer Mark as not finished.
@@ -482,7 +511,21 @@ export type SyncBooksUpsert = {
 	stalePositions: string[];
 	/** Books whose pushed position lay past their text and was not taken. */
 	rejectedPositions: string[];
+	/** Books sent with a place revision whose stored place is the pushed one now. */
+	placed: string[];
 };
+
+/** A copy's row carries no place revision (`pushedStoragePlace`), so it never counts. */
+function keptPushedPlace(
+	row: { sourceConnectorId: string | null; sourcePath: string | null; placeUpdatedAt: Date | null },
+	stored: { sourceConnectorId: string | null; sourcePath: string | null },
+): boolean {
+	return (
+		row.placeUpdatedAt !== null &&
+		row.sourceConnectorId === stored.sourceConnectorId &&
+		row.sourcePath === stored.sourcePath
+	);
+}
 
 /**
  * Writes the pushed books under the merge rules and records the feed events
@@ -503,6 +546,7 @@ export async function upsertSyncBooks(
 	const after: FeedBookState[] = [];
 	const clamped: SyncPushStamps["books"] = [];
 	const stale: string[] = [];
+	const placed: string[] = [];
 	for (const group of groupBooksByMergeRules(books)) {
 		const [first] = group;
 		if (!first) continue;
@@ -520,11 +564,17 @@ export async function upsertSyncBooks(
 				.insert(syncBooks)
 				.values(rows.slice(i, i + 1000))
 				.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(first) })
-				.returning({ ...feedBookColumns, updatedAt: syncBooks.updatedAt });
-			for (const { updatedAt, ...state } of merged) {
+				.returning({
+					...feedBookColumns,
+					updatedAt: syncBooks.updatedAt,
+					sourceConnectorId: syncBooks.sourceConnectorId,
+					sourcePath: syncBooks.sourcePath,
+				});
+			for (const { updatedAt, sourceConnectorId, sourcePath, ...state } of merged) {
 				after.push(state);
 				const row = inserted.get(state.bookId);
 				if (!row) continue;
+				if (keptPushedPlace(row, { sourceConnectorId, sourcePath })) placed.push(state.bookId);
 				if (
 					row.positionUnit !== state.positionUnit ||
 					keptNewerPosition(row, { ...state, updatedAt })
@@ -536,7 +586,7 @@ export async function upsertSyncBooks(
 	}
 	await recordMergedInto(tx, userId, pushed, stored);
 	await recordFeedEvents(tx, userId, before, after, now);
-	return { clamped, stalePositions: stale, rejectedPositions: rejected };
+	return { clamped, stalePositions: stale, rejectedPositions: rejected, placed };
 }
 
 /**

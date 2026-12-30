@@ -1,0 +1,9 @@
+{
+	"identifier": "OpenGoldbergVariations",
+	"creator": "Kimiko Ishizaka",
+	"date": "2012-05-28",
+	"title": "The Open Goldberg Variations",
+	"licenseurl": "http://creativecommons.org/publicdomain/zero/1.0/",
+	"publicdate": "2016-05-26 02:25:50",
+	"description": "The Open Goldberg Project began as a crowdfunding project on Kickstarter.com in mid-2011. Its goal was to raise enough money to produce the first high-quality studio recording and score of J.S. Bach's Goldberg Variations that could be used, shared, and modified as desired: a truly “open” approach to music.<br /><br />Generations of Bach lovers have understood that this music is a source of endless inspiration: let it be yours too, and help spread the message as a listener, a lover and a contributor to the unfolding story of this remarkable music.<br /><br /><a href=\"http://www.opengoldbergvariations.org/\" rel=\"ugc nofollow\">OpenGoldbergVariations.org</a><br />"
+}

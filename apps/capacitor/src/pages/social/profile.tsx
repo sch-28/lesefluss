@@ -29,6 +29,7 @@ import { MedalGrid } from "@/components/milestones/milestone-medals";
 import { PageBody } from "@/components/page-body";
 import { BuddyReadCard } from "@/components/social/buddy-read-card";
 import { CoverBackdrop } from "@/components/social/cover-backdrop";
+import { ProfileHighlights } from "@/components/social/profile-highlights";
 import { ReportSheet, type ReportTarget } from "@/components/social/report-sheet";
 import {
 	CoverShelf,
@@ -57,6 +58,7 @@ import { formatDuration, formatMonth } from "@/utils/date-utils";
 import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 import { PersonRow } from "./person-row";
+import { selectedStatTiles } from "./selected-stat-tiles";
 import { OfflineNotice, SocialGate, Spinner } from "./social-gate";
 
 export const PROFILE_TABS = ["books", "friends", "buddy-reads", "stats"] as const;
@@ -180,15 +182,7 @@ function ProfileHeader({
 				{mode === "own" ? (
 					<SpeedChip className="mt-3" />
 				) : (
-					view.sections.stats && (
-						<SpeedChipStatic
-							className="mt-3"
-							// Older servers send only the mixed speed.
-							speeds={
-								view.sections.stats.speeds ?? { reading: view.sections.stats.readingSpeedWpm }
-							}
-						/>
-					)
+					<FriendSpeedChip sections={view.sections} />
 				)}
 				{mode === "own" && (
 					<div className="mt-4 flex items-center gap-2">
@@ -242,9 +236,9 @@ function PrivateNotice({ name, mode }: { name: string; mode: Mode }) {
 }
 
 function BooksTab({ view, name }: { view: ProfileView; name: string }) {
-	const { currentlyReading, finished } = view.sections;
+	const { currentlyReading, finished, highlights } = view.sections;
 	if (!currentlyReading && !finished) {
-		return <EmptyText>{name} doesn't show their books.</EmptyText>;
+		return highlights ? null : <EmptyText>{name} doesn't show their books.</EmptyText>;
 	}
 	return (
 		<>
@@ -444,6 +438,25 @@ function FriendBuddyReadsTab({ friend, mode }: { friend: SocialIdentity; mode: M
 	);
 }
 
+/** A friend's speed shows only when they selected it; older servers send it with every stat. */
+function FriendSpeedChip({ sections }: { sections: ProfileView["sections"] }) {
+	const { selectedStats, stats } = sections;
+	if (selectedStats) {
+		if (selectedStats.readingSpeedWpm === undefined) return null;
+		return (
+			<SpeedChipStatic
+				className="mt-3"
+				speeds={selectedStats.speeds ?? { reading: selectedStats.readingSpeedWpm }}
+			/>
+		);
+	}
+	if (!stats) return null;
+	// Older servers send only the mixed speed.
+	return (
+		<SpeedChipStatic className="mt-3" speeds={stats.speeds ?? { reading: stats.readingSpeedWpm }} />
+	);
+}
+
 function StatCell({ tile, linksToStats }: { tile: StatTileSpec; linksToStats: boolean }) {
 	const content = (
 		<StatTile value={tile.value} label={tile.label} size="lg" className={cn(CARD, "h-full p-3")} />
@@ -461,16 +474,19 @@ function StatCell({ tile, linksToStats }: { tile: StatTileSpec; linksToStats: bo
 }
 
 function StatsTab({ view, mode, name }: { view: ProfileView; mode: Mode; name: string }) {
-	const { stats } = view.sections;
+	const { stats, selectedStats } = view.sections;
 	const medals = knownMilestones(view.sections.milestones?.reached);
-	if (!stats && medals.length === 0) {
-		return <EmptyText>{name} doesn't show their reading stats.</EmptyText>;
-	}
 	// The streak leads to the Stats tab only on one's own profile; a friend's has no page.
 	const isOwn = mode === "own";
+	// The owner sees every stat; a friend and the preview only the selection. Older servers send only `stats`.
+	const tiles =
+		!isOwn && selectedStats ? selectedStatTiles(selectedStats) : stats ? statTiles(stats) : [];
+	if (tiles.length === 0 && medals.length === 0) {
+		return <EmptyText>{name} doesn't show their reading stats.</EmptyText>;
+	}
 	return (
 		<>
-			{stats && (
+			{tiles.length > 0 && (
 				<SocialSection
 					title="Reading stats"
 					action={
@@ -483,7 +499,7 @@ function StatsTab({ view, mode, name }: { view: ProfileView; mode: Mode; name: s
 					}
 				>
 					<div className="grid grid-cols-2 gap-3">
-						{statTiles(stats).map((tile) => (
+						{tiles.map((tile) => (
 							<StatCell key={tile.label} tile={tile} linksToStats={isOwn && !!tile.isStreak} />
 						))}
 					</div>
@@ -590,6 +606,21 @@ function ProfileContent({
 				</TabsList>
 				<TabsContent value="books">
 					<BooksTab view={view} name={identity.name} />
+					<ProfileHighlights
+						highlights={view.sections.highlights}
+						isOwn={mode === "own"}
+						onReport={
+							mode === "friend"
+								? (h) =>
+										setReportTarget({
+											type: "profile_highlight",
+											userId: identity.userId,
+											name: identity.name,
+											subjectId: h.highlightId,
+										})
+								: undefined
+						}
+					/>
 				</TabsContent>
 				<TabsContent value="friends">
 					{mode === "own" ? (

@@ -346,6 +346,34 @@ describe("epubFormatParser", () => {
 	});
 });
 
+describe("encrypted EPUBs", () => {
+	const chapter = { id: "c1", href: "c1.xhtml", body: "<p>Words.</p>" };
+	const encryption = (...algorithms: string[]) =>
+		`<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">${algorithms
+			.map(
+				(a, i) =>
+					`<enc:EncryptedData><enc:EncryptionMethod Algorithm="${a}"/><enc:CipherData><enc:CipherReference URI="OEBPS/f${i}"/></enc:CipherData></enc:EncryptedData>`,
+			)
+			.join("")}</encryption>`;
+	const withEncryption = (xml: string) =>
+		parse({ chapters: [chapter], rootFiles: [{ path: "META-INF/encryption.xml", text: xml }] });
+
+	it("refuses a book whose text is encrypted with IMPORT_DRM", async () => {
+		const aes = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
+		await expect(withEncryption(encryption(aes))).rejects.toThrow("IMPORT_DRM");
+		await expect(
+			withEncryption(encryption("http://www.idpf.org/2008/embedding", aes)),
+		).rejects.toThrow("IMPORT_DRM");
+	});
+
+	it("imports a book whose fonts alone are obfuscated", async () => {
+		const r = await withEncryption(
+			encryption("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"),
+		);
+		expect(r.content).toContain("Words.");
+	});
+});
+
 describe("fixed-layout EPUBs", () => {
 	const chapter = { id: "c1", href: "c1.xhtml", body: "<p>Panel.</p>" };
 

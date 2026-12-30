@@ -38,6 +38,7 @@ const route = (await import("@/routes/tabs/reader.$id")).Route as unknown as {
 	options: { component: React.FC & { preload?: () => Promise<void> } };
 };
 const ReaderRoute = route.options.component;
+const { ambience } = await import("@/services/ambience/ambience");
 // Route files are code-split, so the component is lazy: load it before rendering.
 await ReaderRoute.preload?.();
 
@@ -106,4 +107,16 @@ describe("the reader route (LESE-302.6)", () => {
 		},
 		SETTLE_MS + 5_000,
 	);
+
+	it("lets ambient sound play from opening a book until leaving it (LESE-431)", async () => {
+		const release = vi.fn();
+		const hold = vi.spyOn(ambience, "holdReader").mockReturnValue(release);
+		const r = await renderRoute();
+		expect(hold).toHaveBeenCalledTimes(1);
+		expect(release).not.toHaveBeenCalled();
+		r.unmount();
+		view = undefined;
+		expect(release).toHaveBeenCalledTimes(1);
+		hold.mockRestore();
+	}, 20_000);
 });

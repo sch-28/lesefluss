@@ -2,7 +2,7 @@ import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
 import { type YieldToBrowser, yieldToBrowser } from "./idle";
-import { insetPerJump, openingAbove } from "./jump-target";
+import { contextAbove, insetPerJump, openingAbove } from "./jump-target";
 import {
 	claimRoot,
 	lineRectOf,
@@ -310,9 +310,9 @@ export function createScrollLayout(
 	function goToWord(kept: KeptWord): number | null {
 		fitRoom();
 		const section = sectionHolding(mounted, kept.word) ?? mountAround(kept.word);
-		const inset = insetOf(kept);
 		const offsetPx = offsetInView(section, kept);
 		const opening = kept.opening && !offsetPx ? openingAbove(section, kept.word) : null;
+		const inset = insetOf(kept) + (offsetPx ? 0 : contextAbove(section, kept, opening));
 		const topOf = () =>
 			opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		ensureRoom(section, topOf, offsetPx + inset);

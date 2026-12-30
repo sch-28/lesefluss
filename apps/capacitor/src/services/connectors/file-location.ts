@@ -1,32 +1,50 @@
+import { isSyncedOriginalFormat } from "@lesefluss/core";
 import { getBook } from "../db/queries/books";
 import type { Book } from "../db/schema";
+import { isPageBook } from "../page-books";
 import { forgetOriginalUpload } from "../sync/original-upload";
 import { dropReservation, getSyncedFiles, stopSyncingFile } from "../sync/synced-files";
 import { fingerprintRemoteFile } from "./remote-file";
 import { storageSourceFor } from "./storage-import";
-import { hasStoragePlace, type StorageReach, storageFileOf } from "./streamed-book";
+import { hasFilePlace, storageFileOf } from "./streamed-book";
 
 /**
- * Where a book's file is kept for the account: Lesefluss storage (a synced
- * copy), the user's own storage (reachable here or not), or only this
- * device. Null for a book with no file anywhere it can be read from.
+ * A book whose original file is the user's to place: Book details shows where
+ * it is stored and offers Move. A page book's pages are its file, so every own
+ * page book has one somewhere; a text book has one when it was imported from
+ * a file whose format syncs, not when it was pasted or saved from the web.
  */
-export type FileLocation = "lesefluss" | "your-storage" | "not-connected" | "device" | null;
+export function hasOwnFile(
+	book: Pick<Book, "positionUnit" | "isCopy" | "deleted"> &
+		Partial<Pick<Book, "sourceSha256" | "originalFormat">>,
+): boolean {
+	if (book.isCopy || book.deleted) return false;
+	return (
+		isPageBook(book) ||
+		(!!book.sourceSha256 && isSyncedOriginalFormat(book.originalFormat?.toLowerCase()))
+	);
+}
 
-export function fileLocationOf({
+/** Where a book's file is kept for the account; Lesefluss cloud wins over a place it also has. */
+export type StoredPlace =
+	| { kind: "device" }
+	| { kind: "cloud" }
+	| { kind: "storage"; connectionId: string }
+	/** Neither here, in Lesefluss cloud nor in a connection: the device that imported it holds it. */
+	| { kind: "elsewhere" };
+
+export function storedPlaceOf({
 	book,
-	isSynced,
-	reach,
+	isInCloud,
+	placeConnectionId,
 }: {
 	book: Pick<Book, "filePath">;
-	/** The account holds a synced copy (or one is on its way there). */
-	isSynced: boolean;
-	reach: StorageReach;
-}): FileLocation {
-	if (isSynced) return "lesefluss";
-	if (reach === "here" || reach === "checking") return "your-storage";
-	if (reach === "not-here") return "not-connected";
-	return book.filePath ? "device" : null;
+	isInCloud: boolean;
+	placeConnectionId: string | null;
+}): StoredPlace {
+	if (isInCloud) return { kind: "cloud" };
+	if (placeConnectionId) return { kind: "storage", connectionId: placeConnectionId };
+	return book.filePath ? { kind: "device" } : { kind: "elsewhere" };
 }
 
 export type MoveOutcome = "moved" | "different" | "gone";
@@ -44,7 +62,7 @@ export async function moveToYourStorage(
 	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
 ): Promise<MoveOutcome> {
 	const book = await getBook(bookId);
-	if (!book || !hasStoragePlace(book) || !book.sourceSha256) return "gone";
+	if (!book || !hasOwnFile(book) || !hasFilePlace(book) || !book.sourceSha256) return "gone";
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
 	const { sha256 } = await fingerprintRemoteFile(source, storageFileOf(source, book), {
 		signal,

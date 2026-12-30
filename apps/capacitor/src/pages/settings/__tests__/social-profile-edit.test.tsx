@@ -172,7 +172,7 @@ describe("SocialProfileEdit", () => {
 
 	it("uses the account picture only once saved", async () => {
 		view = await render(<SocialProfileEdit profile={profile()} />);
-		await click(/Add a picture/);
+		await click(/Add picture/);
 		await click("Use my account picture");
 		expect(state.calls).toEqual([]);
 		await click("Save");

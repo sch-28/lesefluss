@@ -72,6 +72,7 @@ const entry = {
 	notes: null,
 	color: "blue",
 	hideMarker: false,
+	image: null,
 	createdAt: 1_000,
 	updatedAt: 1_000,
 } as unknown as GlossaryEntry;
@@ -93,6 +94,8 @@ vi.mock("../../db/queries", () => ({
 		getAllCollectionBooksForSync: vi.fn(async () => []),
 		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllConnectorsForSync: vi.fn(async () => []),
+		getAllCustomThemesForSync: vi.fn(async () => []),
+		getAllSavedMixesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),

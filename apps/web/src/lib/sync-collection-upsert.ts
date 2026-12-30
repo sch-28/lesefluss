@@ -2,6 +2,7 @@ import type { SyncCollection, SyncCollectionBook, SyncCollectionEntry } from "@l
 import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
+import { admitPictures } from "~/lib/picture-admission";
 
 // Keeps each statement well under Postgres's 65535 bind parameters.
 const CHUNK = 1000;
@@ -93,30 +94,21 @@ async function storedCoverBytes(
 	return stored;
 }
 
-/**
- * Custom pictures in push order while their growth over the stored picture
- * (`storedBytes`) fits `roomBytes` of the content quota, which already counts
- * the stored one. One that does not fit is left out of the push (undefined),
- * so the stored picture stays, and is named in `refused`.
- */
 export function admitCoverImages(
 	collections: readonly SyncCollection[],
 	roomBytes: number,
 	storedBytes: ReadonlyMap<string, number> = new Map(),
 ): { admitted: SyncCollection[]; refused: string[] } {
-	let room = roomBytes;
-	const refused: string[] = [];
-	const admitted = collections.map((c) => {
-		if (!c.coverImage || c.deleted) return c;
-		const growth = c.coverImage.length - (storedBytes.get(c.collectionId) ?? 0);
-		if (growth > room) {
-			refused.push(c.collectionId);
-			return { ...c, coverImage: undefined };
-		}
-		room -= Math.max(0, growth);
-		return c;
-	});
-	return { admitted, refused };
+	return admitPictures(
+		collections,
+		{
+			idOf: (c) => c.collectionId,
+			pictureOf: (c) => (c.deleted ? null : (c.coverImage ?? null)),
+			without: (c) => ({ ...c, coverImage: undefined }),
+		},
+		roomBytes,
+		storedBytes,
+	);
 }
 
 /** A path means nothing without its connection: stored as a pair, or neither. */

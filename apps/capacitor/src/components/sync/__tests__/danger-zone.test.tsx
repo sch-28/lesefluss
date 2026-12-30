@@ -38,11 +38,11 @@ describe("DangerZone", () => {
 		const dialog = await openEverything(false);
 		expect(view?.text()).toContain("Permanently delete data stored on this device");
 		expect(dialog).toContain("from this device.");
-		expect(dialog).not.toContain("cloud account");
+		expect(dialog).not.toContain("Lesefluss cloud");
 	});
 
-	it("signed in, warns that the deletion reaches the cloud account", async () => {
+	it("signed in, warns that the deletion reaches Lesefluss cloud", async () => {
 		const dialog = await openEverything(true);
-		expect(dialog).toContain("from your cloud account");
+		expect(dialog).toContain("from Lesefluss cloud");
 	});
 });

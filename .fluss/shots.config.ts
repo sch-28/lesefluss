@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { STUB_CATALOG_ID, stubCatalog } from "./shots/catalog";
+import { STUB_CATALOG_ID, stubCatalog, stubMusic } from "./shots/catalog";
 import { defineShots, type ShotContext, type ShotScreen } from "./shots/define";
+import { DICTIONARIES_SINCE, importShotDictionary } from "./shots/dictionary";
 import {
 	bookId,
 	COLLECTION_ID,
@@ -12,7 +13,7 @@ import {
 	SERIAL_ID,
 	seedLibrary,
 } from "./shots/library";
-import { newReaderScreens } from "./shots/reader";
+import { AMBIENCE_SINCE, newReaderScreens } from "./shots/reader";
 
 const APP = "apps/capacitor";
 const SRC = `${APP}/src`;
@@ -37,6 +38,7 @@ const SINCE = {
 	speedAndDiagnostics: "3b775e98",
 	collectionPage: "f72ee32c",
 	storage: "d834cab6",
+	pianoCredits: "b621f1e9",
 };
 
 const IPHONE_SAFARI_UA =
@@ -130,6 +132,7 @@ const settings = (
 	title: string | RegExp,
 	since?: string,
 	extraPaths: string[] = [],
+	before?: ScreenSpec["before"],
 ): ShotScreen<Page> =>
 	screen({
 		id: `settings-${slug || "index"}`,
@@ -138,6 +141,7 @@ const settings = (
 		url: fixed(`/tabs/settings/${slug}`),
 		paths: [routeFile(`tabs/settings/${slug || "index"}.tsx`), ...pages("settings"), ...extraPaths],
 		since,
+		before,
 		wait: heading(title),
 	});
 
@@ -145,6 +149,7 @@ const READER_PATHS = [
 	routeFile("tabs/reader.$id.tsx"),
 	...pages("reader"),
 	`${SRC}/reader/**`,
+	`${SRC}/services/ambience/**`,
 	...["reader-view", "page-books", "book-text-holds"].map((name) => `${SRC}/services/${name}.ts`),
 	...["dictionary", "tts", "page-maps", "originals", "serial-scrapers"].map(
 		(dir) => `${SRC}/services/${dir}/**`,
@@ -166,13 +171,40 @@ const library = (state: DataState): ShotScreen<Page> =>
 				: bookCard,
 	});
 
+const SITE = "apps/web/src";
+const SITE_BUILD = ".fluss/shots/site/build.mjs";
+
+/** The website's privacy page without its header and footer (site/build.mjs); the website has no dark theme. */
+const privacyPage: ShotScreen<Page> = {
+	id: "site-privacy",
+	area: "website",
+	route: "/privacy",
+	paths: [
+		`${SITE}/routes/privacy/**`,
+		`${SITE}/components/legal-page.tsx`,
+		`${SITE}/styles/**`,
+		"packages/ui/src/styles/**",
+		".fluss/shots/site/**",
+	],
+	// A ref before site/build.mjs answers this address with the app.
+	probe: async (page, ctx) => {
+		await page.goto(new URL("/site/privacy.html", ctx.baseUrl).href);
+		return (await page.title()) === "Privacy - Lesefluss";
+	},
+	go: async (page, ctx) => {
+		await page.goto(new URL("/site/privacy.html", ctx.baseUrl).href);
+	},
+	ready: heading("Privacy"),
+	capture: "fullPage",
+};
+
 export default defineShots<Page>({
 	app: APP,
 	playwright: APP,
 	commands: [
 		{
 			// setup:web copies sql-wasm.wasm, which the build refuses to run without.
-			build: "pnpm --filter lesefluss run setup:web && pnpm --filter lesefluss build",
+			build: `pnpm --filter lesefluss run setup:web && pnpm --filter lesefluss build && if [ -f ${SITE_BUILD} ]; then pnpm install --offline --frozen-lockfile --filter 'lesefluss...' --filter '@lesefluss/web...' && node ${SITE_BUILD}; fi`,
 			serve:
 				"pnpm --filter lesefluss exec vite preview --port {port} --strictPort --host 127.0.0.1",
 		},
@@ -194,6 +226,18 @@ export default defineShots<Page>({
 			paths: [routeFile("tabs/library/stats.tsx"), ...pages("library/stats")],
 			// From here on the route only redirects to /tabs/stats.
 			until: SINCE.goalsAndStats,
+		}),
+		screen({
+			id: "library-search",
+			area: "library",
+			route: "/tabs/library/search",
+			url: fixed("/tabs/library/search?q=the"),
+			paths: [
+				routeFile("tabs/library/search.tsx"),
+				...pages("library/search"),
+				`${SRC}/components/search/**`,
+			],
+			wait: heading("Books"),
 		}),
 		screen({
 			id: "all-series",
@@ -359,18 +403,70 @@ export default defineShots<Page>({
 		}),
 		settings("", "Settings"),
 		settings("general", "General"),
+		settings("appearance", "Appearance"),
 		settings("reader", "Reader"),
 		settings("rsvp", /RSVP/),
 		settings("read-aloud", "Listen"),
+		settings(
+			"ambient-sound",
+			"Ambient sound",
+			AMBIENCE_SINCE,
+			[`${SRC}/services/ambience/**`],
+			stubMusic,
+		),
 		settings("goals", /Goals/, SINCE.goalsAndStats, pages("library/reading-goal")),
 		settings("speed", /Speed/, SINCE.speedAndDiagnostics),
 		settings("notifications", "Notifications"),
-		settings("sync", "Cloud sync"),
+		settings("sync", "Lesefluss cloud"),
 		settings("social", /Social/),
+		screen({
+			// Signed out, the social gate shows under the page's own header.
+			id: "settings-social-visibility",
+			area: "settings",
+			route: "/tabs/settings/social/visibility",
+			url: fixed("/tabs/settings/social/visibility"),
+			paths: [
+				routeFile("tabs/settings/social_.visibility.tsx"),
+				...pages("settings"),
+				`${SRC}/pages/social/social-gate.tsx`,
+			],
+			wait: heading("Who sees what"),
+		}),
 		settings("export", "Backup & export"),
 		settings("storage", "Your storage", SINCE.storage),
+		settings("search", "Search", undefined, [`${SRC}/services/search/text-index*.ts`]),
+		settings("dictionaries", "Dictionaries", undefined, [`${SRC}/services/dictionaries/**`]),
+		screen({
+			id: "settings-dictionaries-few",
+			area: "settings",
+			route: "/tabs/settings/dictionaries",
+			url: fixed("/tabs/settings/dictionaries"),
+			paths: [
+				routeFile("tabs/settings/dictionaries.tsx"),
+				...pages("settings"),
+				`${SRC}/services/dictionaries/**`,
+			],
+			state: "few",
+			since: DICTIONARIES_SINCE,
+			dirty: true,
+			wait: importShotDictionary,
+		}),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
-		settings("licenses", "Open source licenses"),
+		settings("licenses", "Open source licenses", undefined, [`${SRC}/services/ambience/pieces.*`]),
+		screen({
+			id: "settings-licenses-piano",
+			area: "settings",
+			route: "/tabs/settings/licenses",
+			url: fixed("/tabs/settings/licenses"),
+			paths: [routeFile("tabs/settings/licenses.tsx"), `${SRC}/services/ambience/pieces.*`],
+			since: SINCE.pianoCredits,
+			wait: async (page) => {
+				await heading("Open source licenses")(page);
+				// Before the pieces shipped the row is missing, and the shot shows the page without it.
+				const recordings = page.getByRole("button", { name: "Piano recordings" });
+				if (await recordings.isVisible()) await recordings.click();
+			},
+		}),
 		screen({
 			id: "onboarding",
 			area: "onboarding",
@@ -395,6 +491,7 @@ export default defineShots<Page>({
 			paths: [routeFile("speed-test.tsx"), ...pages("speed-test")],
 			since: SINCE.speedTest,
 		}),
+		privacyPage,
 		...newReaderScreens({ paths: [...READER_PATHS, ...SHELL], settled }),
 	],
 	routes: {
@@ -416,6 +513,7 @@ export default defineShots<Page>({
 			"/tabs/social/buddy-reads": NEEDS_ACCOUNT,
 			"/tabs/social/friends": NEEDS_ACCOUNT,
 			"/tabs/social/inbox": NEEDS_ACCOUNT,
+			"/tabs/settings/social/visibility": NEEDS_ACCOUNT,
 			"/tabs/social/invite-link": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read/$id": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read-discussion/$id": NEEDS_ACCOUNT,

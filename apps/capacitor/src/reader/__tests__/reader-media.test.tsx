@@ -28,6 +28,8 @@ const db = vi.hoisted(() => ({
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: true,
 	fontSize: 18,

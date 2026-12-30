@@ -5,13 +5,14 @@ import { cn } from "@lesefluss/ui/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import type React from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Virtualizer } from "virtua";
 import { applyLibraryView, buildLibraryItems } from "../../pages/library/sort-filter";
 import { useGridColumns, useScroller } from "../../pages/library/virtual-book-grid";
 import type { Book } from "../../services/db/schema";
 import { bookTitle } from "../../utils/entry-title";
 import BookCover from "../book-cover";
+import { PAGE_WIDTH_PX } from "../page-container";
 
 export type QuickFilter = { id: string; label: string; matches: (book: Book) => boolean };
 
@@ -31,6 +32,8 @@ type Props = {
 	covers?: ReadonlyMap<string, string>;
 	/** Listed before the rest, e.g. a collection's members while editing it. */
 	firstIds?: ReadonlySet<string>;
+	/** Scrolls the list in a box of its own, so what follows it on the page stays in reach. */
+	boxed?: boolean;
 };
 
 const ALL = "all";
@@ -56,13 +59,18 @@ export const BookSelection: React.FC<Props> = ({
 	showOrder = false,
 	covers,
 	firstIds = NONE,
+	boxed = false,
 }) => {
 	const [search, setSearch] = useState("");
 	const [chip, setChip] = useState(ALL);
 	const anchorRef = useRef<string | null>(null);
 	const listRef = useRef<HTMLDivElement>(null);
-	const { scrollRef, startMargin } = useScroller(listRef);
-	const gridCols = useGridColumns();
+	const page = useScroller(listRef);
+	const scrollRef = boxed ? listRef : page.scrollRef;
+	const startMargin = boxed ? 0 : page.startMargin;
+	// The box is not mounted while the library is empty, so its observers wait for the first book.
+	const fades = useEdgeFades(listRef, boxed && books.length > 0);
+	const gridCols = useGridColumns(PAGE_WIDTH_PX.text);
 	const cols = layout === "grid" ? gridCols : 1;
 
 	const items = useMemo(() => buildLibraryItems([...books], [], new Map()), [books]);
@@ -204,7 +212,13 @@ export const BookSelection: React.FC<Props> = ({
 					</FilterChip>
 				))}
 			</div>
-			<div ref={listRef} data-testid="book-selection">
+			<div
+				ref={listRef}
+				data-testid="book-selection"
+				className={cn(boxed && "max-h-[min(28rem,50vh)] overflow-y-auto overscroll-contain")}
+				// Scroll padding as deep as the fade, so a Tab-focused row scrolls clear of it.
+				style={boxed ? { maskImage: edgeMask(fades), scrollPaddingBlock: FADE } : undefined}
+			>
 				{visible.length === 0 ? (
 					<p className="m-0 py-8 text-center text-muted-foreground text-sm">
 						{chip === PICKED ? "Nothing picked yet." : "No books match."}
@@ -232,6 +246,46 @@ export const BookSelection: React.FC<Props> = ({
 		</div>
 	);
 };
+
+type Fades = { top: boolean; bottom: boolean };
+const NO_FADES: Fades = { top: false, bottom: false };
+
+/** Which edges of a scroll box have rows hidden beyond them. */
+function useEdgeFades(ref: React.RefObject<HTMLElement | null>, isOn: boolean): Fades {
+	const [fades, setFades] = useState(NO_FADES);
+	useEffect(() => {
+		const box = ref.current;
+		if (!isOn || !box) return;
+		const measure = () => {
+			const top = box.scrollTop > 1;
+			const bottom = box.scrollTop + box.clientHeight < box.scrollHeight - 1;
+			setFades((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
+		};
+		measure();
+		box.addEventListener("scroll", measure, { passive: true });
+		// The box's own size and the virtualised rows' height (filter, search) both move the ends.
+		const resize = new ResizeObserver(measure);
+		resize.observe(box);
+		const content = new MutationObserver(() => {
+			for (const child of box.children) resize.observe(child);
+		});
+		for (const child of box.children) resize.observe(child);
+		content.observe(box, { childList: true });
+		return () => {
+			box.removeEventListener("scroll", measure);
+			resize.disconnect();
+			content.disconnect();
+		};
+	}, [ref, isOn]);
+	return fades;
+}
+
+const FADE = "1.5rem";
+
+function edgeMask({ top, bottom }: Fades): string | undefined {
+	if (!top && !bottom) return undefined;
+	return `linear-gradient(to bottom, ${top ? "transparent" : "black"}, black ${top ? FADE : "0px"}, black calc(100% - ${bottom ? FADE : "0px"}), ${bottom ? "transparent" : "black"})`;
+}
 
 function EmptyLibrary() {
 	const navigate = useNavigate();

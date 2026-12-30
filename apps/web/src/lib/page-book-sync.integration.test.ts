@@ -121,6 +121,15 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 		expect((await pull({})).books.map((b) => b.bookId)).not.toContain(ID);
 	});
 
+	test("a newer original format reaches only a client that reads it, and an older push keeps it", async () => {
+		const APP_V2 = { "X-Sync-Capabilities": `${APP["X-Sync-Capabilities"]},original-formats:v2` };
+		expect((await push([pageBook({ originalFormat: "fbz" })], APP_V2)).ok).toBe(true);
+		expect((await pull(APP_V2)).books[0]?.originalFormat).toBe("fbz");
+		expect((await pull()).books[0]?.originalFormat).toBeNull();
+		await push([pageBook({ originalFormat: undefined, updatedAt: 2_000 })]);
+		expect((await stored())?.originalFormat).toBe("fbz");
+	});
+
 	test("the later turn wins and a direction change from the device behind on position is kept", async () => {
 		await push([pageBook({ wordPosition: 40_200, updatedAt: 2_000 })]);
 		await push([

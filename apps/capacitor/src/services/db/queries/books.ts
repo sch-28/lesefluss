@@ -34,6 +34,7 @@ import {
 } from "drizzle-orm";
 import { log } from "../../../utils/log";
 import { clearPendingPosition } from "../../pending-position";
+import { touchBookText } from "../../search/text-index-signals";
 import type { BookMergeUpdate } from "../../sync/book-merge";
 import { serverClockOffset, serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -45,6 +46,7 @@ import {
 	type BookImage,
 	bookBlobs,
 	bookContent,
+	bookCustomCovers,
 	bookImages,
 	bookmarks,
 	bookPageMaps,
@@ -60,10 +62,13 @@ import {
 	type NewBookImage,
 	originalUploads,
 	ownPositionRevisions,
+	pageMarks,
 	readingGoals,
 	readingSessions,
 } from "../schema";
+import { handOverEntryLinks, reviveEntriesOfBook } from "./collection-entries";
 import { deleteSeriesEmptiedByBook } from "./collections";
+import { takeServerCustomCover } from "./covers";
 import { handOverOriginalUpload } from "./original-uploads";
 
 /** Reader-editable columns, the ones `metadata_updated_at` is the revision of. */
@@ -120,22 +125,24 @@ export async function getBooksForSync(): Promise<Book[]> {
 }
 
 /**
- * Fetch cover images for all books. Returns a map of bookId → coverImage (base64 data URL).
- * Only fetches the cover_image column - avoids loading the full content text.
+ * The cover each book shows: the one the reader picked, else the file's. Returns a
+ * map of bookId → base64 data URL. Reads only the cover columns, never the text.
  */
 export async function getBookCovers(): Promise<Map<string, string>> {
 	const rows = await db
 		.select({
-			bookId: bookContent.bookId,
+			bookId: books.id,
+			customCover: bookCustomCovers.image,
 			coverImage: bookContent.coverImage,
 		})
-		.from(bookContent);
+		.from(books)
+		.leftJoin(bookContent, eq(bookContent.bookId, books.id))
+		.leftJoin(bookCustomCovers, eq(bookCustomCovers.bookId, books.id));
 
 	const map = new Map<string, string>();
 	for (const row of rows) {
-		if (row.coverImage) {
-			map.set(row.bookId, row.coverImage);
-		}
+		const cover = row.customCover ?? row.coverImage;
+		if (cover) map.set(row.bookId, cover);
 	}
 	return map;
 }
@@ -468,6 +475,7 @@ async function commitBookContent(
 			}
 		}
 		await db.insert(books).values(book);
+		touchBookText(book.id);
 	} catch (err) {
 		await db
 			.delete(bookContent)
@@ -862,6 +870,12 @@ export async function writeReaderPosition(
 				// A word of the text the writer read means another word in a later
 				// revision, unless that revision kept the text.
 				inArray(books.contentRev, revisionsWithSameText(id, write.contentRev)),
+				// A page past the file that replaced the book's in its storage is no place in it.
+				or(
+					ne(books.positionUnit, "page"),
+					eq(books.wordCount, 0),
+					gt(books.wordCount, write.wordPosition),
+				),
 			),
 		},
 	);
@@ -915,11 +929,15 @@ export async function applyBookMerge(
 		seriesVolume,
 		positionUnit,
 		sourceSha256,
+		sourceReplaced,
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		customCover,
+		customCoverUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
+		placeUpdatedAt,
 		...unrouted
 	} = update;
 	// A column added to BookMergeUpdate must be routed above, under its stamp.
@@ -935,8 +953,11 @@ export async function applyBookMerge(
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		customCover,
+		customCoverUpdatedAt,
 		sourceConnectorId,
 		sourcePath,
+		placeUpdatedAt,
 	});
 	let skippedPosition: PositionRow | null = null;
 	if (wordPosition !== undefined && updatedAt !== undefined) {
@@ -956,6 +977,15 @@ export async function applyBookMerge(
 			.from(books)
 			.where(eq(books.id, id));
 		if (now && now.updatedAt !== updatedAt) skippedPosition = { wordPosition, updatedAt };
+	}
+	if (sourceReplaced && wordCount !== undefined) {
+		// `occurredAt` is the revision the count came with: a save or an adopt made since keeps its own.
+		await db
+			.update(books)
+			.set({ wordCount, sourceReplaced, ...(sourceSha256 === null && { sourceSha256 }) })
+			.where(
+				and(eq(books.id, id), eq(books.positionUnit, "page"), eq(books.updatedAt, occurredAt)),
+			);
 	}
 	// A missing count is filled whatever the position stamps decided.
 	if (wordCount !== undefined) await setMissingWordCount(id, wordCount);
@@ -996,7 +1026,10 @@ export async function applyBookMerge(
 	return { unrouted: skipped, skippedPosition };
 }
 
-/** A book found by its contents takes the storage place it was found at, unless it already has one. */
+/**
+ * A book found by its contents takes the storage place it was found at, unless
+ * it has one or was ever moved: a file left behind by a move out is no new place.
+ */
 export async function adoptBookSource(
 	id: string,
 	sourceConnectorId: string,
@@ -1004,7 +1037,7 @@ export async function adoptBookSource(
 ): Promise<void> {
 	await updateBook(id, { sourceConnectorId, sourcePath }, undefined, {
 		isDeviceLocal: true,
-		onlyIf: isNull(books.sourceConnectorId),
+		onlyIf: and(isNull(books.sourceConnectorId), eq(books.placeUpdatedAt, 0)),
 	});
 }
 
@@ -1018,17 +1051,37 @@ async function applyPageBookMerge(
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
+		| "customCover"
+		| "customCoverUpdatedAt"
 		| "sourceConnectorId"
 		| "sourcePath"
+		| "placeUpdatedAt"
 	>,
 ): Promise<void> {
 	const local = { isDeviceLocal: true };
-	if (update.sourceConnectorId && update.sourcePath) {
+	if (update.placeUpdatedAt !== undefined) {
+		await updateBook(
+			id,
+			{
+				sourceConnectorId: update.sourceConnectorId ?? null,
+				sourcePath: update.sourcePath ?? null,
+				placeUpdatedAt: update.placeUpdatedAt,
+			},
+			undefined,
+			{
+				...local,
+				onlyIf: and(eq(books.isCopy, false), lt(books.placeUpdatedAt, update.placeUpdatedAt)),
+			},
+		);
+	} else if (update.sourceConnectorId && update.sourcePath) {
 		await updateBook(
 			id,
 			{ sourceConnectorId: update.sourceConnectorId, sourcePath: update.sourcePath },
 			undefined,
-			{ ...local, onlyIf: isNull(books.sourceConnectorId) },
+			{
+				...local,
+				onlyIf: and(isNull(books.sourceConnectorId), eq(books.placeUpdatedAt, 0)),
+			},
 		);
 	}
 	if (update.positionUnit === "page") {
@@ -1040,7 +1093,7 @@ async function applyPageBookMerge(
 	if (update.sourceSha256) {
 		await updateBook(id, { sourceSha256: update.sourceSha256 }, undefined, {
 			...local,
-			onlyIf: isNull(books.sourceSha256),
+			onlyIf: and(isNull(books.sourceSha256), eq(books.sourceReplaced, false)),
 		});
 	}
 	if (update.originalFormat) {
@@ -1059,6 +1112,9 @@ async function applyPageBookMerge(
 			undefined,
 			{ ...local, onlyIf: lt(books.pageOptionsUpdatedAt, update.pageOptionsUpdatedAt) },
 		);
+	}
+	if (update.customCoverUpdatedAt !== undefined) {
+		await takeServerCustomCover(id, update.customCover ?? null, update.customCoverUpdatedAt);
 	}
 }
 
@@ -1342,16 +1398,21 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 		.where(eq(books.id, id));
 	await rememberDroppedSource(id);
 	clearPendingPosition(id);
+	if (mergedInto) await handOverEntryLinks(id, mergedInto);
+	else await reviveEntriesOfBook(id);
 	await deleteSeriesEmptiedByBook(id);
 	// Cascade book-scoped glossary entries; global ones (bookId IS NULL) survive
 	await db.delete(glossaryEntries).where(eq(glossaryEntries.bookId, id));
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
+	touchBookText(id);
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookCustomCovers).where(eq(bookCustomCovers.bookId, id));
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await db.delete(pageMarks).where(eq(pageMarks.bookId, id));
 	await handOverOriginalUpload(id, mergedInto);
 	// Tombstoned rather than deleted so the removal reaches the server.
 	await db
@@ -1375,7 +1436,10 @@ export async function deleteOrphanedContentRows(): Promise<number> {
 		.select({ bookId: bookContent.bookId })
 		.from(bookContent)
 		.where(noBook(bookContent.bookId));
-	if (orphans.length > 0) await db.delete(bookContent).where(noBook(bookContent.bookId));
+	if (orphans.length > 0) {
+		await db.delete(bookContent).where(noBook(bookContent.bookId));
+		touchBookText(...orphans.map((o) => o.bookId));
+	}
 	// Each write rewrites the whole legacy web store, so a clean start must write nothing.
 	const orphanImage = await db
 		.select({ bookId: bookImages.bookId })
@@ -1383,6 +1447,14 @@ export async function deleteOrphanedContentRows(): Promise<number> {
 		.where(noBook(bookImages.bookId))
 		.limit(1);
 	if (orphanImage.length > 0) await db.delete(bookImages).where(noBook(bookImages.bookId));
+	const orphanCover = await db
+		.select({ bookId: bookCustomCovers.bookId })
+		.from(bookCustomCovers)
+		.where(noBook(bookCustomCovers.bookId))
+		.limit(1);
+	if (orphanCover.length > 0) {
+		await db.delete(bookCustomCovers).where(noBook(bookCustomCovers.bookId));
+	}
 	const noLiveBook = (bookId: SQLWrapper) =>
 		sql`${bookId} NOT IN (SELECT ${books.id} FROM ${books} WHERE ${books.deleted} = 0)`;
 	const orphanBlob = await db
@@ -1405,13 +1477,16 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookCustomCovers).where(eq(bookCustomCovers.bookId, id));
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(readingGoals).where(eq(readingGoals.bookId, id));
 	await db.delete(bookmarks).where(eq(bookmarks.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await db.delete(pageMarks).where(eq(pageMarks.bookId, id));
 	await db.delete(originalUploads).where(eq(originalUploads.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
+	touchBookText(id);
 	clearPendingPosition(id);
 }

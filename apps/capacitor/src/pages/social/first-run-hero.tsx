@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Link2 } from "lucide-react";
 import type React from "react";
 import { SectionHeader } from "@/components/section-header";
+import { AddByHandleField } from "@/components/social/add-by-handle-field";
 import { BuddyReadTrailer } from "@/components/social/buddy-read-trailer";
 import { CoverBackdrop } from "@/components/social/cover-backdrop";
 import { PasteInviteField } from "@/components/social/paste-invite-field";
@@ -12,8 +13,8 @@ import { useCurrentBook } from "@/components/social/social-ui";
 
 const STEPS = [
 	{
-		title: "Send your invite link",
-		body: "There's no public search. Only people you invite can find you.",
+		title: "Add a friend",
+		body: "There's no public search. Send your invite link, or add someone by their exact handle.",
 	},
 	{
 		title: "Pick a book together",
@@ -107,6 +108,8 @@ export function FirstRunHero({
 						<Link2 /> Invite a friend
 					</Link>
 				</Button>
+				<p className="m-0 mt-4 text-muted-foreground text-xs">Know their handle?</p>
+				<AddByHandleField className="mt-2" />
 				<p className="m-0 mt-4 text-muted-foreground text-xs">Got an invite link from someone?</p>
 				<PasteInviteField className="mt-2" />
 				{me && (

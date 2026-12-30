@@ -1,0 +1,31 @@
+{
+	"composer": "Ludwig van Beethoven",
+	"title": "Moonlight Sonata, Op. 27 No. 2: I. Adagio sostenuto",
+	"performer": "Paul Pitman",
+	"licence": "Public domain (released by Musopen)",
+	"licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+	"download": "https://upload.wikimedia.org/wikipedia/commons/4/48/Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27%2C_op._27_no._2_-_i._adagio_sostenuto.ogg",
+	"sha256": "035a31b8d67de4b0574110592a6f8ce2f6e51dfc7f884e16f918e47e327d7d66",
+	"readOn": "2026-12-25",
+	"statements": [
+		{
+			"page": "commons.txt",
+			"url": "https://commons.wikimedia.org/w/index.php?oldid=642750448",
+			"revision": 642750448,
+			"wayback": "http://web.archive.org/web/20261215175508/https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_sonata_no._14_in_c_sharp_minor_%27moonlight%27,_op._27_no._2_-_i._adagio_sostenuto.ogg",
+			"statedBy": "Wikimedia Commons, permission ticket 2008012110017088",
+			"role": "archive that holds the rights holder's permission",
+			"quote": "Recording: {{PD-author|musopen.com}}"
+		},
+		{
+			"page": "commons.txt",
+			"url": "https://commons.wikimedia.org/w/index.php?oldid=642750448",
+			"revision": 642750448,
+			"wayback": "http://web.archive.org/web/20080129162121/http://www.musopen.com:80/faq.html",
+			"statedBy": "Musopen FAQ, as quoted on Commons",
+			"role": "publisher of the recording",
+			"quote": "The music on this site is given a public domain license, therefore, there are technically no restrictions on what you do with it.",
+			"note": "Musopen asks, as a courtesy, to be credited and that its recordings are not sold directly. Its site refuses automated reading, so the FAQ was read only as Commons quotes it."
+		}
+	]
+}

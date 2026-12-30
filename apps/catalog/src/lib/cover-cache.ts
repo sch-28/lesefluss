@@ -196,14 +196,21 @@ function createLimiter(maxActive: number, maxQueued: number) {
 	};
 }
 
-export async function fetchCoverImage(url: string): Promise<CoverImage | null> {
+/** Fetches covers only from `hosts` and their subdomains, redirects included. */
+export function createCoverFetcher(hosts: readonly string[]): CoverFetcher {
+	return (url) => fetchFromHosts(url, hosts);
+}
+
+export const fetchCoverImage: CoverFetcher = createCoverFetcher(COVER_HOSTS);
+
+async function fetchFromHosts(url: string, hosts: readonly string[]): Promise<CoverImage | null> {
 	let host: string;
 	try {
 		host = new URL(url).hostname.toLowerCase();
 	} catch {
 		return null;
 	}
-	if (!isCoverHost(host)) {
+	if (!isHostOf(host, hosts)) {
 		console.warn(`[covers] refusing cover host ${host}`);
 		return null;
 	}
@@ -218,7 +225,7 @@ export async function fetchCoverImage(url: string): Promise<CoverImage | null> {
 	}
 	const { res, finalUrl } = fetched;
 	const finalHost = new URL(finalUrl).hostname.toLowerCase();
-	if (!isCoverHost(finalHost)) {
+	if (!isHostOf(finalHost, hosts)) {
 		console.warn(`[covers] ${host} redirected off the cover hosts to ${finalHost}`);
 		await res.body?.cancel();
 		return null;
@@ -243,10 +250,6 @@ export async function fetchCoverImage(url: string): Promise<CoverImage | null> {
 		return null;
 	}
 	return { contentType, bytes };
-}
-
-function isCoverHost(host: string): boolean {
-	return COVER_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 }
 
 async function readCapped(
@@ -277,4 +280,9 @@ async function readCapped(
 		offset += chunk.byteLength;
 	}
 	return out;
+}
+
+export function isHostOf(host: string, allowed: readonly string[]): boolean {
+	const lower = host.toLowerCase();
+	return allowed.some((h) => lower === h || lower.endsWith(`.${h}`));
 }

@@ -15,6 +15,7 @@ import type { SpreadOptions } from "../pages/use-spreads";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { usePageLook } from "./use-page-look";
+import { pageOptionsOf } from "./use-page-options";
 
 type Props = {
 	book: Book;
@@ -29,7 +30,7 @@ type Props = {
 	onLink?: (target: PageLinkTarget) => void;
 	stripEnd?: Parameters<typeof PageStrip>[0]["end"];
 	pins?: Omit<PinLayerInput, "rotation"> | null;
-	textPdf?: Pick<Parameters<typeof PageView>[0], "onReadAsText" | "here">;
+	textPdf?: Pick<Parameters<typeof PageView>[0], "onReadAsText" | "here" | "text">;
 };
 
 /** A page book's or a text PDF's open pages, one at a time or as a strip to scroll, as its view asks. */
@@ -39,6 +40,7 @@ export function FileView(props: Props) {
 	const { pageTurnAnimation, pageTurnStyle } = useAppearanceSettings();
 	const fit = usePageFit(book.id);
 	const pins = props.pins ? { ...props.pins, rotation } : null;
+	const isCropped = pageOptionsOf(book).cropMargins === true;
 	const shared = {
 		renderer,
 		isEink: isEinkMode,
@@ -48,12 +50,14 @@ export function FileView(props: Props) {
 		pins,
 		onMiddleTap: () => view.cue("toggle"),
 		onReadAsText: props.textPdf?.onReadAsText ?? null,
+		text: props.textPdf?.text ?? null,
 	};
 	return "mount" in view ? (
 		<PageStrip
-			// A turn changes every page's height; the strip opens again at the shown page.
-			key={rotation}
+			// A turn or a trim changes every page's height; the strip opens again at the shown page.
+			key={`${rotation}:${isCropped}`}
 			{...shared}
+			isCropped={isCropped}
 			startPage={page}
 			onMount={view.mount}
 			onStep={view.step}

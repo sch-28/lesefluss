@@ -7,6 +7,7 @@ const fakeDns: Record<string, string> = {
 	"www.gutenberg.org": PUBLIC_IP,
 	"standardebooks.org": PUBLIC_IP,
 	"evil.test": PUBLIC_IP,
+	"www.royalroadcdn.com": PUBLIC_IP,
 };
 
 // The loopback upstream plays the public cover host; everything else goes through the real blocklist.
@@ -35,6 +36,7 @@ const {
 	MAX_COVER_BYTES,
 	REFRESH_JITTER_MS,
 	RETRY_AFTER_FAILURE_MS,
+	createCoverFetcher,
 	createCoverService,
 	fetchCoverImage,
 	refreshAfterMs,
@@ -407,6 +409,15 @@ describe("fetchCoverImage", () => {
 		expect(hits).toBe(0);
 	});
 
+	it("fetches from the hosts a cover fetcher was made for, and only from them", async () => {
+		const fetchWebCover = createCoverFetcher(["royalroadcdn.com"]);
+
+		expect(await fetchWebCover(coverUrl("www.royalroadcdn.com"))).toEqual(jpeg());
+		expect(await fetchCoverImage(coverUrl("www.royalroadcdn.com"))).toBeNull();
+		expect(await fetchWebCover(coverUrl())).toBeNull();
+		expect(hits).toBe(1);
+	});
+
 	it("refuses a redirect off the cover hosts", async () => {
 		handler = (req, res) => {
 			if (req.headers.host?.startsWith("evil.test")) {
@@ -469,5 +480,22 @@ describe("fetchCoverImage", () => {
 		};
 
 		expect(await fetchCoverImage(coverUrl())).toBeNull();
+	});
+});
+
+describe("web-novel cover service", () => {
+	const COVER = "https://www.royalroadcdn.com/public/covers-large/1-cover.jpg";
+
+	it("caches a web-novel cover under its key and refuses a forged key without a fetch", async () => {
+		const { webNovelCoverKey, webNovelCoverUrlOf } = await import("../web-novel-covers.js");
+		const store = memoryStore();
+		const up = upstream([jpeg()]);
+		const covers = createCoverService(webNovelCoverUrlOf, store, up.fetchCover);
+		const key = webNovelCoverKey("royalroad", COVER);
+
+		expect(await covers.get(key)).toEqual(served(jpeg()));
+		expect(await covers.get(key)).toEqual(served(jpeg()));
+		expect(await covers.get("web:royalroad:https://evil.test/x.jpg")).toEqual({ kind: "no-cover" });
+		expect(up.calls).toEqual([COVER]);
 	});
 });

@@ -63,29 +63,6 @@ describe("bookmark queries", () => {
 		expect(c.label).toBeNull();
 	});
 
-	it("toggling adds a bookmark at the first visible word, toggling again removes it", async () => {
-		const added = await marks.toggleBookmarkOnScreen("aaaaaaaa", wordPos(42), wordPos(300), 10);
-		expect(added).toMatchObject({ bookId: "aaaaaaaa", word: 42, createdAt: 10 });
-		expect(
-			await marks.toggleBookmarkOnScreen("aaaaaaaa", wordPos(40), wordPos(290), 20),
-		).toBeNull();
-		expect(await marks.getBookmarksByBook("aaaaaaaa")).toEqual([]);
-		expect(await marks.getAllBookmarksForSync()).toEqual([
-			expect.objectContaining({ id: added?.id, deleted: true, updatedAt: 20 }),
-		]);
-	});
-
-	it("toggling leaves bookmarks off screen alone", async () => {
-		const before = await marks.addBookmark({ bookId: "aaaaaaaa", word: wordPos(10) }, 1);
-		const after = await marks.addBookmark({ bookId: "aaaaaaaa", word: wordPos(500) }, 1);
-		await marks.toggleBookmarkOnScreen("aaaaaaaa", wordPos(100), wordPos(400), 2);
-		expect((await marks.getBookmarksByBook("aaaaaaaa")).map((b) => b.id)).toEqual([
-			before.id,
-			expect.any(String),
-			after.id,
-		]);
-	});
-
 	it("stamps a rename and a delete so they win on other devices", async () => {
 		const a = await marks.addBookmark({ bookId: "aaaaaaaa", word: wordPos(1) }, 10);
 		await marks.renameBookmark(a.id, "Dinner scene", 20);
@@ -137,21 +114,19 @@ describe("bookmark queries", () => {
 		expect(storedRows()).toEqual([{ id: kept.id, deleted: 0 }]);
 	});
 
-	it("a page book marks the page shown, names it by its page and unmarks it from anywhere on it", async () => {
+	it("a page book marks the page shown, names it by its page", async () => {
 		raw
 			.prepare(
 				"INSERT INTO books (id, title, file_format, size, word_position, word_count, is_active, added_at, deleted, position_unit) VALUES ('comic', 'comic', 'cbz', 0, 11400, 200000, 0, 0, 0, 'page')",
 			)
 			.run();
-		const { pageSpan } = await import("../../../reader/shell/use-page-bookmarks");
+		const { pageSpan } = await import("../../../reader/shell/page-span");
 		const { pageBookmarkRows } = await import("../../../reader/shell/page-bookmark-rows");
 		const twelfth = pageSpan(11);
-		await marks.toggleBookmarkOnScreen("comic", wordPos(twelfth.from), wordPos(twelfth.to), 10);
+		await marks.addBookmark({ bookId: "comic", word: wordPos(twelfth.from) }, 10);
 		const stored = await marks.getBookmarksByBook("comic");
 		expect(pageBookmarkRows(stored, [], 200).map((r) => [r.word, r.firstLine])).toEqual([
 			[11_000, "Page 12 of 200"],
 		]);
-		await marks.toggleBookmarkOnScreen("comic", wordPos(twelfth.from), wordPos(twelfth.to), 20);
-		expect(await marks.getBookmarksByBook("comic")).toEqual([]);
 	});
 });

@@ -33,6 +33,32 @@ describe("DangerZone", () => {
 		expect(onDelete).toHaveBeenCalledOnce();
 	});
 
+	it("labels the card from above, so only its actions are inside the card (LESE-426)", async () => {
+		view = await render(
+			<DangerZone description="Cannot be undone.">
+				<DangerRow icon={Trash2} onClick={() => {}}>
+					Delete collection
+				</DangerRow>
+			</DangerZone>,
+		);
+		const card = view.getButton("Delete collection").parentElement;
+		expect(card?.className).toContain("border");
+		expect(card?.textContent).toBe("Delete collection");
+		expect(view.container.querySelector("h2")?.closest(".border")).toBeNull();
+	});
+
+	it("collapsible, keeps its title outside the card too (LESE-426)", async () => {
+		view = await render(
+			<DangerZone collapsible title="Delete local data">
+				<DangerRow icon={Trash2} onClick={() => {}}>
+					Delete everything
+				</DangerRow>
+			</DangerZone>,
+		);
+		const trigger = view.getButton("Delete local data");
+		expect(trigger.closest(".border-border")).toBeNull();
+	});
+
 	it("a disabled row does not run its action", async () => {
 		const onLeave = vi.fn();
 		view = await render(

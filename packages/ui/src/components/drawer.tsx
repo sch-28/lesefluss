@@ -3,6 +3,7 @@ import { Drawer as DrawerPrimitive } from "vaul";
 
 import { ClosingContent, OverlayOpenProvider, useIsOverlayClosing } from "../lib/closing-content";
 import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
+import { keepOpenOnToast } from "../lib/toast-outside";
 import { cn } from "../lib/utils";
 import { SHEET_HEADER_CLASS, SHEET_SUBTITLE_CLASS, SHEET_TITLE_CLASS } from "./sheet-header";
 
@@ -124,6 +125,7 @@ function DrawerContent({
 					className,
 				)}
 				{...props}
+				onInteractOutside={keepOpenOnToast(props.onInteractOutside)}
 			>
 				{showHandle && (
 					<div

@@ -13,18 +13,41 @@ vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useImportReadingList: () => ({ mutateAsync, reset: () => {}, isPending: false }),
 		useSetCollectionDisplay: () => ({ mutate: setDisplay }),
+		useCollections: () => ({ data: [{ name: "Reading order" }] }),
 	},
 }));
+
+vi.mock("../reading-list-import-dialog", () => ({
+	ReadingListImportDialog: (p: {
+		open: boolean;
+		takenNames: string[];
+		onCreate: (list: unknown) => void;
+	}) =>
+		p.open ? (
+			<button
+				type="button"
+				data-taken-names={p.takenNames.join("|")}
+				onClick={() => p.onCreate(LIST)}
+			>
+				Create collection
+			</button>
+		) : null,
+}));
+
+const LIST = { name: "Marvel part 7", entries: [] };
 
 const { toast } = await import("../../../components/toast");
 const { useReadingListImport } = await import("../use-reading-list-import");
 
 function Harness() {
-	const { importReadingList } = useReadingListImport();
+	const { importReadingList, dialog } = useReadingListImport();
 	return (
-		<button type="button" onClick={importReadingList}>
-			Import
-		</button>
+		<>
+			<button type="button" onClick={() => importReadingList()}>
+				Import
+			</button>
+			{dialog}
+		</>
 	);
 }
 
@@ -38,6 +61,9 @@ afterEach(() => {
 async function runImport() {
 	view = await render(<Harness />);
 	await click(view.getButton("Import"));
+	expect(mutateAsync).not.toHaveBeenCalled();
+	await click(view.getButton("Create collection"));
+	expect(mutateAsync).toHaveBeenCalledWith(LIST);
 }
 
 describe("useReadingListImport", () => {
@@ -61,23 +87,43 @@ describe("useReadingListImport", () => {
 		expect(setDisplay).toHaveBeenCalledWith({ id: "c1", display: "card" });
 	});
 
-	it("says why a file was refused, and nothing for a dismissed picker", async () => {
-		mutateAsync.mockRejectedValueOnce(new Error("READING_LIST_TOO_LARGE"));
+	it("names no issue count for a list of events only (LESE-421.2)", async () => {
+		mutateAsync.mockResolvedValueOnce({
+			collectionId: "c1",
+			name: "Events",
+			total: 0,
+			inLibrary: 0,
+		});
+		await runImport();
+		expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Events: created");
+	});
+
+	it("tells the dialog which names collections already have", async () => {
+		view = await render(<Harness />);
+		await click(view.getButton("Import"));
+		expect(view.getButton("Create collection").dataset.takenNames).toBe("Reading order");
+	});
+
+	it("closes the dialog once the collection is made", async () => {
+		mutateAsync.mockResolvedValueOnce({ collectionId: "c1", name: "x", total: 1, inLibrary: 0 });
+		await runImport();
+		expect(view?.queryButton("Create collection")).toBeNull();
+	});
+
+	it("says why a list was refused and keeps the dialog open", async () => {
+		mutateAsync.mockRejectedValueOnce(new Error("COLLECTION_ENTRIES_FULL"));
 		await runImport();
 		expect(toast.warning).toHaveBeenCalledWith(
-			"This reading list is too large to import. Nothing was saved",
+			"Your collections hold too many issues to sync another list this long. Nothing was saved",
 		);
-		view?.unmount();
-		mutateAsync.mockRejectedValueOnce(new Error("CANCELLED"));
-		await runImport();
-		expect(toast.warning).toHaveBeenCalledTimes(1);
 		expect(toast.error).not.toHaveBeenCalled();
 		expect(navigate).not.toHaveBeenCalled();
+		expect(view?.queryButton("Create collection")).not.toBeNull();
 	});
 
 	it("names an unexpected failure", async () => {
 		mutateAsync.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
 		await runImport();
-		expect(toast.error).toHaveBeenCalledWith("Couldn't import the reading list");
+		expect(toast.error).toHaveBeenCalledWith("Couldn't import the reading order");
 	});
 });

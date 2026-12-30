@@ -13,6 +13,7 @@ import {
 	type OriginalPartsResponse,
 	type OriginalQuotaExceeded,
 	type OriginalReserveResponse,
+	type SyncBook,
 	type SyncPayload,
 } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
@@ -21,7 +22,12 @@ import { db } from "~/db";
 import { user } from "~/db/auth-schema";
 import { syncBooks, syncOriginalFiles } from "~/db/schema";
 import { clearUserCloudData, deleteUserAccount } from "~/lib/account-deletion";
-import { contentQuotaBytes, contentUsage } from "~/lib/content-quota";
+import {
+	contentQuotaBytes,
+	contentUsage,
+	fitPushToContentQuota,
+	lockContentQuota,
+} from "~/lib/content-quota";
 import { cors } from "~/lib/cors-middleware";
 import { requireAuth } from "~/lib/session-middleware";
 import { Route as SyncRoute } from "~/routes/api/sync";
@@ -201,8 +207,15 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 	const all = [owner, friend, stranger];
 	let mem = memoryStore();
 
-	async function insertBook(userId: string, bookId: string, sourceSha256: string, deleted = false) {
+	async function insertBook(
+		userId: string,
+		bookId: string,
+		sourceSha256: string,
+		deleted = false,
+		positionUnit: "word" | "page" = "word",
+	) {
 		await db.insert(syncBooks).values({
+			positionUnit,
 			userId,
 			bookId,
 			title: `Book ${bookId}`,
@@ -243,13 +256,19 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 	const download = (as: string, bookId: string) =>
 		call(DownloadRoute, "GET", as, { query: `/download?bookId=${encodeURIComponent(bookId)}` });
 
-	async function reserveFor(as: string, bookId: string, f: ReturnType<typeof file>) {
-		return reserve(as, { bookId, sha256: f.sha256, bytes: f.bytes.byteLength, parts: f.parts });
+	async function reserveFor(
+		as: string,
+		bookId: string,
+		f: ReturnType<typeof file>,
+		unasked?: true,
+	) {
+		const body = { bookId, sha256: f.sha256, bytes: f.bytes.byteLength, parts: f.parts };
+		return reserve(as, unasked ? { ...body, unasked } : body);
 	}
 
 	/** reserve, PUT every part, complete, as a device does it. */
-	async function upload(as: string, bookId: string, f: ReturnType<typeof file>) {
-		const res = await reserveFor(as, bookId, f);
+	async function upload(as: string, bookId: string, f: ReturnType<typeof file>, unasked?: true) {
+		const res = await reserveFor(as, bookId, f, unasked);
 		const offer = (await res.json()) as OriginalReserveResponse;
 		if (offer.status !== "upload") return { offer, status: res.status };
 		const window = (await (await parts(as, offer.uploadId, 1)).json()) as OriginalPartsResponse;
@@ -850,8 +869,8 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		const { res, body } = await list(owner);
 		expect(res.headers.get("cache-control")).toContain("no-store");
 		expect(body.files).toEqual([
-			{ sha256: big.sha256, bytes: 300, title: "Book lb1" },
-			{ sha256: small.sha256, bytes: 100, title: "Book ls1" },
+			{ sha256: big.sha256, bytes: 300, title: "Book lb1", yields: false },
+			{ sha256: small.sha256, bytes: 100, title: "Book ls1", yields: false },
 		]);
 		expect(body.usedBytes).toBe(await contentUsage(db, owner));
 		expect(body.quotaBytes).toBe(contentQuotaBytes());
@@ -1136,5 +1155,180 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		await claimRemoval(owner, staleClaim());
 		await sweepOriginals(mem.store);
 		expect(await rows(owner)).toEqual([]);
+	});
+
+	describe("text books' originals give way first (LESE-397.6)", () => {
+		const insertPageBook = (bookId: string, sha256: string) =>
+			insertBook(owner, bookId, sha256, false, "page");
+		/** Uploads text books' files unasked, each finished a minute after the one before. */
+		async function uploadText(...books: [string, ReturnType<typeof file>][]) {
+			let at = Date.now() - 60 * 60_000;
+			for (const [bookId, f] of books) {
+				await insertBook(owner, bookId, f.sha256);
+				expect((await upload(owner, bookId, f, true)).status).toBe(200);
+				at += 60_000;
+				await db
+					.update(syncOriginalFiles)
+					.set({ finishedAt: new Date(at) })
+					.where(and(eq(syncOriginalFiles.userId, owner), eq(syncOriginalFiles.sha256, f.sha256)));
+			}
+		}
+		const stateOf = async (f: ReturnType<typeof file>) =>
+			(await rows(owner)).find((r) => r.sha256 === f.sha256)?.state ?? null;
+
+		test("a page book's file frees text books' originals, oldest first, only as many as it needs", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const older = file(`ev-o-${run}`, 300);
+			const newer = file(`ev-n-${run}`, 300);
+			const page = file(`ev-p-${run}`, 400);
+			await uploadText(["evo", older], ["evn", newer]);
+			await insertPageBook("evp", page.sha256);
+			const used = await contentUsage(db, owner);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(used + 200));
+
+			expect((await upload(owner, "evp", page)).status).toBe(200);
+			expect(await stateOf(older)).toBe("pending");
+			expect(await stateOf(newer)).toBe("ready");
+			expect(await stateOf(page)).toBe("ready");
+			expect(await contentUsage(db, owner)).toBe(used + 400 - 300);
+			expect((await download(owner, "evo")).status).toBe(404);
+			expect((await list(owner)).body.files.map((f) => f.sha256)).not.toContain(older.sha256);
+
+			await sweepOriginals(mem.store);
+			expect(await stateOf(older)).toBeNull();
+			expect(mem.objects.has(originalKey(owner, older.sha256))).toBe(false);
+			expect(mem.objects.has(originalKey(owner, newer.sha256))).toBe(true);
+		});
+
+		test("a text book's original never pushes another out: it is refused instead", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const kept = file(`ev-k-${run}`, 300);
+			const late = file(`ev-l-${run}`, 300);
+			await uploadText(["evk", kept]);
+			await insertBook(owner, "evl", late.sha256);
+			const used = await contentUsage(db, owner);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(used + 200));
+
+			expect((await reserveFor(owner, "evl", late, true)).status).toBe(413);
+			expect(await stateOf(kept)).toBe("ready");
+			expect(await contentUsage(db, owner)).toBe(used);
+		});
+
+		test("nothing is freed for a page book's file that would not fit even then", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const text = file(`ev-t-${run}`, 100);
+			const page = file(`ev-b-${run}`, 1000);
+			await uploadText(["evt", text]);
+			await insertPageBook("evb", page.sha256);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String((await contentUsage(db, owner)) + 500));
+
+			expect((await reserveFor(owner, "evb", page)).status).toBe(413);
+			expect(await stateOf(text)).toBe("ready");
+		});
+
+		test("a page book's file shared with a text book keeps full priority", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const shared = file(`ev-s-${run}`, 300);
+			const page = file(`ev-q-${run}`, 300);
+			await uploadText(["evs", shared]);
+			await insertPageBook("evs2", shared.sha256);
+			await insertPageBook("evq", page.sha256);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String((await contentUsage(db, owner)) + 100));
+
+			expect((await reserveFor(owner, "evq", page)).status).toBe(413);
+			expect(await stateOf(shared)).toBe("ready");
+		});
+
+		test("a push's text makes room by freeing text books' originals; a push that fits frees none", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const text = file(`ev-x-${run}`, 300);
+			await uploadText(["evx", text]);
+			const used = await contentUsage(db, owner);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(used + 150));
+			const pushText = (bookId: string, content: string) =>
+				db.transaction(async (tx) => {
+					await lockContentQuota(tx, owner);
+					const book = { bookId, title: bookId, content, deleted: false } as SyncBook;
+					return fitPushToContentQuota(tx, owner, [book]);
+				});
+
+			expect((await pushText("evx-small", "s".repeat(100))).rejected.size).toBe(0);
+			expect(await stateOf(text)).toBe("ready");
+
+			const big = await pushText("evx-big", "b".repeat(200));
+			expect(big.rejected.size).toBe(0);
+			expect(big.quota.usedBytes).toBe(used + 200 - 300);
+			expect(await stateOf(text)).toBe("pending");
+
+			const tooBig = await pushText("evx-huge", "h".repeat(10_000));
+			expect([...tooBig.rejected.keys()]).toEqual(["evx-huge"]);
+		});
+
+		test("Remove all drops every text book's original and lists what they took", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const a = file(`ra-a-${run}`, 100);
+			const b = file(`ra-b-${run}`, 200);
+			const page = file(`ra-p-${run}`, 300);
+			await uploadText(["raa", a], ["rab", b]);
+			await insertPageBook("rap", page.sha256);
+			await upload(owner, "rap", page);
+			const before = (await list(owner)).body;
+			expect(before).toMatchObject({ originalBytes: 600, textOriginalBytes: 300 });
+			expect(Object.fromEntries(before.files.map((f) => [f.sha256, f.yields]))).toEqual({
+				[a.sha256]: true,
+				[b.sha256]: true,
+				[page.sha256]: false,
+			});
+
+			expect((await remove(owner, { allTextBooks: true })).status).toBe(204);
+			const { body } = await list(owner);
+			expect(body).toMatchObject({ originalBytes: 300, textOriginalBytes: 0 });
+			expect(body.files.map((f) => f.sha256)).toEqual([page.sha256]);
+			await sweepOriginals(mem.store);
+			expect((await rows(owner)).map((r) => r.sha256)).toEqual([page.sha256]);
+			expect(mem.objects.has(originalKey(owner, a.sha256))).toBe(false);
+
+			expect((await remove(owner, { allTextBooks: false })).status).toBe(400);
+		});
+
+		test("a text book's original the user asked for keeps full priority, even one first sent unasked", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const asked = file(`as-a-${run}`, 300);
+			const claimed = file(`as-c-${run}`, 300);
+			const page = file(`as-p-${run}`, 300);
+			await insertBook(owner, "asa", asked.sha256);
+			expect((await upload(owner, "asa", asked)).status).toBe(200);
+			await uploadText(["asc", claimed]);
+			expect((await reserveFor(owner, "asc", claimed)).status).toBe(200);
+			await insertPageBook("asp", page.sha256);
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String((await contentUsage(db, owner)) + 100));
+
+			expect((await list(owner)).body).toMatchObject({ textOriginalBytes: 0 });
+			expect((await reserveFor(owner, "asp", page)).status).toBe(413);
+			expect((await remove(owner, { allTextBooks: true })).status).toBe(204);
+			expect(await stateOf(asked)).toBe("ready");
+			expect(await stateOf(claimed)).toBe("ready");
+		});
+
+		test("a freed original whose object the store fails to delete is kept for the next sweep", async () => {
+			_setOriginalStoreForTests(mem.store);
+			const text = file(`sf-t-${run}`, 100);
+			await uploadText(["sft", text]);
+			expect((await remove(owner, { allTextBooks: true })).status).toBe(204);
+			const remove_ = mem.store.remove;
+			mem.store.remove = async () => {
+				throw new Error("store down");
+			};
+			try {
+				await sweepOriginals(mem.store);
+			} finally {
+				mem.store.remove = remove_;
+			}
+			expect(await stateOf(text)).toBe("pending");
+
+			await sweepOriginals(mem.store);
+			expect(await stateOf(text)).toBeNull();
+			expect(mem.objects.has(originalKey(owner, text.sha256))).toBe(false);
+		});
 	});
 });

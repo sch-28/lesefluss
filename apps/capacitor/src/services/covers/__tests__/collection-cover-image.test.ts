@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	COLLECTION_COVER_UPLOAD_MAX_BYTES,
+	prepareBookCoverImage,
 	prepareCollectionCoverImage,
+	prepareGlossaryImage,
 	type ReencodeImage,
 } from "../collection-cover-image";
 
@@ -90,5 +92,27 @@ describe("prepareCollectionCoverImage", () => {
 		expect(await prepareCollectionCoverImage(png(10, 10), reencodeTo(gif))).toMatchObject({
 			ok: false,
 		});
+	});
+});
+
+describe("prepareGlossaryImage", () => {
+	it("refuses a picture whose encode is over the glossary cap", async () => {
+		const big = new Blob([png(10, 10, new Array(13_000).fill(7))], { type: "image/png" });
+		expect(await prepareGlossaryImage(png(10, 10), reencodeTo(big))).toMatchObject({ ok: false });
+	});
+
+	it("stores a small encode", async () => {
+		expect(await prepareGlossaryImage(png(400, 300), reencodeTo(encodedPng))).toMatchObject({
+			ok: true,
+		});
+	});
+});
+
+describe("prepareBookCoverImage", () => {
+	it("refuses an SVG named .png before any decode", async () => {
+		const reencode = vi.fn(reencodeTo(encodedPng));
+		const svg = new File(["<svg/>"], "a.png", { type: "image/png" });
+		expect(await prepareBookCoverImage(svg, reencode)).toMatchObject({ ok: false });
+		expect(reencode).not.toHaveBeenCalled();
 	});
 });

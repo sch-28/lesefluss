@@ -18,7 +18,7 @@ const saveSettings = vi.fn();
 const modelWithout = vi.fn();
 let model: SpeedModel | undefined;
 let milestones: Milestones = { reached: [], next: [] };
-const sharedCards: ShareCardData[] = [];
+const sharedCards: Extract<ShareCardData, { kind: "book" }>[] = [];
 let goalPlan: { plan: Partial<ReadingGoalPlan> } | null = null;
 let periodMinutes = 52;
 let isTrendPending = false;
@@ -54,7 +54,7 @@ vi.mock("../../../services/db/hooks", () => ({
 	},
 }));
 vi.mock("../../share-card/share-card-sheet", () => ({
-	ShareCardSheet: ({ card }: { card: ShareCardData }) => {
+	ShareCardSheet: ({ card }: { card: Extract<ShareCardData, { kind: "book" }> }) => {
 		sharedCards.push(card);
 		return <div data-testid="share-card-sheet" />;
 	},

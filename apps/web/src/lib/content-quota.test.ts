@@ -31,6 +31,7 @@ function stored(content: number, overrides: Partial<StoredBlobBytes> = {}): Stor
 		chapters: 0,
 		linkRanges: 0,
 		markup: 0,
+		customCover: 0,
 		...overrides,
 	};
 }
@@ -205,5 +206,29 @@ describe("jsonbTextBytes", () => {
 		// octet_length(json::jsonb::text) is 46 for this input.
 		expect(jsonbTextBytes('{"a":1,"b":["x:,\\"y",2],"c":{"d":null}}')).toBe(46);
 		expect(jsonbTextBytes(null)).toBe(0);
+	});
+});
+
+describe("planContentQuota: the custom cover", () => {
+	const cover = `data:image/webp;base64,${"A".repeat(1000)}`;
+
+	it("charges a picked cover against the quota", () => {
+		const plan = planContentQuota(
+			[book("deadbeef", { customCover: cover, customCoverUpdatedAt: 5 })],
+			new Map([["deadbeef", stored(0)]]),
+			0,
+			500,
+		);
+		expect(plan.rejected.get("deadbeef")).toBe(cover.length);
+	});
+
+	it("never credits a reset, which may lose to a newer picture", () => {
+		const plan = planContentQuota(
+			[book("deadbeef", { customCover: null, customCoverUpdatedAt: 5 })],
+			new Map([["deadbeef", stored(0, { customCover: 800 })]]),
+			800,
+			1000,
+		);
+		expect(plan.usedBytes).toBe(800);
 	});
 });

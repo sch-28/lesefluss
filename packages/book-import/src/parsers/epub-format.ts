@@ -1,10 +1,4 @@
-import {
-	type Block,
-	type BookMarkup,
-	MARKUP_LIMITS,
-	storableText,
-	textOffset,
-} from "@lesefluss/core";
+import { type Block, MARKUP_LIMITS, storableText, textOffset } from "@lesefluss/core";
 import type { Book as EpubBook } from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
 import { bytesSource } from "../comic/archive";
@@ -18,6 +12,7 @@ import {
 	type TocTarget,
 } from "../convert/assemble";
 import { type ConvertedSection, convertSection, resolveHref } from "../convert/convert";
+import { ImageStore, sizeFigures } from "../convert/image-store";
 import {
 	elementsOf,
 	parseSection,
@@ -27,7 +22,7 @@ import {
 import { declaredSectionHost, type LoadedSection, type SectionHost } from "../convert/section-host";
 import { countUnknownElements, emptyImportReport } from "../import-report";
 import type { BookPayload, DomParserLike, Parser, PrepareImage } from "../types";
-import { BLOB_IMAGE_LIMITS, type ImageDimensions, prepareImage } from "../utils/image-analysis";
+import { BLOB_IMAGE_LIMITS, prepareImage } from "../utils/image-analysis";
 import {
 	assertArchiveWithinLimit,
 	ImportDeadline,
@@ -37,8 +32,8 @@ import {
 import { assertBytes } from "../utils/raw-input";
 import { renderComicCover } from "./cbz";
 import {
+	epubImageSource,
 	extractCover,
-	ImageStore,
 	openEpubBook,
 	readEpubMetadata,
 	readEpubSeries,
@@ -382,6 +377,7 @@ async function fixedLayoutPages(
 		coverImage,
 		chapters: null,
 		language: pages.metadata.language ?? fallback.language,
+		description: fallback.description,
 		seriesName,
 		seriesIndex,
 		fileFormat: "epub",
@@ -411,7 +407,7 @@ async function parseBook(
 	if (opf !== null && isFixedLayoutPackage(opf, apple))
 		return fixedLayoutPages(book, fileName, bytes, ctx);
 
-	const { title, author, language } = readEpubMetadata(book, fileName);
+	const { title, author, language, description } = readEpubMetadata(book, fileName);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);
 	const coverImage = await extractCover(book);
 
@@ -426,7 +422,7 @@ async function parseBook(
 	let spineLength = (book.spine as unknown as { length?: number }).length ?? 0;
 	if (spineLength === 0) book.spine.each(() => void spineLength++);
 
-	const imageStore = new ImageStore(book, ctx.prepare, true, BLOB_IMAGE_LIMITS);
+	const imageStore = new ImageStore(epubImageSource(book), ctx.prepare, true, BLOB_IMAGE_LIMITS);
 	const report = emptyImportReport();
 	const sections: SectionResult[] = [];
 	for (let i = 0; i < spineLength; i++) {
@@ -500,6 +496,7 @@ async function parseBook(
 		chapters: legacy.chapters,
 		linkRanges: legacy.linkRanges.length > 0 ? legacy.linkRanges : null,
 		language,
+		description,
 		images: images.length > 0 ? images : null,
 		imageAnchors: legacy.imageAnchors.length > 0 ? legacy.imageAnchors : null,
 		seriesName,
@@ -510,30 +507,3 @@ async function parseBook(
 		original: { bytes, extension: "epub" },
 	};
 }
-
-/**
- * A figure holding exactly one image takes that image's intrinsic size, so the
- * reader reserves its box before the image decodes.
- */
-export function sizeFigures(
-	markup: BookMarkup,
-	sizeOf: (key: string) => ImageDimensions | null,
-): void {
-	const visit = (blocks: Block[]) => {
-		for (const block of blocks) {
-			if (block.kind === "figure" && block.width === undefined) {
-				const inside = markup.imageAnchors.filter((a) => a.at >= block.start && a.at <= block.end);
-				const size = inside.length === 1 ? sizeOf(inside[0].image) : null;
-				if (size && isFigureSide(size.width) && isFigureSide(size.height)) {
-					block.width = size.width;
-					block.height = size.height;
-				}
-			}
-			if (block.children) visit(block.children);
-		}
-	};
-	visit(markup.blocks);
-}
-
-/** The markup codec's bounds for a figure side. */
-const isFigureSide = (n: number) => Number.isInteger(n) && n > 0 && n <= 100_000;

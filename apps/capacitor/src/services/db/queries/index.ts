@@ -29,7 +29,6 @@ import {
 	getBookmarksByBook,
 	hardDeleteBookmarks,
 	renameBookmark,
-	toggleBookmarkOnScreen,
 	upsertBookmarks,
 } from "./bookmarks";
 import {
@@ -85,6 +84,7 @@ import {
 	getListPlaceBookIds,
 	hasLiveCollectionEntries,
 	removeCollectionEntry,
+	restoreCollectionEntry,
 	setEntryOrder,
 	upsertCollectionEntries,
 } from "./collection-entries";
@@ -129,7 +129,18 @@ import {
 	tombstoneConnector,
 	upsertConnectors,
 } from "./connectors";
-import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
+import {
+	getBookCustomCover,
+	getBookDisplayCover,
+	getCustomCovers,
+	getOversizedCovers,
+	getStoredCover,
+	replaceStoredCover,
+	setBookCustomCover,
+	takeServerCustomCover,
+	writeCustomCoverImage,
+} from "./covers";
+import { getAllCustomThemesForSync, upsertCustomThemes } from "./custom-themes";
 import {
 	getDeviceBookRevision,
 	getDeviceRev,
@@ -188,6 +199,7 @@ import {
 	upsertReadingSession,
 	upsertReadingSessions,
 } from "./reading-sessions";
+import { getAllSavedMixesForSync, upsertSavedMixes } from "./saved-mixes";
 import {
 	addSeries,
 	addSeriesWithChapters,
@@ -211,7 +223,13 @@ import {
 	updateChapterIndex,
 	updateSeries,
 } from "./series";
-import { adoptSettingsStamp, getSettings, saveSettings, shiftSettingsStamp } from "./settings";
+import {
+	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
+	getSettings,
+	saveSettings,
+	shiftSettingsStamp,
+} from "./settings";
 import {
 	createSmartShelf,
 	deleteSmartShelf,
@@ -233,6 +251,7 @@ import {
 	getCurrentlyReading,
 	getDailyReading,
 	getFinishedBooks,
+	getFinishedTitles,
 	getHourHistogram,
 	getMilestones,
 	getPeriodTotals,
@@ -271,6 +290,7 @@ export const queries = {
 	getSettings,
 	saveSettings,
 	adoptSettingsStamp,
+	adoptUnsetAmbienceMix,
 	shiftSettingsStamp,
 
 	// Devices
@@ -333,6 +353,12 @@ export const queries = {
 	// Covers
 	getOversizedCovers,
 	getStoredCover,
+	getBookDisplayCover,
+	setBookCustomCover,
+	getBookCustomCover,
+	getCustomCovers,
+	takeServerCustomCover,
+	writeCustomCoverImage,
 	replaceStoredCover,
 
 	// Highlights
@@ -348,7 +374,6 @@ export const queries = {
 	// Bookmarks
 	getBookmarksByBook,
 	addBookmark,
-	toggleBookmarkOnScreen,
 	renameBookmark,
 	deleteBookmark,
 	getAllBookmarksForSync,
@@ -409,6 +434,7 @@ export const queries = {
 	addCollectionEntry,
 	createOrderedCollectionWithEntries,
 	removeCollectionEntry,
+	restoreCollectionEntry,
 	getCollectionEntries,
 	setEntryOrder,
 	getAllCollectionEntriesForSync,
@@ -440,6 +466,7 @@ export const queries = {
 	getStreak,
 	getCurrentlyReading,
 	getFinishedBooks,
+	getFinishedTitles,
 	getDailyReading,
 	getReadingRecords,
 	getTopBooks,
@@ -488,6 +515,14 @@ export const queries = {
 
 	// App launch
 	getLastReadBookId,
+
+	// Custom themes
+	getAllCustomThemesForSync,
+	upsertCustomThemes,
+
+	// Saved mixes
+	getAllSavedMixesForSync,
+	upsertSavedMixes,
 
 	// Wishlist
 	getWishlist,

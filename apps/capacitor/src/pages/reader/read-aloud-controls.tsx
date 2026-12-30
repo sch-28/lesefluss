@@ -30,8 +30,7 @@ interface Props {
 	onWpmChange: (wpm: number) => void;
 	onOpenSleepTimer: () => void;
 	onOpenVoice: () => void;
-	/** The close button; without it the reader's own Listen button closes read-aloud. */
-	onStop?: () => void;
+	onStop: () => void;
 	onBackToVoice: () => void;
 	onReadFromView: () => void;
 	className?: string;
@@ -81,6 +80,17 @@ export function ReadAloudControls({
 				<Button
 					variant="ghost"
 					size="icon"
+					onClick={onOpenSleepTimer}
+					aria-label={sleepLabel ? `Sleep timer, ${sleepLabel}` : "Sleep timer"}
+					// ui-rules-allow: off-grid-spacing -- fixed px, as grown padding pushes the row out of the dock on a 320px phone
+					className={cn(sleepLabel && "w-auto gap-[4px] px-[8px] text-primary")}
+				>
+					<Moon />
+					{sleepLabel && <span className="text-xs tabular-nums">{sleepLabel}</span>}
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
 					onClick={() => onSkip(-1)}
 					aria-label="Previous sentence"
 				>
@@ -97,21 +107,14 @@ export function ReadAloudControls({
 				<Button variant="ghost" size="icon" onClick={() => onSkip(1)} aria-label="Next sentence">
 					<SkipForward />
 				</Button>
+				<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
+					<X />
+				</Button>
 			</div>
 			<div className="rsvp-wpm-stepper">
-				<Button
-					variant="ghost"
-					size="icon"
-					onClick={onOpenSleepTimer}
-					aria-label={sleepLabel ? `Sleep timer, ${sleepLabel}` : "Sleep timer"}
-					className={cn(sleepLabel && "w-auto gap-1 px-2 text-primary")}
-				>
-					<Moon />
-					{sleepLabel && <span className="text-xs tabular-nums">{sleepLabel}</span>}
-				</Button>
 				<Stepper
 					label="Voice speed"
-					className="border-0 text-[var(--reader-text)]"
+					className="border-0 text-(--reading-text)"
 					valueClassName="min-w-[6ch] font-normal"
 					canDecrement={wpm > TTS_WPM_RANGE.min}
 					canIncrement={wpm < TTS_WPM_RANGE.max}
@@ -131,11 +134,6 @@ export function ReadAloudControls({
 				<Button variant="ghost" size="icon" onClick={onOpenVoice} aria-label="Voice">
 					<AudioLines />
 				</Button>
-				{onStop && (
-					<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
-						<X />
-					</Button>
-				)}
 			</div>
 		</div>
 	);

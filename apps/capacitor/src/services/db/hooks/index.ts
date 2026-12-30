@@ -31,11 +31,22 @@ import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
 import { connectorHooks } from "./use-connectors";
+import { useCustomFontMutations, useCustomFonts } from "./use-custom-fonts";
+import { useCustomThemeMutations, useCustomThemes } from "./use-custom-themes";
 import { dangerZoneHooks } from "./use-danger-zone";
+import {
+	useDictionaries,
+	useDictionaryImport,
+	useLookupSources,
+	useRemoveDictionary,
+	useRestoreDictionary,
+	useUpdateDictionary,
+} from "./use-dictionaries";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
 import { readingGoalHooks } from "./use-reading-goals";
 import { readingSessionHooks } from "./use-reading-sessions";
+import { useSavedMixes, useSavedMixMutations } from "./use-saved-mixes";
 import { serialHooks } from "./use-serials";
 import { seriesHooks } from "./use-series";
 import { settingsHooks } from "./use-settings";
@@ -66,6 +77,9 @@ export const queryHooks = {
 	useBookContent: bookHooks.useBookContent,
 	/** One book's stored cover, for a screen without the library's covers map. */
 	useBookCover: bookHooks.useBookCover,
+	/** The cover from the book's file, ignoring a picked one: the cover a reset goes back to. */
+	useBookFileCover: bookHooks.useBookFileCover,
+	useBookCustomCover: bookHooks.useBookCustomCover,
 	/** The stored chapters alone, for a view that never loads the text. */
 	useStoredChapters: bookHooks.useStoredChapters,
 
@@ -97,6 +111,8 @@ export const queryHooks = {
 	/** Mutation: save reader-edited book metadata. */
 	useUpdateBook: bookHooks.useUpdateBook,
 	useSetPageOptions: bookHooks.useSetPageOptions,
+	/** Mutation: pick a book's cover, or `null` to go back to the file's. Syncs. */
+	useSetBookCustomCover: bookHooks.useSetBookCustomCover,
 
 	/** Mutation: delete a book (disk + DB). */
 	useDeleteBook: bookHooks.useDeleteBook,
@@ -113,6 +129,22 @@ export const queryHooks = {
 
 	/** Mutation: persist a settings patch to SQLite. */
 	useSaveSettings: settingsHooks.useSaveSettings,
+
+	/** The user's custom themes, without tombstones. */
+	useCustomThemes,
+	useCustomThemeMutations,
+	useSavedMixes,
+	useSavedMixMutations,
+
+	/** Fonts the user added on this device, registered for the reader. */
+	useCustomFonts,
+	useCustomFontMutations,
+	useDictionaries,
+	useDictionaryImport,
+	useLookupSources,
+	useUpdateDictionary,
+	useRemoveDictionary,
+	useRestoreDictionary,
 
 	// ── Highlights ─────────────────────────────────────────────────────────
 	/** All highlights for a book, ordered by position. */
@@ -201,7 +233,8 @@ export const queryHooks = {
 	useSeriesMemberships: collectionHooks.useSeriesMemberships,
 	useCollectionMembers: collectionHooks.useCollectionMembers,
 	useCollectionEntries: collectionHooks.useCollectionEntries,
-	useRemoveCollectionEntry: collectionHooks.useRemoveCollectionEntry,
+	useRemoveFromCollection: collectionHooks.useRemoveFromCollection,
+	useRestoreBooksToCollection: collectionHooks.useRestoreBooksToCollection,
 	/** Mutation: books into a collection or a new series, with their #N. */
 	useAddNumberedBooks: collectionHooks.useAddNumberedBooks,
 	useCreateCollection: collectionHooks.useCreateCollection,
@@ -266,6 +299,7 @@ export const queryHooks = {
 	useStatsBook: statsHooks.useBookStats,
 	useStatsCurrentlyReading: statsHooks.useCurrentlyReading,
 	useStatsFinishedBooks: statsHooks.useFinishedBooks,
+	useStatsFinishedTitles: statsHooks.useFinishedTitles,
 	useStatsRecords: statsHooks.useReadingRecords,
 	useStatsDailyReading: statsHooks.useDailyReading,
 

@@ -35,6 +35,7 @@ vi.mock("../session", async (importOriginal) => ({
 vi.mock("../../db/queries", () => ({
 	queries: {
 		getBooksForSync: vi.fn(async () => []),
+		getAllEntries: vi.fn(async () => []),
 		getSettings: vi.fn(async () => ({
 			syncHighlights: false,
 			syncGlossary: false,
@@ -112,7 +113,7 @@ describe("the pull", () => {
 		await pullSync();
 		const [, init] = vi.mocked(authedFetch).mock.calls[0];
 		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe(
-			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,collection-entries:v1,connectors:v1,folder-watch:v1,page-comments:v1,storage-copies",
+			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,page-marks:v1,collection-entries:v1,connectors:v1,folder-watch:v1,page-comments:v1,storage-copies,original-formats:v2,pictures:v1",
 		);
 	});
 

@@ -14,8 +14,11 @@ const file: PageRenderer = {
 	draw: () => new Promise(() => {}),
 	close: async () => {},
 };
-const bookTurned = (rotation: PageRotation) =>
-	({ id: "scan", pageOptions: JSON.stringify({ ...DEFAULT_PAGE_OPTIONS, rotation }) }) as Book;
+const bookTurned = (rotation: PageRotation, cropMargins?: boolean) =>
+	({
+		id: "scan",
+		pageOptions: JSON.stringify({ ...DEFAULT_PAGE_OPTIONS, rotation, cropMargins }),
+	}) as Book;
 
 let shown: ReturnType<typeof useShownPages<PageRenderer>> | undefined;
 function Harness(props: {
@@ -49,6 +52,19 @@ describe("the pages a book shows", () => {
 		view.unmount();
 		view = undefined;
 		expect(onPages).toHaveBeenLastCalledWith(null);
+	});
+
+	it("are trimmed under the turn while Crop margins is on, the file itself again once off (LESE-284)", async () => {
+		const onPages = vi.fn();
+		view = await render(<Harness book={bookTurned(90, true)} jumpTo={null} onPages={onPages} />);
+		const trimmed = shown?.renderer;
+		expect(trimmed?.cropOf).toBeTypeOf("function");
+		expect(trimmed?.size(0), "unknown until the page's border is found").toBeNull();
+		await view.rerender(<Harness book={bookTurned(90, true)} jumpTo={null} onPages={onPages} />);
+		expect(shown?.renderer).toBe(trimmed);
+		await view.rerender(<Harness book={bookTurned(0, false)} jumpTo={null} onPages={onPages} />);
+		expect(shown?.renderer).toBe(file);
+		expect(onPages.mock.calls.map(([r]) => r)).toEqual([trimmed, null, file]);
 	});
 
 	it("follow a link into the book through the view's jump, and none without a view", async () => {

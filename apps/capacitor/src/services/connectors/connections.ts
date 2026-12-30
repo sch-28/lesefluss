@@ -21,6 +21,7 @@ import {
 } from "./secrets";
 import type { ConnectorConfig, DraftProblem, TestResult } from "./types";
 import { browserProblem, IN_BROWSER, testS3InBrowser } from "./web-connections";
+import { writeAccess } from "./write-access";
 
 export function addressOf(config: ConnectorConfig): string {
 	return config.kind === "s3" ? config.endpoint : config.catalogUrl;
@@ -145,6 +146,7 @@ export async function saveConnection(input: {
 		sharedByName: existing?.sharedByName ?? null,
 	};
 	await saveConnectorConfig(id, input.config, { remember: input.remember });
+	writeAccess.set(id, "untested");
 	await queries.putConnector(row);
 	return row;
 }
@@ -169,6 +171,7 @@ export async function listConnections(): Promise<Connection[]> {
 /** Drops this device's keys only: the connection stays, "not connected here", on every device. */
 export async function forgetConnectionKeys(id: string): Promise<void> {
 	await deleteConnectorConfig(id);
+	writeAccess.set(id, "untested");
 }
 
 type ConnectionBook = Pick<
@@ -201,6 +204,7 @@ export function connectionBooks<B extends ConnectionBook>(
 export async function removeConnection(id: string): Promise<void> {
 	await stopImports(id);
 	await deleteConnectorConfig(id);
+	writeAccess.set(id, "untested");
 	await queries.tombstoneConnector(id);
 }
 

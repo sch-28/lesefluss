@@ -7,6 +7,8 @@ export type BatchImportCopy = {
 	scanning: string;
 	nothingFound: string;
 	scanFailed: string;
+	/** The badge on a card whose file an earlier card of the scan already has. */
+	inScanTwice: string;
 };
 
 export const BATCH_IMPORT_COPY: Record<BatchPickerKind, BatchImportCopy> = {
@@ -17,6 +19,7 @@ export const BATCH_IMPORT_COPY: Record<BatchPickerKind, BatchImportCopy> = {
 		scanning: "Scanning folder…",
 		nothingFound: "No books found in that folder",
 		scanFailed: "Couldn't scan that folder",
+		inScanTwice: "Twice in folder",
 	},
 	files: {
 		menuTitle: "Import multiple files",
@@ -25,5 +28,6 @@ export const BATCH_IMPORT_COPY: Record<BatchPickerKind, BatchImportCopy> = {
 		scanning: "Reading files…",
 		nothingFound: "None of those files is a book",
 		scanFailed: "Couldn't read those files",
+		inScanTwice: "Chosen twice",
 	},
 };

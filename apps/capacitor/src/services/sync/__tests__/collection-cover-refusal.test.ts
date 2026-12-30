@@ -61,13 +61,13 @@ describe("a collection picture the server refused for full storage", () => {
 
 	it("names the collection, or counts several", () => {
 		expect(keptCollectionCoverMessage([{ id: "a", name: "Comics" }])).toBe(
-			'Not enough cloud storage. The picture of "Comics" is not backed up.',
+			'Not enough space in Lesefluss cloud. The picture of "Comics" is not backed up.',
 		);
 		expect(
 			keptCollectionCoverMessage([
 				{ id: "a", name: "Comics" },
 				{ id: "b", name: "Novels" },
 			]),
-		).toBe("Not enough cloud storage. 2 collection pictures are not backed up.");
+		).toBe("Not enough space in Lesefluss cloud. 2 collection pictures are not backed up.");
 	});
 });

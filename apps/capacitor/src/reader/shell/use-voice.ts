@@ -1,6 +1,7 @@
 import type { WordIndex } from "@lesefluss/core";
 import { useEffect, useMemo, useRef } from "react";
 import { useReadAloud } from "@/pages/reader/use-read-aloud";
+import { useAmbienceBlock } from "@/services/ambience/use-ambience";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
 import { speechFor } from "@/services/tts/voices";
@@ -93,6 +94,7 @@ export function useVoice(options: Options) {
 	const { status, readFromView, spokenWordRef, measuredWpm, sleepTimer, setSleepTimer } = readAloud;
 	const beforeStartRef = useRef(options.beforeStart);
 	beforeStartRef.current = options.beforeStart;
+	useAmbienceBlock("voice", status !== "off");
 	useEffect(() => {
 		// A resume reads on from the owner's word: the newest one must be in it first.
 		if (status === "playing") beforeStartRef.current?.();

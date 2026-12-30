@@ -196,7 +196,12 @@ function BackupState({
 				</p>
 			)}
 			<div className={BACKUP_ACTIONS}>
-				<Button onClick={onStart} disabled={bookCount === undefined}>
+				<Button
+					wrapLabel
+					className="max-w-full"
+					onClick={onStart}
+					disabled={bookCount === undefined}
+				>
 					<Archive />
 					{job.status === "failed" ? "Try again" : "Export full backup"}
 				</Button>

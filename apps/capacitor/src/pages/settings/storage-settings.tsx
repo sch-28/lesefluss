@@ -6,8 +6,10 @@ import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConnectionRemoveConfirm } from "@/components/connectors/connection-remove-confirm";
 import { CONNECTION_ROW_HEIGHT, ConnectionRow } from "@/components/connectors/connection-row";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
+import { NewBooksPlaceSection } from "@/components/connectors/new-books-place";
 import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
 import { shareable } from "@/components/connectors/share-setup";
+import { StoringTestDialog } from "@/components/connectors/storing-test-dialog";
 import { PageBody } from "@/components/page-body";
 import { ReservedCard } from "@/components/reserved-card";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -29,6 +31,7 @@ export default function StorageSettings() {
 	const forget = queryHooks.useForgetConnectionKeys();
 	const [sheet, setSheet] = useState<SheetState>({ open: false });
 	const [removing, setRemoving] = useState<Connection | null>(null);
+	const [testingStoring, setTestingStoring] = useState<Connection | null>(null);
 	const [pair, setPair] = useState<PairStart | null>(null);
 	const serverShares = useServerSharesConnectors();
 	const canShare = serverShares && shareable(connections ?? []).length > 0;
@@ -71,6 +74,8 @@ export default function StorageSettings() {
 					</p>
 				)}
 
+				<NewBooksPlaceSection />
+
 				{enabled && (
 					<SettingsSection title="Connections">
 						<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
@@ -86,6 +91,7 @@ export default function StorageSettings() {
 								onEdit={() => setSheet({ open: true, existing: c })}
 								onFromDevice={() => setPair({ mode: "choose" })}
 								onRemove={() => setRemoving(c)}
+								onTestStoring={() => setTestingStoring(c)}
 								onShare={
 									serverShares ? () => setPair({ mode: "share", preselect: c.id }) : undefined
 								}
@@ -125,7 +131,10 @@ export default function StorageSettings() {
 							</div>
 						)}
 						<p className="m-0 px-4 py-3 text-muted-foreground text-xs">
-							Lesefluss only reads your storage. It never changes or deletes your files.
+							Lesefluss writes to your storage only the books you move or send there, and removes a
+							file there only when you ask. Test storing books, in a connection&apos;s ⋯ menu, puts
+							one small test file in its folder, removes it again and says whether books can be
+							stored there.
 						</p>
 					</SettingsSection>
 				)}
@@ -138,6 +147,7 @@ export default function StorageSettings() {
 			/>
 			<PairDialog start={pair} connections={connections ?? []} onClose={() => setPair(null)} />
 			<ConnectionRemoveConfirm connection={removing} onClose={() => setRemoving(null)} />
+			<StoringTestDialog connection={testingStoring} onClose={() => setTestingStoring(null)} />
 		</div>
 	);
 }

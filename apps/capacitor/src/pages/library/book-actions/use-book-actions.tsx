@@ -7,6 +7,7 @@ import {
 	BookText,
 	CheckSquare,
 	FileDown,
+	FilePen,
 	FolderPlus,
 	Layers,
 	type LucideIcon,
@@ -31,6 +32,10 @@ import { queryHooks } from "../../../services/db/hooks";
 import { syncKeys } from "../../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../../services/db/hooks/use-cloud-storage";
 import type { Book } from "../../../services/db/schema";
+import {
+	canExportWithDrawings,
+	exportWithDrawingsToasted,
+} from "../../../services/export/drawings";
 import { exportOriginal } from "../../../services/export/original";
 import { isPageBook } from "../../../services/page-books";
 import { SYNC_ENABLED } from "../../../services/sync";
@@ -203,8 +208,17 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];
 				case "export":
-					if (!isPageBook(book)) return [];
-					return [item(id, "Export file", FileDown, () => void exportFileOf(book))];
+					if (!hasExportableFile(book)) return [];
+					return [
+						item(id, "Export file", FileDown, () => void exportFileOf(book)),
+						...(canExportWithDrawings(book)
+							? [
+									item(`${id}-drawings`, "Export with drawings", FilePen, () => {
+										void exportWithDrawingsToasted(book);
+									}),
+								]
+							: []),
+					];
 				case "reset":
 					return [item(id, "Reset progress", RotateCcw, () => setResetBook(book))];
 				case "extras":
@@ -297,6 +311,9 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 		requestDelete: setDeleteBook,
 	};
 }
+
+/** A book read from its file: a page book, or a text PDF whose pages the reader also shows. */
+const hasExportableFile = (book: Book) => isPageBook(book) || book.fileFormat === "pdf";
 
 async function exportFileOf(book: Book): Promise<void> {
 	try {

@@ -26,6 +26,7 @@ import {
 	socialNotice,
 	socialNotification,
 	socialProfile,
+	socialProfileHighlight,
 	socialPushOutbox,
 	socialPushPreferences,
 	socialPushSent,
@@ -37,9 +38,12 @@ import {
 	syncBookCopy,
 	syncBookmarks,
 	syncBooks,
+	syncCustomThemes,
 	syncGlossaryEntries,
 	syncHighlights,
+	syncPageMarks,
 	syncReadingSessions,
+	syncSavedMixes,
 	syncSeries,
 	syncSettings,
 	syncSpeedTests,
@@ -131,7 +135,26 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			createdAt: now,
 			updatedAt: now,
 		});
-		await db.insert(syncSettings).values({ userId, updatedAt: now });
+		await db.insert(syncSettings).values({
+			userId,
+			themeLight: "sepia",
+			themeDark: "custom:00000000-0000-4000-8000-0000000000aa",
+			updatedAt: now,
+		});
+		await db.insert(syncPageMarks).values({
+			userId,
+			markId: "0000000a",
+			bookId: "book1",
+			page: 0,
+			kind: "rect",
+			color: "blue",
+			width: "thin",
+			geom: { x1: 1, y1: 2, x2: 3, y2: 4 },
+			bytes: 30,
+			createdAt: now,
+			updatedAt: now,
+			changedAt: now,
+		});
 		await db.insert(syncHighlights).values({
 			userId,
 			highlightId: "hl1",
@@ -163,6 +186,26 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			kind: "catalog",
 			ref: "gutenberg:84",
 			title: "Frankenstein",
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db.insert(syncSavedMixes).values({
+			userId,
+			mixId: "00000000-0000-4000-8000-0000000000aa",
+			name: "Night",
+			mix: '{"master":0.5,"layers":{"rain":0.5}}',
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db.insert(syncCustomThemes).values({
+			userId,
+			themeId: "custom:00000000-0000-4000-8000-0000000000aa",
+			name: "Dusk",
+			mode: "dark",
+			background: "#101418",
+			foreground: "#e6e1d8",
+			surface: "#1a2026",
+			accent: "#7fb0d8",
 			createdAt: now,
 			updatedAt: now,
 		});
@@ -290,6 +333,7 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 		});
 
 		await db.insert(socialFeedEvent).values({ actorId: userId, bookId: "book1", type: "started" });
+		await db.insert(socialProfileHighlight).values({ userId, highlightId: "ph1", bookId: "book1" });
 
 		// Push: the device token, preferences, a queued push and the send log, as recipient and as actor.
 		await db.insert(socialPushToken).values({
@@ -346,6 +390,12 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 
 		expect(
 			await db.select().from(socialFeedEvent).where(eq(socialFeedEvent.actorId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(socialProfileHighlight)
+				.where(eq(socialProfileHighlight.userId, userId)),
 		).toHaveLength(0);
 
 		// Sharing: every record naming the user is gone; the other user's copy stays.
@@ -426,6 +476,15 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 		).toHaveLength(0);
 		expect(
 			await db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db.select().from(syncSavedMixes).where(eq(syncSavedMixes.userId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db.select().from(syncPageMarks).where(eq(syncPageMarks.userId, userId)),
 		).toHaveLength(0);
 
 		// Social profile and avatar cascade from the user row.
@@ -649,8 +708,66 @@ describe.skipIf(!hasDb)("deleteUserAccount (integration)", () => {
 			createdAt: now,
 			updatedAt: now,
 		});
+		await db.insert(syncPageMarks).values({
+			userId: id,
+			markId: "0000000b",
+			bookId: "b1",
+			page: 0,
+			kind: "rect",
+			color: "blue",
+			width: "thin",
+			geom: { x1: 1, y1: 2, x2: 3, y2: 4 },
+			bytes: 30,
+			createdAt: now,
+			updatedAt: now,
+			changedAt: now,
+		});
+		await db.insert(syncSavedMixes).values({
+			userId: id,
+			mixId: "00000000-0000-4000-8000-0000000000aa",
+			name: "Night",
+			mix: '{"master":0.5,"layers":{"rain":0.5}}',
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db.insert(syncCustomThemes).values({
+			userId: id,
+			themeId: "custom:00000000-0000-4000-8000-0000000000bb",
+			name: "Dawn",
+			mode: "light",
+			background: "#fbf7ef",
+			foreground: "#2b2620",
+			surface: "#f1ebe0",
+			accent: "#a0522d",
+			createdAt: now,
+			updatedAt: now,
+		});
+		await db
+			.insert(socialProfileHighlight)
+			.values({ userId: id, highlightId: "ph1", bookId: "b1" });
+		await db.insert(socialFeedEvent).values({
+			actorId: id,
+			bookId: "b1",
+			type: "highlight",
+			payload: { highlightId: "ph1" },
+		});
 		await db.transaction((tx) => purgeCloudData(tx, id));
+		expect(
+			await db.select().from(socialProfileHighlight).where(eq(socialProfileHighlight.userId, id)),
+		).toEqual([]);
+		expect(
+			await db
+				.select()
+				.from(socialFeedEvent)
+				.where(and(eq(socialFeedEvent.actorId, id), eq(socialFeedEvent.type, "highlight"))),
+		).toEqual([]);
 		expect(await db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, id))).toEqual([]);
+		expect(await db.select().from(syncPageMarks).where(eq(syncPageMarks.userId, id))).toEqual([]);
+		expect(await db.select().from(syncCustomThemes).where(eq(syncCustomThemes.userId, id))).toEqual(
+			[],
+		);
+		expect(await db.select().from(syncSavedMixes).where(eq(syncSavedMixes.userId, id))).toEqual([]);
+		expect(await db.select().from(syncSettings).where(eq(syncSettings.userId, id))).toEqual([]);
 		const [profile] = await db.select().from(socialProfile).where(eq(socialProfile.userId, id));
 		expect(profile?.handle).toBe(clearHandle);
 		await deleteUserAccount(id);

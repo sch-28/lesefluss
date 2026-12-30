@@ -25,6 +25,7 @@ COPY --from=deps  /app/node_modules ./node_modules
 COPY --from=deps  /app/apps/catalog/node_modules ./apps/catalog/node_modules
 COPY --from=build /app/apps/catalog/dist ./apps/catalog/dist
 COPY --from=build /app/apps/catalog/drizzle ./apps/catalog/drizzle
+COPY --from=build /app/apps/catalog/music ./apps/catalog/music
 WORKDIR /app/apps/catalog
 EXPOSE 2999
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

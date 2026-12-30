@@ -34,6 +34,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import * as React from "react";
 import { claimFailure, errorReason, retryAfterDays, socialClient } from "~/lib/social-client";
+import { ProfileStatsPicker } from "./profile-stats-picker";
 
 export const PROFILE_KEY = ["social", "own-profile"] as const;
 
@@ -407,6 +408,7 @@ function ProfileEditor({ profile }: { profile: OwnSocialProfile }) {
 						checked={profile.showStats}
 						onCheckedChange={(v) => save({ showStats: v })}
 					/>
+					<ProfileStatsPicker profile={profile} save={save} />
 					<ToggleRow
 						id="social-show-milestones"
 						title="Milestones"

@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { epubParser } from "../parsers/epub";
+import { epubParser, readEpubMetadata } from "../parsers/epub";
 import { buildEpub, type FixtureCoverKind } from "../test-fixtures/build-epub";
 import { utf8ByteLength } from "../utils/encoding";
 
 async function parse(bytes: ArrayBuffer) {
 	return epubParser.parse({ kind: "bytes", bytes, fileName: "test.epub" });
 }
+
+describe("epub description (LESE-432.11)", () => {
+	// happy-dom finds no `dc:` element by namespace, so epubjs's result is given here.
+	const bookWith = (description?: string) =>
+		({ packaging: { metadata: { description } } }) as unknown as Parameters<
+			typeof readEpubMetadata
+		>[0];
+
+	it("keeps the book's own description, its markup taken out", () => {
+		const { description } = readEpubMetadata(bookWith("<p>A <b>long</b> war.</p>"), "a.epub");
+		expect(description).toBe("A long war.");
+		expect(readEpubMetadata(bookWith(), "a.epub").description).toBeNull();
+	});
+});
 
 describe("epub cover extraction", () => {
 	const chapters = [{ id: "c1", href: "c1.xhtml", title: "One", body: "<p>Hi.</p>" }];

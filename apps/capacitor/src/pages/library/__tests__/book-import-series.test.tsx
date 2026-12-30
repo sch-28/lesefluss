@@ -76,7 +76,7 @@ vi.mock("../../../services/db/hooks", () => ({
 const { ImportStagingProvider, useImportStaging } = await import(
 	"../../../contexts/import-staging-context"
 );
-const { default: BookImportPage } = await import("../book-import-page");
+const { default: BookImportPage, placeOf } = await import("../book-import-page");
 
 type Stage = ReturnType<typeof useImportStaging>["stage"];
 let stage: Stage;
@@ -176,6 +176,26 @@ beforeEach(async () => {
 });
 
 afterEach(() => rendered.unmount());
+
+describe("placeOf: a changed series row of an import started from an empty number (LESE-432.9)", () => {
+	const targetSlot = { kind: "number" as const, collectionId: RED_RISING, index: 3 };
+	const started = { ...staged("Book"), targetCollectionId: RED_RISING, targetSlot } as never;
+	const detected = (collectionId: string) =>
+		({ collectionId, name: "S", index: 4, status: { kind: "joins" } }) as never;
+
+	it("leaves the series when the reader picks the file's own other one", () => {
+		expect(placeOf({ kind: "detected", index: 4 }, detected(DUNE), started)).toBe("elsewhere");
+		expect(placeOf({ kind: "none" }, null, started)).toBe("elsewhere");
+	});
+
+	it("takes the number the row shows in the series it was started from", () => {
+		expect(placeOf({ kind: "detected", index: 3 }, detected(RED_RISING), started)).toBe(targetSlot);
+		expect(placeOf({ kind: "detected", index: 4 }, detected(RED_RISING), started)).toEqual({
+			...targetSlot,
+			index: 4,
+		});
+	});
+});
 
 describe("BookImportPage series row", () => {
 	it("shows the file's series and number, says it joins, and keeps it on Add", async () => {

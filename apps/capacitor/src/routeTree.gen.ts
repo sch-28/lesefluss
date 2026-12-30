@@ -22,13 +22,17 @@ import { Route as TabsExploreWishlistRouteImport } from './routes/tabs/explore/w
 import { Route as TabsLibraryIndexRouteImport } from './routes/tabs/library/index'
 import { Route as TabsLibraryAllSeriesRouteImport } from './routes/tabs/library/all-series'
 import { Route as TabsLibraryImportRouteImport } from './routes/tabs/library/import'
+import { Route as TabsLibrarySearchRouteImport } from './routes/tabs/library/search'
 import { Route as TabsLibraryStatsRouteImport } from './routes/tabs/library/stats'
 import { Route as TabsLibraryStorageRouteImport } from './routes/tabs/library/storage'
 import { Route as TabsReaderIdRouteImport } from './routes/tabs/reader.$id'
 import { Route as TabsSettingsIndexRouteImport } from './routes/tabs/settings/index'
+import { Route as TabsSettingsAmbientSoundRouteImport } from './routes/tabs/settings/ambient-sound'
+import { Route as TabsSettingsAppearanceRouteImport } from './routes/tabs/settings/appearance'
 import { Route as TabsSettingsDesktopRouteImport } from './routes/tabs/settings/desktop'
 import { Route as TabsSettingsDeviceRouteImport } from './routes/tabs/settings/device'
 import { Route as TabsSettingsDiagnosticsRouteImport } from './routes/tabs/settings/diagnostics'
+import { Route as TabsSettingsDictionariesRouteImport } from './routes/tabs/settings/dictionaries'
 import { Route as TabsSettingsExportRouteImport } from './routes/tabs/settings/export'
 import { Route as TabsSettingsGeneralRouteImport } from './routes/tabs/settings/general'
 import { Route as TabsSettingsGoalsRouteImport } from './routes/tabs/settings/goals'
@@ -37,6 +41,7 @@ import { Route as TabsSettingsNotificationsRouteImport } from './routes/tabs/set
 import { Route as TabsSettingsReadAloudRouteImport } from './routes/tabs/settings/read-aloud'
 import { Route as TabsSettingsReaderRouteImport } from './routes/tabs/settings/reader'
 import { Route as TabsSettingsRsvpRouteImport } from './routes/tabs/settings/rsvp'
+import { Route as TabsSettingsSearchRouteImport } from './routes/tabs/settings/search'
 import { Route as TabsSettingsSocialRouteImport } from './routes/tabs/settings/social'
 import { Route as TabsSettingsSpeedRouteImport } from './routes/tabs/settings/speed'
 import { Route as TabsSettingsStorageRouteImport } from './routes/tabs/settings/storage'
@@ -128,6 +133,11 @@ const TabsLibraryImportRoute = TabsLibraryImportRouteImport.update({
   path: '/tabs/library/import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsLibrarySearchRoute = TabsLibrarySearchRouteImport.update({
+  id: '/tabs/library/search',
+  path: '/tabs/library/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TabsLibraryStatsRoute = TabsLibraryStatsRouteImport.update({
   id: '/tabs/library/stats',
   path: '/tabs/library/stats',
@@ -148,6 +158,17 @@ const TabsSettingsIndexRoute = TabsSettingsIndexRouteImport.update({
   path: '/tabs/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsAmbientSoundRoute =
+  TabsSettingsAmbientSoundRouteImport.update({
+    id: '/tabs/settings/ambient-sound',
+    path: '/tabs/settings/ambient-sound',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const TabsSettingsAppearanceRoute = TabsSettingsAppearanceRouteImport.update({
+  id: '/tabs/settings/appearance',
+  path: '/tabs/settings/appearance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TabsSettingsDesktopRoute = TabsSettingsDesktopRouteImport.update({
   id: '/tabs/settings/desktop',
   path: '/tabs/settings/desktop',
@@ -163,6 +184,12 @@ const TabsSettingsDiagnosticsRoute = TabsSettingsDiagnosticsRouteImport.update({
   path: '/tabs/settings/diagnostics',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsDictionariesRoute =
+  TabsSettingsDictionariesRouteImport.update({
+    id: '/tabs/settings/dictionaries',
+    path: '/tabs/settings/dictionaries',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const TabsSettingsExportRoute = TabsSettingsExportRouteImport.update({
   id: '/tabs/settings/export',
   path: '/tabs/settings/export',
@@ -202,6 +229,11 @@ const TabsSettingsReaderRoute = TabsSettingsReaderRouteImport.update({
 const TabsSettingsRsvpRoute = TabsSettingsRsvpRouteImport.update({
   id: '/tabs/settings/rsvp',
   path: '/tabs/settings/rsvp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TabsSettingsSearchRoute = TabsSettingsSearchRouteImport.update({
+  id: '/tabs/settings/search',
+  path: '/tabs/settings/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TabsSettingsSocialRoute = TabsSettingsSocialRouteImport.update({
@@ -344,12 +376,16 @@ export interface FileRoutesByFullPath {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -358,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -398,12 +435,16 @@ export interface FileRoutesByTo {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -412,6 +453,7 @@ export interface FileRoutesByTo {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -453,12 +495,16 @@ export interface FileRoutesById {
   '/tabs/explore/wishlist': typeof TabsExploreWishlistRoute
   '/tabs/library/all-series': typeof TabsLibraryAllSeriesRoute
   '/tabs/library/import': typeof TabsLibraryImportRoute
+  '/tabs/library/search': typeof TabsLibrarySearchRoute
   '/tabs/library/stats': typeof TabsLibraryStatsRoute
   '/tabs/library/storage': typeof TabsLibraryStorageRoute
   '/tabs/reader/$id': typeof TabsReaderIdRoute
+  '/tabs/settings/ambient-sound': typeof TabsSettingsAmbientSoundRoute
+  '/tabs/settings/appearance': typeof TabsSettingsAppearanceRoute
   '/tabs/settings/desktop': typeof TabsSettingsDesktopRoute
   '/tabs/settings/device': typeof TabsSettingsDeviceRoute
   '/tabs/settings/diagnostics': typeof TabsSettingsDiagnosticsRoute
+  '/tabs/settings/dictionaries': typeof TabsSettingsDictionariesRoute
   '/tabs/settings/export': typeof TabsSettingsExportRoute
   '/tabs/settings/general': typeof TabsSettingsGeneralRoute
   '/tabs/settings/goals': typeof TabsSettingsGoalsRoute
@@ -467,6 +513,7 @@ export interface FileRoutesById {
   '/tabs/settings/read-aloud': typeof TabsSettingsReadAloudRoute
   '/tabs/settings/reader': typeof TabsSettingsReaderRoute
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
+  '/tabs/settings/search': typeof TabsSettingsSearchRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
   '/tabs/settings/storage': typeof TabsSettingsStorageRoute
@@ -509,12 +556,16 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -523,6 +574,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -563,12 +615,16 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -577,6 +633,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -617,12 +674,16 @@ export interface FileRouteTypes {
     | '/tabs/explore/wishlist'
     | '/tabs/library/all-series'
     | '/tabs/library/import'
+    | '/tabs/library/search'
     | '/tabs/library/stats'
     | '/tabs/library/storage'
     | '/tabs/reader/$id'
+    | '/tabs/settings/ambient-sound'
+    | '/tabs/settings/appearance'
     | '/tabs/settings/desktop'
     | '/tabs/settings/device'
     | '/tabs/settings/diagnostics'
+    | '/tabs/settings/dictionaries'
     | '/tabs/settings/export'
     | '/tabs/settings/general'
     | '/tabs/settings/goals'
@@ -631,6 +692,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/read-aloud'
     | '/tabs/settings/reader'
     | '/tabs/settings/rsvp'
+    | '/tabs/settings/search'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
     | '/tabs/settings/storage'
@@ -672,12 +734,16 @@ export interface RootRouteChildren {
   TabsExploreWishlistRoute: typeof TabsExploreWishlistRoute
   TabsLibraryAllSeriesRoute: typeof TabsLibraryAllSeriesRoute
   TabsLibraryImportRoute: typeof TabsLibraryImportRoute
+  TabsLibrarySearchRoute: typeof TabsLibrarySearchRoute
   TabsLibraryStatsRoute: typeof TabsLibraryStatsRoute
   TabsLibraryStorageRoute: typeof TabsLibraryStorageRoute
   TabsReaderIdRoute: typeof TabsReaderIdRoute
+  TabsSettingsAmbientSoundRoute: typeof TabsSettingsAmbientSoundRoute
+  TabsSettingsAppearanceRoute: typeof TabsSettingsAppearanceRoute
   TabsSettingsDesktopRoute: typeof TabsSettingsDesktopRoute
   TabsSettingsDeviceRoute: typeof TabsSettingsDeviceRoute
   TabsSettingsDiagnosticsRoute: typeof TabsSettingsDiagnosticsRoute
+  TabsSettingsDictionariesRoute: typeof TabsSettingsDictionariesRoute
   TabsSettingsExportRoute: typeof TabsSettingsExportRoute
   TabsSettingsGeneralRoute: typeof TabsSettingsGeneralRoute
   TabsSettingsGoalsRoute: typeof TabsSettingsGoalsRoute
@@ -686,6 +752,7 @@ export interface RootRouteChildren {
   TabsSettingsReadAloudRoute: typeof TabsSettingsReadAloudRoute
   TabsSettingsReaderRoute: typeof TabsSettingsReaderRoute
   TabsSettingsRsvpRoute: typeof TabsSettingsRsvpRoute
+  TabsSettingsSearchRoute: typeof TabsSettingsSearchRoute
   TabsSettingsSocialRoute: typeof TabsSettingsSocialRoute
   TabsSettingsSpeedRoute: typeof TabsSettingsSpeedRoute
   TabsSettingsStorageRoute: typeof TabsSettingsStorageRoute
@@ -808,6 +875,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsLibraryImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/library/search': {
+      id: '/tabs/library/search'
+      path: '/tabs/library/search'
+      fullPath: '/tabs/library/search'
+      preLoaderRoute: typeof TabsLibrarySearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/library/stats': {
       id: '/tabs/library/stats'
       path: '/tabs/library/stats'
@@ -836,6 +910,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsSettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/settings/ambient-sound': {
+      id: '/tabs/settings/ambient-sound'
+      path: '/tabs/settings/ambient-sound'
+      fullPath: '/tabs/settings/ambient-sound'
+      preLoaderRoute: typeof TabsSettingsAmbientSoundRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/appearance': {
+      id: '/tabs/settings/appearance'
+      path: '/tabs/settings/appearance'
+      fullPath: '/tabs/settings/appearance'
+      preLoaderRoute: typeof TabsSettingsAppearanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/settings/desktop': {
       id: '/tabs/settings/desktop'
       path: '/tabs/settings/desktop'
@@ -855,6 +943,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/settings/diagnostics'
       fullPath: '/tabs/settings/diagnostics'
       preLoaderRoute: typeof TabsSettingsDiagnosticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/dictionaries': {
+      id: '/tabs/settings/dictionaries'
+      path: '/tabs/settings/dictionaries'
+      fullPath: '/tabs/settings/dictionaries'
+      preLoaderRoute: typeof TabsSettingsDictionariesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/settings/export': {
@@ -911,6 +1006,13 @@ declare module '@tanstack/react-router' {
       path: '/tabs/settings/rsvp'
       fullPath: '/tabs/settings/rsvp'
       preLoaderRoute: typeof TabsSettingsRsvpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tabs/settings/search': {
+      id: '/tabs/settings/search'
+      path: '/tabs/settings/search'
+      fullPath: '/tabs/settings/search'
+      preLoaderRoute: typeof TabsSettingsSearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tabs/settings/social': {
@@ -1096,12 +1198,16 @@ const rootRouteChildren: RootRouteChildren = {
   TabsExploreWishlistRoute: TabsExploreWishlistRoute,
   TabsLibraryAllSeriesRoute: TabsLibraryAllSeriesRoute,
   TabsLibraryImportRoute: TabsLibraryImportRoute,
+  TabsLibrarySearchRoute: TabsLibrarySearchRoute,
   TabsLibraryStatsRoute: TabsLibraryStatsRoute,
   TabsLibraryStorageRoute: TabsLibraryStorageRoute,
   TabsReaderIdRoute: TabsReaderIdRoute,
+  TabsSettingsAmbientSoundRoute: TabsSettingsAmbientSoundRoute,
+  TabsSettingsAppearanceRoute: TabsSettingsAppearanceRoute,
   TabsSettingsDesktopRoute: TabsSettingsDesktopRoute,
   TabsSettingsDeviceRoute: TabsSettingsDeviceRoute,
   TabsSettingsDiagnosticsRoute: TabsSettingsDiagnosticsRoute,
+  TabsSettingsDictionariesRoute: TabsSettingsDictionariesRoute,
   TabsSettingsExportRoute: TabsSettingsExportRoute,
   TabsSettingsGeneralRoute: TabsSettingsGeneralRoute,
   TabsSettingsGoalsRoute: TabsSettingsGoalsRoute,
@@ -1110,6 +1216,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsSettingsReadAloudRoute: TabsSettingsReadAloudRoute,
   TabsSettingsReaderRoute: TabsSettingsReaderRoute,
   TabsSettingsRsvpRoute: TabsSettingsRsvpRoute,
+  TabsSettingsSearchRoute: TabsSettingsSearchRoute,
   TabsSettingsSocialRoute: TabsSettingsSocialRoute,
   TabsSettingsSpeedRoute: TabsSettingsSpeedRoute,
   TabsSettingsStorageRoute: TabsSettingsStorageRoute,

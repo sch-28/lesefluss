@@ -121,6 +121,12 @@ export function rotatedRenderer(renderer: PageRenderer, rotation: PageRotation):
 			drawArea: (index: number, scale: number, area: PageRect, signal: AbortSignal) =>
 				drawAreaRotated(renderer, rotation, index, scale, area, signal),
 		}),
+		...(renderer.cropOf && {
+			cropOf: (index: number) => {
+				const crop = renderer.cropOf?.(index);
+				return crop ? rotatedRect(crop, rotation) : null;
+			},
+		}),
 		...(renderer.links && {
 			links: async (index: number) =>
 				(await renderer.links?.(index))?.map((link) => ({

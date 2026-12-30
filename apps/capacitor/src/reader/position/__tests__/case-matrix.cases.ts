@@ -125,6 +125,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I2p: [{ test: SCROLL_INPUT, title: "I2p:" }, input("I2p:")],
 	I2q: { test: "src/reader/layouts/__tests__/scroll-speed.test.ts", title: "I2q:" },
 	I5b: here("I5b", CONTROLLER),
+	I26: "here",
+	I27: "here",
 	I5c: [{ test: WORD_AT_POINT, title: "I5c:" }, input("I5c:")],
 	L11h: [here("L11h", WRITER), { test: SAVE_WRITER, title: "L11h:" }, session("L11h:")],
 	L5c: session("L5c:"),
@@ -281,6 +283,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N24w: { test: UNMADE, title: "N24w:" },
 	N24c: { test: UNMADE, title: "N24c:" },
 	C11: { test: SAMPLE_ANCHOR, title: "C11:" },
+	C12: { test: "src/reader/pages/__tests__/use-page-pointers.test.tsx", title: "C12:" },
+	C12b: { test: STRIP_VIEW, title: "C12b:" },
+	C12c: { test: "src/reader/__tests__/reader-pdf-pages.test.tsx", title: "C12c:" },
 	N24: [
 		{ test: UNMADE, title: "N24:" },
 		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N24:" },
@@ -624,7 +629,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C9k: in the paged view 40 rapid taps" },
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",
-			title: "a page book in the strip finishes on its last page, a one-page book on open",
+			title:
+				"a page book in the strip finishes on its last page; a one-page book only by Mark as finished",
 		},
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",

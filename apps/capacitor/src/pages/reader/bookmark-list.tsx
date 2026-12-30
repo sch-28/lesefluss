@@ -43,7 +43,7 @@ const BookmarkList: React.FC<BookmarkListProps> = ({
 			<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
 				{hasMouse
 					? "No bookmarks yet. Press B or click the ribbon to mark this page."
-					: "No bookmarks yet. Tap the ribbon to mark this page."}
+					: "No bookmarks yet. Bookmark a page from the reader's header or its menu."}
 			</p>
 		);
 	}

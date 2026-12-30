@@ -1,6 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import type { Book } from "@/services/db/schema";
-import { hasWords } from "@/services/page-books";
+import { hasWords, isPageBook } from "@/services/page-books";
 import { setReaderView } from "@/services/reader-view";
 import { OPEN_FAILED_WHY, type PagesOpenError } from "../pages/page-errors";
 import { OpeningSpinner } from "./opening-spinner";
@@ -26,7 +26,7 @@ export function PagesStatus({ book, reason }: { book: Book; reason: PagesOpenErr
 	const readAsText = useReadAsText(book);
 	return (
 		<>
-			<LoadingHeader book={book} />
+			<LoadingHeader book={book} isPdfPages={!isPageBook(book)} />
 			<div
 				className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
 				data-testid="pages-status"

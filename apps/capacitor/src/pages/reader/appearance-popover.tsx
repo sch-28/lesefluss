@@ -1,13 +1,20 @@
-import { SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { SETTING_CONSTRAINTS, type ThemeSide } from "@lesefluss/core";
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@lesefluss/ui/popover";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Stepper } from "@lesefluss/ui/stepper";
-import { Switch } from "@lesefluss/ui/switch";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@lesefluss/ui/utils";
+import { useNavigate } from "@tanstack/react-router";
+import { Check, ChevronLeft, ChevronRight, Palette } from "lucide-react";
 import type React from "react";
-import { useId, useState } from "react";
-import { ThemeCards } from "../../components/appearance-pickers";
+import { useState } from "react";
+import {
+	COMPACT_LABEL,
+	ModeSwitch,
+	ThemeCards,
+	themeCardActionClass,
+} from "../../components/appearance-pickers";
+import { AddFontButton, AddFontLabel, RemoveFontButton } from "../../components/custom-fonts";
 import {
 	ColumnsControl,
 	layoutSummary,
@@ -17,12 +24,13 @@ import {
 import { PAGINATION_STYLE_OPTIONS } from "../../components/rsvp-pickers";
 import { useTheme } from "../../contexts/theme-context";
 import {
-	FONT_FAMILIES,
 	type SpacingPreset,
 	spacingPresetOf,
 	useAppearanceSettings,
 } from "../../hooks/use-appearance-settings";
 import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
+import { isCustomFontId } from "../../theme/custom-fonts";
+import { themesFor } from "../../theme/registry";
 import { BrightnessControl, BrightnessSummary } from "./brightness-control";
 import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 
@@ -49,10 +57,14 @@ interface Props {
 	/** A page book's own options: the last row then opens them, and Settings moves in there. */
 	pageOptions?: React.ReactNode;
 	/** Page view's colours, contrast and brightness: a row in More page options opens them. */
-	pageLook?: { label: string; summary: string; rows: React.ReactNode } | null;
+	pageLook?: PageEntry | null;
+	/** Pairing options that would push More page options past five rows: a row there opens them. */
+	pageOrder?: PageEntry | null;
 	/** The reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
 	hasLayoutView?: boolean;
 }
+
+type PageEntry = { label: string; summary: string; rows: React.ReactNode };
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
 
@@ -70,21 +82,38 @@ const AppearancePopover: React.FC<Props> = ({
 	viewRow = null,
 	pageOptions = null,
 	pageLook = null,
+	pageOrder = null,
 	hasLayoutView = false,
 }) => {
-	const [subView, setSubView] = useState<"font" | "page" | "look" | "brightness" | "layout" | null>(
-		null,
-	);
+	const [subView, setSubView] = useState<
+		"font" | "page" | "look" | "order" | "brightness" | "layout" | null
+	>(null);
 	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { theme, storedTheme, themeMode, setTheme, setThemeMode } = useTheme();
-	const systemSwitchId = useId();
+	const {
+		selectedTheme,
+		activeSide,
+		setTheme,
+		appearanceMode,
+		setAppearanceMode,
+		customThemes,
+		systemThemes,
+	} = useTheme();
+	const customsFor = (side: ThemeSide) =>
+		[...systemThemes, ...customThemes].filter((t) => t.mode === side);
+	const navigate = useNavigate();
+	const openAppearanceSettings = () => {
+		handleOpenChange(false);
+		navigate({ to: "/tabs/settings/appearance" });
+	};
 	const {
 		fontSize,
 		fontFamily,
+		font,
+		fontChoices,
 		lineSpacing,
 		letterSpacing,
 		wordSpacing,
@@ -111,7 +140,6 @@ const AppearancePopover: React.FC<Props> = ({
 			disabled={isEinkMode}
 		/>
 	);
-	const font = FONT_FAMILIES.find((f) => f.value === fontFamily) ?? FONT_FAMILIES[0];
 	const spacingPreset = spacingPresetOf({
 		line: lineSpacing,
 		letter: letterSpacing,
@@ -170,6 +198,13 @@ const AppearancePopover: React.FC<Props> = ({
 						</div>
 						<BrightnessControl labelClassName="text-sm" />
 					</div>
+				) : subView === "order" && pageOrder ? (
+					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-page-order">
+						<div className="-ml-2">
+							<SubViewTitle title={pageOrder.label} onBack={() => setSubView("page")} />
+						</div>
+						{pageOrder.rows}
+					</div>
 				) : subView === "look" && pageLook ? (
 					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-page-look">
 						<div className="-ml-2">
@@ -182,40 +217,44 @@ const AppearancePopover: React.FC<Props> = ({
 						<div className="-ml-2">
 							<SubViewTitle title="More page options" onBack={() => setSubView(null)} />
 						</div>
+						{pageOrder && (
+							<EntryRow entry={pageOrder} row="page-order" onClick={() => setSubView("order")} />
+						)}
 						{pageOptions}
 						{pageLook && (
-							<button
-								type="button"
-								onClick={() => setSubView("look")}
-								data-appearance-row="page-look"
-								className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
-							>
-								<span className="flex-1">{pageLook.label}</span>
-								<span className="truncate text-muted-foreground">{pageLook.summary}</span>
-								<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-							</button>
+							<EntryRow entry={pageLook} row="page-look" onClick={() => setSubView("look")} />
 						)}
 						<MoreRow label="Reader settings" onClick={onOpenAllSettings} />
 					</div>
 				) : subView === "font" ? (
 					<div className="flex flex-col gap-1 p-2" data-testid="appearance-fonts">
 						<SubViewTitle title="Font" onBack={() => setPickingFont(false)} />
-						{FONT_FAMILIES.map((f) => (
-							<button
-								key={f.value}
-								type="button"
-								aria-pressed={f.value === fontFamily}
-								aria-label={f.name}
-								onClick={() => {
-									setFontFamily(f.value);
-									setPickingFont(false);
-								}}
-								className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 text-left text-base hover:bg-muted"
-							>
-								<span style={{ fontFamily: f.stack }}>{f.label}</span>
-								{f.value === fontFamily && <Check className="size-4 text-primary" />}
-							</button>
+						{fontChoices.map((f) => (
+							<div key={f.value} className="flex items-center gap-1">
+								<button
+									type="button"
+									aria-pressed={f.value === fontFamily}
+									aria-label={f.name}
+									onClick={() => {
+										setFontFamily(f.value);
+										setPickingFont(false);
+									}}
+									className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-3 text-left text-base hover:bg-muted"
+								>
+									<span className="min-w-0 break-words" style={{ fontFamily: f.stack }}>
+										{f.label}
+									</span>
+									{f.value === fontFamily && <Check className="size-4 shrink-0 text-primary" />}
+								</button>
+								{isCustomFontId(f.value) && <RemoveFontButton font={f} className="shrink-0" />}
+							</div>
 						))}
+						<AddFontButton
+							onAdded={() => setPickingFont(false)}
+							className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-base text-foreground hover:bg-muted"
+						>
+							<AddFontLabel />
+						</AddFontButton>
 					</div>
 				) : (
 					<div className="flex flex-col gap-4 px-4 pt-3" data-testid="appearance-rows">
@@ -223,32 +262,44 @@ const AppearancePopover: React.FC<Props> = ({
 							<span className={GROUP_LABEL}>
 								Theme · {isEinkMode ? "set by E-ink display" : "applies to the whole app"}
 							</span>
+							<ModeSwitch
+								value={appearanceMode}
+								onChange={setAppearanceMode}
+								disabled={isEinkMode}
+							/>
 							<ThemeCards
-								value={themeMode === "system" ? theme : storedTheme}
+								themes={themesFor(activeSide)}
+								customs={customsFor(activeSide)}
+								value={selectedTheme}
 								onChange={setTheme}
 								disabled={isEinkMode}
 								compact
-							/>
-							{!isEinkMode && (
-								<label
-									htmlFor={systemSwitchId}
-									className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"
-									data-testid="appearance-theme-system"
-								>
-									<span className="flex min-w-0 flex-col">
-										<span>System</span>
-										<span className="text-muted-foreground text-xs">
-											Dark or light, as the device is set
+								minCells={Math.max(
+									...(["light", "dark"] as const).map(
+										(side) => themesFor(side).length + customsFor(side).length + 1,
+									),
+								)}
+								trailing={
+									<button
+										type="button"
+										onClick={openAppearanceSettings}
+										className={themeCardActionClass(true)}
+										data-testid="appearance-more-themes"
+									>
+										<span className="flex size-8 items-center justify-center">
+											<Palette className="size-5 text-muted-foreground" />
 										</span>
-									</span>
-									<Switch
-										id={systemSwitchId}
-										checked={themeMode === "system"}
-										onCheckedChange={(on) => setThemeMode(on ? "system" : "manual")}
-										aria-label="System theme"
-									/>
-								</label>
-							)}
+										<span
+											className={cn(
+												"max-w-full text-balance text-center font-medium text-foreground",
+												COMPACT_LABEL,
+											)}
+										>
+											More themes
+										</span>
+									</button>
+								}
+							/>
 						</div>
 						{IS_READER_WINDOW_SUPPORTED && !isEinkMode && (
 							<button
@@ -274,7 +325,10 @@ const AppearancePopover: React.FC<Props> = ({
 											aria-label={`Font: ${font.name}`}
 											className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border border-border pr-1 pl-3 text-left hover:bg-muted"
 										>
-											<span className="truncate text-base" style={{ fontFamily: font.stack }}>
+											<span
+												className="min-w-0 break-words text-base"
+												style={{ fontFamily: font.stack }}
+											>
 												{font.label}
 											</span>
 											<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -345,6 +399,21 @@ function SubViewTitle({ title, onBack }: { title: string; onBack: () => void }) 
 			</IconButton>
 			<span className="font-semibold text-sm">{title}</span>
 		</div>
+	);
+}
+
+function EntryRow({ entry, row, onClick }: { entry: PageEntry; row: string; onClick: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			data-appearance-row={row}
+			className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+		>
+			<span className="flex-1">{entry.label}</span>
+			<span className="truncate text-muted-foreground">{entry.summary}</span>
+			<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+		</button>
 	);
 }
 

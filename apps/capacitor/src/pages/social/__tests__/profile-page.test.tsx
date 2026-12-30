@@ -147,6 +147,44 @@ describe("ProfilePage stats tab", () => {
 		expect(view.text()).toContain("books");
 	});
 
+	it("shows a friend only the selected stats, preferring them over the full set", async () => {
+		state.view = profileWith({
+			sections: {
+				stats: {
+					booksFinishedThisYear: 9,
+					wordsRead: 1,
+					readingTimeMs: null,
+					readingSpeedWpm: 300,
+					currentStreakDays: 5,
+					longestStreakDays: 8,
+				},
+				selectedStats: { period: "all", booksFinished: 40 },
+			},
+		});
+		view = await show("stats");
+		expect(view.text()).toContain("Books finished");
+		expect(view.text()).toContain("40");
+		expect(view.text()).not.toContain("Day streak");
+		expect(view.text()).not.toContain("300");
+	});
+
+	it("falls back to the full stats from an older server", async () => {
+		state.view = profileWith({
+			sections: {
+				stats: {
+					booksFinishedThisYear: 9,
+					wordsRead: 1200,
+					readingTimeMs: null,
+					readingSpeedWpm: null,
+					currentStreakDays: null,
+					longestStreakDays: null,
+				},
+			},
+		});
+		view = await show("stats");
+		expect(view.text()).toContain("Finished this year");
+	});
+
 	it("says so when the owner hides stats and milestones", async () => {
 		state.view = profileWith();
 		view = await show("stats");

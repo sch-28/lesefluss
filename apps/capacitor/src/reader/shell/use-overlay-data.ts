@@ -57,6 +57,7 @@ export function useOverlayData(
 					word: g.startWord,
 					color: g.color,
 					initial: (g.label.trim()[0] ?? "?").toUpperCase(),
+					image: g.image,
 				})),
 		[glossaryRanges],
 	);

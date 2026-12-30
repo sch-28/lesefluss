@@ -1,5 +1,5 @@
 import { act, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, type Rendered, render } from "../../test/render";
 import { FACETS, type LibraryFilter } from "./filter-model";
 import type { FacetOptions } from "./filter-picker";
@@ -13,7 +13,15 @@ const options = {
 
 let state: { text: string; filter: LibraryFilter };
 
-function Harness({ initial = {} }: { initial?: LibraryFilter }) {
+function Harness({
+	initial = {},
+	onSearchEverywhere,
+	onEscape,
+}: {
+	initial?: LibraryFilter;
+	onSearchEverywhere?: (query: string) => void;
+	onEscape?: () => void;
+}) {
 	const [text, setText] = useState("");
 	const [filter, setFilter] = useState<LibraryFilter>(initial);
 	state = { text, filter };
@@ -24,6 +32,8 @@ function Harness({ initial = {} }: { initial?: LibraryFilter }) {
 			filter={filter}
 			onFilterChange={setFilter}
 			options={options}
+			onSearchEverywhere={onSearchEverywhere}
+			onEscape={onEscape}
 		/>
 	);
 }
@@ -99,5 +109,38 @@ describe("SearchAutocomplete", () => {
 		type("tag:nope ");
 		expect(state.filter).toEqual({});
 		expect(state.text).toBe("tag:nope ");
+	});
+
+	it("LESE-9.1: offers Search everywhere first for typed text, and the shelf still filters on it", async () => {
+		const everywhere = vi.fn();
+		view = await render(<Harness onSearchEverywhere={everywhere} />);
+		expect(view.container.querySelector('[role="option"]')).toBeNull();
+		type("tag:fan");
+		const rows = [...view.container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+		expect(rows[0]?.textContent).toBe("Search everywhere for “tag:fan”");
+		expect(rows[1]?.textContent).toContain("fantasy");
+		type("dune");
+		expect(state.text).toBe("dune");
+		press("ArrowDown");
+		press("Enter");
+		expect(everywhere).toHaveBeenCalledWith("dune");
+		expect(state.filter).toEqual({});
+	});
+
+	it("LESE-9.1: Enter without picking a row keeps committing to the shelf filter", async () => {
+		const everywhere = vi.fn();
+		view = await render(<Harness onSearchEverywhere={everywhere} />);
+		type("status:finished");
+		press("Enter");
+		expect(everywhere).not.toHaveBeenCalled();
+		expect(state.filter).toEqual({ status: { in: ["finished"], out: [] } });
+	});
+
+	it("LESE-9.1: Esc with only the Search everywhere row still closes the search box at once", async () => {
+		const closeSearch = vi.fn();
+		view = await render(<Harness onSearchEverywhere={vi.fn()} onEscape={closeSearch} />);
+		type("dune");
+		press("Escape");
+		expect(closeSearch).toHaveBeenCalledOnce();
 	});
 });

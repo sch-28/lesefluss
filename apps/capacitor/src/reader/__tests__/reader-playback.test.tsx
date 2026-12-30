@@ -26,12 +26,14 @@ const db = vi.hoisted(() => ({
 	getHighlights: vi.fn(async () => []),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: false,
 	fontSize: 18,
@@ -73,7 +75,7 @@ const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null, rende
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({
@@ -229,6 +231,7 @@ const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
 const { dispatchCommandKey } = await import("@/commands/dispatcher");
+const { ambience } = await import("@/services/ambience/ambience");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -330,6 +333,28 @@ describe("RSVP on the reader", () => {
 		await click(view.getButton("Switch to standard reader"));
 		await settle(view);
 		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+	});
+
+	it("opened at a search result with the default mode RSVP, it browses there and saves nothing", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			defaultReaderMode: "rsvp",
+		});
+		view = await settle(await render(<ReaderShell id={bookId} at={2} />));
+		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.kept().word).toBe(2);
+		expect(controller()?.browseAnchor()?.word).toBe(5);
+		expect(savedWords()).toEqual([]);
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("opened at a library text hit, it marks the query's words there and saves nothing (LESE-413.9)", async () => {
+		view = await settle(await render(<ReaderShell id={bookId} at={4} query="CHAPTER" />));
+		expect(view.text()).toContain("Hit 2 of 2");
+		expect(controller()?.kept().word).toBe(4);
+		expect(savedWords()).toEqual([]);
+		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
 	it("opens in RSVP from ?mode=rsvp with the default mode standard", async () => {
@@ -487,7 +512,7 @@ describe("RSVP on the reader", () => {
 		await during(view, () => rsvpView.report?.(7, false));
 		const bookmark = allCommands().find((c) => c.id === "reader.bookmark");
 		await during(view, () => bookmark?.run());
-		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledWith(bookId, 7, 7);
+		expect(db.addBookmark).toHaveBeenCalledWith({ bookId, word: 7 });
 	});
 
 	it("Look up on the word shown opens the dictionary in the book's language", async () => {
@@ -636,6 +661,30 @@ describe("read aloud on the reader", () => {
 		expect(view.queryButton("Pause listening"), "and plays again").not.toBeNull();
 	});
 
+	it("ambient sound is silent under Listen, playing or paused, and under a session pause (LESE-431)", async () => {
+		const held: string[] = [];
+		const block = vi.spyOn(ambience, "block").mockImplementation((reason) => {
+			held.push(reason);
+			return () => void held.splice(held.indexOf(reason), 1);
+		});
+		try {
+			view = await openReady();
+			expect(held).toEqual([]);
+			await click(view.getButton("Listen"));
+			expect(held).toEqual(["voice"]);
+			await click(view.getButton("Pause listening"));
+			expect(held).toEqual(["voice"]);
+			await click(view.getButton("Stop listening"));
+			expect(held).toEqual([]);
+			await during(view, () => pressKey("p"));
+			expect(held).toEqual(["session-paused"]);
+			await during(view, () => pressKey("p"));
+			expect(held).toEqual([]);
+		} finally {
+			block.mockRestore();
+		}
+	});
+
 	it("a two-finger tap resumes no voice the user paused before it (LESE-302.2)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
@@ -774,10 +823,18 @@ describe("read aloud on the reader", () => {
 	it("the header's Listen only opens and closes read-aloud; pausing is the controls' (LESE-275)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
-		expect(view.container.querySelectorAll("[aria-label='Stop listening']")).toHaveLength(1);
+		const stops = () => [
+			...(view?.container.querySelectorAll<HTMLButtonElement>("[aria-label='Stop listening']") ??
+				[]),
+		];
+		expect(stops(), "the header's and the controls'").toHaveLength(2);
 		await click(view.getButton("Pause listening"));
-		await click(view.getButton("Stop listening"));
+		await click(stops()[0]);
 		expect(controller()?.playback()).toBeNull();
+		await click(view.getButton("Listen"));
+		await click(stops()[1]);
+		expect(controller()?.playback()).toBeNull();
+		expect(view.container.querySelector(".read-aloud-controls")).toBeNull();
 		expect(view.getButton("Listen")).toBeTruthy();
 	});
 

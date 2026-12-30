@@ -49,6 +49,8 @@ export type PageRenderer = {
 		area: PageRect,
 		signal: AbortSignal,
 	): Promise<DrawnArea | null>;
+	/** The part of the whole page `size` shows, as its fractions, where a border was trimmed; links and text lines stay on the whole page. */
+	cropOf?(index: number): PageRect | null;
 	/** The page's text lines (top first) and links; each absent where pages carry none. */
 	textLines?(index: number): Promise<PageLine[]>;
 	links?(index: number): Promise<PageLink[]>;

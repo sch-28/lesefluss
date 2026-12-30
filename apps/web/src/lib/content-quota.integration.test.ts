@@ -155,6 +155,7 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 			rejectedContentBytes: { [id]: 101 },
 			usedBytes: 900,
 			quotaBytes: QUOTA,
+			yieldingBytes: 0,
 		});
 		expect((await row(owner, stored))?.wordPosition).toBe(42);
 		const refused = await row(owner, id);

@@ -59,6 +59,32 @@ export async function probeBookMetadata(
 			return { title, author, coverImage: null, format };
 		}
 
+		if (format === "fb2") {
+			const { probeFb2 } = await import("./parsers/fb2");
+			const { title, author, coverImage } = await probeFb2(
+				input.bytes,
+				input.fileName,
+				options.domParser?.(),
+			);
+			return { title, author, coverImage, format };
+		}
+
+		if (format === "docx") {
+			const { probeDocx } = await import("./parsers/docx");
+			const { title, author, coverImage } = await probeDocx(
+				input.bytes,
+				input.fileName,
+				options.domParser?.(),
+			);
+			return { title, author, coverImage, format };
+		}
+
+		if (format === "mobi") {
+			const { probeMobi } = await import("./parsers/mobi/parser");
+			const { title, author, coverImage } = await probeMobi(input.bytes, input.fileName);
+			return { title, author, coverImage, format };
+		}
+
 		if (format === "html") {
 			const { probeHtml } = await import("./parsers/html");
 			const { title } = probeHtml(input.bytes, options.domParser);

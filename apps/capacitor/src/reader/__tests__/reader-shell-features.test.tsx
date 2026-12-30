@@ -13,6 +13,9 @@ import { block, markupOf } from "../dom/__tests__/fixture";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	markBookFinished: vi.fn(async () => true),
+	markBookNotFinished: vi.fn(async () => {}),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
 	loadBookWordIndex: vi.fn(),
@@ -27,6 +30,8 @@ const db = vi.hoisted(() => ({
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: true,
 	fontSize: 18,
@@ -54,10 +59,13 @@ vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 	};
 });
 vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => readerWidth.px }));
-vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
+vi.mock("@/contexts/sync-context-value", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useSyncContext: () => ({ isLoggedIn: false }),
+}));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({
@@ -137,6 +145,7 @@ beforeEach(() => {
 	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
 	db.getBookmarksByBook.mockResolvedValue([]);
+	db.getHighlightsByBook.mockResolvedValue([]);
 });
 
 let view: Rendered | undefined;
@@ -185,12 +194,11 @@ const hitStatus = (r: Rendered) =>
 describe("the reader's features", () => {
 	it("shows search, contents, appearance, bookmark and the progress bar once the book is ready", async () => {
 		view = await openReady();
-		for (const name of ["Appearance", "Bookmark"]) expect(view.getButton(name), name).toBeTruthy();
+		for (const name of ["Appearance", "Bookmark", "Search in book", "Contents and annotations"])
+			expect(view.getButton(name).disabled, name).toBe(false);
 		expect(
 			view.container.querySelector("[role=slider][aria-label='Reading progress']"),
 		).not.toBeNull();
-		for (const name of ["Search in book", "Contents and annotations"])
-			expect(await menuItem(view, name), name).toBeTruthy();
 	});
 
 	it("shows the time left after the percent and the chapter's below it", async () => {
@@ -223,9 +231,9 @@ describe("the reader's features", () => {
 		inHeader.includes(name) || inMenu.includes(name === "Bookmark" ? "Bookmark here" : name);
 
 	it.each([
-		[390, 32, ["Appearance", "More actions"]],
-		[360, 16, ["Appearance", "Switch to RSVP reader", "More actions"]],
-	])("at %ipx with %ipx text keeps the title and every action, the rest in ⋯ (LESE-236)", async (px, remPx, header) => {
+		[390, 32, ["Switch to RSVP reader", "Appearance", "More actions"]],
+		[360, 16, ["Contents and annotations", "Switch to RSVP reader", "Appearance", "More actions"]],
+	])("at %ipx with %ipx text names the book and keeps every action, the rest in ⋯ (LESE-236)", async (px, remPx, header) => {
 		readerWidth.px = px;
 		document.documentElement.style.fontSize = `${remPx}px`;
 		try {
@@ -376,7 +384,9 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		const results = [...document.querySelectorAll("li button")] as HTMLButtonElement[];
+		const results = [
+			...document.querySelectorAll("[data-testid=search-result]"),
+		] as HTMLButtonElement[];
 		expect(results).toHaveLength(4);
 		await click(results[1]);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
@@ -397,12 +407,100 @@ describe("the reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("Next and Previous hit add no Earlier step; a jump from the list still does (LESE-416.1, D3)", async () => {
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[0],
+		);
+		await click(view.getButton("Next hit"));
+		await click(view.getButton("Next hit"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view)).toContain("Hit 3 of 4");
+		expect(view.container.querySelector("[data-testid=browse-step-back]")).toBeNull();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.container.querySelector("[data-testid=browse-step-back]")).not.toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("after a jump and Back to the saved place, names the hit at or after it and steps on from there (LESE-414.3)", async () => {
+		db.getBook.mockResolvedValue({ ...(await db.getBook()), wordPosition: 20 });
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[0],
+		);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view)).toContain("Hit 1 of 4");
+		await click(view.getButton(/^Back to .*the saved place$/));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(hitStatus(view), "the needles sit at words 5, 17, 29, 41; the place at 20").toContain(
+			"Hit 3 of 4",
+		);
+		await click(view.getButton("Next hit"));
+		expect(hitStatus(view), "Next shows the hit just past the place first").toContain("Hit 3 of 4");
+		await click(view.getButton("Previous hit"));
+		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("Mark as finished while browsing at the end saves the end as the place and ends the browse (LESE-414.1)", async () => {
+		view = await openReady();
+		await click(view.getButton("Contents and annotations"));
+		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
+		if (!field) throw new Error("no percent field");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "100");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => {
+			field.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		});
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		await click(view.getButton("Mark as finished"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() =>
+			expect(
+				db.writeReaderPosition.mock.calls.length + db.updateBook.mock.calls.length,
+				"the browsed end is saved as the place",
+			).toBeGreaterThan(0),
+		);
+		const write = db.writeReaderPosition.mock.calls.at(-1) as unknown as
+			| [string, { wordPosition: number }]
+			| undefined;
+		expect(write?.[1].wordPosition, "75% would be word 36; the end is past it").toBeGreaterThan(36);
+		expect(view.queryButton("Read here, save this place"), "the browse ended").toBeNull();
+	});
+
 	it("closes the search hit bar on Escape", async () => {
 		view = await openReady();
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
 		await act(async () => {
 			dispatchCommandKey(new KeyboardEvent("keydown", { key: "Escape" }), allCommands());
@@ -418,7 +516,11 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
 		expect(room(), "the text ends above the toolbar").toBeNull();
 		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
@@ -498,7 +600,6 @@ describe("the reader's features", () => {
 			view = await openReady();
 			await click(await menuItem(view, "Fullscreen"));
 			expect(request).toHaveBeenCalledTimes(1);
-			expect(await menuItem(view, "Leave fullscreen")).toBeTruthy();
 			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
 			const header = () => view?.container.querySelector("[data-testid=fullscreen-header]");
 			expect(header()?.className, "the header lies over the text, out of sight").toContain(
@@ -554,7 +655,7 @@ describe("the reader's features", () => {
 		view = await openReady();
 		expect(view.container.querySelectorAll(".reader-bookmark-tick")).toHaveLength(1);
 		expect(view.text()).not.toContain("p2w6");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Bookmarks/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Marked"),
@@ -581,7 +682,7 @@ describe("the reader's features", () => {
 		] as never);
 		view = await openReady();
 		expect(view.text()).not.toContain("p2w6");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Glossary/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("p2w6"),
@@ -599,7 +700,7 @@ describe("the reader's features", () => {
 	it("goes to a typed percent from the contents sheet as a preview, the saved place kept until Read here", async () => {
 		view = await openReady();
 		expect(view.text()).not.toContain("p3w0");
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
 		if (!field) throw new Error("no percent field");
 		await act(async () => {
@@ -612,6 +713,81 @@ describe("the reader's features", () => {
 		for (let i = 0; i < 10; i++) await flush();
 		expect(view.text(), "75% of 48 words is p3w0").toContain("p3w0");
 		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("finds a note in the book search with the text hits, and opens its highlight as a preview kept until Read here", async () => {
+		db.getHighlightsByBook.mockResolvedValue([
+			{
+				id: "h1",
+				bookId,
+				startWord: 36,
+				startCharInWord: 0,
+				endWord: 37,
+				endCharInWord: 0,
+				color: "yellow",
+				text: "p3w0 p3w1",
+				note: "another needle",
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		] as never);
+		view = await openReady();
+		expect(view.text()).not.toContain("p3w0");
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		const chips = [...document.querySelectorAll("[data-slot=filter-chip]")].map(
+			(c) => c.textContent,
+		);
+		expect(chips).toEqual(["All5", "Text4", "Highlights and notes1"]);
+		await click(view.getButton(/^Highlights and notes/));
+		const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-testid=search-result]")];
+		expect(rows.map((r) => r.dataset.kind)).toEqual(["highlight"]);
+		await click(rows[0] as HTMLButtonElement);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "the highlight's word is on screen").toContain("p3w0");
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(hitStatus(view), "a highlight is no text hit").toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("LESE-412.2 ac-2: opening a highlight or note hit closes an earlier text-hit bar", async () => {
+		db.getHighlightsByBook.mockResolvedValue([
+			{
+				id: "h1",
+				bookId,
+				startWord: 36,
+				startCharInWord: 0,
+				endWord: 37,
+				endCharInWord: 0,
+				color: "yellow",
+				text: "p3w0 p3w1",
+				note: "another needle",
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		] as never);
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		const textHit = document.querySelector<HTMLButtonElement>(
+			"[data-testid=search-result][data-kind=text]",
+		);
+		await click(textHit as HTMLButtonElement);
+		expect(hitStatus(view)).toContain("Hit 1 of 4");
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click(view.getButton(/^Highlights and notes/));
+		const highlight = document.querySelector<HTMLButtonElement>(
+			"[data-testid=search-result][data-kind=highlight]",
+		);
+		await click(highlight as HTMLButtonElement);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text()).toContain("p3w0");
+		expect(hitStatus(view), "the text hits' bar is gone").toBeNull();
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
@@ -633,10 +809,14 @@ describe("the reader's features", () => {
 		await act(async () => command("reader.search")?.run());
 		await flush();
 		await search("needle");
-		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await click(
+			(
+				document.querySelectorAll("[data-testid=search-result]") as NodeListOf<HTMLButtonElement>
+			)[1],
+		);
 		await settle();
 		expect(document.activeElement, "after a search hit").toBe(viewport);
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		fromMenu();
 		await click(view.getButton(/^Bookmarks/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
@@ -645,7 +825,7 @@ describe("the reader's features", () => {
 		await click(row as HTMLButtonElement);
 		await settle();
 		expect(document.activeElement, "after a bookmark jump").toBe(viewport);
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		fromMenu();
 		await click(view.getButton(/^Glossary/));
 		const entry = [...document.querySelectorAll("button")].find((b) =>
@@ -659,7 +839,7 @@ describe("the reader's features", () => {
 
 	it("adds a glossary entry from the annotations sheet as a draft in the entry sheet", async () => {
 		view = await openReady();
-		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton("Contents and annotations"));
 		await click(view.getButton(/^Glossary/));
 		expect(
 			view.getButton("Add glossary entry").classList.contains("fixed"),

@@ -217,7 +217,10 @@ describe("the room", () => {
 			"utf8",
 		);
 		const rule = css.match(/\.reader-nav-room:has\(\.reader-status-room\) \{([^}]*)\}/)?.[1];
-		expect(rule).toContain("calc(3px + var(--safe-bottom) + var(--reader-status-h))");
+		expect(rule).toContain("--reader-status-room: var(--reader-status-h)");
+		expect(css).toMatch(
+			/\.reader-nav-room \{[^}]*--reader-status-room: 0px;[^}]*padding-bottom: calc\([^;]*var\(--reader-status-room\)/,
+		);
 		expect(css).toMatch(/\.reader-status-room \{[^}]*height: var\(--reader-status-h, 1\.25rem\)/);
 		// Only over a resting bar does the line lie over the room; in the flow it takes its own row.
 		expect(css).toMatch(/\.reader-status-room \{[^}]*position: relative/);

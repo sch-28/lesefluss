@@ -22,10 +22,9 @@ import { LanguagePicker } from "../../components/language-picker";
 import { PickerTrigger } from "../../components/picker-trigger";
 import { useSyncContext } from "../../contexts/sync-context";
 import type { BookEditValues } from "./book-edit-form";
-import { FIELD_LIMITS } from "./book-fields";
+import { FIELD_LIMITS, textareaClass } from "./book-fields";
 
-export const textareaClass =
-	"w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1.5 text-base outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
+export { textareaClass };
 
 export type EditForm = {
 	values: BookEditValues;
@@ -53,6 +52,8 @@ type Props = {
 	series?: React.ReactNode;
 	/** What the detail page's hero shows while the book has no description of its own. */
 	catalogDescription?: string | null;
+	/** Under the facts: the controls that change the cover. */
+	coverControls?: React.ReactNode;
 };
 
 /** Label beside the field on desktop, above it on a phone. */
@@ -79,6 +80,7 @@ export const BookEditFields: React.FC<Props> = ({
 	progress,
 	series,
 	catalogDescription,
+	coverControls,
 }) => {
 	const { values, set } = form;
 	// Friends see a profile only with an account; signed out the switch has no effect to show.
@@ -99,6 +101,7 @@ export const BookEditFields: React.FC<Props> = ({
 					</div>
 					<div className="flex min-w-0 flex-col justify-center gap-2">
 						<Facts format={format} facts={facts} />
+						{coverControls}
 					</div>
 				</div>
 				<BasicsFields

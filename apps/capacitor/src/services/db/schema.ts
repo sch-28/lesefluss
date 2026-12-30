@@ -11,7 +11,9 @@ import {
 	type ReadingGoalStatus,
 	type ReadingMode,
 	type SpeedWindow,
+	type TapZonePreset,
 	type ThemeMode,
+	type ThemeSide,
 	type WishlistKind,
 	type WordPosition,
 	wordPos,
@@ -69,6 +71,10 @@ export const settings = sqliteTable("settings", {
 	readerFontFamily: text("reader_font_family").notNull().default("sans"),
 	readerBold: integer("reader_bold", { mode: "boolean" }).notNull().default(false),
 	readerTextAlign: text("reader_text_align").notNull().default("left"),
+	// Null = never set; see hyphenates().
+	readerHyphenation: integer("reader_hyphenation", { mode: "boolean" }),
+	// Device-only: an added font (`custom_fonts`) shown in place of readerFontFamily while it is here.
+	readerCustomFont: text("reader_custom_font"),
 	readerRuler: integer("reader_ruler", { mode: "boolean" }).notNull().default(false),
 	readerRulerLines: integer("reader_ruler_lines").notNull().default(1),
 	readerLineSpacing: real("reader_line_spacing").notNull().default(1.8),
@@ -109,6 +115,13 @@ export const settings = sqliteTable("settings", {
 	volumeKeyPageTurn: integer("volume_key_page_turn", { mode: "boolean" }),
 	volumeKeyInvert: integer("volume_key_invert", { mode: "boolean" }).notNull().default(false),
 	themeMode: text("theme_mode").$type<ThemeMode>().notNull().default("manual"),
+	themeLight: text("theme_light").notNull().default("light"),
+	themeDark: text("theme_dark").notNull().default("dark"),
+	themeManual: text("theme_manual").$type<ThemeSide>().notNull().default("dark"),
+	themeScheduleFrom: text("theme_schedule_from").notNull().default("21:00"),
+	themeScheduleTo: text("theme_schedule_to").notNull().default("07:00"),
+	// Ids of hard-to-read themes the user chose to keep, space-separated; device-local.
+	themeKept: text("theme_kept").notNull().default(""),
 	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
 		.notNull()
 		.default(false),
@@ -127,6 +140,8 @@ export const settings = sqliteTable("settings", {
 	readerStatusItems: text("reader_status_items")
 		.notNull()
 		.default("page,percent,chapterLeft,clock"),
+	tapZones: text("tap_zones").$type<TapZonePreset>().notNull().default("default"),
+	autoScrollSpeed: integer("auto_scroll_speed").notNull().default(20),
 	useOwnStorage: integer("use_own_storage", { mode: "boolean" }).notNull().default(false),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
@@ -135,6 +150,16 @@ export const settings = sqliteTable("settings", {
 	ttsVoices: text("tts_voices").notNull().default("{}"),
 	ttsFollow: integer("tts_follow", { mode: "boolean" }).notNull().default(true),
 	rsvpAudio: integer("rsvp_audio", { mode: "boolean" }).notNull().default(false),
+	// JSON, null = never set; see parseAmbienceMix.
+	ambienceMix: text("ambience_mix"),
+	// Device-only: whether the mix plays here.
+	ambienceOn: integer("ambience_on", { mode: "boolean" }).notNull().default(false),
+	// Device-only: whether a mix left on starts with the next book.
+	ambienceAutoStart: integer("ambience_auto_start", { mode: "boolean" }).notNull().default(true),
+	// Device-only: lookup source ids in the user's order, space-separated; see orderedSources.
+	dictionaryOrder: text("dictionary_order").notNull().default(""),
+	wiktionaryEnabled: integer("wiktionary_enabled", { mode: "boolean" }).notNull().default(true),
+	wikipediaEnabled: integer("wikipedia_enabled", { mode: "boolean" }).notNull().default(true),
 	updatedAt: integer("updated_at").notNull(),
 });
 
@@ -146,7 +171,7 @@ export const books = sqliteTable("books", {
 	id: text("id").primaryKey(), // random 8-char hex, also used as book.hash on ESP32
 	title: text("title").notNull(),
 	author: text("author"),
-	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'html' | 'pdf' | 'cbz'
+	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'md' | 'epub' | 'fb2' | 'docx' | 'mobi' | 'html' | 'pdf' | 'cbz'
 	/**
 	 * The kept original (see services/originals): `originals/<sha256>.<ext>`
 	 * under Directory.Data on native and under `/lesefluss` in OPFS on web, or a
@@ -171,13 +196,19 @@ export const books = sqliteTable("books", {
 	 * in them, so every position consumer keeps working on one integer.
 	 */
 	positionUnit: text("position_unit").$type<PositionUnit>().notNull().default("word"),
-	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. */
+	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. A file replaced in the user's storage brings its own. */
 	sourceSha256: text("source_sha256"),
+	/** Bytes of the book's file in the user's storage as this device last saw it; device-local. */
+	sourceSize: integer("source_size"),
+	/** The file was replaced in the storage, so the server's fingerprint names the old one and is never taken; device-local. */
+	sourceReplaced: integer("source_replaced", { mode: "boolean" }).notNull().default(false),
 	/** On a tombstone: the page book of the same file this one was merged into. */
 	mergedInto: text("merged_into"),
 	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
 	pageOptions: text("page_options"),
 	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),
+	/** Stamps the picture in `book_custom_covers`; a stamp without a row there is a reset to the file's cover. */
+	customCoverUpdatedAt: integer("custom_cover_updated_at").notNull().default(0),
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
 	lastRead: integer("last_read"),
@@ -201,9 +232,11 @@ export const books = sqliteTable("books", {
 	source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null (null = locally imported)
 	catalogId: text("catalog_id"), // e.g. 'gutenberg:1342', 'se:mary-shelley/frankenstein'
 	sourceUrl: text("source_url"), // original URL for source='url' imports
-	/** The connection a book was imported from, and its file there: an S3 key, or an OPDS entry id and acquisition path. */
+	/** The connection the book's file is kept in, and the file there: an S3 key, or an OPDS entry id and acquisition path. */
 	sourceConnectorId: text("source_connector_id"),
 	sourcePath: text("source_path"),
+	/** When the place above was last moved; a newer one wins on sync. 0 = never moved. */
+	placeUpdatedAt: integer("place_updated_at").notNull().default(0),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false), // tombstone — pushed to server then hard-deleted on next pull
 	// Serial/web-novel chapter membership. NULL series_id = standalone book.
 	seriesId: text("series_id"),
@@ -428,10 +461,20 @@ export const originalUploads = sqliteTable("original_uploads", {
 	uploadId: text("upload_id"),
 	/** The first part not yet confirmed sent under `uploadId`. */
 	nextPart: integer("next_part").notNull().default(1),
-	state: text("state", { enum: ["active", "failed", "refused"] }).notNull(),
+	/** `auto`: a text book's original, sent unasked; it never fails or refuses aloud. */
+	state: text("state", { enum: ["active", "auto", "failed", "refused"] }).notNull(),
 	/** `failed`: the reason shown; `refused`: JSON `{needed, free, quota}`. */
 	error: text("error"),
 	updatedAt: integer("updated_at").notNull(),
+});
+
+/**
+ * The cover a reader picked for a book (base64 data URL), shown instead of the
+ * file's. Off the `books` row so whole-row book reads do not load it.
+ */
+export const bookCustomCovers = sqliteTable("book_custom_covers", {
+	bookId: text("book_id").primaryKey(),
+	image: text("image").notNull(),
 });
 
 /**
@@ -551,6 +594,8 @@ export const glossaryEntries = sqliteTable("glossary_entries", {
 	// marker (avatar) is rendered. The global `readerGlossaryUnderline` setting
 	// still gates the whole feature; this only narrows the visual within "on" mode.
 	hideMarker: integer("hide_marker", { mode: "boolean" }).notNull().default(false),
+	/** A square picture (base64 data URL) drawn instead of the initials avatar. */
+	image: text("image"),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),
 });
@@ -652,6 +697,143 @@ export const bookmarks = sqliteTable("bookmarks", {
 });
 
 export type Bookmark = typeof bookmarks.$inferSelect;
+
+export type PageMarkKind = "pen" | "highlighter" | "rect" | "ellipse" | "arrow" | "text";
+export type PageMarkWidth = "thin" | "medium" | "thick";
+
+/**
+ * A mark drawn on a page of a page book or PDF. `geom` is JSON in the unturned page's
+ * units, 0..10000 both ways, so it stays put at any zoom, fit or rotation. Undo tombstones
+ * it (`deleted`) and redo lifts the tombstone. `pushedAt` is the `updatedAt` the server
+ * last took, so a push sends only marks changed since.
+ */
+export const pageMarks = sqliteTable(
+	"page_marks",
+	{
+		id: text("id").primaryKey(),
+		bookId: text("book_id").notNull(),
+		page: integer("page").notNull(),
+		kind: text("kind").$type<PageMarkKind>().notNull(),
+		color: text("color").notNull(),
+		width: text("width").$type<PageMarkWidth>().notNull(),
+		geom: text("geom").notNull(),
+		text: text("text"),
+		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+		pushedAt: integer("pushed_at"),
+	},
+	(t) => [index("page_marks_book_page_idx").on(t.bookId, t.page)],
+);
+
+export type PageMarkSyncRow = typeof pageMarks.$inferSelect;
+/** A mark as the reader draws it; whether it has been pushed is sync's own business. */
+export type PageMarkRow = Omit<PageMarkSyncRow, "pushedAt">;
+
+/**
+ * A theme the user made or imported: four colours, the rest derived. `id` carries the
+ * `custom:` prefix the settings' theme columns name it by. Delete tombstones it (`deleted`),
+ * so Undo can lift the tombstone and a later sync can carry the delete.
+ */
+export const customThemes = sqliteTable("custom_themes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mode: text("mode").$type<ThemeSide>().notNull(),
+	background: text("background").notNull(),
+	foreground: text("foreground").notNull(),
+	surface: text("surface").notNull(),
+	accent: text("accent").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type CustomThemeRow = typeof customThemes.$inferSelect;
+
+/**
+ * An ambience mix kept under a name; `mix` is JSON, see `parseAmbienceMix`. Delete tombstones
+ * it, as with a custom theme.
+ */
+export const savedMixes = sqliteTable("saved_mixes", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	mix: text("mix").notNull(),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type SavedMixRow = typeof savedMixes.$inferSelect;
+
+/**
+ * A reader font the user added from a file, device-only. `id` is the sha256 of the bytes,
+ * so adding the same file twice keeps one; `data` is the file as base64.
+ */
+export const customFonts = sqliteTable("custom_fonts", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	format: text("format").$type<CustomFontFormat>().notNull(),
+	data: text("data").notNull(),
+	createdAt: integer("created_at").notNull(),
+});
+
+export type CustomFontFormat = "ttf" | "otf" | "woff2";
+export type CustomFontRow = typeof customFonts.$inferSelect;
+
+/**
+ * Device-only, never synced: a StarDict dictionary the user added. The words
+ * live in `dictionary_words`, the definitions in the stored `.dict`/`.dict.dz`
+ * file named in `files`. A row still `importing` or `removing` at start-up is a
+ * crashed import or removal and is removed with its words and files.
+ */
+export const dictionaries = sqliteTable("dictionaries", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	sourceLang: text("source_lang"),
+	sortOrder: integer("sort_order").notNull(),
+	enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+	status: text("status").$type<DictionaryStatus>().notNull().default("importing"),
+	wordCount: integer("word_count").notNull(),
+	bytes: integer("bytes").notNull(),
+	ifoMeta: text("ifo_meta", { mode: "json" }).$type<DictionaryIfoMeta>().notNull(),
+	files: text("files", { mode: "json" }).$type<DictionaryFiles>().notNull(),
+	createdAt: integer("created_at").notNull(),
+	/** What `dictionary_words` rows point at: an integer keeps millions of rows and their indexes small. */
+	wordsKey: integer("words_key").notNull().unique(),
+});
+
+export type DictionaryStatus = "importing" | "ready" | "removing";
+export type DictionaryIfoMeta = {
+	version: string;
+	sameTypeSequence: string | null;
+	author: string | null;
+	description: string | null;
+	website: string | null;
+	date: string | null;
+};
+/** The stored definitions file; `dictzip` is set when it is a random-access `.dict.dz`. */
+export type DictionaryFiles = { dict: string; dictzip: boolean; dictBytes: number };
+export type DictionaryRow = typeof dictionaries.$inferSelect;
+
+/**
+ * One headword or synonym of a dictionary. `key` is the folded form a lookup
+ * matches on; `word` is the headword as written, null when it equals `key`.
+ * A synonym row points at its headword's definition.
+ */
+export const dictionaryWords = sqliteTable(
+	"dictionary_words",
+	{
+		dictionaryKey: integer("dictionary_key").notNull(),
+		key: text("key").notNull(),
+		word: text("word"),
+		offset: integer("offset").notNull(),
+		size: integer("size").notNull(),
+	},
+	(t) => [
+		index("dictionary_words_key_idx").on(t.key, t.dictionaryKey),
+		index("dictionary_words_dictionary_idx").on(t.dictionaryKey),
+	],
+);
 
 /**
  * A title saved from Explore without importing it. `ref` is what the import

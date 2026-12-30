@@ -80,12 +80,12 @@ function ViewRow({
 	const canShare = views.some((v) => hasOwnSpeed(model, v));
 	if (views.length < 2 && !canShare) return null;
 	return (
-		<div className="mt-2 flex items-center gap-2">
+		<div className="mt-2 flex flex-wrap items-center gap-2">
 			{views.length > 1 && (
 				<SegmentedControl
 					aria-label="Speed mode"
 					data-testid="speed-mode"
-					className="flex-1"
+					className="flex-[1_1_10rem]"
 					value={view}
 					onValueChange={onChange}
 					options={views.map((v) => ({ value: v, label: VIEW_LABELS[v] }))}

@@ -25,8 +25,20 @@ vi.mock("@/components/rsvp-pickers", () => ({
 vi.mock("@/components/settings/text-spacing-rows", () => ({ TextSpacingRows: () => null }));
 vi.mock("@/hooks/use-appearance-settings", () => ({
 	PAGE_TURN_REDUCE_MOTION_HINT: "",
+	FONT_FAMILIES: [],
+	hyphenates: () => false,
 	useAppearanceSettings: () =>
-		new Proxy({}, { get: (_, key) => (/^(set|adjust)/.test(String(key)) ? () => {} : 1) }),
+		new Proxy(
+			{ fontChoices: [] },
+			{
+				get: (target, key) =>
+					key in target
+						? target[key as keyof typeof target]
+						: /^(set|adjust)/.test(String(key))
+							? () => {}
+							: 1,
+			},
+		),
 }));
 
 const route = (await import("@/routes/tabs/settings/reader")).Route as unknown as {

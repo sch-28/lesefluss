@@ -14,6 +14,7 @@ import {
 	Share2,
 	StickyNote,
 	Trash2,
+	Users,
 } from "lucide-react";
 import React from "react";
 import { toast } from "../../components/toast";
@@ -37,19 +38,21 @@ export type SelectionToolbarStep = "actions" | "styled";
 interface SelectionToolbarProps {
 	step: SelectionToolbarStep;
 	selectedColor: HighlightColor | null;
-	/** Look up takes one word, so it is disabled (not hidden, to keep the bar steady) for phrases. */
-	isSingleWord: boolean;
-	onHighlight: () => void;
+	onHighlight?: () => void;
+	/** Why this selection cannot be saved: Highlight and Note stay in place, disabled with it. */
+	unsavableHint?: string;
 	onCopy: () => void;
 	onColorChange: (color: HighlightColor) => void;
-	onNote: () => void;
+	onNote?: () => void;
 	onLookup: () => void;
-	onAddToGlossary: () => void;
+	onAddToGlossary?: () => void;
 	onDelete: () => void;
 	/** Present only while the book is in a buddy read. */
 	onComment?: () => void;
 	/** Present only while the book is in a buddy read. */
 	onShare?: () => void;
+	/** The highlight as a quote card, as text or with friends. */
+	onShareCard?: () => void;
 }
 
 interface ActionProps {
@@ -87,8 +90,8 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 		{
 			step,
 			selectedColor,
-			isSingleWord,
 			onHighlight,
+			unsavableHint,
 			onCopy,
 			onColorChange,
 			onNote,
@@ -97,23 +100,36 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 			onDelete,
 			onComment,
 			onShare,
+			onShareCard,
 		},
 		ref,
 	) => {
 		if (step === "actions") {
 			return (
 				<div ref={ref} className="selection-toolbar" role="toolbar" aria-label="Selection">
-					<Action icon={Highlighter} label="Highlight" onClick={onHighlight} />
-					<Action icon={StickyNote} label="Note" onClick={onNote} />
+					{onHighlight && (
+						<Action
+							icon={Highlighter}
+							label="Highlight"
+							onClick={onHighlight}
+							disabled={!!unsavableHint}
+							disabledHint={unsavableHint}
+						/>
+					)}
+					{onNote && (
+						<Action
+							icon={StickyNote}
+							label="Note"
+							onClick={onNote}
+							disabled={!!unsavableHint}
+							disabledHint={unsavableHint}
+						/>
+					)}
 					<Action icon={Copy} label="Copy" onClick={onCopy} />
-					<Action
-						icon={Search}
-						label="Look up"
-						onClick={onLookup}
-						disabled={!isSingleWord}
-						disabledHint="Look up works on one word"
-					/>
-					<Action icon={BookMarked} label="Glossary" onClick={onAddToGlossary} />
+					<Action icon={Search} label="Look up" onClick={onLookup} />
+					{onAddToGlossary && (
+						<Action icon={BookMarked} label="Glossary" onClick={onAddToGlossary} />
+					)}
 					{onComment && <Action icon={MessageSquarePlus} label="Comment" onClick={onComment} />}
 				</div>
 			);
@@ -139,8 +155,9 @@ const SelectionToolbar = React.forwardRef<HTMLDivElement, SelectionToolbarProps>
 					))}
 				</div>
 				<div className="selection-toolbar-divider" />
-				<Action icon={StickyNote} label="Note" onClick={onNote} />
-				{onShare && <Action icon={Share2} label="Share" onClick={onShare} />}
+				{onNote && <Action icon={StickyNote} label="Note" onClick={onNote} />}
+				{onShareCard && <Action icon={Share2} label="Share" onClick={onShareCard} />}
+				{onShare && <Action icon={Users} label="Buddy read" onClick={onShare} />}
 				<Action icon={Trash2} label="Delete" onClick={onDelete} destructive />
 			</div>
 		);

@@ -25,5 +25,6 @@ export function gestureOf(
 	return null;
 }
 
+/** A press on a control, or on the note being written, which the page leaves alone. */
 export const isOnButton = (event: { target: EventTarget | null }) =>
-	event.target instanceof Element && event.target.closest("button") !== null;
+	event.target instanceof Element && event.target.closest("button, textarea") !== null;

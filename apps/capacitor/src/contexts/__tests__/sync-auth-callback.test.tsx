@@ -69,7 +69,6 @@ vi.mock("../../services/sync", async () => ({
 	finalizeVerifiedAuthLoginHandoff: vi.fn(async () => ({ email: "a@b.c" })),
 	fullSync: vi.fn(() => Promise.resolve()),
 	getCloudStorage: vi.fn(),
-	getLastSynced: vi.fn(),
 	getToken: vi.fn(async () => null),
 	getUserEmail: vi.fn(async () => null),
 	IS_WEB_BUILD: false,

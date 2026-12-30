@@ -11,8 +11,9 @@ export type Typography = {
 	letterSpacing: number;
 	wordSpacing: number;
 	paragraphSpacing: number;
-	/** Justified text hyphenates; left-aligned text breaks only between words. */
 	isJustified: boolean;
+	/** The user's switch; never set (null), justified text hyphenates and left text breaks only between words. */
+	hyphenation: boolean | null;
 	/** Scroll layout's text column, margins included. */
 	columnPx: number;
 	marginPx: number;
@@ -33,7 +34,7 @@ export function applyTypography(host: HTMLElement, t: Typography): void {
 		"--reader-word-spacing": t.wordSpacing ? `${t.wordSpacing}em` : null,
 		"--reader-paragraph-spacing": `${t.paragraphSpacing}em`,
 		"--reader-text-align": t.isJustified ? "justify" : null,
-		"--reader-hyphens": t.isJustified ? "auto" : null,
+		"--reader-hyphens": (t.hyphenation ?? t.isJustified) ? "auto" : null,
 		"--lf-column": `${t.columnPx}px`,
 		"--lf-margin": `${t.marginPx}px`,
 	};

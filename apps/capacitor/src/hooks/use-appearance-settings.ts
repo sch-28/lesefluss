@@ -11,22 +11,17 @@ import {
 } from "@lesefluss/core";
 import { usePrefersReducedMotion } from "@lesefluss/ui/use-prefers-reduced-motion";
 import type React from "react";
-import { type AppTheme, useTheme } from "../contexts/theme-context";
+import { useTheme } from "../contexts/theme-context";
 import { queryHooks } from "../services/db/hooks";
+import { useCustomFonts } from "../services/db/hooks/use-custom-fonts";
 import type { Settings } from "../services/db/schema";
-import { FONT_FAMILIES } from "../theme/reader-fonts";
+import { isCustomFontId, registeredCustomFont } from "../theme/custom-fonts";
+import { FONT_FAMILIES, type FontFamily } from "../theme/reader-fonts";
 
 export { FONT_FAMILIES };
 
-/** Light to dark, the order a reader scans for "lighter" or "darker". */
-export const THEMES: { value: AppTheme; label: string }[] = [
-	{ value: "light", label: "Light" },
-	{ value: "sepia", label: "Sepia" },
-	{ value: "dark", label: "Dark" },
-	{ value: "high-contrast", label: "High contrast" },
-];
-
-const fontFamilyOf = (family: string) => FONT_FAMILIES.find((f) => f.value === family);
+const fontFamilyOf = (family: string) =>
+	FONT_FAMILIES.find((f) => f.value === family) ?? registeredCustomFont(family);
 
 /** CSS font-family for the reader's `readerFontFamily` setting; undefined = inherit app sans. */
 export const readerFontStack = (family: string) => fontFamilyOf(family)?.stack;
@@ -40,6 +35,44 @@ export const readerFontFace = (family: string) => fontFamilyOf(family)?.face;
  */
 export function readerFontFamilyFor(raw: string | undefined): string {
 	return (raw && fontFamilyOf(raw)?.value) ?? DEFAULT_SETTINGS.READER_FONT_FAMILY;
+}
+
+/**
+ * The font the reader shows: an added font while this device has it, else the
+ * built-in pick. Null while the added fonts are still loading, so a book never
+ * lays out in the built-in font first and then reflows.
+ */
+export function readerFontFor(
+	settings: Pick<Settings, "readerFontFamily" | "readerCustomFont"> | undefined,
+	customFonts: readonly FontFamily[] | undefined,
+): string | null {
+	const custom = settings?.readerCustomFont;
+	if (custom) {
+		if (!customFonts) return null;
+		if (customFonts.some((f) => f.value === custom)) return custom;
+	}
+	return readerFontFamilyFor(settings?.readerFontFamily);
+}
+
+/** The settings a font pick writes; null when it changes nothing. */
+export function fontPickPatch(
+	value: string,
+	settings: Pick<Settings, "readerFontFamily" | "readerCustomFont"> | undefined,
+): Partial<Pick<Settings, "readerFontFamily" | "readerCustomFont">> | null {
+	const custom = settings?.readerCustomFont ?? null;
+	if (isCustomFontId(value)) return value === custom ? null : { readerCustomFont: value };
+	// The added font is device-only: only a built-in pick reaches the other devices.
+	if (value !== settings?.readerFontFamily)
+		return { readerFontFamily: value, ...(custom && { readerCustomFont: null }) };
+	return custom ? { readerCustomFont: null } : null;
+}
+
+/** `readerFontFor` from the settings row; a list that fails to load counts as no added fonts. */
+export function useReaderFont(
+	settings: Pick<Settings, "readerFontFamily" | "readerCustomFont"> | undefined,
+): string | null {
+	const fonts = useCustomFonts(!!settings?.readerCustomFont);
+	return readerFontFor(settings, fonts.isError ? [] : fonts.data);
 }
 
 const clamp = (val: number, min: number, max: number) => Math.min(max, Math.max(min, val));
@@ -186,11 +219,19 @@ export function effectiveTextAlign(
 		: "left";
 }
 
-/** Justified text hyphenates; left-aligned text breaks only between words. */
-export function textAlignVars(align: TextAlign): React.CSSProperties {
-	return (
-		align === "justify" ? { "--reader-text-align": "justify", "--reader-hyphens": "auto" } : {}
-	) as React.CSSProperties;
+/** Whether text hyphenates: the user's switch, or until they touch it, whether it is justified. */
+export function hyphenates(hyphenation: boolean | null | undefined, isJustified: boolean): boolean {
+	return hyphenation ?? isJustified;
+}
+
+export function textAlignVars(
+	align: TextAlign,
+	hyphenation: boolean | null | undefined,
+): React.CSSProperties {
+	return {
+		...(align === "justify" && { "--reader-text-align": "justify" }),
+		...(hyphenates(hyphenation, align === "justify") && { "--reader-hyphens": "auto" }),
+	} as React.CSSProperties;
 }
 
 /** Added spacing in em, shown as a share of the font size. */
@@ -290,9 +331,13 @@ export function useAppearanceSettings() {
 
 	const fontSize = settings?.readerFontSize ?? DEFAULT_SETTINGS.READER_FONT_SIZE;
 	const appFontSize = settings?.appFontSize ?? DEFAULT_SETTINGS.APP_FONT_SIZE;
-	const fontFamily = readerFontFamilyFor(settings?.readerFontFamily);
+	const { data: customFonts = [] } = useCustomFonts();
+	const fontFamily = readerFontFor(settings, customFonts) ?? readerFontFamilyFor(undefined);
+	const fontChoices: FontFamily[] = [...FONT_FAMILIES, ...customFonts];
+	const font = fontChoices.find((f) => f.value === fontFamily) ?? FONT_FAMILIES[0];
 	const isBold = settings?.readerBold ?? DEFAULT_SETTINGS.READER_BOLD;
 	const textAlign = textAlignFor(settings?.readerTextAlign);
+	const hyphenation = settings?.readerHyphenation ?? null;
 	const readingRuler = readingRulerFor(settings);
 	const showReadingTime = settings?.showReadingTime ?? DEFAULT_SETTINGS.SHOW_READING_TIME;
 	const showLiveWpm = settings?.showLiveWpm ?? DEFAULT_SETTINGS.SHOW_LIVE_WPM;
@@ -415,7 +460,12 @@ export function useAppearanceSettings() {
 	};
 
 	const setFontFamily = (v: string) => {
-		if (v !== settings?.readerFontFamily) mutate({ readerFontFamily: v });
+		const patch = fontPickPatch(v, settings);
+		if (patch) mutate(patch);
+	};
+
+	const setHyphenation = (v: boolean) => {
+		mutate({ readerHyphenation: v });
 	};
 
 	const setBold = (v: boolean) => {
@@ -486,8 +536,11 @@ export function useAppearanceSettings() {
 		fontSize,
 		appFontSize,
 		fontFamily,
+		font,
+		fontChoices,
 		isBold,
 		textAlign,
+		hyphenation,
 		readingRuler,
 		lineSpacing,
 		margin,
@@ -519,6 +572,7 @@ export function useAppearanceSettings() {
 		setFontFamily,
 		setBold,
 		setTextAlign,
+		setHyphenation,
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,

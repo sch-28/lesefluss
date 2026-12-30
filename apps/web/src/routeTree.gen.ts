@@ -49,6 +49,7 @@ import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authent
 import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiImportArticleRouteImport } from './routes/api/import/article'
+import { Route as ApiImportReadingOrderRouteImport } from './routes/api/import/reading-order'
 import { Route as ApiPairActionRouteImport } from './routes/api/pair/$action'
 import { Route as ApiPushPreferencesRouteImport } from './routes/api/push/preferences'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
@@ -85,10 +86,14 @@ import { Route as ApiSocialFeedRouteImport } from './routes/api/social/feed'
 import { Route as ApiSocialFeedDeleteRouteImport } from './routes/api/social/feed-delete'
 import { Route as ApiSocialFriendRemoveRouteImport } from './routes/api/social/friend-remove'
 import { Route as ApiSocialFriendRequestRouteImport } from './routes/api/social/friend-request'
+import { Route as ApiSocialFriendRequestByHandleRouteImport } from './routes/api/social/friend-request-by-handle'
 import { Route as ApiSocialFriendRequestCancelRouteImport } from './routes/api/social/friend-request-cancel'
 import { Route as ApiSocialFriendRequestRespondRouteImport } from './routes/api/social/friend-request-respond'
 import { Route as ApiSocialHandleRouteImport } from './routes/api/social/handle'
 import { Route as ApiSocialHandleCheckRouteImport } from './routes/api/social/handle-check'
+import { Route as ApiSocialHighlightShareRouteImport } from './routes/api/social/highlight-share'
+import { Route as ApiSocialHighlightSharesRouteImport } from './routes/api/social/highlight-shares'
+import { Route as ApiSocialHighlightUnshareRouteImport } from './routes/api/social/highlight-unshare'
 import { Route as ApiSocialInboxRouteImport } from './routes/api/social/inbox'
 import { Route as ApiSocialInboxReadRouteImport } from './routes/api/social/inbox-read'
 import { Route as ApiSocialInboxReadAllRouteImport } from './routes/api/social/inbox-read-all'
@@ -111,6 +116,7 @@ import { Route as ApiSocialSharesForBookRouteImport } from './routes/api/social/
 import { Route as ApiSocialUnblockRouteImport } from './routes/api/social/unblock'
 import { Route as ApiSyncDeleteSessionRouteImport } from './routes/api/sync/delete-session'
 import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/delete-sessions'
+import { Route as ApiSyncPageMarksRouteImport } from './routes/api/sync/page-marks'
 import { Route as ApiSyncPullRouteImport } from './routes/api/sync/pull'
 import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
 import { Route as ApiSocialAvatarImageIdRouteImport } from './routes/api/social/avatar-image/$id'
@@ -124,6 +130,7 @@ import { Route as ApiSyncOriginalsListRouteImport } from './routes/api/sync/orig
 import { Route as ApiSyncOriginalsPartsRouteImport } from './routes/api/sync/originals/parts'
 import { Route as ApiSyncOriginalsRemoveRouteImport } from './routes/api/sync/originals/remove'
 import { Route as ApiSyncOriginalsReserveRouteImport } from './routes/api/sync/originals/reserve'
+import { Route as ApiSyncBooksIdReadersRouteImport } from './routes/api/sync/books/$id/readers'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -328,6 +335,11 @@ const ApiImportArticleRoute = ApiImportArticleRouteImport.update({
   path: '/api/import/article',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiImportReadingOrderRoute = ApiImportReadingOrderRouteImport.update({
+  id: '/api/import/reading-order',
+  path: '/api/import/reading-order',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPairActionRoute = ApiPairActionRouteImport.update({
   id: '/api/pair/$action',
   path: '/api/pair/$action',
@@ -530,6 +542,12 @@ const ApiSocialFriendRequestRoute = ApiSocialFriendRequestRouteImport.update({
   path: '/api/social/friend-request',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSocialFriendRequestByHandleRoute =
+  ApiSocialFriendRequestByHandleRouteImport.update({
+    id: '/api/social/friend-request-by-handle',
+    path: '/api/social/friend-request-by-handle',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSocialFriendRequestCancelRoute =
   ApiSocialFriendRequestCancelRouteImport.update({
     id: '/api/social/friend-request-cancel',
@@ -552,6 +570,23 @@ const ApiSocialHandleCheckRoute = ApiSocialHandleCheckRouteImport.update({
   path: '/api/social/handle-check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSocialHighlightShareRoute = ApiSocialHighlightShareRouteImport.update({
+  id: '/api/social/highlight-share',
+  path: '/api/social/highlight-share',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialHighlightSharesRoute =
+  ApiSocialHighlightSharesRouteImport.update({
+    id: '/api/social/highlight-shares',
+    path: '/api/social/highlight-shares',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiSocialHighlightUnshareRoute =
+  ApiSocialHighlightUnshareRouteImport.update({
+    id: '/api/social/highlight-unshare',
+    path: '/api/social/highlight-unshare',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSocialInboxRoute = ApiSocialInboxRouteImport.update({
   id: '/api/social/inbox',
   path: '/api/social/inbox',
@@ -664,6 +699,11 @@ const ApiSyncDeleteSessionsRoute = ApiSyncDeleteSessionsRouteImport.update({
   path: '/delete-sessions',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncPageMarksRoute = ApiSyncPageMarksRouteImport.update({
+  id: '/page-marks',
+  path: '/page-marks',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 const ApiSyncPullRoute = ApiSyncPullRouteImport.update({
   id: '/pull',
   path: '/pull',
@@ -732,6 +772,11 @@ const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
   path: '/originals/reserve',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncBooksIdReadersRoute = ApiSyncBooksIdReadersRouteImport.update({
+  id: '/books/$id/readers',
+  path: '/books/$id/readers',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -770,6 +815,7 @@ export interface FileRoutesByFullPath {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -806,10 +852,14 @@ export interface FileRoutesByFullPath {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -832,6 +882,7 @@ export interface FileRoutesByFullPath {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
@@ -848,6 +899,7 @@ export interface FileRoutesByFullPath {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -886,6 +938,7 @@ export interface FileRoutesByTo {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -922,10 +975,14 @@ export interface FileRoutesByTo {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -948,6 +1005,7 @@ export interface FileRoutesByTo {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
@@ -964,6 +1022,7 @@ export interface FileRoutesByTo {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1004,6 +1063,7 @@ export interface FileRoutesById {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/import/reading-order': typeof ApiImportReadingOrderRoute
   '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
@@ -1040,10 +1100,14 @@ export interface FileRoutesById {
   '/api/social/feed-delete': typeof ApiSocialFeedDeleteRoute
   '/api/social/friend-remove': typeof ApiSocialFriendRemoveRoute
   '/api/social/friend-request': typeof ApiSocialFriendRequestRoute
+  '/api/social/friend-request-by-handle': typeof ApiSocialFriendRequestByHandleRoute
   '/api/social/friend-request-cancel': typeof ApiSocialFriendRequestCancelRoute
   '/api/social/friend-request-respond': typeof ApiSocialFriendRequestRespondRoute
   '/api/social/handle': typeof ApiSocialHandleRoute
   '/api/social/handle-check': typeof ApiSocialHandleCheckRoute
+  '/api/social/highlight-share': typeof ApiSocialHighlightShareRoute
+  '/api/social/highlight-shares': typeof ApiSocialHighlightSharesRoute
+  '/api/social/highlight-unshare': typeof ApiSocialHighlightUnshareRoute
   '/api/social/inbox': typeof ApiSocialInboxRoute
   '/api/social/inbox-read': typeof ApiSocialInboxReadRoute
   '/api/social/inbox-read-all': typeof ApiSocialInboxReadAllRoute
@@ -1066,6 +1130,7 @@ export interface FileRoutesById {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/page-marks': typeof ApiSyncPageMarksRoute
   '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
@@ -1082,6 +1147,7 @@ export interface FileRoutesById {
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
   '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
+  '/api/sync/books/$id/readers': typeof ApiSyncBooksIdReadersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1122,6 +1188,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1158,10 +1225,14 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1184,6 +1255,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account/'
@@ -1200,6 +1272,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1238,6 +1311,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1274,10 +1348,14 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1300,6 +1378,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account'
@@ -1316,6 +1395,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   id:
     | '__root__'
     | '/'
@@ -1355,6 +1435,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/import/reading-order'
     | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
@@ -1391,10 +1472,14 @@ export interface FileRouteTypes {
     | '/api/social/feed-delete'
     | '/api/social/friend-remove'
     | '/api/social/friend-request'
+    | '/api/social/friend-request-by-handle'
     | '/api/social/friend-request-cancel'
     | '/api/social/friend-request-respond'
     | '/api/social/handle'
     | '/api/social/handle-check'
+    | '/api/social/highlight-share'
+    | '/api/social/highlight-shares'
+    | '/api/social/highlight-unshare'
     | '/api/social/inbox'
     | '/api/social/inbox-read'
     | '/api/social/inbox-read-all'
@@ -1417,6 +1502,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/page-marks'
     | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/_authenticated/account/'
@@ -1433,6 +1519,7 @@ export interface FileRouteTypes {
     | '/api/sync/originals/parts'
     | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
+    | '/api/sync/books/$id/readers'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1472,6 +1559,7 @@ export interface RootRouteChildren {
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiImportArticleRoute: typeof ApiImportArticleRoute
+  ApiImportReadingOrderRoute: typeof ApiImportReadingOrderRoute
   ApiPairActionRoute: typeof ApiPairActionRoute
   ApiPushPreferencesRoute: typeof ApiPushPreferencesRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
@@ -1508,10 +1596,14 @@ export interface RootRouteChildren {
   ApiSocialFeedDeleteRoute: typeof ApiSocialFeedDeleteRoute
   ApiSocialFriendRemoveRoute: typeof ApiSocialFriendRemoveRoute
   ApiSocialFriendRequestRoute: typeof ApiSocialFriendRequestRoute
+  ApiSocialFriendRequestByHandleRoute: typeof ApiSocialFriendRequestByHandleRoute
   ApiSocialFriendRequestCancelRoute: typeof ApiSocialFriendRequestCancelRoute
   ApiSocialFriendRequestRespondRoute: typeof ApiSocialFriendRequestRespondRoute
   ApiSocialHandleRoute: typeof ApiSocialHandleRoute
   ApiSocialHandleCheckRoute: typeof ApiSocialHandleCheckRoute
+  ApiSocialHighlightShareRoute: typeof ApiSocialHighlightShareRoute
+  ApiSocialHighlightSharesRoute: typeof ApiSocialHighlightSharesRoute
+  ApiSocialHighlightUnshareRoute: typeof ApiSocialHighlightUnshareRoute
   ApiSocialInboxRoute: typeof ApiSocialInboxRoute
   ApiSocialInboxReadRoute: typeof ApiSocialInboxReadRoute
   ApiSocialInboxReadAllRoute: typeof ApiSocialInboxReadAllRoute
@@ -1818,6 +1910,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiImportArticleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/import/reading-order': {
+      id: '/api/import/reading-order'
+      path: '/api/import/reading-order'
+      fullPath: '/api/import/reading-order'
+      preLoaderRoute: typeof ApiImportReadingOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/pair/$action': {
       id: '/api/pair/$action'
       path: '/api/pair/$action'
@@ -2070,6 +2169,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialFriendRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/social/friend-request-by-handle': {
+      id: '/api/social/friend-request-by-handle'
+      path: '/api/social/friend-request-by-handle'
+      fullPath: '/api/social/friend-request-by-handle'
+      preLoaderRoute: typeof ApiSocialFriendRequestByHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/social/friend-request-cancel': {
       id: '/api/social/friend-request-cancel'
       path: '/api/social/friend-request-cancel'
@@ -2096,6 +2202,27 @@ declare module '@tanstack/react-router' {
       path: '/api/social/handle-check'
       fullPath: '/api/social/handle-check'
       preLoaderRoute: typeof ApiSocialHandleCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/highlight-share': {
+      id: '/api/social/highlight-share'
+      path: '/api/social/highlight-share'
+      fullPath: '/api/social/highlight-share'
+      preLoaderRoute: typeof ApiSocialHighlightShareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/highlight-shares': {
+      id: '/api/social/highlight-shares'
+      path: '/api/social/highlight-shares'
+      fullPath: '/api/social/highlight-shares'
+      preLoaderRoute: typeof ApiSocialHighlightSharesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/highlight-unshare': {
+      id: '/api/social/highlight-unshare'
+      path: '/api/social/highlight-unshare'
+      fullPath: '/api/social/highlight-unshare'
+      preLoaderRoute: typeof ApiSocialHighlightUnshareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/social/inbox': {
@@ -2252,6 +2379,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncDeleteSessionsRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/page-marks': {
+      id: '/api/sync/page-marks'
+      path: '/page-marks'
+      fullPath: '/api/sync/page-marks'
+      preLoaderRoute: typeof ApiSyncPageMarksRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
     '/api/sync/pull': {
       id: '/api/sync/pull'
       path: '/pull'
@@ -2343,6 +2477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncOriginalsReserveRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/books/$id/readers': {
+      id: '/api/sync/books/$id/readers'
+      path: '/books/$id/readers'
+      fullPath: '/api/sync/books/$id/readers'
+      preLoaderRoute: typeof ApiSyncBooksIdReadersRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
   }
 }
 
@@ -2366,6 +2507,7 @@ const AuthenticatedRouteRouteWithChildren =
 interface ApiSyncRouteChildren {
   ApiSyncDeleteSessionRoute: typeof ApiSyncDeleteSessionRoute
   ApiSyncDeleteSessionsRoute: typeof ApiSyncDeleteSessionsRoute
+  ApiSyncPageMarksRoute: typeof ApiSyncPageMarksRoute
   ApiSyncPullRoute: typeof ApiSyncPullRoute
   ApiSyncWipeSessionsRoute: typeof ApiSyncWipeSessionsRoute
   ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
@@ -2377,11 +2519,13 @@ interface ApiSyncRouteChildren {
   ApiSyncOriginalsPartsRoute: typeof ApiSyncOriginalsPartsRoute
   ApiSyncOriginalsRemoveRoute: typeof ApiSyncOriginalsRemoveRoute
   ApiSyncOriginalsReserveRoute: typeof ApiSyncOriginalsReserveRoute
+  ApiSyncBooksIdReadersRoute: typeof ApiSyncBooksIdReadersRoute
 }
 
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncDeleteSessionRoute: ApiSyncDeleteSessionRoute,
   ApiSyncDeleteSessionsRoute: ApiSyncDeleteSessionsRoute,
+  ApiSyncPageMarksRoute: ApiSyncPageMarksRoute,
   ApiSyncPullRoute: ApiSyncPullRoute,
   ApiSyncWipeSessionsRoute: ApiSyncWipeSessionsRoute,
   ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,
@@ -2393,6 +2537,7 @@ const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncOriginalsPartsRoute: ApiSyncOriginalsPartsRoute,
   ApiSyncOriginalsRemoveRoute: ApiSyncOriginalsRemoveRoute,
   ApiSyncOriginalsReserveRoute: ApiSyncOriginalsReserveRoute,
+  ApiSyncBooksIdReadersRoute: ApiSyncBooksIdReadersRoute,
 }
 
 const ApiSyncRouteWithChildren =
@@ -2435,6 +2580,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiImportArticleRoute: ApiImportArticleRoute,
+  ApiImportReadingOrderRoute: ApiImportReadingOrderRoute,
   ApiPairActionRoute: ApiPairActionRoute,
   ApiPushPreferencesRoute: ApiPushPreferencesRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
@@ -2473,10 +2619,14 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSocialFeedDeleteRoute: ApiSocialFeedDeleteRoute,
   ApiSocialFriendRemoveRoute: ApiSocialFriendRemoveRoute,
   ApiSocialFriendRequestRoute: ApiSocialFriendRequestRoute,
+  ApiSocialFriendRequestByHandleRoute: ApiSocialFriendRequestByHandleRoute,
   ApiSocialFriendRequestCancelRoute: ApiSocialFriendRequestCancelRoute,
   ApiSocialFriendRequestRespondRoute: ApiSocialFriendRequestRespondRoute,
   ApiSocialHandleRoute: ApiSocialHandleRoute,
   ApiSocialHandleCheckRoute: ApiSocialHandleCheckRoute,
+  ApiSocialHighlightShareRoute: ApiSocialHighlightShareRoute,
+  ApiSocialHighlightSharesRoute: ApiSocialHighlightSharesRoute,
+  ApiSocialHighlightUnshareRoute: ApiSocialHighlightUnshareRoute,
   ApiSocialInboxRoute: ApiSocialInboxRoute,
   ApiSocialInboxReadRoute: ApiSocialInboxReadRoute,
   ApiSocialInboxReadAllRoute: ApiSocialInboxReadAllRoute,

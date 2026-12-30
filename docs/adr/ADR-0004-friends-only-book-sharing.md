@@ -115,6 +115,16 @@ buddy read only, two departures from the above:
   A takedown therefore stops every friend's download at once, as the notice-and-takedown model
   above requires.
 
+## Amendment: requests to an exact handle (LESE-419)
+
+A user may send a friend request to a handle they type in full. This is still no discovery: there
+is no search, no suggestion and no listing, so only someone who already learned the handle from its
+owner can reach them, the same reach an invite link handed out gives. An unknown handle, one whose
+owner blocked the sender or is banned, and a malformed one all answer the same not-found, so the
+route reveals nothing a guess could not; it shares the friend-request rate limit (30 an hour) with
+the in-app request, which bounds handle guessing. The addressee still decides: a request is only an
+ask, and declining stays silent.
+
 Reopen only if: legal advice says 1:1 sharing needs E2E, sharing volume makes takedown handling
 unmanageable, or we decide to advertise "we never see your books" as a product feature (then see
 the E2E option above).

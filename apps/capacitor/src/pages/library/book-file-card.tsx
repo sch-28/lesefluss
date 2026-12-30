@@ -1,11 +1,15 @@
+import { useQuery } from "@tanstack/react-query";
+import type React from "react";
 import { Card } from "@/components/card";
 import { useCopyPlaceNames } from "@/components/connectors/copy-access";
 import { hasCopyPlace } from "@/services/connectors/streamed-book";
 import { formatBytes } from "@/utils/format-bytes";
 import { formatCount } from "@/utils/format-number";
 import type { Connection } from "../../services/connectors/connections";
+import { bookKeys } from "../../services/db/hooks/query-keys";
 import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book } from "../../services/db/schema";
+import { originalFileSize } from "../../services/originals";
 import { isPageBook, pageCountOf, shownFormatOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { useBookJourney } from "./book-journey";
@@ -17,7 +21,7 @@ import { useBookJourney } from "./book-journey";
  * sideloaded books have neither, which is most of a real library. This fills
  * that gap with what the import already recorded.
  */
-export function BookFileCard({ book }: { book: Book }) {
+export function BookFileCard({ book, children }: { book: Book; children?: React.ReactNode }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
 	const { data: connections } = connectorHooks.useConnections();
@@ -32,7 +36,8 @@ export function BookFileCard({ book }: { book: Book }) {
 				: `${formatCount(book.wordCount)} words`,
 		],
 	];
-	if (book.size > 0) rows.push(["Size", formatBytes(book.size)]);
+	const size = useFileSize(book);
+	if (size !== null) rows.push(["Size", size]);
 	if (!journey) {
 		rows.push(["Added", formatDate(book.addedAt)]);
 		if (book.finishedAt != null) rows.push(["Finished", formatDate(book.finishedAt)]);
@@ -55,8 +60,28 @@ export function BookFileCard({ book }: { book: Book }) {
 					</div>
 				))}
 			</dl>
+			{children}
 		</Card>
 	);
+}
+
+const TEXT_FORMATS = new Set(["txt", "md"]);
+
+/**
+ * A text book's size is its text's; any other book's is its kept file's, shown only where this
+ * device holds the file, as its text is not what the reader imported. A blank keeps the row while it loads.
+ */
+function useFileSize(book: Book): string | null {
+	const { filePath } = book;
+	const { data: fileSize, isPending } = useQuery({
+		queryKey: bookKeys.fileSize(book.id, filePath ?? ""),
+		queryFn: () => (filePath ? originalFileSize(filePath) : null),
+		enabled: !!filePath && !TEXT_FORMATS.has(book.fileFormat),
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+	if (TEXT_FORMATS.has(book.fileFormat)) return book.size > 0 ? formatBytes(book.size) : null;
+	if (filePath && isPending) return "\u00a0";
+	return fileSize ? formatBytes(fileSize) : null;
 }
 
 /**

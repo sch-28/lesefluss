@@ -48,6 +48,7 @@ const { useCollectionNext, useTextEnd } = await import("../collection-next");
 const { BookEndBlock, BookEndPage, wheelsBack } = await import("../book-end");
 
 const finish = { isFinished: false, set: vi.fn(), byReading: vi.fn() };
+const edits = { rating: null, review: null, rate: vi.fn(), saveReview: vi.fn() };
 
 const detail = (collectionId: string, name: string, ordered = true): MembershipDetail => ({
 	collectionId,
@@ -84,11 +85,11 @@ const entry = (collectionId: string, id: string, seriesIndex: number): Collectio
 
 function Offer({ book }: { book: Book }) {
 	const offer = useCollectionNext(book);
-	return offer ? <BookEndBlock end={{ book, finish, offer }} /> : <p>no offer</p>;
+	return offer ? <BookEndBlock end={{ book, finish, edits, offer }} /> : <p>no offer</p>;
 }
 function OfferPage({ book, onBack }: { book: Book; onBack: () => void }) {
 	const offer = useCollectionNext(book);
-	return offer ? <BookEndPage end={{ book, finish, offer }} onBack={onBack} /> : null;
+	return offer ? <BookEndPage end={{ book, finish, edits, offer }} onBack={onBack} /> : null;
 }
 
 const a = makeBook({ id: "a", title: "Mort" });
@@ -194,6 +195,20 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 		await act(async () => button("Back to the last page")?.click());
 		expect(onBack).toHaveBeenCalledOnce();
 		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("rating and notes on the end page never turn back", async () => {
+		const onBack = vi.fn();
+		await show(<OfferPage book={a} onBack={onBack} />, "death");
+		const star = button("Rate 4 stars");
+		await act(async () => {
+			star?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 0 }));
+			star?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 0 }));
+			star?.click();
+			button("Add notes")?.click();
+		});
+		expect(edits.rate).toHaveBeenCalledWith(8);
+		expect(onBack).not.toHaveBeenCalled();
 	});
 });
 

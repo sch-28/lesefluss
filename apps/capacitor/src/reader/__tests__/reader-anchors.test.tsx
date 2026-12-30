@@ -27,6 +27,8 @@ const db = vi.hoisted(() => ({
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const appearance = vi.hoisted(() => ({
+	font: { value: "sans", label: "Sans", name: "Sans", stack: "sans-serif" },
+	fontChoices: [],
 	paginationStyle: "scroll" as "scroll" | "page",
 	pageTurnAnimation: true,
 	fontSize: 18,
@@ -36,13 +38,14 @@ const appearance = vi.hoisted(() => ({
 	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
 }));
+const themeState = vi.hoisted(() => ({ theme: "light" }));
 const openLink = vi.hoisted(() => vi.fn());
 const goBack = vi.hoisted(() => vi.fn());
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => themeState,
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title, onBack }: { title: string; onBack?: () => void }) => (
@@ -158,8 +161,8 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-async function openReady(): Promise<Rendered> {
-	const r = await render(<ReaderShell id={bookId} />);
+async function openReady(at?: number): Promise<Rendered> {
+	const r = await render(<ReaderShell id={bookId} at={at} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -192,6 +195,21 @@ describe("footnotes and in-book links", () => {
 		expect(openLink).not.toHaveBeenCalled();
 	});
 
+	it("LESE-9.1: opened at a search result's word, it browses there once and keeps the saved word", async () => {
+		view = await openReady(targetWord);
+		expect(controller()?.kept().word).toBe(targetWord);
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		await view.rerender(<ReaderShell id={bookId} />);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.kept().word).toBe(targetWord);
+		expect(saved()).toBe(0);
+		await click(view.getButton(/^Back to/));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
 	it("follows an in-book link as a browse jump, and Back returns to the kept word unsaved", async () => {
 		view = await openReady();
 		const jump = vi.spyOn(controller() as NonNullable<ReturnType<typeof controller>>, "jump");
@@ -214,13 +232,13 @@ describe("footnotes and in-book links", () => {
 		const back = view.getButton(/^Back to \d+%, the saved place$/);
 		const strip = back.closest("[data-browse-strip]") as HTMLElement;
 		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
-		expect(strip.querySelector(".reader-browse-strip-label .max-sm\\:hidden")?.textContent).toBe(
+		expect(strip.querySelector(".reader-browse-strip-label")?.textContent).toBe(
 			"Browsing · not saved",
 		);
 		expect(
-			strip.querySelector(".reader-browse-strip-label .sm\\:hidden")?.textContent,
-			"a phone keeps what counts",
-		).toBe("Not saved");
+			strip.querySelector(".reader-browse-strip-label .max-sm\\:hidden")?.textContent,
+			"a phone names the state as the header does, leaving room for the step words (LESE-416.1)",
+		).toBe(" · not saved");
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
 		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 		expect(text.contains(strip), "not in the text's flow").toBe(false);
@@ -393,8 +411,8 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(dialog()?.querySelector("p")).toBeNull();
 		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep 1%",
 			`Save ${browsed}`,
+			"Keep 1%",
 		]);
 		const overlay = document.querySelector<HTMLElement>("[data-slot=dialog-overlay]");
 		if (!overlay) throw new Error("no dialog overlay");
@@ -456,6 +474,33 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(dialog()).toBeNull();
 		expect(goBack).not.toHaveBeenCalled();
 		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+	});
+});
+
+describe("a theme change while reading (LESE-298.5)", () => {
+	it.each([
+		"scroll",
+		"page",
+	] as const)("in %s view keeps the same reader, word and page, and saves nothing", async (style) => {
+		appearance.paginationStyle = style;
+		try {
+			view = await openReady();
+			const shell = view.container.querySelector("[data-testid=reader-shell]");
+			const word = controller()?.word();
+			expect(word).toBeTypeOf("number");
+			const before = saved();
+			for (const theme of ["dark", "sepia", "high-contrast", "light"]) {
+				themeState.theme = theme;
+				await view.rerender(<ReaderShell id={bookId} />);
+				for (let i = 0; i < 5; i++) await flush();
+				expect(view.container.querySelector("[data-testid=reader-shell]"), theme).toBe(shell);
+				expect(controller()?.word(), theme).toBe(word);
+			}
+			expect(saved()).toBe(before);
+		} finally {
+			appearance.paginationStyle = "scroll";
+			themeState.theme = "light";
+		}
 	});
 });
 

@@ -1,5 +1,10 @@
-import { BOOK_SERIES_INDEX_MAX, BOOK_SERIES_VOLUME_MAX } from "@lesefluss/core";
+import {
+	BOOK_DESCRIPTION_MAX,
+	BOOK_SERIES_INDEX_MAX,
+	BOOK_SERIES_VOLUME_MAX,
+} from "@lesefluss/core";
 import type { DomParserLike } from "../types";
+import { plainText } from "../utils/plain-text";
 
 /** What a comic's ComicInfo.xml says about it; every field is a hint from an untrusted file. */
 export type ComicInfo = {
@@ -9,6 +14,8 @@ export type ComicInfo = {
 	/** `Volume`: which run of the series, often its start year. */
 	volume: string | null;
 	writer: string | null;
+	/** `Summary` as plain text, capped as a description syncs. */
+	summary: string | null;
 	/** The file's own page count, never trusted over the archive's. */
 	pageCount: number | null;
 	/** `Manga` set to right-to-left; a hint only, the reader's own choice wins. */
@@ -24,10 +31,10 @@ export type ComicInfo = {
 export const COMIC_INFO_MAX_BYTES = 1024 * 1024;
 const FIELD_MAX = 500;
 
-const text = (root: Element, tag: string): string | null => {
+const text = (root: Element, tag: string, max = FIELD_MAX): string | null => {
 	for (const child of Array.from(root.children)) {
 		if (child.localName !== tag) continue;
-		const value = child.textContent?.trim().slice(0, FIELD_MAX);
+		const value = child.textContent?.trim().slice(0, max);
 		return value || null;
 	}
 	return null;
@@ -79,6 +86,7 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 		number: parsedNumber,
 		volume: text(root, "Volume")?.slice(0, BOOK_SERIES_VOLUME_MAX).trim() || null,
 		writer: text(root, "Writer"),
+		summary: plainText(text(root, "Summary", COMIC_INFO_MAX_BYTES) ?? "", BOOK_DESCRIPTION_MAX),
 		pageCount: count(text(root, "PageCount")),
 		isRightToLeft: text(root, "Manga") === "YesAndRightToLeft",
 		coverIndex,

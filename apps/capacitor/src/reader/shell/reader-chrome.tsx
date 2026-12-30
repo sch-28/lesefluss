@@ -1,14 +1,15 @@
 import { type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import type { ChapterNav } from "@/pages/reader/chapter-buttons";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import type { Book } from "@/services/db/schema";
 import { chromeColumn } from "./chrome-column";
 import { ChromeFrame } from "./chrome-frame";
+import { DockedControls } from "./docked-controls";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { BookOutline } from "./outline";
-import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
 import { useReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
@@ -42,12 +43,13 @@ type Props = {
 	hostRef: RefObject<HTMLElement | null>;
 	/** Below the progress bar. */
 	footer: ReactNode;
-	seriesNav: ReactNode;
+	chapterNav: ChapterNav | null;
 	progress: ProgressExtras;
 	quickRsvp: { isAttached: boolean; open: () => void };
 	glossary: GlossaryInput;
 	/** Set to open search for a word, as the dictionary's Search in book does. */
 	searchRef: RefObject<(query: string) => void>;
+	jumpSearchRef: RefObject<(word: number, query: string) => boolean>;
 	pause: SessionPause;
 };
 
@@ -86,7 +88,7 @@ export function ReaderChrome({
 	);
 	const tracked = useTrackedView(api, controller, !!rsvp, goToWord);
 	const chapters = useMemo(() => outline?.chapters ?? [], [outline]);
-	const search = useSearchHits(goToWord, view?.decorations ?? null, outline?.searchable);
+	const search = useSearchHits(goToWord, view?.decorations, outline?.searchable, controller);
 	const bookmarks = useReaderBookmarks(book.id, tracked.api ?? NO_API, !!tracked.api);
 	const rows = useMemo(
 		() => outline?.rowsOf(bookmarks.bookmarks) ?? [],
@@ -94,6 +96,7 @@ export function ReaderChrome({
 	);
 	const sheets = useSheets(chapters.length > 0, selection.clear);
 	props.searchRef.current = sheets.searchFor;
+	props.jumpSearchRef.current = search.startAtWord;
 	const fullscreen = useReaderFullscreen(playback, view);
 	const isReady = !!api && !!outline;
 	const { column, isMultiColumn, isWide } = chromeColumn(appearance, readerWidth, !!rsvp);
@@ -159,7 +162,7 @@ export function ReaderChrome({
 						onContents={() => sheets.open("annotations")}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
-						seriesNav={props.seriesNav}
+						chapterNav={props.chapterNav}
 						onBack={browse.ask}
 					/>
 				}
@@ -167,8 +170,8 @@ export function ReaderChrome({
 				bars={
 					<>
 						{!rsvp && (
-							<PlaybackControls
-								voice={voice}
+							<DockedControls
+								playback={playback}
 								language={book.language ?? null}
 								hasChapters={chapters.length > 0}
 								controller={controller}
@@ -205,6 +208,7 @@ export function ReaderChrome({
 				<ReaderSheets
 					book={book}
 					text={outline.searchable?.text ?? ""}
+					viewChar={outline.searchable?.wordChars[tracked.word ?? 0] ?? 0}
 					sheets={sheets.sheets}
 					setSheets={sheets.setSheets}
 					chapters={chapters}
@@ -212,7 +216,7 @@ export function ReaderChrome({
 					viewWord={tracked.word ?? 0}
 					wordCount={outline.wordCount}
 					goToWord={goToWord}
-					onSearchJump={search.start}
+					searchHits={search}
 					glossary={props.glossary}
 					hostRef={props.hostRef}
 				/>

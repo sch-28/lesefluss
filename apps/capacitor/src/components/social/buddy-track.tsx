@@ -55,7 +55,7 @@ export function BuddyTrack({
 	const leader = Math.max(0, ...riders.map((r) => clampPercent(r.percent)));
 	const transition = isInstant ? INSTANT : SPRING;
 	return (
-		<div className={cn("@container overflow-x-clip px-6", className)}>
+		<div className={cn("@container overflow-x-clip px-[min(1.5rem,24px)]", className)}>
 			<div className="relative h-14">
 				<div className="absolute inset-x-0 top-4 h-1.5 rounded-full bg-current/10" />
 				<motion.div
@@ -91,7 +91,10 @@ export function BuddyTrack({
 									name={rider.name}
 									avatarUrl={rider.avatarUrl}
 									size="sm"
-									className={cn("size-[min(30px,calc(18cqw-4px))] text-2xs", rider.toneClassName)}
+									className={cn(
+										"size-[min(30px,calc(18cqw-4px))] text-[min(var(--text-2xs),8cqw)]",
+										rider.toneClassName,
+									)}
 								/>
 							</motion.span>
 							{rider.label && (
@@ -99,7 +102,9 @@ export function BuddyTrack({
 									className={cn(
 										"absolute top-full mt-1.5 whitespace-nowrap font-semibold text-2xs tabular-nums",
 										labelAnchor(clampPercent(rider.percent)),
-										rider.isSelf ? "text-foreground" : "@max-[180px]:hidden text-muted-foreground",
+										rider.isSelf
+											? "text-foreground"
+											: "@max-[11.25rem]:hidden text-muted-foreground",
 									)}
 								>
 									{rider.label}

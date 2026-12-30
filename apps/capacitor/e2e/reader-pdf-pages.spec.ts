@@ -213,3 +213,27 @@ test("an older PDF links its pages on its first page view, writing no position",
 	await page.waitForTimeout(500);
 	expect(await sawPreparing()).toBe(false);
 });
+
+test("f, a and c work on the pages as they do in the text (LESE-440.1)", async ({ page }) => {
+	await importPdf(page);
+	const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+
+	await page.keyboard.press("f");
+	await expect.poll(fullscreen).toBe(true);
+	await page.keyboard.press("f");
+	await expect.poll(fullscreen).toBe(false);
+
+	await page.keyboard.press("a");
+	const appearance = page.getByRole("dialog");
+	await expect(appearance).toBeVisible();
+	// An open sheet keeps the reader's keys to itself.
+	await page.keyboard.press("f");
+	expect(await fullscreen()).toBe(false);
+	await page.keyboard.press("Escape");
+	await expect(appearance).toBeHidden();
+
+	// The key waits for the book's outline, as the icon does.
+	await expect(page.locator('header [data-reader-action="contents"]')).toBeEnabled();
+	await page.keyboard.press("c");
+	await expect(page.getByRole("dialog", { name: "Contents" })).toBeVisible();
+});

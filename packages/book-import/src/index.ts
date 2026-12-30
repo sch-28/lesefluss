@@ -14,6 +14,7 @@ export * from "./utils/file-format";
 export * from "./utils/id";
 export * from "./utils/image-analysis";
 export * from "./utils/import-limits";
+export * from "./utils/plain-text";
 export * from "./utils/raw-input";
 export * from "./utils/title-heuristic";
 export * from "./utils/untrusted-xml";

@@ -21,6 +21,12 @@ vi.mock("@/services/connectors/web-connections", () => ({
 vi.mock("@/services/db/hooks/use-server-shares-connectors", () => ({
 	useServerSharesConnectors: () => world.serverShares,
 }));
+vi.mock("@/contexts/sync-context", () => ({
+	useSyncContext: () => ({ isLoggedIn: true }),
+}));
+vi.mock("@/services/db/hooks/use-server-moves-places", () => ({
+	useServerMovesPlaces: () => true,
+}));
 vi.mock("@/services/pairing", () => ({
 	onPendingPairCode: () => () => {},
 	takePendingPairCode: () => null,
@@ -129,5 +135,14 @@ describe("Your storage page sharing (LESE-376)", () => {
 			(b) => b.textContent?.trim() === "Share with someone",
 		);
 		expect(shares).toHaveLength(1);
+	});
+});
+
+describe("New books go to (LESE-397.5)", () => {
+	it("shows where new books go, this device until the user picks another", async () => {
+		view = await render(<StorageSettings />);
+		expect(view.text()).toContain(
+			"New books go toThis device. For books you import from a file on this device.",
+		);
 	});
 });

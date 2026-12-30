@@ -23,7 +23,7 @@ export function wordsOf(text: string, version: TokenizerVersion): string[] {
 }
 
 /** Case, accents, punctuation and v1/v2 spelling differ between the importer's text and the renderer's. */
-function fold(word: string): string {
+export function fold(word: string): string {
 	return v1Spelling(word).normalize("NFD").replace(NOT_LETTER_OR_DIGIT, "").toLowerCase();
 }
 

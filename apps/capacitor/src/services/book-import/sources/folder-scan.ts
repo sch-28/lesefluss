@@ -56,6 +56,8 @@ export type FolderScan = {
 	 * that silently imported 20 000 of 30 000 books would look complete.
 	 */
 	truncated: boolean;
+	/** Picked or walked files that are no book, hidden ones aside. */
+	otherFiles: number;
 };
 
 /**
@@ -80,36 +82,32 @@ export async function pickBookFolder(): Promise<FolderScan> {
 		const { path } = await pickOrCancel(() => FilePicker.pickDirectory());
 		if (!path) throw new Error("CANCELLED");
 		const { entries, truncated } = await BookScanner.listFiles({ uri: path });
-		return {
-			files: toScannedFiles(
-				entries.map((entry) => ({
-					name: entry.name,
-					relativePath: entry.relativePath,
-					size: entry.size,
-					handle: { kind: "uri", uri: entry.uri } as const,
-				})),
-			),
+		return scanOf(
+			entries.map((entry) => ({
+				name: entry.name,
+				relativePath: entry.relativePath,
+				size: entry.size,
+				handle: { kind: "uri", uri: entry.uri } as const,
+			})),
 			truncated,
-		};
+		);
 	}
 
 	const picked = await openWebFilePicker((input) => {
 		input.multiple = true;
 		if (batchPickerKind() === "folder") input.webkitdirectory = true;
-		else input.accept = BOOK_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
+		else input.accept = [...BOOK_FILE_EXTENSIONS, "zip"].map((ext) => `.${ext}`).join(",");
 	});
-	return {
-		files: toScannedFiles(
-			picked.map((file) => ({
-				name: file.name,
-				// Empty for a multi-file selection, which is then the whole "folder".
-				relativePath: file.webkitRelativePath || file.name,
-				size: file.size,
-				handle: { kind: "file", file, mimeType: file.type || undefined } as const,
-			})),
-		),
-		truncated: false,
-	};
+	return scanOf(
+		picked.map((file) => ({
+			name: file.name,
+			// Empty for a multi-file selection, which is then the whole "folder".
+			relativePath: file.webkitRelativePath || file.name,
+			size: file.size,
+			handle: { kind: "file", file, mimeType: file.type || undefined } as const,
+		})),
+		false,
+	);
 }
 
 type ScanCandidate = {
@@ -118,6 +116,12 @@ type ScanCandidate = {
 	size: number;
 	handle: ScannedFileHandle;
 };
+
+function scanOf(candidates: ScanCandidate[], truncated: boolean): FolderScan {
+	const files = toScannedFiles(candidates);
+	const visible = candidates.filter((c) => !c.name.startsWith(".")).length;
+	return { files, truncated, otherFiles: visible - files.length };
+}
 
 /**
  * Keep the importable candidates, in a stable order. The two platform paths

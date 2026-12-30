@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
-	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	addBookmark: vi.fn(async () => {}),
 	markBookFinished: vi.fn(async () => true),
 }));
 
@@ -37,7 +37,7 @@ vi.mock("@/contexts/sync-context-value", () => ({
 }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	useTheme: () => ({ theme: "light" }),
+	useTheme: () => ({ theme: "light", customThemes: [], systemThemes: [] }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({
@@ -76,7 +76,10 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 }));
 vi.mock("../pages/page-source", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	pageSourceFor: () => ({ pageCount: 3, outline: [{ title: "Plates", page: 2 }] }),
+	pageSourceFor: (book: { wordCount: number }) => ({
+		pageCount: book.wordCount / 1000,
+		outline: [{ title: "Plates", page: 2 }],
+	}),
 }));
 
 const pages = vi.hoisted(() => ({ open: vi.fn(), count: 3 }));
@@ -86,6 +89,17 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	keepPageDirectionHint: hint.keep,
 }));
+
+const drawn = vi.hoisted(() => ({ load: vi.fn(async (): Promise<object[]> => []) }));
+vi.mock("@/services/db/queries/page-marks", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	getPageMarksByBook: drawn.load,
+}));
+
+const replaced = vi.hoisted(() => ({ adopt: vi.fn(async (): Promise<string | null> => "same") }));
+vi.mock("@/services/connectors/replaced-file", () => ({ adoptReplacedFile: replaced.adopt }));
+const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn() }));
+vi.mock("@/components/toast", () => ({ toast: toasts }));
 
 const storage = vi.hoisted(() => ({
 	connections: [] as {
@@ -140,7 +154,8 @@ async function openPageBook(
 		direction,
 		row = {},
 		renderer = {},
-	}: { direction?: "rtl"; row?: object; renderer?: Partial<PageRenderer> } = {},
+		at,
+	}: { direction?: "rtl"; row?: object; renderer?: Partial<PageRenderer>; at?: number } = {},
 ): Promise<Rendered> {
 	pages.open.mockImplementation(async () => ({
 		pageCount: pages.count,
@@ -166,7 +181,7 @@ async function openPageBook(
 		pageOptionsUpdatedAt: 0,
 		...row,
 	});
-	const r = await render(<ReaderShell id={id} />);
+	const r = await render(<ReaderShell id={id} at={at} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -200,12 +215,7 @@ describe("a book of pages in the reader", () => {
 
 	it("jumps to a contents entry's page without saving; browsing, the bar's row shows and header back asks first", async () => {
 		view = await openPageBook("scan-jump");
-		await click(view.getButton("More actions"));
-		const contents = [...document.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Contents"),
-		);
-		if (!contents) throw new Error("no Contents in the menu");
-		await click(contents);
+		await click(view.getButton("Contents and annotations"));
 		const entry = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Plates"),
 		);
@@ -226,10 +236,19 @@ describe("a book of pages in the reader", () => {
 		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
 		expect([...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
 			"Stay in the book",
-			"Keep Page 2 of 3",
 			"Save Page 3 of 3",
+			"Keep Page 2 of 3",
 		]);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("LESE-9.1: opened at a search result's place, it browses there and keeps the saved page", async () => {
+		view = await openPageBook("scan-at", undefined, { at: 2000 });
+		expect(placeholder(view)).toBe("Your place, page 3 of 3, is kept.");
+		expect(view.getButton("Back to Page 2 of 3, the saved place")).toBeTruthy();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(localStorage.getItem("lesefluss:reader-view:scan-at")).toBeNull();
 	});
 
 	it("LESE-280: B and the ribbon toggle the shown page's bookmark, saving no place", async () => {
@@ -237,10 +256,10 @@ describe("a book of pages in the reader", () => {
 		await act(async () => {
 			dispatchCommandKey(new KeyboardEvent("keydown", { key: "b", cancelable: true }));
 		});
-		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith("scan-bookmark", 1000, 1999);
+		expect(db.addBookmark).toHaveBeenLastCalledWith({ bookId: "scan-bookmark", word: 1000 });
 		await click(view.getButton("Bookmark"));
 		for (let i = 0; i < 20; i++) await flush();
-		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledTimes(2);
+		expect(db.addBookmark).toHaveBeenCalledTimes(2);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 
@@ -270,12 +289,7 @@ describe("a book of pages in the reader", () => {
 				},
 			},
 		);
-		await click(view.getButton("More actions"));
-		const contents = [...document.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Contents"),
-		);
-		if (!contents) throw new Error("no Contents in the menu");
-		await click(contents);
+		await click(view.getButton("Contents and annotations"));
 		const titles = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
 		expect(titles.some((t) => t.includes("Opening"))).toBe(true);
 		expect(titles.some((t) => t.includes("Finale"))).toBe(true);
@@ -464,6 +478,101 @@ describe("a page book in the user's storage", () => {
 		expect(storage.matched).toHaveBeenCalled();
 		expect(view.container.querySelector("[role=alert]")).toBeNull();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	const damaged = "These pages can't be shown. The file is damaged.";
+	const shownError = (r: Rendered) => r.container.querySelector("[role=alert]")?.textContent;
+	const shortFile = async (id: string, filePath: string | null, row = {}) => {
+		storage.connections = [{ id: "c1", label: "Bucket", connectedHere: true }];
+		pages.count = 2;
+		try {
+			return await openPageBook(
+				id,
+				{ fileFormat: "cbz", filePath },
+				{ row: { ...inStorage.row, ...row } },
+			);
+		} finally {
+			pages.count = 3;
+		}
+	};
+
+	it("takes on a file replaced in the storage, says so once and shows it (LESE-437)", async () => {
+		let finish = () => {};
+		const isThrough = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		replaced.adopt.mockImplementationOnce(async () => {
+			db.getBook.mockResolvedValue({
+				...(await db.getBook()),
+				wordCount: 2000,
+				wordPosition: 1000,
+				updatedAt: 2,
+			});
+			await isThrough;
+			return "pages";
+		});
+		view = await shortFile("stream-replaced", null, { wordPosition: 2500 });
+		pages.count = 2;
+		// On a phone the new row is shown before the adopt is through.
+		await view.queryClient.invalidateQueries();
+		for (let i = 0; i < 10; i++) await flush();
+		finish();
+		for (let i = 0; i < 10; i++) await flush();
+		pages.count = 3;
+		expect(replaced.adopt).toHaveBeenCalledWith(
+			"stream-replaced",
+			{ connectorId: "c1", path: "comics/atlas.cbz" },
+			{ pageCount: 2, size: 0, format: "cbz" },
+		);
+		expect(shownError(view)).toBeUndefined();
+		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
+		expect(slider?.getAttribute("aria-valuetext")).toBe("Page 2 of 2");
+		expect(toasts.info.mock.calls).toEqual([
+			["This book's file changed in your storage. It now has 2 pages.", { duration: 6000 }],
+		]);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("says a replaced file's drawings stayed on their page numbers (LESE-439.4)", async () => {
+		const mark = {
+			id: "m1",
+			bookId: "stream-drawn",
+			page: 1,
+			kind: "pen",
+			color: "blue",
+			width: "thin",
+			geom: '{"pts":[1,2,3,4]}',
+			text: null,
+			deleted: false,
+			createdAt: 1,
+			updatedAt: 1,
+		};
+		drawn.load.mockResolvedValue([mark]);
+		replaced.adopt.mockResolvedValueOnce("pages");
+		view = await shortFile("stream-drawn", null);
+		for (let i = 0; i < 10; i++) await flush();
+		drawn.load.mockResolvedValue([]);
+		expect(toasts.info.mock.calls).toEqual([
+			[
+				expect.stringMatching(
+					/^This book's file changed in your storage\. It now has .+\. Your drawings stayed on their page numbers\.$/,
+				),
+				{ duration: 6000 },
+			],
+		]);
+	});
+
+	it("stays damaged when the file cannot be the book's", async () => {
+		replaced.adopt.mockResolvedValueOnce(null);
+		view = await shortFile("stream-other", null);
+		expect(shownError(view)).toBe(damaged);
+		expect(toasts.info).not.toHaveBeenCalled();
+	});
+
+	it("still shows the copy kept here after another device took on the new file", async () => {
+		view = await shortFile("kept-old", "originals/old.cbz");
+		expect(shownError(view)).toBeUndefined();
+		expect(replaced.adopt).not.toHaveBeenCalled();
 	});
 
 	it("says so, naming the connection, when it is not set up on this device", async () => {

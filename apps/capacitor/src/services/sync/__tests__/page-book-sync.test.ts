@@ -10,6 +10,8 @@ import { makeBook } from "../../../test/book-fixture";
 import type { BookContent } from "../../db/schema";
 import { buildBookMergeUpdate } from "../book-merge";
 import {
+	_setServerMovesPlacesForTests,
+	_setServerReadsAllOriginalFormatsForTests,
 	_setServerTakesPageBooksForTests,
 	bookToSync,
 	buildBookRowFromServer,
@@ -58,7 +60,11 @@ const pageContent: BookContent = {
 	markup: null,
 } as BookContent;
 
-afterEach(() => _setServerTakesPageBooksForTests(false));
+afterEach(() => {
+	_setServerMovesPlacesForTests(false);
+	_setServerTakesPageBooksForTests(false);
+	_setServerReadsAllOriginalFormatsForTests(false);
+});
 
 describe("a page book's sync entry", () => {
 	it("carries its unit, fingerprint, format and page options, and the server schema takes it", () => {
@@ -83,6 +89,14 @@ describe("a page book's sync entry", () => {
 		const out = bookToSync(pageBook({ sourceSha256: "nope", originalFormat: "exe" }));
 		expect(out.sourceSha256).toBeUndefined();
 		expect(out.originalFormat).toBeUndefined();
+		expect(SyncBookSchema.safeParse(out).success).toBe(true);
+	});
+
+	it("sends an FB2 original's format only to a server that reads it, never one it would refuse", () => {
+		expect(bookToSync(pageBook({ originalFormat: "fb2" })).originalFormat).toBeUndefined();
+		_setServerReadsAllOriginalFormatsForTests(true);
+		const out = bookToSync(pageBook({ originalFormat: "fb2" }));
+		expect(out.originalFormat).toBe("fb2");
 		expect(SyncBookSchema.safeParse(out).success).toBe(true);
 	});
 
@@ -279,5 +293,26 @@ describe("merging a page book", () => {
 		for (const key of ["positionUnit", "sourceSha256", "originalFormat", "pageOptions"] as const) {
 			expect(update?.[key]).toBeUndefined();
 		}
+	});
+});
+
+describe("a moved book's place in its sync entry (LESE-397.3)", () => {
+	const moved = { sourceConnectorId: "c0ffee02", sourcePath: "books/1.cbz", placeUpdatedAt: 500 };
+
+	it("sends the move's revision only to a server that keeps moves", () => {
+		expect(bookToSync(pageBook(moved))).not.toHaveProperty("placeUpdatedAt");
+		_setServerMovesPlacesForTests(true);
+		expect(bookToSync(pageBook(moved))).toMatchObject(moved);
+		expect(
+			bookToSync(pageBook({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 500 })),
+		).toMatchObject({ sourceConnectorId: null, sourcePath: null, placeUpdatedAt: 500 });
+	});
+
+	it("never sends a revision for a book never moved, or for a copy", () => {
+		_setServerMovesPlacesForTests(true);
+		expect(bookToSync(pageBook({ ...moved, placeUpdatedAt: 0 }))).not.toHaveProperty(
+			"placeUpdatedAt",
+		);
+		expect(bookToSync(pageBook({ ...moved, isCopy: true }))).not.toHaveProperty("placeUpdatedAt");
 	});
 });

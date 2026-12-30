@@ -14,8 +14,8 @@ const EDGE_PX = 1;
  */
 export type PageZoom = { zoom: number; centre: { x: number; y: number } };
 
-/** The page at 100 % (its fitted size) and the box it is shown in. */
-export type ZoomFrame = { base: PageSize; box: PageSize };
+/** The page at 100 % (its fitted size), the box it is shown in, and how much of the box's end a bar covers. */
+export type ZoomFrame = { base: PageSize; box: PageSize; foot?: number };
 
 export type Point = { x: number; y: number };
 
@@ -41,7 +41,16 @@ export function maxPan(frame: ZoomFrame, zoom: number): Point {
 	const content = contentOf(frame, zoom);
 	return {
 		x: Math.max(0, content.width - frame.box.width),
-		y: Math.max(0, content.height - frame.box.height),
+		y: Math.max(0, content.height + (frame.foot ?? 0) - frame.box.height),
+	};
+}
+
+/** Where a page smaller than the box starts in it: centred, or higher where a covered foot asks for it. */
+function insetOf({ box, foot = 0 }: ZoomFrame, content: PageSize): Point {
+	const spare = box.height - content.height;
+	return {
+		x: Math.max(0, (box.width - content.width) / 2),
+		y: Math.max(0, Math.min(spare / 2, spare - foot)),
 	};
 }
 
@@ -61,10 +70,8 @@ export function panOf({ zoom, centre }: PageZoom, frame: ZoomFrame): Point {
 export function offsetOf(state: PageZoom, frame: ZoomFrame): Point {
 	const content = contentOf(frame, state.zoom);
 	const pan = panOf(state, frame);
-	return {
-		x: Math.max(0, (frame.box.width - content.width) / 2) - pan.x,
-		y: Math.max(0, (frame.box.height - content.height) / 2) - pan.y,
-	};
+	const inset = insetOf(frame, content);
+	return { x: inset.x - pan.x, y: inset.y - pan.y };
 }
 
 export function withPan(zoom: number, frame: ZoomFrame, pan: Point): PageZoom {
@@ -99,10 +106,7 @@ export function zoomAt(state: PageZoom, frame: ZoomFrame, zoom: number, focal?: 
 		y: (at.y - from.y) / contentOf(frame, state.zoom).height,
 	};
 	const content = contentOf(frame, to);
-	const inset = {
-		x: Math.max(0, (frame.box.width - content.width) / 2),
-		y: Math.max(0, (frame.box.height - content.height) / 2),
-	};
+	const inset = insetOf(frame, content);
 	return withPan(to, frame, {
 		x: fraction.x * content.width - (at.x - inset.x),
 		y: fraction.y * content.height - (at.y - inset.y),

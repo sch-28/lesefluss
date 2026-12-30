@@ -22,11 +22,12 @@ export const PickerTrigger: React.FC<Props> = ({
 		type="button"
 		{...props}
 		className={cn(
-			"flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30",
+			"flex min-h-8 w-full min-w-0 items-center gap-1 rounded-lg border border-input bg-transparent py-1 ps-3 pe-2 text-left text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30",
 			className,
 		)}
 	>
-		<span className={cn("min-w-0 flex-1 truncate", value === null && "text-muted-foreground")}>
+		{/* Wraps rather than truncates: at a large text size a cut value is unreadable. The tight chevron end leaves a language name room at 200 %. */}
+		<span className={cn("min-w-0 flex-1 break-words", value === null && "text-muted-foreground")}>
 			{value ?? placeholder}
 		</span>
 		{trailing}

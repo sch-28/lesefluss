@@ -11,6 +11,7 @@ const web = {
 	isLocalNoticeDismissed: false,
 	hasNewWithheld: false,
 	isServerOlder: false,
+	isSyncFailing: false,
 };
 
 describe("libraryNotice", () => {
@@ -48,6 +49,17 @@ describe("libraryNotice", () => {
 		expect(libraryNotice({ ...app, isServerOlder: true, isSubPage: true })).toBeNull();
 	});
 
+	it("says syncs keep failing after an older server and before an update hint (LESE-422)", () => {
+		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: true };
+		expect(libraryNotice({ ...app, isSyncFailing: true, hasNewWithheld: true })).toBe(
+			"sync-failing",
+		);
+		expect(libraryNotice({ ...app, isSyncFailing: true, isServerOlder: true })).toBe(
+			"server-older",
+		);
+		expect(libraryNotice({ ...app, isSyncFailing: true, isSubPage: true })).toBeNull();
+	});
+
 	it("shows no update hint when nothing is withheld", () => {
 		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: true };
 		expect(libraryNotice(app)).toBeNull();
@@ -80,7 +92,13 @@ describe("library notice placement", () => {
 	it("puts every notice between the Library header and the toolbar, so the filter bar opens below it", () => {
 		const header = at('title="Library"');
 		const toolbar = at("<PageToolbar>");
-		for (const kind of ["local-storage", "server-older", "app-update", "web-limits"]) {
+		for (const kind of [
+			"local-storage",
+			"server-older",
+			"sync-failing",
+			"app-update",
+			"web-limits",
+		]) {
 			const notice = at(`notice === "${kind}"`);
 			expect(notice).toBeGreaterThan(header);
 			expect(notice).toBeLessThan(toolbar);

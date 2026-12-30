@@ -1,12 +1,18 @@
-import { SERVER_SYNC_CAPABILITIES, type SyncResponse } from "@lesefluss/core";
-import type { Page } from "@playwright/test";
+import {
+	SERVER_SYNC_CAPABILITIES,
+	type SyncPageMarksPage,
+	type SyncPageMarksPushAnswer,
+	type SyncResponse,
+} from "@lesefluss/core";
+import type { Page, Request } from "@playwright/test";
 
 export const MOCK_EMAIL = "reader@example.com";
 export const MOCK_SESSION_TOKEN = "e2e-session-token";
 
 /**
  * A pull answer as a 3.0 server sends it. Without `serverCapabilities` the app
- * takes the server for an older one and pauses all sync (LESE-134.12).
+ * takes the server for an older one and pauses all sync (LESE-134.12); without
+ * `serverTime` it holds every push, so "Last synced" never moves (LESE-422).
  */
 export function serverSyncAnswer(answer: Partial<SyncResponse> = {}): SyncResponse {
 	return {
@@ -18,8 +24,16 @@ export function serverSyncAnswer(answer: Partial<SyncResponse> = {}): SyncRespon
 		readingSessions: [],
 		contentBookIds: [],
 		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
+		serverTime: Date.now(),
 		...answer,
 	};
+}
+
+function syncAnswerFor(request: Request) {
+	if (!new URL(request.url()).pathname.endsWith("/api/sync/page-marks")) return serverSyncAnswer();
+	if (request.method() === "POST")
+		return { held: [], dropped: 0 } satisfies SyncPageMarksPushAnswer;
+	return { marks: [], asOf: Date.now() } satisfies SyncPageMarksPage;
 }
 
 /**
@@ -36,9 +50,12 @@ export async function mockSessionAndSync(page: Page) {
 			body: JSON.stringify({ user: { email: MOCK_EMAIL }, session: { token: MOCK_SESSION_TOKEN } }),
 		}),
 	);
-	const emptySync = JSON.stringify(serverSyncAnswer());
 	await page.route(/\/api\/sync(\/|\?|$)/, (route) =>
-		route.fulfill({ status: 200, contentType: "application/json", body: emptySync }),
+		route.fulfill({
+			status: 200,
+			contentType: "application/json",
+			body: JSON.stringify(syncAnswerFor(route.request())),
+		}),
 	);
 	await page.route(/\/api\/social(\/|\?|$)/, (route) =>
 		route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
