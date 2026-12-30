@@ -22,6 +22,10 @@ const content = new Uint8Array(1024 * 1024 + 4097).map(() => {
 	return seed >>> 24;
 });
 
+// toEqual walks a megabyte byte by byte and takes seconds, enough to time out on CI.
+const isContent = (bytes: Uint8Array) =>
+	Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).equals(content);
+
 async function zipOf(compression: "STORE" | "DEFLATE") {
 	const zip = new JSZip();
 	zip.file("big.bin", content);
@@ -48,7 +52,9 @@ describe("streamZipEntry", () => {
 		"DEFLATE",
 	] as const)("yields a %s entry whole over several reads", async (c) => {
 		const { bytes, entry } = await zipOf(c);
-		expect(await drain(streamZipEntry(sourceOf(bytes), entry, 8 * 1024 * 1024))).toEqual(content);
+		expect(isContent(await drain(streamZipEntry(sourceOf(bytes), entry, 8 * 1024 * 1024)))).toBe(
+			true,
+		);
 	});
 
 	it("refuses an entry over its own cap before reading", async () => {
@@ -89,7 +95,9 @@ describe("readZipEntry maxBytes", () => {
 		await expect(readZipEntry(sourceOf(bytes), entry, undefined, 1024)).rejects.toBeInstanceOf(
 			ImportLimitError,
 		);
-		expect(await readZipEntry(sourceOf(bytes), entry, undefined, 8 * 1024 * 1024)).toEqual(content);
+		expect(isContent(await readZipEntry(sourceOf(bytes), entry, undefined, 8 * 1024 * 1024))).toBe(
+			true,
+		);
 	});
 });
 
@@ -113,7 +121,7 @@ describe("inflateStream", () => {
 			const out = new Uint8Array(
 				await new Response(inflateStream(new Blob([content]).stream(), "gzip")).arrayBuffer(),
 			);
-			expect(out).toEqual(content);
+			expect(isContent(out)).toBe(true);
 			expect(Math.max(...fed)).toBe(16 * 1024);
 		} finally {
 			vi.unstubAllGlobals();
