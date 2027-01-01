@@ -194,7 +194,7 @@ describe("AnnotationsSheet", () => {
 		if (!tab) throw new Error("no Glossary tab");
 		await click(tab);
 		expect(document.body.textContent).not.toContain("No entries yet");
-		expect(buttonNamed("Add glossary entry")?.className).toContain("fixed");
+		expect(buttonNamed("Add glossary entry")?.className).toContain("absolute");
 	});
 
 	it("a page book lists Contents and Bookmarks, without Highlights or Glossary", async () => {

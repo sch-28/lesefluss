@@ -51,10 +51,15 @@ export function useReaderFullscreen(
 	return { isOn: isFullscreen, hidesHeader: hides, isTapShown: hides && isBarShown, toggle, exit };
 }
 
-type FrameProps = { fullscreen: ReaderFullscreen | null; children: ReactNode };
+type FrameProps = {
+	fullscreen: ReaderFullscreen | null;
+	/** The side pane's width: the header over the text leaves the pane's own controls free. */
+	paneRoomPx?: number;
+	children: ReactNode;
+};
 
 /** In fullscreen the header lies over the text: it slides in at the top edge, or with the bars on touch. */
-export function FullscreenFrame({ fullscreen, children }: FrameProps) {
+export function FullscreenFrame({ fullscreen, paneRoomPx = 0, children }: FrameProps) {
 	const isOn = !!fullscreen?.hidesHeader;
 	const reveal = useRevealOnHover(isOn, hasOpenOverlay);
 	const isRevealed = reveal.isRevealed || !!fullscreen?.isTapShown;
@@ -63,6 +68,7 @@ export function FullscreenFrame({ fullscreen, children }: FrameProps) {
 			{isOn && (
 				<div
 					className="fixed inset-x-0 top-0 z-40 h-2"
+					style={{ right: paneRoomPx }}
 					onPointerEnter={reveal.reveal}
 					onPointerLeave={reveal.hideSoon}
 					aria-hidden
@@ -76,6 +82,7 @@ export function FullscreenFrame({ fullscreen, children }: FrameProps) {
 						"fixed inset-x-0 top-0 z-40 block shadow-lg transition-transform duration-200 focus-within:translate-y-0 motion-reduce:transition-none",
 					isOn && !isRevealed && "-translate-y-full",
 				)}
+				style={isOn ? { right: paneRoomPx } : undefined}
 				onPointerEnter={isOn ? reveal.reveal : undefined}
 				onPointerLeave={isOn ? reveal.hideSoon : undefined}
 				data-testid={isOn ? "fullscreen-header" : undefined}

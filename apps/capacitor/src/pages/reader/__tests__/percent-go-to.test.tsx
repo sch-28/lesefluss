@@ -92,7 +92,7 @@ describe("Go to percent in the reader", () => {
 			resolve(__dirname, "../../../reader/shell/reader-sheets.tsx"),
 			"utf8",
 		);
-		expect(source).toContain("goToPercent={{ wordCount: ");
+		expect(source).toContain("goToPercent: { wordCount: ");
 		expect(source).toContain("onGoTo: goToWord");
 	});
 });

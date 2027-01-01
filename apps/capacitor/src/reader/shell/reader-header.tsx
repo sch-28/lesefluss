@@ -26,6 +26,8 @@ export type HeaderProps = {
 	appearance: { isOpen: boolean; setOpen: (open: boolean) => void };
 	/** Null while there is nothing to list. */
 	onContents: (() => void) | null;
+	/** Whether the side pane shows them; undefined where they open as a drawer. */
+	isContentsOpen?: boolean;
 	/** A page book's ribbon, which marks the page shown; null in every other view. */
 	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
 	/** A page book in a buddy read: picks a spot on the shown page to comment on. */

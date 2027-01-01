@@ -1,5 +1,6 @@
 import { readerKeyCommands } from "@/pages/reader/commands";
 import type { ReaderViewHandle } from "@/pages/reader/view-types";
+import { isFocusInPane } from "./reader-pane";
 import type { ReaderCommandsInput } from "./use-reader-commands";
 
 const NO_RSVP = { current: null };
@@ -31,9 +32,12 @@ export function readerKeyCommandsFor({
 		cancelSelection: input.clearSelection,
 	})
 		.filter((command) => KEY_COMMANDS.test(command.id))
-		.map((command) =>
-			/^(page|scroll)\./.test(command.id)
-				? { ...command, when: () => !view?.hasFocus() && (command.when?.() ?? true) }
-				: command,
-		);
+		.map((command) => {
+			const isMove = /^(page|scroll)\./.test(command.id);
+			if (!isMove && !command.id.startsWith("rsvp.")) return command;
+			// Escape still leaves RSVP; every other key pressed in the side pane is the pane's.
+			const isFree = () =>
+				(command.id === "rsvp.exit" || !isFocusInPane()) && !(isMove && view?.hasFocus());
+			return { ...command, when: () => isFree() && (command.when?.() ?? true) };
+		});
 }

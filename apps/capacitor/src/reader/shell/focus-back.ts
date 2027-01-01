@@ -5,9 +5,12 @@
  */
 export function focusBack(event: Event, host: HTMLElement | null, before: HTMLElement | null) {
 	event.preventDefault();
-	const back =
-		before?.isConnected && before !== before.ownerDocument.body
-			? before
-			: host?.querySelector<HTMLElement>("[tabindex]");
-	back?.focus({ preventScroll: true });
+	if (before?.isConnected && before !== before.ownerDocument.body)
+		before.focus({ preventScroll: true });
+	else focusBook(host);
+}
+
+/** The book's view takes the keys again. */
+export function focusBook(host: HTMLElement | null) {
+	host?.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
 }

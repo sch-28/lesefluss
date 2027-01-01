@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useElementWidth } from "@/hooks/use-element-width";
 import type { ChapterNav } from "@/pages/reader/chapter-buttons";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
@@ -14,12 +15,14 @@ import type { ProgressExtras } from "./progress-label";
 import { useReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { ReaderNav } from "./reader-nav";
+import { ReaderPaneSlot } from "./reader-pane";
 import type { ReaderSession } from "./reader-session";
 import { ReaderSheets } from "./reader-sheets";
 import { SearchHitBar } from "./search-hit-bar";
 import type { SessionPause } from "./session-pause-command";
 import { useBrowseChrome } from "./use-browse-chrome";
 import type { LayoutView } from "./use-layout-view";
+import { usePaneControls } from "./use-pane-controls";
 import type { Playback } from "./use-playback";
 import { useReaderCommands } from "./use-reader-commands";
 import { useSearchHits } from "./use-search-hits";
@@ -52,6 +55,8 @@ type Props = {
 	jumpSearchRef: RefObject<(word: number, query: string) => boolean>;
 	pause: SessionPause;
 };
+
+const DOCUMENT = { current: document.documentElement };
 
 const NO_API: ReaderApi = {
 	mode: "scroll",
@@ -97,9 +102,13 @@ export function ReaderChrome({
 	const sheets = useSheets(chapters.length > 0, selection.clear);
 	props.searchRef.current = sheets.searchFor;
 	props.jumpSearchRef.current = search.startAtWord;
+	const pane = usePaneControls(controller, sheets.open);
 	const fullscreen = useReaderFullscreen(playback, view);
 	const isReady = !!api && !!outline;
 	const { column, isMultiColumn, isWide } = chromeColumn(appearance, readerWidth, !!rsvp);
+	// Beside the side pane the bars keep to the text, while the header still spans the window.
+	const windowWidth = useElementWidth(DOCUMENT);
+	const headerColumn = pane.isOpen ? Math.round(windowWidth) : column;
 	// Where the bar can rest it lies over the text; RSVP and several columns keep it open in the flow,
 	// and so do search hits, since a hit on a page's last line must not hide under their toolbar.
 	const canRest = !rsvp && !isMultiColumn && !search.hits;
@@ -115,7 +124,8 @@ export function ReaderChrome({
 		goToWord,
 		bookmarks,
 		bookmarkRows: rows,
-		open: sheets.open,
+		open: pane.open,
+		pane,
 		fullscreen,
 		isSelecting: selection.isOn,
 		clearSelection: selection.clear,
@@ -146,11 +156,16 @@ export function ReaderChrome({
 				fullscreen={fullscreen}
 				canRest={canRest}
 				columnPx={column}
+				footer={props.footer}
+				paneRoomPx={pane.roomPx}
+				pane={
+					<ReaderPaneSlot ref={pane.setSlot} pane={pane} hasTopInset={!!fullscreen?.hidesHeader} />
+				}
 				header={
 					<ReaderHeader
 						book={book}
 						title={browse.title}
-						columnPx={column}
+						columnPx={headerColumn}
 						isWide={isWide}
 						isReady={isReady}
 						words={{
@@ -159,7 +174,8 @@ export function ReaderChrome({
 							quickRsvp: props.quickRsvp,
 							onSearch: () => sheets.open("search"),
 						}}
-						onContents={() => sheets.open("annotations")}
+						onContents={() => pane.open("annotations")}
+						isContentsOpen={pane.isDocked ? pane.isOpen : undefined}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						chapterNav={props.chapterNav}
@@ -203,7 +219,6 @@ export function ReaderChrome({
 			>
 				{props.children}
 			</ChromeFrame>
-			{props.footer}
 			{isReady && outline && (
 				<ReaderSheets
 					book={book}
@@ -211,6 +226,7 @@ export function ReaderChrome({
 					viewChar={outline.searchable?.wordChars[tracked.word ?? 0] ?? 0}
 					sheets={sheets.sheets}
 					setSheets={sheets.setSheets}
+					pane={pane}
 					chapters={chapters}
 					bookmarks={rows}
 					viewWord={tracked.word ?? 0}

@@ -8,6 +8,7 @@ const BUTTON_SELECTOR = ["a", "button", "[role=button]", "[role=switch]", "[role
 /** Focused widgets that handle their own keys: a reader key would take theirs. */
 const WIDGET_SELECTOR = [
 	"[role=slider]",
+	"[role=separator]",
 	"[role=radio]",
 	"[role=tab]",
 	"[role=menuitem]",

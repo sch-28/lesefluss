@@ -65,7 +65,8 @@ solutions:
         grids (library, collections, series, smart shelves, Explore) at most 1280 px, with more
         columns on wide screens; a reader column is at most the Text width setting (Medium about
         65-70 characters); on windows 600 px and wider the reader's bars span the window; below
-        that they span the phone (LESE-296).
+        that they span the phone (LESE-296). Beside an open side pane the header still spans the
+        window and the other bars span the text (LESE-225).
       - Every page is centred in the space beside the sidebar, and its header aligns with the same
         column.
       - Library, collection, smart shelf and series pages share one book view.

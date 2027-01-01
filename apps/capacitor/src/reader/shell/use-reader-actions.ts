@@ -30,7 +30,11 @@ export function useReaderActions(props: HeaderProps) {
 	const { words, isReady, appearance } = props;
 	return actionList(!words, {
 		appearance: { onSelect: () => appearance.setOpen(!appearance.isOpen), disabled: false },
-		contents: slot(props.onContents, isReady),
+		contents: {
+			...slot(props.onContents, isReady),
+			isPressed: props.isContentsOpen,
+			isActive: props.isContentsOpen,
+		},
 		...(words ? wordActions(words, !isReady) : pageActions(props)),
 		ambience: useAmbienceAction(),
 	});

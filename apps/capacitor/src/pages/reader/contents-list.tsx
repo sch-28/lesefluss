@@ -1,6 +1,6 @@
 import { cn } from "@lesefluss/ui/utils";
 import type React from "react";
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import type { Chapter } from "../../services/db/schema";
 
 interface ContentsListProps {
@@ -13,20 +13,23 @@ interface ContentsListProps {
 	obscuredHeight: number;
 	/** Called on mount when the current row would land in the obscured part. */
 	onNeedsFullHeight: () => void;
+	/** The list stays open while reading: the current row is kept in view, unless the pointer is in the list. */
+	followsCurrent?: boolean;
 }
 
 /**
  * Must render inside a positioned scroll container: the current row is
  * brought into view by setting the parent's scrollTop from the row's offsetTop.
  */
-const ContentsList: React.FC<ContentsListProps> = ({
+const ContentsList: React.FC<ContentsListProps> = memo(function ContentsList({
 	chapters,
 	currentIndex,
 	onJump,
 	pageNumberOf,
 	obscuredHeight,
 	onNeedsFullHeight,
-}) => {
+	followsCurrent = false,
+}) {
 	const listRef = useRef<HTMLUListElement>(null);
 	const didScrollRef = useRef(false);
 
@@ -35,7 +38,10 @@ const ContentsList: React.FC<ContentsListProps> = ({
 	// centered, because the sheet opens partly below the screen. The previous
 	// row stays visible as context.
 	useLayoutEffect(() => {
-		if (didScrollRef.current) return;
+		if (didScrollRef.current) {
+			if (followsCurrent) revealRow(listRef.current, currentIndex);
+			return;
+		}
 		didScrollRef.current = true;
 		const list = listRef.current;
 		const row = list?.children[currentIndex];
@@ -49,7 +55,7 @@ const ContentsList: React.FC<ContentsListProps> = ({
 		if (row.offsetTop + row.offsetHeight - scrollTop > scroller.clientHeight - obscuredHeight) {
 			onNeedsFullHeight();
 		}
-	}, [currentIndex, obscuredHeight, onNeedsFullHeight]);
+	}, [currentIndex, obscuredHeight, onNeedsFullHeight, followsCurrent]);
 
 	return (
 		<ul ref={listRef} className="flex flex-col">
@@ -80,6 +86,17 @@ const ContentsList: React.FC<ContentsListProps> = ({
 			})}
 		</ul>
 	);
-};
+});
+
+/** Scrolls the list's own box just enough to show the row. */
+function revealRow(list: HTMLUListElement | null, index: number) {
+	const row = list?.children[index];
+	const scroller = list?.parentElement;
+	if (!(row instanceof HTMLElement) || !scroller || scroller.matches(":hover")) return;
+	const bottom = row.offsetTop + row.offsetHeight;
+	if (row.offsetTop < scroller.scrollTop) scroller.scrollTop = row.offsetTop;
+	else if (bottom > scroller.scrollTop + scroller.clientHeight)
+		scroller.scrollTop = bottom - scroller.clientHeight;
+}
 
 export default ContentsList;

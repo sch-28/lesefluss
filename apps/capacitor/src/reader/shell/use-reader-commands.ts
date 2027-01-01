@@ -27,6 +27,7 @@ export type ReaderCommandsInput = {
 	bookmarks: { isOnScreen: boolean; toggle: () => void; goToNext: () => void };
 	bookmarkRows: readonly BookmarkRow[];
 	open: (sheet: "search" | "appearance" | "annotations") => void;
+	pane: { canDock: boolean; isDocked: boolean; togglePin: () => void };
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	isSelecting: boolean;
 	clearSelection: () => void;
@@ -63,6 +64,16 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			keys: ["r"],
 			when: () => input.isReady && !input.isSelecting,
 			run: playback.rsvp ? playback.exitRsvp : playback.enterRsvp,
+		},
+		{
+			id: "reader.pane-pin",
+			title: input.pane.isDocked
+				? "Open contents as a drawer"
+				: "Keep contents open beside the text",
+			keywords: ["pane", "panel", "sidebar", "split", "dock", "pin", "glossary"],
+			scope: "reader",
+			when: () => input.isReady && !input.isBlocked && input.pane.canDock,
+			run: input.pane.togglePin,
 		},
 		sessionPauseCommand(input.pause, () => input.isReady && !input.isBlocked),
 		...readerActionCommands({

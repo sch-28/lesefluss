@@ -4,7 +4,7 @@ import { InputHitArea } from "@lesefluss/ui/input";
 import { cn } from "@lesefluss/ui/utils";
 import { Pencil, Trash2 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { formatPercent } from "@/utils/format-percent";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { formatDate } from "../../utils/date-utils";
@@ -28,13 +28,13 @@ interface BookmarkListProps {
 	onDelete: (id: string) => void;
 }
 
-const BookmarkList: React.FC<BookmarkListProps> = ({
+const BookmarkList: React.FC<BookmarkListProps> = memo(function BookmarkList({
 	rows,
 	currentId,
 	onJump,
 	onRename,
 	onDelete,
-}) => {
+}) {
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const hasMouse = useMediaQuery("(pointer: fine)");
 
@@ -115,7 +115,7 @@ const BookmarkList: React.FC<BookmarkListProps> = ({
 			})}
 		</ul>
 	);
-};
+});
 
 /** Enter or leaving the field saves; Escape closes the sheet, dropping the edit. */
 function LabelInput({ initial, onDone }: { initial: string; onDone: (label: string) => void }) {

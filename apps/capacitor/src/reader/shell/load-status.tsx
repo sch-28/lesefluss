@@ -3,6 +3,8 @@ import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { ReaderSkeleton } from "@/pages/reader/reader-skeleton";
 import type { useChapterGate } from "./chapter-gate";
 import { chromeColumn } from "./chrome-column";
+import { ReaderPaneSlot } from "./reader-pane";
+import { useReaderPane } from "./reader-pane-prefs";
 
 type StatusProps = {
 	chapter: ReturnType<typeof useChapterGate>;
@@ -14,7 +16,18 @@ type StatusProps = {
  * What the reader shows until the book can be laid out: while it opens, the
  * reader's skeleton in the text's place, so nothing moves when it lands.
  */
-export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
+export function LoadStatus(props: StatusProps) {
+	return (
+		<div className="flex min-h-0 flex-1">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<TextStatus {...props} />
+			</div>
+			<ReaderPaneSlot pane={useReaderPane()} />
+		</div>
+	);
+}
+
+function TextStatus({ chapter, isError, isEmpty }: StatusProps) {
 	const column = useLoadingColumn().textColumn;
 	const isEmptyBook = isEmpty && chapter.isReady;
 	if (!chapter.overlay && !isError && !isEmptyBook)
@@ -37,7 +50,11 @@ export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
 	);
 }
 
-/** The loaded reader's columns (`chromeColumn`), the reader then spanning the window. */
+/** The loaded reader's columns (`chromeColumn`): the header's spans the window, the text's ends at the side pane. */
 export function useLoadingColumn() {
-	return chromeColumn(useAppearanceSettings(), window.innerWidth, false);
+	const appearance = useAppearanceSettings();
+	const { roomPx } = useReaderPane();
+	const { column } = chromeColumn(appearance, window.innerWidth, false);
+	const { textColumn } = chromeColumn(appearance, window.innerWidth - roomPx, false);
+	return { column, textColumn };
 }

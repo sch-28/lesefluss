@@ -38,6 +38,16 @@ export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${ent
 
 export const changelog: ChangelogEntry[] = [
 	{
+		date: "2027-01-01",
+		title: "Contents beside the text",
+		tags: ["App"],
+		changes: [
+			"In a wide window, keep contents, bookmarks, highlights and glossary open beside the book: open them and tap Keep open",
+			"Drag the pane's edge to size it, and tap Contents or press c to hide and show it; the book keeps your place",
+			"The contents list follows the chapter you are reading",
+		],
+	},
+	{
 		date: "2026-12-26",
 		title: "Ambient sound and piano pieces",
 		tags: ["App"],
