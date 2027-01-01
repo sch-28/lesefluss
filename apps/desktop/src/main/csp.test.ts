@@ -13,7 +13,7 @@ describe("buildAppCsp", () => {
 
 	it("lets the app reach its book files, the sync server, the catalog, the object store, the export fonts and Wikipedia's summary path, and nothing else", () => {
 		expect(directive(csp, "connect-src")).toBe(
-			"connect-src 'self' original: https://lesefluss.app https://catalog.lesefluss.app https://lesefluss.fsn1.your-objectstorage.com https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/",
+			"connect-src 'self' original: https://lesefluss.app https://catalog.lesefluss.app https://lesefluss.fsn1.your-objectstorage.com https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/ https://openlibrary.org/search.json https://openlibrary.org/works/ https://covers.openlibrary.org/b/id/ https://archive.org/download/ https://*.archive.org",
 		);
 	});
 
@@ -24,7 +24,7 @@ describe("buildAppCsp", () => {
 			storageOrigin: "https://acct.r2.cloudflarestorage.com",
 		});
 		expect(directive(r2, "connect-src")).toBe(
-			"connect-src 'self' original: https://lesefluss.app https://catalog.lesefluss.app https://acct.r2.cloudflarestorage.com https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/",
+			"connect-src 'self' original: https://lesefluss.app https://catalog.lesefluss.app https://acct.r2.cloudflarestorage.com https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/ https://openlibrary.org/search.json https://openlibrary.org/works/ https://covers.openlibrary.org/b/id/ https://archive.org/download/ https://*.archive.org",
 		);
 	});
 
@@ -39,7 +39,7 @@ describe("buildAppCsp", () => {
 		]) {
 			const loose = buildAppCsp({ syncUrl: "", catalogUrl: "", storageOrigin });
 			expect(directive(loose, "connect-src")).toBe(
-				"connect-src 'self' original: https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/",
+				"connect-src 'self' original: https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/ https://openlibrary.org/search.json https://openlibrary.org/works/ https://covers.openlibrary.org/b/id/ https://archive.org/download/ https://*.archive.org",
 			);
 		}
 	});
@@ -53,7 +53,7 @@ describe("buildAppCsp", () => {
 	it("drops an origin that does not parse instead of widening the policy", () => {
 		const loose = buildAppCsp({ syncUrl: "", catalogUrl: "not a url", storageOrigin: "not a url" });
 		expect(directive(loose, "connect-src")).toBe(
-			"connect-src 'self' original: https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/",
+			"connect-src 'self' original: https://cdn.jsdelivr.net/fontsource/fonts/ https://*.wikipedia.org/api/rest_v1/page/summary/ https://openlibrary.org/search.json https://openlibrary.org/works/ https://covers.openlibrary.org/b/id/ https://archive.org/download/ https://*.archive.org",
 		);
 	});
 });

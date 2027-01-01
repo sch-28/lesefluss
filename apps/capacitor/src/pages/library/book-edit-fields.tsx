@@ -54,6 +54,8 @@ type Props = {
 	catalogDescription?: string | null;
 	/** Under the facts: the controls that change the cover. */
 	coverControls?: React.ReactNode;
+	/** At the end of the Basics title: looks the book up online. */
+	findDetails?: React.ReactNode;
 };
 
 /** Label beside the field on desktop, above it on a phone. */
@@ -81,13 +83,14 @@ export const BookEditFields: React.FC<Props> = ({
 	series,
 	catalogDescription,
 	coverControls,
+	findDetails,
 }) => {
 	const { values, set } = form;
 	// Friends see a profile only with an account; signed out the switch has no effect to show.
 	const { isLoggedIn } = useSyncContext();
 	return (
 		<div className="flex flex-col gap-4">
-			<Card title="Basics">
+			<Card title="Basics" aside={findDetails}>
 				{/* Cover beside the facts, fields below at full width: the labels then
 				    line up with every other card's. */}
 				<div className="flex gap-4">

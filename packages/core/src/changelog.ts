@@ -39,6 +39,16 @@ export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${ent
 export const changelog: ChangelogEntry[] = [
 	{
 		date: "2027-01-01",
+		title: "Find details for a book",
+		tags: ["App"],
+		changes: [
+			"When you add or edit a book, Find details looks up its title, author, description and cover in Open Library",
+			"You see what the book has now beside what was found and tick what to take; nothing changes until you save",
+			"Only the title and author you search for are sent, and only after you tap it",
+		],
+	},
+	{
+		date: "2027-01-01",
 		title: "Who is in this scene",
 		tags: ["App"],
 		changes: [

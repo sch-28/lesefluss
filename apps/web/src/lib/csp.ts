@@ -1,5 +1,6 @@
 // By path: vite.config.ts imports this file, and Vite leaves a workspace package to Node, which loads no .ts.
 import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
+import { OPEN_LIBRARY_CONNECT_SRC } from "../../../../packages/core/src/open-library";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { WIKIPEDIA_SUMMARY_SOURCE } from "../../../../packages/core/src/wikipedia";
 import { storageOriginFromEnv } from "./storage/s3-config";
@@ -48,7 +49,7 @@ export function cspOriginsFromEnv(env: Record<string, string | undefined>): {
 // and unsafe-eval for the sql.js fallback. The book importer styles each EPUB
 // section in a blob: frame, which carries its own stricter policy. Reader word
 // lookups go to the catalog origin, which is already in connect-src below, and
-// to Wikipedia's summary path (/app only).
+// to Wikipedia's summary path (/app only), as do book details to Open Library.
 function buildCsp(
 	origins: CspOrigins,
 	scriptSrc: string,
@@ -84,6 +85,12 @@ export const appCsp = (origins: CspOrigins) =>
 	buildCsp(
 		origins,
 		" 'wasm-unsafe-eval' 'unsafe-eval'",
-		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC, EXPORT_FONT_SOURCE, WIKIPEDIA_SUMMARY_SOURCE],
+		[
+			origins.storageOrigin,
+			...WEB_S3_CONNECT_SRC,
+			EXPORT_FONT_SOURCE,
+			WIKIPEDIA_SUMMARY_SOURCE,
+			...OPEN_LIBRARY_CONNECT_SRC,
+		],
 		["worker-src 'self'", "frame-src 'self' blob:", "object-src 'none'"],
 	);

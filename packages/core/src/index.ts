@@ -18,6 +18,7 @@ export * from "./export-fonts";
 export * from "./highlight-refind";
 export * from "./live-board";
 export * from "./milestones";
+export * from "./open-library";
 export * from "./page-files";
 export * from "./push";
 export * from "./reading-credit";

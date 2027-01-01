@@ -18,6 +18,7 @@ import { BookCoverPicker } from "./book-cover-picker";
 import { BookEditFields } from "./book-edit-fields";
 import { finalizeEditValues } from "./book-edit-form";
 import { BookEditLayout, useEditForm, useIsWideLayout } from "./book-edit-layout";
+import { FindDetails, type PickedDetails } from "./find-details-dialog";
 import { SeriesField } from "./series-field";
 import { useAuthorSeriesSuggestion } from "./use-book-series";
 
@@ -85,8 +86,16 @@ const ImportForm: React.FC<{
 	const suggestion = useAuthorSeriesSuggestion("", form.values.author);
 	const [seriesFieldKey, setSeriesFieldKey] = useState(0);
 	const [pickedCover, setPickedCover] = useState<string | null>(null);
+	const applyDetails = ({ cover: found, ...details }: PickedDetails) => {
+		for (const key of ["title", "author", "description"] as const) {
+			const value = details[key];
+			if (value !== undefined) form.set(key, value);
+		}
+		if (found) setPickedCover(found);
+	};
 	if (!staged) return null;
 	const { payload, extras } = staged;
+	const cover = pickedCover ?? payload.coverImage ?? null;
 	const detected = seriesState ? describeImportSeries(hint, seriesState) : null;
 	const isSeriesLoading = seriesKey !== null && !seriesState;
 	const { targetCollectionId, targetSlot } = staged;
@@ -177,9 +186,21 @@ const ImportForm: React.FC<{
 				<BookEditFields
 					form={form}
 					isWide={isWide}
-					cover={pickedCover ?? payload.coverImage ?? null}
+					cover={cover}
 					format={payload.fileFormat}
 					facts={["New"]}
+					findDetails={
+						<FindDetails
+							own={{
+								title: form.values.title,
+								author: form.values.author,
+								description: form.values.description,
+								hasCover: cover != null,
+							}}
+							cover={cover}
+							onApply={applyDetails}
+						/>
+					}
 					coverControls={
 						<BookCoverPicker
 							hasCover={!!(pickedCover ?? payload.coverImage)}

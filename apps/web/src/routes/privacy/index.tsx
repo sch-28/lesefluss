@@ -499,6 +499,25 @@ function PrivacyPage() {
 					<li className="flex gap-2">
 						<span className="shrink-0 text-muted-foreground/50">-</span>
 						<span>
+							<strong className="text-foreground">Wikipedia</strong> - when you look a word up on
+							Wikipedia in the reader, the app asks Wikipedia directly for the article's summary. It
+							receives the word, the language and, like any website you visit, your IP address; no
+							account or identifier.
+						</span>
+					</li>
+					<li className="flex gap-2">
+						<span className="shrink-0 text-muted-foreground/50">-</span>
+						<span>
+							<strong className="text-foreground">Open Library</strong> - when you tap Find details
+							for a book, the app asks Open Library, a service of the Internet Archive in the United
+							States, directly for its title, author, description and cover. It receives the title
+							and author you search for and, like any website you visit, your IP address; no account
+							or identifier, and nothing unless you tap it.
+						</span>
+					</li>
+					<li className="flex gap-2">
+						<span className="shrink-0 text-muted-foreground/50">-</span>
+						<span>
 							<strong className="text-foreground">Piano music</strong> - piano pieces for the
 							ambient sounds are downloaded from our own server after you tap Download, not from a
 							third party. When you open the ambient sounds, and when the app starts with pieces on

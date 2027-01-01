@@ -36,6 +36,7 @@ import {
 	seriesChoiceOf,
 } from "./book-edit-form";
 import { BookEditLayout, UnsavedMark, useEditForm, useIsWideLayout } from "./book-edit-layout";
+import { FindDetails, type PickedDetails } from "./find-details-dialog";
 import { SeriesField } from "./series-field";
 
 type Props = {
@@ -163,6 +164,14 @@ const EditBookForm: React.FC<{
 		leave();
 	};
 
+	const applyDetails = ({ cover: found, ...details }: PickedDetails) => {
+		for (const key of ["title", "author", "description"] as const) {
+			const value = details[key];
+			if (value !== undefined) form.set(key, value);
+		}
+		if (found) setPickedCover(found);
+	};
+
 	const catalogCover = book.catalogId ? getCoverUrl(book.catalogId) : null;
 	const cover =
 		pickedCover === undefined
@@ -191,6 +200,18 @@ const EditBookForm: React.FC<{
 				format={shownFormatOf(book)}
 				facts={facts}
 				catalogDescription={catalogDescription}
+				findDetails={
+					<FindDetails
+						own={{
+							title: form.values.title,
+							author: form.values.author,
+							description: form.values.description ?? catalogDescription,
+							hasCover: cover != null,
+						}}
+						cover={cover}
+						onApply={applyDetails}
+					/>
+				}
 				coverControls={
 					<BookCoverPicker
 						hasCover={cover != null}

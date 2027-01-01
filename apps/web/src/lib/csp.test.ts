@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXPORT_FONT_SOURCE } from "../../../../packages/core/src/export-fonts";
+import { OPEN_LIBRARY_CONNECT_SRC } from "../../../../packages/core/src/open-library";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { WIKIPEDIA_SUMMARY_SOURCE } from "../../../../packages/core/src/wikipedia";
 import { appCsp, cspOriginsFromEnv, siteCsp } from "./csp";
@@ -30,6 +31,7 @@ describe("content security policy", () => {
 			...WEB_S3_CONNECT_SRC,
 			EXPORT_FONT_SOURCE,
 			WIKIPEDIA_SUMMARY_SOURCE,
+			...OPEN_LIBRARY_CONNECT_SRC,
 		]);
 		expect(connectSrcOf(appCsp(ORIGINS))).toEqual(
 			expect.arrayContaining([
@@ -76,6 +78,7 @@ describe("content security policy", () => {
 				...WEB_S3_CONNECT_SRC,
 				EXPORT_FONT_SOURCE,
 				WIKIPEDIA_SUMMARY_SOURCE,
+				...OPEN_LIBRARY_CONNECT_SRC,
 			]);
 			expect(sources.filter((source) => source.includes("your-objectstorage.com"))).toEqual(
 				origin.includes("your-objectstorage.com") ? [origin] : [],
@@ -133,6 +136,21 @@ describe("content security policy", () => {
 		expect(EXPORT_FONT_SOURCE).toBe("https://cdn.jsdelivr.net/fontsource/fonts/");
 		expect(connectSrcOf(appCsp(ORIGINS))).toContain(EXPORT_FONT_SOURCE);
 		expect(connectSrcOf(siteCsp(ORIGINS))).not.toContain(EXPORT_FONT_SOURCE);
+	});
+
+	it("lets /app reach Open Library's search, works and covers only, never the website (LESE-133)", () => {
+		expect(OPEN_LIBRARY_CONNECT_SRC).toEqual([
+			"https://openlibrary.org/search.json",
+			"https://openlibrary.org/works/",
+			"https://covers.openlibrary.org/b/id/",
+			"https://archive.org/download/",
+			"https://*.archive.org",
+		]);
+		expect(connectSrcOf(appCsp(ORIGINS))).toEqual(
+			expect.arrayContaining([...OPEN_LIBRARY_CONNECT_SRC]),
+		);
+		for (const source of OPEN_LIBRARY_CONNECT_SRC)
+			expect(connectSrcOf(siteCsp(ORIGINS))).not.toContain(source);
 	});
 
 	it("lets /app fetch Wikipedia page summaries only, never the website (LESE-132)", () => {
