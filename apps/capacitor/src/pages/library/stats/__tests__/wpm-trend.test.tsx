@@ -17,6 +17,7 @@ let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+	vi.useRealTimers();
 });
 
 function trend(wpms: number[], tests: unknown[] = [], rsvpTarget = 0) {
@@ -105,6 +106,8 @@ describe("firstShownBucket", () => {
 
 describe("trendAxisLegend", () => {
 	it("names the window and the dates the chart spans", () => {
+		// A date of another year names the year too.
+		vi.setSystemTime(new Date(2026, 10, 3));
 		const oct20 = new Date(2026, 9, 20).getTime();
 		const nov2 = new Date(2026, 10, 2).getTime();
 		expect(trendAxisLegend("Last 10h", [oct20, nov2])).toMatch(
