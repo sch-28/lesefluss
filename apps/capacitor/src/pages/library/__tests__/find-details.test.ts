@@ -84,6 +84,12 @@ describe("cleanDescription", () => {
 			"A bold tale of one man and a door.\n\nSecond part, 2 * 3 * 4.",
 		);
 	});
+	it("cuts a list of contents, not a sentence that starts with Contains", () => {
+		expect(cleanDescription("A tale.\n\nContains some fine prose.\n\nThe end.")).toBe(
+			"A tale.\n\nContains some fine prose.\n\nThe end.",
+		);
+		expect(cleanDescription("A tale.\n\n**Contains:**\n- One\n- Two")).toBe("A tale.");
+	});
 	it.each([null, "", "  \r\n"])("is null for %j", (raw) =>
 		expect(cleanDescription(raw)).toBeNull());
 });

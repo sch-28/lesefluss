@@ -37,6 +37,17 @@ vi.mock("../../../services/covers/collection-cover-image", async (importOriginal
 	prepareBookCoverImage,
 }));
 
+vi.mock("../find-details-dialog", () => ({
+	FindDetails: ({ onApply }: { onApply: (details: object) => void }) => (
+		<button
+			type="button"
+			onClick={() => onApply({ title: "Found title", description: "Found text", cover: PICKED })}
+		>
+			Apply found
+		</button>
+	),
+}));
+
 const sync = vi.hoisted(() => ({ isLoggedIn: true }));
 vi.mock("../../../contexts/sync-context", () => ({ useSyncContext: () => sync }));
 vi.mock("../../../services/catalog/client", () => ({
@@ -232,6 +243,22 @@ describe("BookEditPage", () => {
 		expect(setCustomCover).not.toHaveBeenCalled();
 		expect(body()).not.toContain("Discard changes?");
 		expect(path()).toBe("/tabs/library/book/b1");
+	});
+
+	it("puts found details into the form and stores them only on Save (LESE-133)", async () => {
+		await click(button("Apply found"));
+		expect(document.querySelector(`img[src="${PICKED}"]`)).not.toBeNull();
+		await click(button("Cancel"));
+		expect(body()).toContain("Discard changes?");
+		expect(updateBook).not.toHaveBeenCalled();
+		expect(setCustomCover).not.toHaveBeenCalled();
+		await click(button("Keep editing"));
+		await click(button("Save"));
+		expect(updateBook).toHaveBeenCalledWith({
+			id: "b1",
+			values: expect.objectContaining({ title: "Found title", description: "Found text" }),
+		});
+		expect(setCustomCover).toHaveBeenCalledWith({ id: "b1", image: PICKED });
 	});
 
 	it("stores a picked cover on Save", async () => {

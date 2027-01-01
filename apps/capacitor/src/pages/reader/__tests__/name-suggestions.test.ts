@@ -54,6 +54,11 @@ describe("names read so far", () => {
 		expect(read(text).names()).toEqual([{ label: "Victra", fullName: null, mentions: 6 }]);
 	});
 
+	it("lists one person once, by the name that stands alone", () => {
+		const text = `${"we saw Harry Potter there. ".repeat(4)}${"and Harry sat down. ".repeat(12)}`;
+		expect(labels(text)).toEqual(["Harry"]);
+	});
+
 	it("keeps a name of two words that never stand alone whole", () => {
 		expect(labels("we sailed for New Haven that night. ".repeat(4))).toEqual(["New Haven"]);
 	});
@@ -120,6 +125,16 @@ describe("what is offered", () => {
 
 	it("is at most five, those in the scene first", () => {
 		expect(offered({ scene: "Gus waved." })).toEqual(["Gus", "Ana", "Ben", "Cleo", "Dan"]);
+	});
+
+	it("keeps a person dismissed when the book goes on to use another form of the name", () => {
+		const harry = { label: "Harry", fullName: "Harry Potter", mentions: 16 };
+		const from = (dismissed: string[], known = harry) =>
+			suggestionsFrom([known], { scene: "", labels: [], dismissed });
+		expect(from(["harry potter"])).toEqual([]);
+		expect(from(["harry"], { ...harry, label: "Harry Potter" })).toEqual([]);
+		expect(from(["harry"])).toEqual([]);
+		expect(from(["james potter"])).toEqual([harry]);
 	});
 
 	it("leaves out dismissed names and any an entry's label already holds", () => {

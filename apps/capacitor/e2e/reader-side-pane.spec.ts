@@ -9,9 +9,24 @@ const pane = (page: Page) => page.getByTestId("reader-pane");
 const contents = (page: Page) =>
 	page.locator("header").getByRole("button", { name: "Contents and annotations", exact: true });
 
-async function open(page: Page, layout: "scroll" | "page", width = 1280) {
+function twoChapters() {
+	const book = bigBookFixture({ paragraphCount: 60 });
+	const body = `<h1>2</h1>${"<p>The second chapter begins with enough words to fill a line or two of the page.</p>".repeat(30)}`;
+	return {
+		...book,
+		chapters: [...book.chapters, { id: "c2", href: "c2.htm", body }],
+		navPoints: [...(book.navPoints ?? []), { label: "2: Second", href: "c2.htm" }],
+	};
+}
+
+async function open(
+	page: Page,
+	layout: "scroll" | "page",
+	width = 1280,
+	book = bigBookFixture({ paragraphCount: 200 }),
+) {
 	await page.setViewportSize({ width, height: 800 });
-	await seedFixture(page, bigBookFixture({ paragraphCount: 200 }), "big.epub");
+	await seedFixture(page, book, "big.epub");
 	await openBookFromLibrary(page, BIG_BOOK_TITLE);
 	await reader.expectLoaded(page);
 	await reader.waitOpenSettled(page);
@@ -121,8 +136,14 @@ test("keys pressed in the pane never turn the page", async ({ page }) => {
 	await keepOpen(page);
 	const kept = await reader.pageModeFirstVisibleWord(page);
 	await reader.expectNoSaveDuring(page, async () => {
-		await page.getByRole("button", { name: "Unpin (open as a drawer)" }).focus();
-		await page.keyboard.press("PageDown");
+		// A clicked button keeps the focus, and outside the pane its page keys would reach the book.
+		await pane(page).getByRole("radio", { name: "Glossary" }).click();
+		const add = pane(page).getByRole("button", { name: "Add glossary entry" });
+		await add.click();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await add.focus();
+		for (const key of ["PageDown", "ArrowRight"]) await page.keyboard.press(key);
 		const edge = page.getByTestId("reader-pane-resize");
 		for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "PageDown"]) await edge.press(key);
 		await expect(pane(page)).toHaveCSS("width", "340px");
@@ -133,13 +154,33 @@ test("keys pressed in the pane never turn the page", async ({ page }) => {
 test("a jump leaves the pane open and the keys with the book; a reload brings the pane back", async ({
 	page,
 }) => {
-	await open(page, "page");
+	await open(page, "page", 1280, twoChapters());
 	await keepOpen(page);
-	await pane(page).getByRole("button", { name: "1: Start" }).click();
+	const hasBookKeys = () =>
+		expect
+			.poll(() =>
+				page.evaluate(() => !!document.activeElement?.closest("[data-testid=reader-text]")),
+			)
+			.toBe(true);
+	await pane(page).getByRole("button", { name: "2: Second" }).click();
+	await expect(reader.text(page).getByText("The second chapter begins").first()).toBeInViewport();
 	await expect(pane(page)).toBeVisible();
-	expect(
-		await page.evaluate(() => !!document.activeElement?.closest("[data-testid=reader-text]")),
-	).toBe(true);
+	await hasBookKeys();
+	await page.keyboard.press("r");
+	await expect(
+		page.locator("header").getByRole("button", { name: /standard reader/ }),
+	).toBeVisible();
+	await pane(page).getByRole("button", { name: "1: Start" }).click();
+	await expect(reader.text(page).getByText("BIG BOOK")).toBeInViewport();
+	await hasBookKeys();
+
+	await page.getByRole("button", { name: /Read here/ }).click();
+	await page.getByTestId("reader-pane-resize").press("Home");
+	await expect.poll(() => textWidth(page)).toBe(1280 - 560);
+	await reader.blurFocusedControl(page);
+	await reader.turnPages(page, 3);
+	await reader.waitPositionQuiet(page);
+	const kept = await reader.pageModeFirstVisibleWord(page);
 	await pane(page).getByRole("radio", { name: "Glossary" }).click();
 
 	await page.addInitScript(() => {
@@ -159,7 +200,9 @@ test("a jump leaves the pane open and the keys with the book; a reload brings th
 	expect(
 		await page.evaluate(() => (window as unknown as { __textWidths: number[] }).__textWidths),
 		"the book is laid out once, beside the pane",
-	).toEqual([900]);
+	).toEqual([720]);
+	expect(kept).toBeGreaterThan(50);
+	await expect.poll(() => reader.isWordInView(page, kept)).toBe(true);
 
 	await page.setViewportSize({ width: 800, height: 800 });
 	await expect(pane(page)).toHaveCount(0);
@@ -171,7 +214,7 @@ test("a jump leaves the pane open and the keys with the book; a reload brings th
 test("Unpin opens the drawer again", async ({ page }) => {
 	await open(page, "scroll");
 	await keepOpen(page);
-	await page.getByRole("button", { name: "Unpin (open as a drawer)" }).click();
+	await page.getByRole("button", { name: "Don't keep open" }).click();
 	await expect(pane(page)).toHaveCount(0);
 	await expect(page.getByRole("dialog")).toBeVisible();
 });

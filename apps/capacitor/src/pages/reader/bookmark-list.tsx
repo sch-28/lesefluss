@@ -4,7 +4,7 @@ import { InputHitArea } from "@lesefluss/ui/input";
 import { cn } from "@lesefluss/ui/utils";
 import { Pencil, Trash2 } from "lucide-react";
 import type React from "react";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { formatPercent } from "@/utils/format-percent";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { formatDate } from "../../utils/date-utils";
@@ -117,9 +117,10 @@ const BookmarkList: React.FC<BookmarkListProps> = memo(function BookmarkList({
 	);
 });
 
-/** Enter or leaving the field saves; Escape closes the sheet, dropping the edit. */
+/** Enter or leaving the field saves; Escape drops the edit, and in the drawer closes that with it. */
 function LabelInput({ initial, onDone }: { initial: string; onDone: (label: string) => void }) {
 	const [value, setValue] = useState(initial);
+	const isDropped = useRef(false);
 	return (
 		<InputHitArea className="min-w-0 flex-1 px-5">
 			<input
@@ -129,11 +130,19 @@ function LabelInput({ initial, onDone }: { initial: string; onDone: (label: stri
 				value={value}
 				maxLength={BOOKMARK_LABEL_MAX}
 				onChange={(e) => setValue(e.target.value)}
-				onBlur={() => onDone(value)}
+				onBlur={() => {
+					if (!isDropped.current) onDone(value);
+				}}
 				onKeyDown={(e) => {
 					if (e.key === "Enter") {
 						e.preventDefault();
 						e.currentTarget.blur();
+					}
+					if (e.key === "Escape" && !e.currentTarget.closest("[role=dialog]")) {
+						e.preventDefault();
+						e.stopPropagation();
+						isDropped.current = true;
+						onDone(initial);
 					}
 				}}
 				className="my-2 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"

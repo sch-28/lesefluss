@@ -505,7 +505,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/reader-menu.tsx": 116,
 	"shell/reader-nav.tsx": 22,
 	"shell/reader-session.ts": 190,
-	"shell/reader-sheets.tsx": 152,
+	"shell/reader-sheets.tsx": 156,
 	"shell/rendered-book.tsx": 202,
 	"shell/rsvp-mode.tsx": 95,
 	"shell/listen-hint.tsx": 15,

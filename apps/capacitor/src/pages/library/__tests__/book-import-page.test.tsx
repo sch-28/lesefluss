@@ -50,6 +50,17 @@ vi.mock("../../../services/covers/collection-cover-image", async (importOriginal
 	prepareBookCoverImage: async () => ({ ok: true, image: PICKED }),
 }));
 
+vi.mock("../find-details-dialog", () => ({
+	FindDetails: ({ onApply }: { onApply: (details: object) => void }) => (
+		<button
+			type="button"
+			onClick={() => onApply({ title: "Found title", description: "Found text", cover: PICKED })}
+		>
+			Apply found
+		</button>
+	),
+}));
+
 const { ImportStagingProvider, useImportStaging } = await import(
 	"../../../contexts/import-staging-context"
 );
@@ -216,6 +227,22 @@ describe("BookImportPage", () => {
 
 		await click(button("Add to library"));
 		await settle();
+		const added = await commitStagedImport.mock.results[0]?.value;
+		expect(setBookCustomCover).toHaveBeenCalledWith(added.id, PICKED);
+	});
+
+	it("imports with the found details the reader took (LESE-133)", async () => {
+		await act(async () => stage(staged("Raw_title")));
+		await settle();
+		await click(button("Apply found"));
+		expect(document.querySelector(`img[src="${PICKED}"]`)).not.toBeNull();
+		expect(commitStagedImport).not.toHaveBeenCalled();
+		await click(button("Add to library"));
+		await settle();
+		expect(commitStagedImport.mock.calls[0][1]).toMatchObject({
+			title: "Found title",
+			description: "Found text",
+		});
 		const added = await commitStagedImport.mock.results[0]?.value;
 		expect(setBookCustomCover).toHaveBeenCalledWith(added.id, PICKED);
 	});

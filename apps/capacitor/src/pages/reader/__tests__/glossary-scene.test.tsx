@@ -92,6 +92,14 @@ describe("the glossary's scene", () => {
 		await show([]);
 		await act(async () => view?.getButton("Add Darrow").click());
 		expect(onAddName).toHaveBeenCalledWith("Darrow");
+		expect(view?.getButton("Darrow added").getAttribute("aria-disabled")).toBe("true");
+		await act(async () => view?.getButton("Darrow added").click());
+		expect(onAddName).toHaveBeenCalledOnce();
+		await act(async () =>
+			view?.container.firstElementChild?.dispatchEvent(
+				new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }),
+			),
+		);
 		await act(async () => view?.getButton("Dismiss Darrow").click());
 		expect(part("suggestions")).toBeNull();
 		await act(async () => info.mock.calls[0][1].action.onClick());

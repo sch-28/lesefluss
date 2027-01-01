@@ -49,8 +49,8 @@ async function editBook(page: Page) {
 }
 
 test("found details go into the form, and only Save keeps them", async ({ page }) => {
-	await editBook(page);
 	const asked = await openLibrary(page);
+	await editBook(page);
 	const dialog = page.getByRole("dialog", { name: "Find details" });
 	expect(asked).toEqual([]);
 
@@ -76,8 +76,13 @@ test("found details go into the form, and only Save keeps them", async ({ page }
 	await expect(page.getByRole("button", { name: "Change cover" })).toBeVisible();
 
 	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page).not.toHaveURL(/\/edit$/);
 	await page.goto("/tabs/library");
-	await expect(page.locator('[data-book-title="The Big Book"]')).toHaveCount(1);
+	await openBookFromLibrary(page, "The Big Book");
+	await reader.expectLoaded(page);
+	await page.goto(`/tabs/library/book/${new URL(page.url()).pathname.split("/").pop()}/edit`);
+	await expect(page.getByLabel("Description")).toHaveValue("A long tale.");
+	await expect(page.getByRole("button", { name: "Remove cover" })).toBeVisible();
 });
 
 test("a phone shows the matches and the comparison without cutting anything off", async ({

@@ -87,7 +87,9 @@ export function foundDetails(
 export function cleanDescription(description: string | null): string | null {
 	const text = (description ?? "")
 		.replace(/\r\n?/g, "\n")
-		.split(/\n\s*(?:-{3,}|\*{3,}|_{3,})\s*(?:\n|$)|\n\s*\**(?:Also contained in|Contains)\b/i)[0]
+		.split(
+			/\n\s*(?:-{3,}|\*{3,}|_{3,})\s*(?:\n|$)|\n\s*\**(?:Also contained in\b|Contains:?\**[ \t]*(?:\n|$))/i,
+		)[0]
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/\[([^\]]+)\]\[\d*\]/g, "$1")
 		.replace(/^\s*\[\d+\]:.*$/gm, "")

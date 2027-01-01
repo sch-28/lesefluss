@@ -100,6 +100,34 @@ describe("Find details", () => {
 		expect(cover).toHaveBeenLastCalledWith(7, "L", expect.anything());
 	});
 
+	it("waits for the description before it can be used", async () => {
+		let arrive = (_: string) => {};
+		description.mockReturnValue(
+			new Promise((resolve) => {
+				arrive = resolve;
+			}),
+		);
+		await open();
+		await click(button("Dune"));
+		await settle();
+		expect(button("Use selected").disabled).toBe(true);
+		arrive("Sand.");
+		await settle();
+		expect(button("Use selected").disabled).toBe(false);
+		expect(box("description")?.checked).toBe(true);
+	});
+
+	it("says so when offline", async () => {
+		vi.stubGlobal("navigator", { onLine: false });
+		try {
+			search.mockRejectedValue(new TypeError("Failed to fetch"));
+			await open();
+			expect(document.body.textContent).toContain("You are offline");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("ticks nothing the book already has, and waits for a tick", async () => {
 		await open({ title: "Dune Messiah", author: "F. H.", description: "Mine", hasCover: true });
 		await click(button("Dune"));

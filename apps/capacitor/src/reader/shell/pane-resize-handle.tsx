@@ -39,7 +39,7 @@ export function PaneResizeHandle({
 			aria-valuenow={widthPx}
 			aria-valuemin={PANE_MIN_PX}
 			aria-valuemax={clamp(PANE_MAX_PX)}
-			className="group absolute inset-y-0 -left-2 z-20 flex w-4 cursor-col-resize touch-none items-center justify-center outline-none"
+			className="group absolute inset-y-0 left-0 z-20 flex pointer-coarse:w-8 w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none"
 			onPointerDown={(e) => {
 				if (e.button !== 0) return;
 				e.currentTarget.setPointerCapture(e.pointerId);
@@ -66,7 +66,7 @@ export function PaneResizeHandle({
 			/>
 			<span
 				aria-hidden
-				className="absolute h-8 w-1 rounded-full bg-border transition-colors group-hover:bg-primary"
+				className="absolute h-8 w-1 rounded-full bg-muted-foreground transition-colors group-hover:bg-primary"
 			/>
 		</div>
 	);

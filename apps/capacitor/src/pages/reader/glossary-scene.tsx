@@ -1,5 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
-import { Plus, X } from "lucide-react";
+import { cn } from "@lesefluss/ui/utils";
+import { Check, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { toast } from "@/components/toast";
@@ -23,6 +24,9 @@ export type SceneInput = {
 /** About a frame's work on a phone: a long book is counted over many. */
 const CHARS_PER_STEP = 30_000;
 const RECOUNT_MS = 400;
+
+/** The lists as they stood when a name was added, until the pointer or focus leaves: nothing moves under a second click. */
+type Held = { hasEntries: boolean; inScene: GlossaryEntry[]; suggested: NameSuggestion[] };
 
 type Scene = { text: string; readTo: number };
 
@@ -53,7 +57,7 @@ export function GlossaryScene({
 		return api.onUserNavigate(() => {
 			// A list someone points at or tabs through holds still.
 			const section = sectionRef.current;
-			if (section?.matches(":hover") || section?.contains(document.activeElement)) return;
+			if (section?.matches(":hover") || section?.querySelector(":focus-visible")) return;
 			look.current();
 		});
 	}, [api]);
@@ -71,13 +75,42 @@ export function GlossaryScene({
 		[names, scene, entries, dismissed],
 	);
 
+	const [held, setHeld] = useState<Held | null>(null);
+	const [added, setAdded] = useState<readonly string[]>([]);
+	const now: Held = { hasEntries: entries.length > 0, inScene, suggested };
+	const shown = held ?? now;
+	const add = (label: string) => {
+		setHeld((was) => was ?? now);
+		setAdded((was) => [...was, label]);
+		input.onAddName(label);
+	};
+	const release = () => {
+		if (!held) return;
+		setHeld(null);
+		setAdded([]);
+		look.current();
+	};
+
 	return (
-		<div ref={sectionRef}>
-			{entries.length > 0 && (
+		<div
+			ref={sectionRef}
+			tabIndex={-1}
+			className="outline-none"
+			// A finger lifts before its tap counts, so after a touch the lists hold until focus leaves.
+			onPointerLeave={release}
+			onBlur={(e) => {
+				if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover"))
+					release();
+			}}
+		>
+			<span role="status" className="sr-only">
+				{added.length > 0 && `${added.at(-1)} added`}
+			</span>
+			{shown.hasEntries && (
 				<section aria-label="In this scene" data-testid="glossary-scene">
 					<GlossaryHeading>In this scene</GlossaryHeading>
-					{inScene.length > 0 ? (
-						inScene.map((entry) => (
+					{shown.inScene.length > 0 ? (
+						shown.inScene.map((entry) => (
 							<GlossaryRow key={entry.id} entry={entry} onOpen={onOpen} noteLines={3} />
 						))
 					) : (
@@ -87,19 +120,29 @@ export function GlossaryScene({
 					)}
 				</section>
 			)}
-			{suggested.length > 0 && (
+			{shown.suggested.length > 0 && (
 				<section aria-label="Suggested names" data-testid="glossary-suggestions">
 					<GlossaryHeading>Suggested names</GlossaryHeading>
 					<p className="m-0 px-5 pt-3 text-muted-foreground text-xs">
 						Found in what you have read so far.
 					</p>
 					<ul className="m-0 flex list-none flex-col p-0">
-						{suggested.map((name) => (
+						{shown.suggested.map((name) => (
 							<SuggestedName
 								key={name.label}
 								name={name}
-								onAdd={() => input.onAddName(name.label)}
+								isAdded={added.includes(name.label)}
+								onAdd={() => add(name.label)}
 								onDismiss={() => {
+									// Its row goes, and with it the focus.
+									const button = document.activeElement;
+									const row = button?.closest("li");
+									const next = row?.nextElementSibling ?? row?.previousElementSibling;
+									(
+										next?.querySelector<HTMLElement>("button:last-of-type") ?? sectionRef.current
+									)?.focus();
+									setHeld(null);
+									setAdded([]);
 									dismissName(bookId, name.label);
 									toast.info(`${name.label} dismissed`, {
 										action: { label: "Undo", onClick: () => restoreName(bookId, name.label) },
@@ -116,10 +159,12 @@ export function GlossaryScene({
 
 function SuggestedName({
 	name: { label, fullName, mentions },
+	isAdded,
 	onAdd,
 	onDismiss,
 }: {
 	name: NameSuggestion;
+	isAdded: boolean;
 	onAdd: () => void;
 	onDismiss: () => void;
 }) {
@@ -132,14 +177,21 @@ function SuggestedName({
 					{mentions} mentions
 				</p>
 			</div>
-			<Button variant="outline" size="sm" onClick={onAdd} aria-label={`Add ${label}`}>
-				<Plus />
-				Add
+			{/* aria-disabled, not disabled: that would drop the keyboard's place in the list. */}
+			<Button
+				variant={isAdded ? "ghost" : "outline"}
+				size="sm"
+				onClick={isAdded ? undefined : onAdd}
+				aria-disabled={isAdded || undefined}
+				aria-label={isAdded ? `${label} added` : `Add ${label}`}
+			>
+				{isAdded ? <Check /> : <Plus />}
+				{isAdded ? "Added" : "Add"}
 			</Button>
 			<Button
 				variant="ghost"
 				size="icon"
-				className="text-muted-foreground"
+				className={cn("text-muted-foreground", isAdded && "invisible")}
 				onClick={onDismiss}
 				aria-label={`Dismiss ${label}`}
 				title="Dismiss"

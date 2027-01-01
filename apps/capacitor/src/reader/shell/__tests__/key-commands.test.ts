@@ -31,6 +31,28 @@ function setup({ focused = false, rsvp = false, page = false, selecting = false 
 }
 
 describe("the reader's keys", () => {
+	it("leave the book alone while focus is in the side pane, but Escape still ends RSVP", () => {
+		document.body.innerHTML = "<aside data-reader-pane><button>Add</button></aside>";
+		const button = document.querySelector("button");
+		try {
+			for (const layout of [{}, { page: true }, { rsvp: true }]) {
+				const { press, view, rsvpHandle } = setup(layout);
+				button?.focus();
+				for (const key of ["ArrowRight", "ArrowDown", "PageDown", " "])
+					expect(press(key), key).toBe(false);
+				expect(view.step).not.toHaveBeenCalled();
+				expect(rsvpHandle.togglePlayPause).not.toHaveBeenCalled();
+			}
+			const rsvp = setup({ rsvp: true });
+			rsvp.press("Escape");
+			expect(rsvp.input.playback.exitRsvp).toHaveBeenCalled();
+			button?.blur();
+			expect(setup().press("PageDown")).toBe(true);
+		} finally {
+			document.body.innerHTML = "";
+		}
+	});
+
 	it("pages and scrolls from anywhere but the book's view, which takes its own keys", () => {
 		const scroll = setup();
 		expect(scroll.press("ArrowDown")).toBe(true);

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { queryHooks } from "../../services/db/hooks";
 import type { GlossaryEntry } from "../../services/db/schema";
 import { colorFromLabel } from "./glossary-avatar";
@@ -51,6 +51,9 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 
 	// A second tap can come before the new row is read back.
 	const added = useRef(new Set<string>());
+	useEffect(() => {
+		for (const { label } of entries) added.current.delete(label.toLowerCase());
+	}, [entries]);
 	/** Adds a suggested name as it is, without opening it. */
 	const addNamed = useCallback(
 		(name: string) => {
@@ -59,7 +62,7 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 			if (!label || added.current.has(key)) return;
 			if (entries.some((e) => e.label.toLowerCase() === key)) return;
 			added.current.add(key);
-			addEntry.mutate(newEntry(bookId, label), { onSettled: () => added.current.delete(key) });
+			addEntry.mutateAsync(newEntry(bookId, label)).catch(() => added.current.delete(key));
 		},
 		[bookId, addEntry, entries],
 	);

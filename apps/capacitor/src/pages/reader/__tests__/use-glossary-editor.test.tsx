@@ -4,12 +4,13 @@ import type { GlossaryEntry } from "../../../services/db/schema";
 import { render } from "../../../test/render";
 
 const add = vi.fn((_: GlossaryEntry, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+const addAsync = vi.fn(async (_: GlossaryEntry) => {});
 const update = vi.fn();
 const remove = vi.fn();
 
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
-		useAddGlossaryEntry: () => ({ mutate: add }),
+		useAddGlossaryEntry: () => ({ mutate: add, mutateAsync: addAsync }),
 		useUpdateGlossaryEntry: () => ({ mutate: update }),
 		useDeleteGlossaryEntry: () => ({ mutate: remove }),
 	},
@@ -52,15 +53,22 @@ describe("glossary editor", () => {
 
 	it("adds a suggested name without opening it, and never twice", async () => {
 		const editor = await mount();
-		add.mockImplementation(() => {});
 		await act(async () => {
 			editor().addNamed("Vin");
 			editor().addNamed("Vin");
 			editor().addNamed("kelsier");
 		});
-		expect(add).toHaveBeenCalledOnce();
-		expect(add.mock.calls[0][0]).toMatchObject({ bookId: "b1", label: "Vin" });
+		expect(addAsync).toHaveBeenCalledOnce();
+		expect(addAsync.mock.calls[0][0]).toMatchObject({ bookId: "b1", label: "Vin" });
 		expect(editor().entry).toBeNull();
+	});
+
+	it("lets a suggested name be added again after the write failed", async () => {
+		const editor = await mount();
+		addAsync.mockRejectedValueOnce(new Error("disk full"));
+		await act(async () => editor().addNamed("Vin"));
+		await act(async () => editor().addNamed("Vin"));
+		expect(addAsync).toHaveBeenCalledTimes(2);
 	});
 
 	it("saves an existing entry's edit and deletes it", async () => {

@@ -68,7 +68,7 @@ export function FindDetails({
 	const [isOpen, setOpen] = useState(false);
 	return (
 		<div className="flex flex-col items-end gap-1">
-			<Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+			<Button variant="outline" size="sm" className="text-foreground" onClick={() => setOpen(true)}>
 				<Search />
 				Find details
 			</Button>
@@ -257,8 +257,9 @@ function MatchRow({
 			<Thumbnail coverId={coverId} className="w-12" />
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="line-clamp-2 font-medium text-sm [overflow-wrap:anywhere]">{title}</span>
-				<span className="truncate text-muted-foreground text-xs">
-					{[match.authors.slice(0, 2).join(", "), match.year].filter(Boolean).join(" · ")}
+				<span className="flex gap-1 text-muted-foreground text-xs">
+					<span className="truncate">{match.authors.slice(0, 2).join(", ")}</span>
+					{match.year !== null && <span className="shrink-0">{match.year}</span>}
 				</span>
 				{title !== match.title && (
 					<span className="truncate text-muted-foreground text-xs">{match.title}</span>
@@ -296,6 +297,8 @@ function Compare({
 	const isPicked = (field: DetailField) => picks[field] ?? isTickedByDefault(field, own);
 	const picked = fields.filter(isPicked);
 	const [isApplying, setApplying] = useState(false);
+	// A description still on its way would be left out without a word.
+	const isBusy = isApplying || description.isFetching;
 	const [failure, setFailure] = useState<string | null>(null);
 	const leaving = useRef(new AbortController());
 	useEffect(() => {
@@ -339,7 +342,7 @@ function Compare({
 
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex items-center justify-between gap-2">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<Button variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
 					<ArrowLeft />
 					All matches
@@ -393,12 +396,14 @@ function Compare({
 				</p>
 			)}
 			<div className="flex flex-col items-stretch gap-2 sm:flex-row-reverse sm:items-center sm:justify-between">
-				<Button onClick={() => void apply()} disabled={picked.length === 0 || isApplying}>
-					{isApplying && <Loader2 className="animate-spin" />}
+				<Button onClick={() => void apply()} disabled={picked.length === 0 || isBusy}>
+					{isBusy && <Loader2 className="animate-spin" />}
 					Use selected
 				</Button>
 				<p className="m-0 text-center text-muted-foreground text-xs sm:text-left">
-					Goes into the form. Nothing changes until you save.
+					{description.isFetching
+						? "Loading the description…"
+						: "Goes into the form. Nothing changes until you save."}
 				</p>
 			</div>
 		</div>
@@ -431,6 +436,7 @@ function DetailRow({
 	now: ReactNode;
 	next: ReactNode;
 }) {
+	const valuesId = useId();
 	return (
 		<label className="flex min-h-11 cursor-pointer gap-3 border-border border-b py-3 text-sm last:border-b-0">
 			<input
@@ -438,11 +444,15 @@ function DetailRow({
 				checked={isPicked}
 				onChange={(e) => onPick(e.target.checked)}
 				aria-label={`Use this ${label.toLowerCase()}`}
+				aria-describedby={valuesId}
 				className="mt-0.5 size-4 shrink-0 accent-primary"
 			/>
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="font-medium">{label}</span>
-				<span className="grid min-w-0 grid-cols-2 gap-3 [overflow-wrap:anywhere]">
+				<span
+					id={valuesId}
+					className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-3 [overflow-wrap:anywhere]"
+				>
 					<span className="min-w-0 text-muted-foreground">
 						<span className="block text-xs">Now</span>
 						{now || "None"}

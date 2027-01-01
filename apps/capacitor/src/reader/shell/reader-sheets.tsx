@@ -53,6 +53,8 @@ export function ReaderSheets(props: Props) {
 	const tally = useMemo(() => new NameTally(wordIndex), [wordIndex]);
 	const refocus = (event: Event) => focusBack(event, props.hostRef.current, null);
 	const bookmarkHere = lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word);
+	// After the next render: a jump from RSVP shows the book's view again only then, and a hidden one takes no focus.
+	const backToBook = () => requestAnimationFrame(() => focusBook(props.hostRef.current));
 	const openEntry = (entry: GlossaryEntry) => {
 		close();
 		editor.open(entry);
@@ -107,12 +109,7 @@ export function ReaderSheets(props: Props) {
 					onCloseAutoFocus={refocus}
 				/>
 				{pane.isOpen && pane.slot && (
-					<ReaderPane
-						slot={pane.slot}
-						pane={pane}
-						data={data}
-						onDone={() => focusBook(props.hostRef.current)}
-					/>
+					<ReaderPane slot={pane.slot} pane={pane} data={data} onDone={backToBook} />
 				)}
 			</>
 		);

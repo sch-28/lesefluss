@@ -234,9 +234,27 @@ export class NameTally {
 			});
 		}
 		return [...found.values()]
+			.filter(({ label }) => !isMoreThanOneOf(label, found))
 			.sort((a, b) => Number(b.person > 0) - Number(a.person > 0) || b.mentions - a.mentions)
 			.map(({ person: _, ...name }) => name);
 	}
+}
+
+/** "Harry Potter" while Harry is a name of his own: one person, listed once. */
+const isMoreThanOneOf = (label: string, found: ReadonlyMap<string, unknown>) =>
+	label.includes(" ") && label.split(" ").some((word) => found.has(word));
+
+/** The label changes as the book goes on ("Harry Potter", later "Harry"), so a dismissal holds for both. */
+function isDismissed({ label, fullName }: NameSuggestion, dismissed: readonly string[]) {
+	const own = label.toLowerCase().split(" ");
+	return dismissed.some((name) => {
+		const words = name.split(" ");
+		return (
+			name === fullName?.toLowerCase() ||
+			own.every((word) => words.includes(word)) ||
+			words.every((word) => own.includes(word))
+		);
+	});
 }
 
 /** "Annas" counts as Anna where both are read. */
@@ -275,9 +293,9 @@ export function suggestionsFrom(
 	}: { scene: string; labels: readonly string[]; dismissed: readonly string[] },
 ): NameSuggestion[] {
 	const known = new Set(labels.flatMap((label) => label.toLowerCase().split(/\s+/)));
-	const isOpen = ({ label }: NameSuggestion) =>
-		!dismissed.includes(label.toLowerCase()) &&
-		!label
+	const isOpen = (name: NameSuggestion) =>
+		!isDismissed(name, dismissed) &&
+		!name.label
 			.toLowerCase()
 			.split(" ")
 			.some((word) => known.has(word));

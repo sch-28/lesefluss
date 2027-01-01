@@ -146,16 +146,24 @@ export function AnnotationsPanel({
 	const { tabs, hasContents } = annotationTabs(data, tab);
 	const shownTab = tabs.some(({ value }) => value === tab) ? tab : "bookmarks";
 	const tabsRef = useRef<HTMLDivElement>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the chosen tab may stand outside a narrow row
+	// A narrow row, a new count or a resized pane can leave the chosen tab outside it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another tab is another element to show
 	useLayoutEffect(() => {
 		const row = tabsRef.current?.firstElementChild;
-		const chosen = row?.querySelector<HTMLElement>('[data-state="on"]');
-		if (!row || !chosen) return;
-		const rowBox = row.getBoundingClientRect();
-		const box = chosen.getBoundingClientRect();
-		if (box.left < rowBox.left) row.scrollLeft -= rowBox.left - box.left;
-		else if (box.right > rowBox.right) row.scrollLeft += box.right - rowBox.right;
-	}, [shownTab]);
+		if (!row) return;
+		const reveal = () => {
+			const chosen = row.querySelector<HTMLElement>('[data-state="on"]');
+			if (!chosen) return;
+			const rowBox = row.getBoundingClientRect();
+			const box = chosen.getBoundingClientRect();
+			if (box.left < rowBox.left) row.scrollLeft -= rowBox.left - box.left;
+			else if (box.right > rowBox.right) row.scrollLeft += box.right - rowBox.right;
+		};
+		reveal();
+		const resized = new ResizeObserver(reveal);
+		for (const box of [row, ...row.children]) resized.observe(box);
+		return () => resized.disconnect();
+	}, [shownTab, tabs.length]);
 
 	const jumpChapter = useStableCallback((word: number) => {
 		data.onJumpChapter(word);
@@ -261,7 +269,7 @@ export function AnnotationsPanel({
 						onClick={data.onAddEntry}
 						aria-label="Add glossary entry"
 						data-toast-clear
-						className="absolute right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
+						className="absolute right-4 bottom-4 z-20 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
 						// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
 						style={{ marginBottom: "var(--safe-bottom)" }}
 					>
