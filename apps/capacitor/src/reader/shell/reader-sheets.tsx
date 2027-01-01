@@ -1,11 +1,15 @@
+import { useMemo } from "react";
 import type { AnnotationsData } from "@/pages/reader/annotations-panel";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
+import { GlossaryScene } from "@/pages/reader/glossary-scene";
+import { NameTally } from "@/pages/reader/name-suggestions";
+import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import SearchModal from "@/pages/reader/search-modal";
 import { lastAtOrBefore } from "@/pages/reader/use-reader-bookmarks";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import { queryHooks } from "@/services/db/hooks";
-import type { Book, Chapter } from "@/services/db/schema";
+import type { Book, Chapter, GlossaryEntry } from "@/services/db/schema";
 import { sourceFormatOf } from "@/services/page-books";
 import { focusBack, focusBook } from "./focus-back";
 import { GlossaryEntrySheet, type GlossaryInput } from "./glossary-entry-sheet";
@@ -29,6 +33,10 @@ type Props = {
 	goToWord: (word: number) => void;
 	searchHits: { start(charOffset: number, query: string): void; jumpToWord(word: number): void };
 	glossary: GlossaryInput;
+	/** The view as the user moves through it. */
+	api: ReaderApi;
+	/** Where reading stands, also while the view looks elsewhere in the book. */
+	readWord: () => number;
 	hostRef: { readonly current: HTMLElement | null };
 	pane: PaneControls;
 };
@@ -41,8 +49,14 @@ export function ReaderSheets(props: Props) {
 	const { mutate: rename } = queryHooks.useRenameBookmark();
 	const remove = queryHooks.useDeleteBookmark();
 	const close = () => setSheets(CLOSED);
+	const { wordIndex, editor } = props.glossary;
+	const tally = useMemo(() => new NameTally(wordIndex), [wordIndex]);
 	const refocus = (event: Event) => focusBack(event, props.hostRef.current, null);
 	const bookmarkHere = lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word);
+	const openEntry = (entry: GlossaryEntry) => {
+		close();
+		editor.open(entry);
+	};
 	const annotations = (drawings?: AnnotationsData["drawings"]) => {
 		const data: AnnotationsData = {
 			chapters: props.chapters,
@@ -60,14 +74,26 @@ export function ReaderSheets(props: Props) {
 			glossary,
 			currentBookId: book.id,
 			// The entry's own drawer replaces the sheet; beside the pane it only lies over the book.
-			onOpenEntry: (entry) => {
-				close();
-				props.glossary.editor.open(entry);
-			},
+			onOpenEntry: openEntry,
 			onAddEntry: () => {
 				close();
-				props.glossary.editor.addDraft();
+				editor.addDraft();
 			},
+			scene: (
+				<GlossaryScene
+					bookId={book.id}
+					entries={glossary}
+					onOpen={openEntry}
+					words={wordIndex}
+					tally={tally}
+					api={props.api}
+					readWord={props.readWord}
+					chapterStartOf={(word) =>
+						props.chapters[chapterIndexAt(props.chapters, word)]?.startWord ?? 0
+					}
+					onAddName={editor.addNamed}
+				/>
+			),
 			drawings,
 		};
 		return (
@@ -75,7 +101,7 @@ export function ReaderSheets(props: Props) {
 				<AnnotationsSheet
 					{...data}
 					isOpen={sheets.annotations}
-					opensOnContents={sheets.onContents}
+					opensOn={sheets.tab}
 					onClose={close}
 					onKeepOpen={pane.canDock ? pane.keepOpen : undefined}
 					onCloseAutoFocus={refocus}

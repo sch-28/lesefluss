@@ -219,7 +219,7 @@ export function ReaderChrome({
 			>
 				{props.children}
 			</ChromeFrame>
-			{isReady && outline && (
+			{isReady && outline && controller && tracked.api && (
 				<ReaderSheets
 					book={book}
 					text={outline.searchable?.text ?? ""}
@@ -234,6 +234,8 @@ export function ReaderChrome({
 					goToWord={goToWord}
 					searchHits={search}
 					glossary={props.glossary}
+					api={tracked.api}
+					readWord={() => controller.browseAnchor()?.word ?? controller.word()}
 					hostRef={props.hostRef}
 				/>
 			)}

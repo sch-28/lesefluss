@@ -10,6 +10,17 @@ export function escapeRegex(s: string): string {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const WORD_CHAR = "[\\p{L}\\p{N}_]";
+
+/** Matches any of the labels as whole words; where two fit, the longer one ("Rose Bennet" before "Rose"). */
+export function buildLabelRegex(labels: readonly string[], flags: string): RegExp {
+	const alternation = [...labels]
+		.sort((a, b) => b.length - a.length)
+		.map(escapeRegex)
+		.join("|");
+	return new RegExp(`(?<!${WORD_CHAR})(?:${alternation})(?!${WORD_CHAR})`, `${flags}u`);
+}
+
 /**
  * Strip surrounding punctuation/symbols from a glossary label. A long-press
  * selection on "pause." should yield the entry label "pause", and quoted

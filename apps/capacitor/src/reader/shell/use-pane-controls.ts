@@ -22,8 +22,11 @@ export function usePaneControls(
 		change({ isPinned: false, isOpen: false });
 		openSheet("annotations");
 	};
-	const open: typeof openSheet = (sheet) =>
-		sheet === "annotations" && pane.isDocked ? change({ isOpen: !pane.isOpen }) : openSheet(sheet);
+	// A wanted tab shows the pane; Contents alone toggles it.
+	const open: typeof openSheet = (sheet, tab) => {
+		if (sheet !== "annotations" || !pane.isDocked) openSheet(sheet, tab);
+		else change(tab ? { isOpen: true, tab } : { isOpen: !pane.isOpen });
+	};
 	return {
 		...pane,
 		/** Its room in the frame; null while it is not shown. */

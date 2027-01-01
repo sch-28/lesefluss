@@ -50,6 +50,19 @@ describe("glossary editor", () => {
 		expect(editor().entry?.label).toBe("Vin");
 	});
 
+	it("adds a suggested name without opening it, and never twice", async () => {
+		const editor = await mount();
+		add.mockImplementation(() => {});
+		await act(async () => {
+			editor().addNamed("Vin");
+			editor().addNamed("Vin");
+			editor().addNamed("kelsier");
+		});
+		expect(add).toHaveBeenCalledOnce();
+		expect(add.mock.calls[0][0]).toMatchObject({ bookId: "b1", label: "Vin" });
+		expect(editor().entry).toBeNull();
+	});
+
 	it("saves an existing entry's edit and deletes it", async () => {
 		const editor = await mount();
 		await act(async () => editor().open(kel));

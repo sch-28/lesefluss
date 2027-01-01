@@ -30,8 +30,8 @@ import {
 
 interface AnnotationsSheetProps extends AnnotationsData {
 	isOpen: boolean;
-	/** Opens on Contents instead of the default tab, when the book has one. */
-	opensOnContents?: boolean;
+	/** The tab it opens on instead of the default one, when the book has it. */
+	opensOn?: AnnotationTab;
 	onClose: () => void;
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
@@ -45,7 +45,7 @@ const SNAP_POINTS = drawerSnapPoints([0.5, 1]);
 
 const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	isOpen,
-	opensOnContents = false,
+	opensOn,
 	onClose,
 	browse,
 	onKeepOpen,
@@ -55,7 +55,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const shareSheet = useHighlightShareSheet(isOpen && data.highlights.length > 0);
 	const [tab, setTab] = useState<AnnotationTab>(() => annotationTabs(data, null).initialTab);
 	const [snap, setSnap] = useState<number | string | null>(SNAP_POINTS[0]);
-	const { initialTab, hasContents, title } = annotationTabs(data, tab);
+	const { tabs, initialTab, hasContents, title } = annotationTabs(data, tab);
 
 	// Reset tab and snap when the sheet opens. Adjusted during render rather
 	// than in an effect so a child's mount-time request (ContentsList expanding
@@ -66,7 +66,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	if (isOpen !== wasOpen) {
 		setWasOpen(isOpen);
 		if (isOpen) {
-			setTab(opensOnContents && hasContents ? "contents" : initialTab);
+			const isThere =
+				opensOn === "contents" ? hasContents : tabs.some(({ value }) => value === opensOn);
+			setTab(opensOn && isThere ? opensOn : initialTab);
 			setSnap(SNAP_POINTS[0]);
 		}
 	}

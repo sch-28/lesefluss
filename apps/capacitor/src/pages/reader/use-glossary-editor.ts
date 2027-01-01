@@ -49,6 +49,21 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 		[bookId, addEntry, entries],
 	);
 
+	// A second tap can come before the new row is read back.
+	const added = useRef(new Set<string>());
+	/** Adds a suggested name as it is, without opening it. */
+	const addNamed = useCallback(
+		(name: string) => {
+			const label = normalizeGlossaryLabel(name);
+			const key = label.toLowerCase();
+			if (!label || added.current.has(key)) return;
+			if (entries.some((e) => e.label.toLowerCase() === key)) return;
+			added.current.add(key);
+			addEntry.mutate(newEntry(bookId, label), { onSettled: () => added.current.delete(key) });
+		},
+		[bookId, addEntry, entries],
+	);
+
 	const addDraft = useCallback(() => {
 		const draft = newEntry(bookId, "");
 		drafts.current.set(draft.id, draft);
@@ -89,7 +104,7 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 	/** A draft closed without a label is never written. */
 	const close = useCallback(() => setEntry(null), []);
 
-	return { entry, open: setEntry, findOrCreate, addDraft, save, remove, close };
+	return { entry, open: setEntry, findOrCreate, addNamed, addDraft, save, remove, close };
 }
 
 export type GlossaryEditor = ReturnType<typeof useGlossaryEditor>;

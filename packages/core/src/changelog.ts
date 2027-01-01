@@ -39,6 +39,16 @@ export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${ent
 export const changelog: ChangelogEntry[] = [
 	{
 		date: "2027-01-01",
+		title: "Who is in this scene",
+		tags: ["App"],
+		changes: [
+			"The Glossary tab starts with the entries named on the page you are reading, with your notes",
+			"It suggests names it found in what you have read so far, never from further on; add one with a tap or dismiss it",
+			"Overlapping entries such as Rose and Rose Bennet are now marked by the longer name",
+		],
+	},
+	{
+		date: "2027-01-01",
 		title: "Contents beside the text",
 		tags: ["App"],
 		changes: [

@@ -31,7 +31,7 @@ async function open(
 	view = await render(
 		<AnnotationsSheet
 			isOpen
-			opensOnContents
+			opensOn="contents"
 			onClose={onClose}
 			chapters={chapters}
 			currentChapterIndex={0}

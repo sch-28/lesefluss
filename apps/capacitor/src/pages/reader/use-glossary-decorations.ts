@@ -20,7 +20,7 @@ import {
 } from "@lesefluss/core";
 import { useMemo } from "react";
 import type { GlossaryEntry } from "../../services/db/schema";
-import { escapeRegex } from "./glossary-utils";
+import { buildLabelRegex } from "./glossary-utils";
 
 export interface GlossaryRange {
 	entryId: string;
@@ -33,12 +33,6 @@ export interface GlossaryRange {
 	hideMarker: boolean;
 	/** The entry's picture, drawn in the marker instead of its initial. */
 	image: string | null;
-}
-
-const WORD_CHAR = "[\\p{L}\\p{N}_]";
-
-function buildLabelRegex(escapedAlternation: string, flags: string): RegExp {
-	return new RegExp(`(?<!${WORD_CHAR})(?:${escapedAlternation})(?!${WORD_CHAR})`, `${flags}u`);
 }
 
 interface UseGlossaryDecorationsParams {
@@ -65,7 +59,10 @@ export function useGlossaryDecorations({
 			.map((e) => ({ entry: e, label: e.label.trim() }))
 			.filter((x) => x.label.length > 0);
 		if (usable.length === 0) return empty;
-		const re = buildLabelRegex(usable.map((x) => escapeRegex(x.label)).join("|"), "gi");
+		const re = buildLabelRegex(
+			usable.map((x) => x.label),
+			"gi",
+		);
 
 		const byLowerLabel = new Map<string, GlossaryEntry[]>();
 		for (const { entry: e, label } of usable) {
@@ -123,7 +120,7 @@ export function findFirstMention(
 	wordIndex: WordIndex | null,
 ): number | null {
 	if (!label.trim() || !wordIndex) return null;
-	const re = buildLabelRegex(escapeRegex(label), "i");
+	const re = buildLabelRegex([label], "i");
 	for (let i = 0; i < paragraphs.length; i++) {
 		const m = re.exec(paragraphs[i]);
 		if (m) {
@@ -144,7 +141,7 @@ export function getMentionContext(
 	contextChars = 60,
 ): { before: string; match: string; after: string } | null {
 	if (!label.trim()) return null;
-	const re = buildLabelRegex(escapeRegex(label), "i");
+	const re = buildLabelRegex([label], "i");
 	for (const para of paragraphs) {
 		const m = re.exec(para);
 		if (!m) continue;
@@ -176,7 +173,7 @@ export function findNextMention(
 	wordIndex: WordIndex | null,
 ): number | null {
 	if (!label.trim() || !wordIndex) return null;
-	const re = buildLabelRegex(escapeRegex(label), "gi");
+	const re = buildLabelRegex([label], "gi");
 	for (let i = 0; i < paragraphs.length; i++) {
 		const paraOffset = paragraphOffsets[i] ?? 0;
 		re.lastIndex = 0;

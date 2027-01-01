@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
+import type { AnnotationTab } from "@/pages/reader/annotations-panel";
 
 /** `query`: search opened from the dictionary, for that word. */
 export type SheetState = {
 	search: boolean;
 	annotations: boolean;
-	onContents: boolean;
+	/** The tab the annotations open on; the sheet picks one without it. */
+	tab?: AnnotationTab;
 	query?: string;
 };
-export const CLOSED: SheetState = { search: false, annotations: false, onContents: false };
+export const CLOSED: SheetState = { search: false, annotations: false };
 
 /** Which of the reader's sheets and the appearance popover is open; at most one sheet at a time. */
 export function useSheets(hasChapters: boolean, clearSelection?: () => void) {
@@ -19,13 +21,13 @@ export function useSheets(hasChapters: boolean, clearSelection?: () => void) {
 	useEffect(() => {
 		if (isAnyOpen) clearSelection?.();
 	}, [isAnyOpen]);
-	const open = (sheet: "search" | "appearance" | "annotations") =>
+	const open = (sheet: "search" | "appearance" | "annotations", tab?: AnnotationTab) =>
 		sheet === "appearance"
 			? setAppearanceOpen(true)
 			: setSheets({
 					...CLOSED,
 					[sheet]: true,
-					onContents: sheet === "annotations" && hasChapters,
+					tab: tab ?? (sheet === "annotations" && hasChapters ? "contents" : undefined),
 				});
 	return {
 		sheets,

@@ -36,7 +36,7 @@ export function PageContents({
 	return (
 		<AnnotationsSheet
 			isOpen={isOpen}
-			opensOnContents
+			opensOn="contents"
 			onClose={onClose}
 			chapters={chapters}
 			currentChapterIndex={chapterIndexAt(chapters, position)}

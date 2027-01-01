@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useRegisterCommands } from "@/commands/registry";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
+import type { AnnotationTab } from "@/pages/reader/annotations-panel";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import { bookDetailsHref, bookmarkTargets, readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
@@ -26,7 +27,7 @@ export type ReaderCommandsInput = {
 	goToWord: (word: number) => void;
 	bookmarks: { isOnScreen: boolean; toggle: () => void; goToNext: () => void };
 	bookmarkRows: readonly BookmarkRow[];
-	open: (sheet: "search" | "appearance" | "annotations") => void;
+	open: (sheet: "search" | "appearance" | "annotations", tab?: AnnotationTab) => void;
 	pane: { canDock: boolean; isDocked: boolean; togglePin: () => void };
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	isSelecting: boolean;
@@ -64,6 +65,14 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			keys: ["r"],
 			when: () => input.isReady && !input.isSelecting,
 			run: playback.rsvp ? playback.exitRsvp : playback.enterRsvp,
+		},
+		{
+			id: "reader.scene",
+			title: "Who is in this scene",
+			keywords: ["glossary", "characters", "names", "people"],
+			scope: "reader",
+			when: () => input.isReady && !input.isBlocked,
+			run: () => input.open("annotations", "glossary"),
 		},
 		{
 			id: "reader.pane-pin",
