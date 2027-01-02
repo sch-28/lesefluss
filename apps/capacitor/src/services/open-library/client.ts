@@ -111,7 +111,9 @@ export async function fetchOpenLibraryCover(
 	const res = await ask(`${OPEN_LIBRARY_COVERS}${coverId}-${size}.jpg?default=false`, signal);
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`Open Library cover failed (${res.status})`);
-	return res.blob();
+	const image = await res.blob();
+	// Android's WebView answers with the type twice, "image/jpeg, image/jpeg", which no decoder takes.
+	return image.slice(0, image.size, image.type.split(",")[0]);
 }
 
 export const openLibraryWorkUrl = (workId: string) => `${OPEN_LIBRARY_WORKS}${workId}`;

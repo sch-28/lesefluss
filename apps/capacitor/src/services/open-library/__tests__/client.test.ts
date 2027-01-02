@@ -85,4 +85,12 @@ describe("a cover", () => {
 			"https://covers.openlibrary.org/b/id/77-L.jpg?default=false",
 		);
 	});
+
+	it("has one type when Android's WebView gives it twice", async () => {
+		const image = new Blob([new Uint8Array([255, 216])], { type: "image/jpeg, image/jpeg" });
+		fetchMock.mockResolvedValueOnce({ ok: true, status: 200, blob: async () => image } as Response);
+		const cover = await fetchOpenLibraryCover(77, "M");
+		expect(cover?.type).toBe("image/jpeg");
+		expect(cover?.size).toBe(2);
+	});
 });
